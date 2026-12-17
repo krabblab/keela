@@ -146,8 +146,10 @@ Describe a complete agent setup once, and use it anywhere.
 - Apply exactly the plan that was shown, and nothing else. Ask separately before adding
   anything that can run code, and never write through a path or link that leaves the target's
   own folders.
-- Record what Keela owns in a state file, and treat that file as untrusted input. Detect edits
-  made outside Keela, and change or delete a file only when it still matches what Keela wrote.
+- Record what Keela owns in a state file, and treat that file as untrusted input. Track
+  ownership per file, and per entry inside files shared with the user. Detect edits made
+  outside Keela, change or delete only what still matches what Keela wrote, and leave every
+  other entry untouched.
 - Restore the previous files if an apply fails. Keep recovery copies on the machine, readable
   only by their owner, and delete them after success, because they may hold secrets.
 - Remove an applied setup with `keela remove`, touching only what Keela owns.
@@ -173,8 +175,9 @@ all of them, and unsupported features are reported before anything changes.
 - Let a script hand work to an installed agent with `ask`, and return its answer as a typed
   value. Validate the answer, and return a failed result when it does not match.
 - Support Krabb, Claude Code, and Codex as the first agents a script can drive.
-- Enforce a time limit and the declared permissions on every call, and stop child processes
-  when the program is cancelled.
+- Enforce a time limit on every call, pass the declared permissions to the agent's own
+  controls, and report any it cannot enforce. Stop child processes when the program is
+  cancelled.
 
 Acceptance: a short script asks an agent for a structured review, handles a wrong answer and
 a timeout, and prints the result.
