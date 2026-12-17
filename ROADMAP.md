@@ -243,7 +243,7 @@ The same code, applied to other machines and to platforms.
 - Add shared state with locking, so a team cannot apply over each other. Keep it
   self-hostable.
 - Extend the target protocol to hosted platforms, and prove it against a small reference
-  platform. Document how to write one. The Krabbcloud target follows with Krabbcloud v0.5
+  platform. Document how to write one. The Krabb Kloud target follows with Krabb Kloud v0.5
   through the same public protocol, and does not hold this release.
 - Report drift across many machines, and roll out a change in steps that can be stopped.
 - Run Keela from CI, with the plan shown in the pull request before it is applied.
