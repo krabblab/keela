@@ -48,10 +48,12 @@ Every file ends in `.keela`, and the command decides what happens to it:
 | `keela build` | Generates the agent's own files, to inspect or copy by hand, or an executable from a script. |
 | `keela plan` | Shows what applying a setup would change. |
 | `keela apply` | Makes those changes and records what Keela owns. |
+| `keela remove` | Removes an applied setup, touching only what Keela owns. |
 | `keela run` | Runs the file's `main` function as a script. |
 
-Setups are evaluated without access to files, network, or models, so previewing one written
-by a stranger is safe. Keela hands work to agents and is never an agent itself.
+Evaluating a setup has no access to files, network, or models, so it cannot touch your
+machine. Applying one can, so review its hooks, commands, MCP servers, and instructions in the
+plan first. Keela hands work to agents and is never an agent itself.
 
 ## Documentation
 

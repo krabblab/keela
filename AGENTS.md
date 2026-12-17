@@ -13,7 +13,9 @@ anywhere, and scripts the work agents do. The repository is at the design stage:
 - Evaluate declarations without access to files, network, environment, clock, or models.
 - Grant nothing by default, and enforce permissions in the host.
 - Keep secrets out of source, generated files, state, logs, and exports.
-- Never delete or overwrite something Keela does not own.
+- Apply exactly the plan that was shown. Never delete or overwrite something Keela does not
+  own.
+- Let only the core write files, and only the user install plugins.
 
 ## Don'ts
 

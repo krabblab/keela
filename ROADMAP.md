@@ -6,9 +6,9 @@ work agents do. It belongs to no single vendor: Krabb, Claude Code, Codex, and o
 equal targets.
 
 This is a delivery plan, not a claim that the described features already ship.
-Versions express dependency and product priority; milestone due dates are targets
+Versions express dependency and product priority. Milestone due dates are targets
 that keep releases in order, not promises. Ship useful increments within each
-milestone. A release ships when all its parts meet their acceptance; parts may land
+milestone. A release ships when all its parts meet their acceptance, and parts may land
 earlier as increments. The repository may become public from v0.1, and does so with v0.2
 at the latest.
 
@@ -38,17 +38,20 @@ at the latest.
 - Cover agents, agent operating systems, runtimes, and agent platforms. General cloud
   infrastructure is out of scope.
 - Stay neutral. The core knows no vendor, and every target is a plugin with its own typed
-  options. A feature the target lacks fails at compile time and is never dropped silently.
+  options. A feature the target lacks is a compile error unless the source marks it optional,
+  and an omitted optional feature is always reported.
 - Leave no lock-in. Generated files are ordinary files that keep working without Keela.
 - Send nothing anywhere the user did not configure. Keela has no telemetry.
 
 ## Language Contract
 
 - Keep one file type, `.keela`, and one grammar. The command decides what happens:
-  `build`, `plan`, and `apply` evaluate declarations, and `run` executes `main`.
+  `build`, `plan`, and `apply` evaluate declarations, and `run` executes `main`. `build` also
+  turns a file with `main` into an executable.
 - Evaluate declarations with no access to files, network, environment, clock, or models.
   Loops and functions may compute declarations, and the same source always gives the same
-  result. Reading a stranger's setup is therefore safe.
+  result. Evaluating a stranger's setup therefore cannot touch the machine. Applying it can,
+  so Keela shows what it would run before it does.
 - Use braces and blocks, with no meaning in whitespace. Keep the grammar small and regular,
   so people, formatters, and models all get it right.
 - Check types before anything runs, and infer them wherever possible. Leaving the type
@@ -56,7 +59,9 @@ at the latest.
 - Return failures as results, passed up with `?`. There are no exceptions.
 - Manage memory automatically, with immutable values by default and no lifetimes to learn.
 - Grant nothing by default. A program states the files, hosts, commands, agents, and
-  spending it needs, and the host enforces that list.
+  spending it needs, the user approves that list, and the host enforces it. For an agent
+  Keela drives, it passes the limits to that agent's own controls and reports any it cannot
+  enforce.
 - Compile through WebAssembly to one self-contained native executable. Users install no
   virtual machine, toolchain, or linker.
 - Prefer one clear way to write each thing. A new keyword must earn its place.
@@ -66,6 +71,9 @@ at the latest.
 - All v0.x releases are unstable and may change the grammar, standard library, state format,
   and plugin protocol. State breaking changes clearly, and have `keela fmt` or a dedicated
   command rewrite old source wherever that is possible.
+- Let only the user install a plugin, pinned by checksum. A setup may name the plugin it
+  needs and never installs it. Plugins run with the user's rights, so present them as programs
+  to trust, not as sandboxed code.
 - Version the language, the state format, and the target protocol separately. Reject an
   unknown version before changing anything.
 - Publish target plugins independently of the compiler. An agent that changes its format
@@ -111,12 +119,15 @@ Prove the risky choice first, then build the smallest complete language on it.
 - Deliver the lexer, parser, type checker, and formatter. Include strings with
   interpolation, numbers, booleans, lists, maps, records, enums, functions, conditions,
   loops, matching, results, and modules within a project.
+- Add declared permissions, enforced by the host, and a small standard library for files,
+  processes, and HTTP that works only within them.
 - Add units that agents need, such as durations, money, and tokens, so a budget cannot be
   confused with a timeout.
 - Provide `keela check`, `fmt`, `run`, and `build`, with readable output and stable JSON.
 
 Acceptance: a new user installs one binary, writes a program from the guide, and runs it as
-a script and as a self-contained executable on every supported platform.
+a script and as a self-contained executable on every supported platform. An undeclared file,
+host, or command is refused in both forms.
 
 ### Setups
 
@@ -124,14 +135,22 @@ Describe a complete agent setup once, and use it anywhere.
 
 - Declare agents with their instructions, model, tools, skills, MCP servers, hooks,
   permissions, and subagents through typed, documented fields.
-- Export an existing setup with `keela export`. Replace secrets with references, list
-  anything it could not represent, and never claim a complete export when it is partial.
+- Export an existing setup with `keela export`. Replace every environment and header value
+  with a reference, and flag other text that looks like a secret for review. List anything it
+  could not represent, and never claim a complete export when it is partial.
 - Generate a target's own files with `keela build`, into a separate folder the user can
   inspect, commit, or copy by hand.
 - Preview changes with `keela plan` and make them with `keela apply`, on the local machine.
-  Show each file, command, hook, and permission that the setup would add or change.
-- Record what Keela owns in a state file. Detect edits made outside Keela, never delete or
-  overwrite something it does not own, and restore the previous files if an apply fails.
+  Show each file, command, hook, MCP server, and permission that the setup would add or
+  change, and which of them receives each secret.
+- Apply exactly the plan that was shown, and nothing else. Ask separately before adding
+  anything that can run code, and never write through a path or link that leaves the target's
+  own folders.
+- Record what Keela owns in a state file, and treat that file as untrusted input. Detect edits
+  made outside Keela, and change or delete a file only when it still matches what Keela wrote.
+- Restore the previous files if an apply fails. Keep recovery copies on the machine, readable
+  only by their owner, and delete them after success, because they may hold secrets.
+- Remove an applied setup with `keela remove`, touching only what Keela owns.
 - Import a setup from a Git address with a pinned revision and a recorded checksum.
 
 Acceptance: one person exports a working setup and shares the repository. Another previews
@@ -141,7 +160,8 @@ untouched and no secret shared.
 ### Targets
 
 - Define the target protocol: what a plugin can describe, export, generate, plan, and apply,
-  with conformance tests that any author can run.
+  with conformance tests that any author can run. Plugins return proposed changes, and only
+  the core writes them.
 - Ship Krabb, Claude Code, and Codex, and settle the protocol on them.
 - Publish a table of the features each target supports, generated from the plugins.
 
@@ -170,7 +190,7 @@ Setups as code for personal agents too, and for any agent someone adds.
 - Let scripts drive these agents with `ask` where they offer a supported way to do it.
 - Correct the target protocol where the new agents expose a weakness, and migrate the first
   three targets with it.
-- Document how to write, test, and publish a target, including one for a hosted platform.
+- Document how to write, test, and publish a target.
 
 Acceptance: all seven targets pass the same conformance tests, a setup moves between a
 coding agent and a personal agent with every difference reported, and an outside author
@@ -220,8 +240,8 @@ The same code, applied to other machines and to platforms.
 - Add shared state with locking, so a team cannot apply over each other. Keep it
   self-hostable.
 - Extend the target protocol to hosted platforms, and prove it against a small reference
-  platform. Krabbcloud becomes the first official platform target together with its own v0.5,
-  through the same public protocol every other platform uses.
+  platform. Document how to write one. The Krabbcloud target follows with Krabbcloud v0.5
+  through the same public protocol, and does not hold this release.
 - Report drift across many machines, and roll out a change in steps that can be stopped.
 - Run Keela from CI, with the plan shown in the pull request before it is applied.
 

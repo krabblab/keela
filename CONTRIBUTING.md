@@ -57,7 +57,7 @@ Leave documentation changes unscoped. Omit the scope for changes across the repo
   roadmap section under Context.
 - Add one type label, such as `feature` or `fix`.
 
-Each [ROADMAP](ROADMAP.md) release has a milestone with the same name, such as
+Each [ROADMAP](ROADMAP.md) release gets a milestone with the same name, such as
 `v0.1 | First Pinch`. The roadmap stays the plan, and its milestone tracks the work.
 
 ## Pull Requests
