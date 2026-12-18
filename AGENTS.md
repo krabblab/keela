@@ -23,7 +23,7 @@ anywhere, and scripts the work agents do. The repository is at the design stage:
 - Do not repeat a durable step whose outcome is unknown.
 - Do not add a keyword when a function or a plugin is enough.
 - Do not use vague `utils`, `helpers`, `common`, `misc`, or `manager` modules.
-- Do not make the repository or a package public, tag, or release unless explicitly asked.
+- Do not publish a package, tag, or release unless explicitly asked.
 
 ## Engineering Principles
 

@@ -9,8 +9,7 @@ This is a delivery plan, not a claim that the described features already ship.
 Versions express dependency and product priority. Milestone due dates are targets
 that keep releases in order, not promises. Ship useful increments within each
 milestone. A release ships when all its parts meet their acceptance, and parts may land
-earlier as increments. The repository may become public from v0.1, and does so with v0.2
-at the latest.
+earlier as increments.
 
 ## Table Of Contents
 
@@ -80,7 +79,6 @@ at the latest.
   must not wait for a Keela release.
 - Publish binaries for Linux, macOS, and Windows on x86_64 and aarch64, with checksums and
   provenance. Users need neither Git nor Cargo to install Keela.
-- Complete a trademark and name check before the repository or any package becomes public.
 
 ## Engineering Gates
 

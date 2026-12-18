@@ -1,7 +1,8 @@
 # Contributing
 
-Thanks for helping build Keela. The repository is private for now, and pull requests are open to
-maintainers only.
+Thanks for helping build Keela. Pull requests are open to maintainers only. Everyone is
+welcome to help with bug reports, ideas, and discussions in
+[issues](https://github.com/krabblab/keela/issues).
 
 Keela follows [Krabb's contribution rules](https://github.com/krabblab/krabb/blob/main/CONTRIBUTING.md)
 wherever this guide says nothing.
