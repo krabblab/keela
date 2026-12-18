@@ -1,0 +1,48 @@
+# AGENTS.md
+
+## Mission And Repository Map
+
+Keela is a small, typed language that defines agents and their setups, applies them
+anywhere, and scripts the work agents do. The repository is at the design stage:
+[ROADMAP.md](ROADMAP.md) holds the contracts and the plan. Extend this map as modules land.
+
+## Non-Negotiables
+
+- Define and drive agents, and never add a model loop.
+- Keep the core free of vendor names and behavior. Each agent or platform is a target plugin.
+- Evaluate declarations without access to files, network, environment, clock, or models.
+- Grant nothing by default, and enforce permissions in the host.
+- Keep secrets out of source, generated files, state, logs, and exports.
+- Apply exactly the plan that was shown. Never delete or overwrite something Keela does not
+  own.
+- Let only the core write files, and only the user install plugins.
+
+## Don'ts
+
+- Do not add telemetry, or silently drop a feature a target lacks.
+- Do not repeat a durable step whose outcome is unknown.
+- Do not add a keyword when a function or a plugin is enough.
+- Do not use vague `utils`, `helpers`, `common`, `misc`, or `manager` modules.
+- Do not make the repository or a package public, tag, or release unless explicitly asked.
+
+## Engineering Principles
+
+- Choose the simplest complete solution, and justify every abstraction and dependency.
+- Treat source, packages, plugins, agent answers, and existing setups as untrusted input.
+- Write errors that give the place, the problem, and the fix, and test their text.
+- Treat the roadmap as planned acceptance criteria, not shipped support. Deliver tested
+  increments without speculative scaffolding.
+
+## Implementation Conventions
+
+Use Rust with four spaces, a 100-column limit, typed errors, and bounded work. Separate
+logical phases with blank lines. Comment only to explain a reason.
+
+## Testing And Validation
+
+Fuzz parsers and protocols, and test targets against recorded fixtures. Automated tests must
+not call paid provider APIs. For documentation-only changes, check links and whitespace.
+
+## Further Context
+
+Follow [CONTRIBUTING.md](CONTRIBUTING.md) for branches, commits, issues, and pull requests.

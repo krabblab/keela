@@ -1,1 +1,79 @@
+# Keela
+
 `A little claw with big plans.`
+
+Keela is a small, typed language for agents. Use it to define agents and their setups, keep
+them under version control, share them, apply them anywhere, and script the work agents do.
+
+It belongs to no single vendor. Krabb, Claude Code, Codex, and others are equal targets,
+and each one is a plugin.
+
+> Keela is at the design stage. Nothing here can be installed yet, and everything below may
+> change.
+
+## Table Of Contents
+
+- [A First Look](#a-first-look)
+- [How It Works](#how-it-works)
+- [Documentation](#documentation)
+- [Development](#development)
+- [Support](#support)
+- [License](#license)
+
+## A First Look
+
+This sketch shows the intended feel, not a final syntax:
+
+```text
+agent reviewer {
+  engine = claude_code
+  tools = [git, files.read]
+  budget = 2.usd
+}
+
+fn main() -> Result {
+  let report = ask reviewer "Review this branch" as Report?
+
+  print(report.summary)
+}
+```
+
+## How It Works
+
+Every file ends in `.keela`, and the command decides what happens to it:
+
+| Command | Does |
+| --- | --- |
+| `keela export` | Turns an existing agent setup into code, with secrets replaced by references. |
+| `keela build` | Generates the agent's own files, to inspect or copy by hand, or an executable from a script. |
+| `keela plan` | Shows what applying a setup would change. |
+| `keela apply` | Makes those changes and records what Keela owns. |
+| `keela remove` | Removes an applied setup, touching only what Keela owns. |
+| `keela run` | Runs the file's `main` function as a script. |
+
+Evaluating a setup has no access to files, network, or models, so it cannot touch your
+machine. Applying one can, so review its hooks, commands, MCP servers, and instructions in the
+plan first. Keela hands work to agents and is never an agent itself.
+
+## Documentation
+
+- [Roadmap](ROADMAP.md): the product and language contracts, and what each release delivers
+- [Contributing](CONTRIBUTING.md): how changes are made
+- [Agent guidance](AGENTS.md): rules for coding agents working in this repository
+
+## Development
+
+Keela will be written in Rust. There is no code to build yet: the first step is the prototype
+described in [v0.1](ROADMAP.md#v01--first-pinch).
+
+## Support
+
+Read the [support guide](https://github.com/krabblab/.github/blob/main/SUPPORT.md) before
+asking for help, and the
+[security policy](https://github.com/krabblab/.github/blob/main/SECURITY.md) before reporting
+a vulnerability.
+
+## License
+
+Keela's code is licensed under [Apache-2.0](LICENSE). The license does not cover the Keela
+name or its brand assets.
