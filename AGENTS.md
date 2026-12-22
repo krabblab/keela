@@ -4,7 +4,8 @@
 
 Keela is a small, typed language that defines agents and their setups, applies them
 anywhere, and scripts the work agents do. The repository is at the design stage:
-[ROADMAP.md](ROADMAP.md) holds the contracts and the plan. Extend this map as modules land.
+[ROADMAP.md](ROADMAP.md) holds the contracts and the plan, [DESIGN.md](DESIGN.md) the brand, and
+`keela-assets/` its files. Extend this map as modules land.
 
 ## Non-Negotiables
 
