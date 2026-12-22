@@ -93,7 +93,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
-    # The badge is cosmetic, so failing to publish it never holds back the release.
+    # The badge is cosmetic, so failing to publish it never fails a run.
     continue-on-error: true
 
     permissions:

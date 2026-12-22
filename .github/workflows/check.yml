@@ -39,6 +39,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+        with:
+          persist-credentials: false
+
       - name: Install Metrics Tools
         run: |
           apt-get update
@@ -60,6 +63,10 @@ jobs:
           SELECTION: ${{ inputs.cargo || '--workspace' }}
 
         run: CARGO_BUILD_JOBS=4 cargo clippy $SELECTION --all-targets --locked -- -D warnings
+
+      # Coverage runs every other test and leaves these out.
+      - name: Run Documentation Examples
+        run: cargo test --workspace --doc --locked
 
       - name: Check Documentation
         env:
@@ -85,6 +92,7 @@ jobs:
 
         with:
           fetch-depth: 2
+          persist-credentials: false
 
       - name: Install Spacing Tools
         run: |
@@ -117,6 +125,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+        with:
+          persist-credentials: false
+
       - name: Install Script Tools
         run: |
           apt-get update
@@ -143,6 +154,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+        with:
+          persist-credentials: false
 
       - name: Install MinGW
         run: |

@@ -1,136 +1,14 @@
 """Repository code spacing; literals and existing blank lines remain intact."""
 
 import ast
-import re
 import sys
 import tokenize
 from io import StringIO
 from pathlib import Path
 
 
-IGNORED = {"node_modules", "target", ".git"}
+IGNORED = {"target", ".git"}
 LINE_LIMIT = 100
-BLOCK_END = re.compile(r"^\}(?:\)|;|\);|\s*;)?$")
-CONTINUATION = re.compile(r"^(?:\}|else\b|catch\b|finally\b|[.,;\)\]])")
-
-
-def javascript_masks(lines):
-    masks = []
-    template_lines = []
-    quote = None
-    in_template = False
-    in_block_comment = False
-
-    for line in lines:
-        mask = []
-        started_in_template = in_template
-        index = 0
-
-        while index < len(line):
-            char = line[index]
-            following = line[index + 1] if index + 1 < len(line) else ""
-
-            if in_template:
-                if char == "\\":
-                    index += 2
-                    continue
-
-                if char == "`":
-                    in_template = False
-
-                index += 1
-                continue
-
-            if quote:
-                if char == "\\":
-                    index += 2
-                    continue
-
-                if char == quote:
-                    quote = None
-
-                index += 1
-                continue
-
-            if in_block_comment:
-                if char == "*" and following == "/":
-                    in_block_comment = False
-
-                    index += 2
-                else:
-                    index += 1
-
-                continue
-
-            if char == "/" and following == "/":
-                break
-
-            if char == "/" and following == "*":
-                in_block_comment = True
-
-                index += 2
-                continue
-
-            if char in "'\"":
-                quote = char
-
-                index += 1
-                continue
-
-            if char == "`":
-                in_template = True
-
-                index += 1
-                continue
-
-            mask.append(char)
-            index += 1
-
-        masks.append("".join(mask))
-        template_lines.append(started_in_template)
-
-        if quote:
-            quote = None
-
-    return masks, template_lines
-
-
-def format_javascript(source):
-    lines = source.splitlines()
-    masks, template_lines = javascript_masks(lines)
-
-    for number, line in enumerate(lines, 1):
-        if len(line) > LINE_LIMIT:
-            raise ValueError(f"line {number} exceeds the {LINE_LIMIT}-column limit.")
-
-    for line, in_template in zip(lines, template_lines, strict=True):
-        if line.strip() and not in_template:
-            leading = len(line) - len(line.lstrip(" "))
-
-            if "\t" in line[:leading]:
-                raise ValueError("JavaScript indentation must use spaces.")
-
-            if leading % 4:
-                raise ValueError("JavaScript indentation must use four spaces per level.")
-
-    output = []
-
-    for index, line in enumerate(lines):
-        output.append(line)
-
-        if line.strip() and masks[index].strip() and BLOCK_END.fullmatch(masks[index].strip()):
-            next_index = index + 1
-
-            if next_index < len(lines):
-                next_code = masks[next_index].strip()
-                next_line = lines[next_index]
-                continued = bool(CONTINUATION.match(next_code))
-
-                if next_line.strip() and next_code and not continued:
-                    if output and output[-1].strip():
-                        output.append("")
-
-    return "\n".join(output) + "\n"
 
 
 def is_block_statement(statement):
@@ -234,19 +112,18 @@ def format_python(source):
     return "\n".join(lines).rstrip() + "\n"
 
 
-
 def candidates(root, names):
-    """The JavaScript and Python files to space: NAMES relative to ROOT, or every one."""
+    """The Python files to space: NAMES relative to ROOT, or every one."""
 
     if names:
         paths = (root / name for name in names)
     else:
-        paths = (path for suffix in ("*.mjs", "*.py") for path in root.rglob(suffix))
+        paths = root.rglob("*.py")
 
     return sorted(
         path
         for path in paths
-        if path.suffix in (".mjs", ".py")
+        if path.suffix == ".py"
         and path.is_file()
         and not any(part in IGNORED for part in path.relative_to(root).parts)
     )
@@ -263,8 +140,7 @@ def main():
         original = path.read_text()
 
         try:
-            formatter = format_javascript if path.suffix == ".mjs" else format_python
-            formatted = formatter(original)
+            formatted = format_python(original)
         except (SyntaxError, tokenize.TokenError, ValueError) as error:
             print(f"[ERROR] {path.relative_to(root)}: {error}", file=sys.stderr)
 

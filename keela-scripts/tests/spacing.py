@@ -98,24 +98,6 @@ if value > 0 {
         self.assertIn('# Verify the result before cleanup.\n        self.assertEqual', formatted)
         self.assertEqual(ENGINE.format_python(formatted), formatted)
 
-    def test_javascript_templates_and_continuations(self):
-        source = '''if (ready) {
-    run(`first
-}
-run();
-last`);
-} else {
-    stop();
-}
-finish();
-'''
-
-        expected = source.replace('}\nfinish();', '}\n\nfinish();')
-        formatted = ENGINE.format_javascript(source)
-
-        self.assertEqual(formatted, expected)
-        self.assertEqual(ENGINE.format_javascript(formatted), formatted)
-
     def test_changed_mode_checks_only_files_changed_since_the_base(self):
         crowded = (
             "fn crowded() {\n    let a = 1;\n    if a == 1 {\n        go();\n    }\n"
@@ -171,13 +153,13 @@ finish();
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
 
-            for name in ("a.py", "b.mjs", "c.txt", "target/d.py"):
+            for name in ("a.py", "b.py", "c.txt", "target/d.py"):
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text("")
 
-            names = ["a.py", "b.mjs", "c.txt", "target/d.py", "gone.py"]
+            names = ["a.py", "b.py", "c.txt", "target/d.py", "gone.py"]
 
-            self.assertEqual(ENGINE.candidates(root, names), [root / "a.py", root / "b.mjs"])
+            self.assertEqual(ENGINE.candidates(root, names), [root / "a.py", root / "b.py"])
             self.assertEqual(len(ENGINE.candidates(root, [])), 2)
 
     def test_check_mode_rust_literals_and_idempotence(self):

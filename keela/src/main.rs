@@ -2,7 +2,8 @@ use clap::{Parser, Subcommand};
 
 /// Define, share, apply, and script AI agents.
 #[derive(Parser)]
-#[command(name = "keela", version, arg_required_else_help = true)]
+// A fixed name keeps the usage line the same on Windows, where the file is keela.exe.
+#[command(name = "keela", bin_name = "keela", version, arg_required_else_help = true)]
 struct Cli {
     #[command(subcommand)]
     command: Command,

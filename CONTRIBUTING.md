@@ -18,8 +18,8 @@ wherever this guide says nothing.
 
 ## Set Up And Check
 
-Install [Rust](https://rustup.rs) 1.96 or newer, Python 3, and
-[Lefthook](https://lefthook.dev), then add the Git hook once:
+Install [Rust](https://rustup.rs) 1.96 or newer, Python 3, Bash 4.4 or newer (macOS ships an
+older one), and [Lefthook](https://lefthook.dev), then add the Git hook once:
 
 ```bash
 make hooks
@@ -28,14 +28,16 @@ make hooks
 `make precommit` runs before each commit. It checks formatting and spacing, then runs Clippy
 and the tests of every package your changes affect.
 
-`make gate` runs every check CI runs, on your machine. It also needs
+`make gate` is the complete check for one machine. It also needs
 [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov),
 [cargo-deny](https://github.com/EmbarkStudios/cargo-deny), and
 [ripgrep](https://github.com/BurntSushi/ripgrep). Each package must cover at least 80% of its
-lines, or 60% on macOS and Windows, as in Krabb.
+lines, as in Krabb. On macOS and Windows, CI asks for 60%: use
+`make coverage COVERAGE_PROFILE=platform`.
 
 `make spacing` adds the blank lines the spacing check asks for, and `make help` lists the rest.
-CI repeats the checks on Linux, macOS, and Windows, on x86_64 and aarch64.
+CI runs the checks on Linux, and the tests and builds on Linux, macOS, and Windows, on x86_64
+and aarch64.
 
 ## Branches
 

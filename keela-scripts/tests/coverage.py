@@ -43,7 +43,10 @@ class Coverage(unittest.TestCase):
 
         packages = []
 
-        for name, code in (('one', 'fn a() {}'), ('two', 'fn b() {}'), ('docs', '//! Later.')):
+        # The last one holds only a Keela example in its documentation, which is not Rust code.
+        sources = {'one': 'fn a() {}', 'two': 'fn b() {}', 'docs': '//! fn main() {}'}
+
+        for name, code in sources.items():
             source = self.root / name / 'src'
 
             source.mkdir(parents=True)
@@ -119,6 +122,13 @@ class Coverage(unittest.TestCase):
 
         self.assertEqual(json.loads(self.badge.read_text()), {
             'schemaVersion': 1, 'label': 'Coverage', 'message': '90.0%', 'color': 'brightgreen'})
+
+    def test_a_missing_summary_drops_the_badge_and_keeps_the_gates(self):
+        result = self.gate(FAIL='llvm-cov report', KEELA_COVERAGE_BADGE=str(self.badge))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.gated()), 2)
+        self.assertFalse(self.badge.exists())
 
     def test_an_unknown_profile_is_a_usage_error(self):
         self.assertEqual(self.gate('half').returncode, 2)

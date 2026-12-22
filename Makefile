@@ -3,8 +3,8 @@ JOBS ?= 2
 COVERAGE_PROFILE ?= full
 BASE ?= origin/main
 .DEFAULT_GOAL := all
-.PHONY: all help install hooks precommit fmt spacing scripts clippy check test doc audit coverage \
-        build release metrics gate
+.PHONY: all help install hooks precommit fmt spacing scripts clippy check test doctest doc \
+        audit coverage build release metrics gate
 
 all: build
 	$(MAKE) install
@@ -21,13 +21,14 @@ help:
 	@printf '%s\n' '  clippy    Run Clippy with warnings denied'
 	@printf '%s\n' '  check     Type-check the workspace'
 	@printf '%s\n' '  test      Run all workspace tests without stopping at the first failure'
+	@printf '%s\n' '  doctest   Run the examples in the documentation, which coverage leaves out'
 	@printf '%s\n' '  doc       Build the documentation with warnings denied'
 	@printf '%s\n' '  audit     Check dependencies for advisories, licenses, and sources'
 	@printf '%s\n' '  coverage  Run all package tests and coverage gates, then summarize failures'
 	@printf '%s\n' '  build     Build the debug workspace'
 	@printf '%s\n' '  release   Build optimized binaries'
 	@printf '%s\n' '  metrics   Report source and test counts'
-	@printf '%s\n' '  gate      Run the complete local quality gate: every check, test, and coverage gate'
+	@printf '%s\n' '  gate      Run the complete local quality gate on this machine'
 
 install:
 	$(CARGO) install --path keela --locked --force
@@ -56,6 +57,9 @@ check:
 test:
 	CARGO_BUILD_JOBS=$(JOBS) $(CARGO) test --workspace --no-fail-fast --locked
 
+doctest:
+	CARGO_BUILD_JOBS=$(JOBS) $(CARGO) test --workspace --doc --locked
+
 doc:
 	CARGO_BUILD_JOBS=$(JOBS) RUSTDOCFLAGS='-D warnings' $(CARGO) doc --workspace --no-deps --locked
 
@@ -77,4 +81,4 @@ metrics:
 precommit:
 	CARGO_BUILD_JOBS=$(JOBS) bash keela-scripts/precommit.sh $(BASE)
 
-gate: fmt scripts clippy doc audit coverage build metrics
+gate: fmt scripts clippy doctest doc audit coverage build metrics

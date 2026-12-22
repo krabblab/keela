@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
     printf '%s\n' 'Usage: keela-scripts/spacing.sh [--check] [--changed BASE]'
-    printf '%s\n' 'Add or check code spacing in Rust, JavaScript, and Python files.'
+    printf '%s\n' 'Add or check code spacing in Rust and Python files.'
     printf '%s\n' 'With --changed, only files changed since BASE, uncommitted and new ones too.'
 }
 

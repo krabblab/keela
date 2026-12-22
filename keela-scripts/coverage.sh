@@ -41,9 +41,16 @@ import json
 from pathlib import Path
 import sys
 
+def functions(file):
+    # Examples in documentation comments are Keela code, which declares functions with fn too.
+    lines = file.read_text(encoding="utf-8").splitlines()
+
+    return any("fn " in line for line in lines if not line.lstrip().startswith("//"))
+
+
 for package in json.load(sys.stdin)["packages"]:
     source = Path(package["manifest_path"]).parent / "src"
-    code = any("fn " in file.read_text(encoding="utf-8") for file in source.rglob("*.rs"))
+    code = any(functions(file) for file in source.rglob("*.rs"))
     print(package["name"], "code" if code else "empty")
 ')
 
@@ -88,9 +95,11 @@ for package in "${packages[@]}"; do
     if "$cargo_command" llvm-cov clean --workspace --locked \
         && "$cargo_command" llvm-cov --no-fail-fast --fail-under-lines "$threshold" \
             --locked -p "$package"; then
-        if [[ -n "$badge" ]]; then
-            "$cargo_command" llvm-cov report --json --summary-only --locked -p "$package" \
-                --output-path "$summaries/$package.json"
+        # A badge that cannot be counted is dropped; it must never stop the gates themselves.
+        if [[ -n "$badge" ]] && ! "$cargo_command" llvm-cov report --json --summary-only \
+            --locked -p "$package" --output-path "$summaries/$package.json"; then
+            printf '[coverage] Dropping the badge: %s has no summary.\n' "$package" >&2
+            badge=
         fi
     else
         failures+=("$package")

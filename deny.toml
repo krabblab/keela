@@ -21,8 +21,8 @@ allow = [
 ]
 
 [bans]
-# Duplicates come from dependencies that lag behind ours (reqwest, ring, the native capture
-# stack) and clear as they update; reporting them on every run only adds noise.
+# Duplicates come from dependencies that lag behind others and clear as they update;
+# reporting them on every run only adds noise.
 multiple-versions = "allow"
 wildcards = "allow"
 
