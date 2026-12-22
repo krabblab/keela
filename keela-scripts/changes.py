@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INERT_DIRECTORIES = ('keela-assets/',)
 
 INERT_ROOT = {'LICENSE', 'NOTICE'}
-INERT_NAMES = {'README.md', 'AGENTS.md', 'CHANGELOG.md'}
+INERT_NAMES = {'README.md', 'AGENTS.md', 'AGENTS.reference.md', 'CHANGELOG.md'}
 
 
 def inert(path):

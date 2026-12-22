@@ -69,6 +69,10 @@ jobs:
       - name: Check Links
         run: python3 -B keela-scripts/links.py
 
+  agentskill:
+    name: Agentskill
+    uses: ./.github/workflows/agentskill.yml
+
   security:
     name: Security
     uses: ./.github/workflows/security.yml

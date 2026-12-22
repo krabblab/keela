@@ -58,6 +58,14 @@ Run `make precommit` while working and `make gate` before a pull request leaves 
 Fuzz parsers and protocols, and test targets against recorded fixtures. Automated tests must
 not call paid provider APIs. For documentation-only changes, check links and whitespace.
 
+## Free Region
+
 ## Further Context
 
-Follow [CONTRIBUTING.md](CONTRIBUTING.md) for branches, commits, issues, and pull requests.
+Follow [CONTRIBUTING.md](CONTRIBUTING.md) for branches, commits, issues, and pull requests, and
+see [AGENTS.reference.md](AGENTS.reference.md) for decisions and evidence.
+
+---
+
+> Generated and maintained by [Agentskill](https://github.com/airscripts/agentskill).
+> Do not touch this file. It is automatically managed by Agentskill.
