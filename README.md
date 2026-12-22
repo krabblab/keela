@@ -5,7 +5,7 @@
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-0A5C55)](LICENSE)
 [![Rust: 2024](https://img.shields.io/badge/Rust-2024-0A5C55)](https://www.rust-lang.org/)
 
-![Keela: the language to define, share, apply, and script AI agents](keela-assets/brand/png/keela-social-preview-light-1280x640.png)
+![Keela: the language to define, script and share AI agents](keela-assets/brand/png/keela-social-preview-light-1280x640.png)
 
 `A little claw with big plans.`
 

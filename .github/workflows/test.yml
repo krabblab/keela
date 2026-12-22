@@ -132,7 +132,8 @@ jobs:
           name: coverage-badge
           path: coverage.json
           retention-days: 1
-          if-no-files-found: error
+          # The coverage script leaves the badge out when it cannot count one.
+          if-no-files-found: warn
 
       - if: matrix.coverage == false
         name: Run Workspace Tests
