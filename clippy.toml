@@ -1,0 +1,7 @@
+# Keela sends nothing on its own. The host will be the one place that opens connections, for programs
+# whose owner allowed it, and will say so where it does.
+disallowed-types = [
+    { path = "std::net::TcpListener", reason = "Keela opens no connections on its own" },
+    { path = "std::net::TcpStream", reason = "Keela opens no connections on its own" },
+    { path = "std::net::UdpSocket", reason = "Keela opens no connections on its own" },
+]

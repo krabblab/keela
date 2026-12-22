@@ -36,6 +36,11 @@ executable to 10 MB and 50 ms of startup, which `make footprint` measures alone.
 lines, as in Krabb. On macOS and Windows, CI asks for 60%: use
 `make coverage COVERAGE_PROFILE=platform`.
 
+`make fuzz` searches for source that breaks Keela, for a minute unless `FUZZ_SECONDS` says otherwise.
+It needs `cargo install cargo-fuzz --version 0.13.2 --locked`. Move an input that it finds from
+`keela-fuzz/artifacts` to `keela-fuzz/seeds` together with the fix, and every test run reads it from
+then on.
+
 `make spacing` adds the blank lines the spacing check asks for, and `make help` lists the rest.
 CI runs the checks on Linux, and the tests and builds on Linux, macOS, and Windows, on x86_64
 and aarch64.

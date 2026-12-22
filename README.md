@@ -29,7 +29,7 @@ and each one is a plugin.
 
 ## A First Look
 
-This is how Keela is written. It can be read already, and running it comes next:
+This is how Keela is written. It can be checked and formatted already, and running it comes next:
 
 ```keela
 pub agent reviewer {
@@ -58,6 +58,8 @@ Every file ends in `.keela`, and the command decides what happens to it:
 
 | Command | Does |
 | --- | --- |
+| `keela check` | Finds every mistake, without running anything. Works today. |
+| `keela fmt` | Lays out files in one style. Works today. |
 | `keela export` | Turns an existing agent setup into code, with secrets replaced by references. |
 | `keela build` | Generates the agent's own files, to inspect or copy by hand, or an executable from a script. |
 | `keela plan` | Shows what applying a setup would change. |

@@ -12,4 +12,5 @@ pub use check::check;
 
 pub use project::{
     Files, Folder, MAX_FILES, MAX_PROJECT_BYTES, Problem, Project, ProjectError, ReadError,
+    read_file,
 };

@@ -3,17 +3,18 @@
 ## Mission And Repository Map
 
 Keela is a small, typed language that defines agents and their setups, applies them
-anywhere, and scripts the work agents do. The language itself is not built yet:
+anywhere, and scripts the work agents do. Its files can be checked and formatted, and nothing runs yet:
 [ROADMAP.md](ROADMAP.md) holds the contracts and the plan, and [DESIGN.md](DESIGN.md) the brand.
 
 | Path | Holds |
 | --- | --- |
 | `keela/` | The command line |
-| `keela-syntax/` | Source files, tokens, and the syntax tree |
+| `keela-syntax/` | Source files, tokens, the syntax tree, error codes, and the formatter |
 | `keela-types/` | The files of a project, and type checking |
 | `keela-compiler/` | Compilation to WebAssembly, and from there to native code |
 | `keela-host/` | The runtime, and the one place that enforces permissions |
 | `keela-target/` | The protocol for target plugins, without vendor names |
+| `keela-fuzz/` | The search for source that breaks Keela, outside of the workspace |
 | `keela-scripts/` | Checks that the Makefile and CI run |
 | `keela-assets/` | Brand files |
 | `keela-handbook/` | How Keela is built, and the record of each decision |

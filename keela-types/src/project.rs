@@ -150,22 +150,31 @@ impl Files for Folder {
             return Ok(None);
         }
 
-        // Opening something else, such as a pipe, could wait forever.
-        if !found.metadata()?.is_file() {
-            return Err(ReadError::NotAFile);
-        }
-
-        let mut bytes = Vec::new();
-
-        // One byte more shows that there is more, and a character could be cut there.
-        fs::File::open(found)?.take(MAX_SOURCE_BYTES as u64 + 1).read_to_end(&mut bytes)?;
-
-        if bytes.len() > MAX_SOURCE_BYTES {
-            return Err(ReadError::TooLarge);
-        }
-
-        String::from_utf8(bytes).map(Some).map_err(|_| ReadError::NotText)
+        read_file(&found).map(Some)
     }
+}
+
+/// Reads one file of source, whose size is limited because nobody checked it.
+///
+/// # Errors
+///
+/// Says why the file cannot be read.
+pub fn read_file(path: &Path) -> Result<String, ReadError> {
+    // Opening something else, such as a pipe, could wait forever.
+    if !path.metadata()?.is_file() {
+        return Err(ReadError::NotAFile);
+    }
+
+    let mut bytes = Vec::new();
+
+    // One byte more shows that there is more, and a character could be cut there.
+    fs::File::open(path)?.take(MAX_SOURCE_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+
+    if bytes.len() > MAX_SOURCE_BYTES {
+        return Err(ReadError::TooLarge);
+    }
+
+    String::from_utf8(bytes).map_err(|_| ReadError::NotText)
 }
 
 fn same_but_for_case(a: &Path, b: &Path) -> bool {
@@ -281,6 +290,11 @@ impl Project {
     /// The source of a file, by the number in a [`Problem`]. The first one is where it all starts.
     pub fn source(&self, file: usize) -> Option<&Source> {
         self.modules.get(file).map(|module| &module.source)
+    }
+
+    /// How many files the project has.
+    pub fn files(&self) -> usize {
+        self.modules.len()
     }
 
     /// A problem in one line, as `team/reviewer.keela:3:8: ...`.

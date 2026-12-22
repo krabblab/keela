@@ -1,0 +1,10 @@
+use other.b
+
+const a = b
+
+// other.keela
+pub const b = """
+  One {1 + 2}
+
+    Two
+  """

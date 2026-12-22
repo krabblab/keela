@@ -4,6 +4,9 @@
 #[allow(dead_code, reason = "other tests show where an example stands")]
 mod examples;
 
+#[path = "../../keela-fuzz/targets/promises.rs"]
+mod promises;
+
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::time::{Duration, Instant};
@@ -35,6 +38,107 @@ fn an_example_without_one_of_its_characters_never_ends_in_a_panic() {
             for (index, c) in text.char_indices() {
                 errors(&format!("{}{}", &text[..index], &text[index + c.len_utf8()..]));
             }
+        }
+    }
+}
+
+/// Every example, and every text that once broke something.
+fn known() -> Vec<String> {
+    let language = std::fs::read_dir(handbook()).unwrap().map(|entry| entry.unwrap().path());
+    let seeds = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../keela-fuzz/seeds");
+
+    let mut texts: Vec<_> = language
+        .chain([handbook().join("../errors.md"), handbook().join("../commands.md")])
+        .flat_map(|page| fences(&page))
+        .filter(|fence| fence.info.starts_with("keela"))
+        .map(|fence| match fence.info.contains("statements") {
+            true => format!("fn main() {{\n{}}}\n", fence.text),
+            false => fence.text,
+        })
+        .chain(
+            std::fs::read_dir(seeds)
+                .unwrap()
+                .map(|seed| std::fs::read_to_string(seed.unwrap().path()).unwrap()),
+        )
+        .collect();
+
+    // A folder has no order of its own, and a failure has to happen again.
+    texts.sort();
+    texts
+}
+
+/// `make fuzz` searches longer, and by what it finds on the way.
+#[test]
+fn a_short_search_finds_nothing_that_breaks_keela() {
+    const PIECES: [&str; 20] = [
+        "\n",
+        "\n\n",
+        " ",
+        "// note\n",
+        ",",
+        "{",
+        "}",
+        "(",
+        ")",
+        "[",
+        "]",
+        "\"",
+        "\"\"\"\n",
+        "else",
+        "Red",
+        ".",
+        "<",
+        ">=",
+        "\u{301}",
+        "\r",
+    ];
+
+    let texts = known();
+    let mut state = 11_u64;
+
+    let mut pick = |count: usize| {
+        state =
+            state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+
+        (state >> 33) as usize % count.max(1)
+    };
+
+    for text in &texts {
+        promises::hold(text);
+    }
+
+    for _ in 0..12_000 {
+        let mut text: Vec<char> = texts[pick(texts.len())].chars().collect();
+
+        for _ in 0..=pick(4) {
+            let from = pick(text.len());
+            let to = (from + pick(12)).min(text.len());
+
+            match pick(4) {
+                0 => drop(text.drain(from..to)),
+                1 => drop(text.splice(from..from, PIECES[pick(PIECES.len())].chars())),
+
+                2 => {
+                    let copied = text[from..to].to_vec();
+                    let at = pick(text.len());
+
+                    text.splice(at..at, copied);
+                }
+
+                _ => {
+                    let other: Vec<_> = texts[pick(texts.len())].chars().collect();
+                    let start = pick(other.len());
+                    let end = (start + pick(40)).min(other.len());
+
+                    text.splice(from..to, other[start..end].iter().copied());
+                }
+            }
+        }
+
+        let text: String = text.into_iter().collect();
+
+        if std::panic::catch_unwind(|| promises::hold(&text)).is_err() {
+            panic!("this breaks Keela. Save it in keela-fuzz/seeds:\n{text}");
         }
     }
 }

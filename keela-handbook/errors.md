@@ -29,6 +29,17 @@ somebody else. The error names the cause.
 A project has too many files, or too much code in all of them. Split it into programs that work on
 their own.
 
+### K005
+
+A file cannot be written, because it or its folder is protected, or the disk is full. It is as it
+was.
+
+### K006
+
+The formatter made sure that a file still means the same, and it did not, so the file was left
+alone. That is a mistake of Keela. Please report it with the file on the [issues
+page](https://github.com/krabblab/keela/issues).
+
 ## Reading a File
 
 ### K101

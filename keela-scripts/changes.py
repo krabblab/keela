@@ -29,6 +29,13 @@ INERT_ROOT = {'LICENSE', 'NOTICE'}
 INERT_NAMES = {'README.md', 'AGENTS.md', 'AGENTS.reference.md', 'CHANGELOG.md'}
 
 
+# The examples of these pages run as tests of this package, and of the ones that depend on it.
+EXAMPLES = ('README.md', 'keela-handbook/commands.md', 'keela-handbook/errors.md',
+            'keela-handbook/language/')
+
+EXAMPLES_OWNER = 'keela-syntax'
+
+
 def inert(path):
     name = path.rsplit('/', 1)[-1]
 
@@ -53,6 +60,10 @@ def select(changed, members, dependencies):
     selected = set()
 
     for path in changed:
+        if path.startswith(EXAMPLES):
+            selected.add(EXAMPLES_OWNER)
+            continue
+
         if inert(path):
             continue
 

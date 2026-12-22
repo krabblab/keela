@@ -34,12 +34,22 @@ def select(*changed):
 class SelectTests(unittest.TestCase):
     def test_documentation_and_assets_need_no_code_checks(self):
         self.assertEqual(select(
-            'README.md',
+            'keela-host/README.md',
+            'keela-handbook/decisions/types.md',
             'ROADMAP.md',
             'LICENSE',
             'keela-assets/brand/svg/keela-mark-green.svg',
             'keela-host/AGENTS.md',
         ), [])
+
+    def test_pages_with_examples_run_them(self):
+        for path in (
+            'README.md',
+            'keela-handbook/errors.md',
+            'keela-handbook/language/types.md',
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(select(path), ['keela', 'keela-syntax', 'keela-types'])
 
     def test_a_package_selects_itself_and_its_dependents(self):
         self.assertEqual(select('keela-host/src/lib.rs'), ['keela', 'keela-host'])
@@ -61,7 +71,7 @@ class SelectTests(unittest.TestCase):
             'keela-scripts/coverage.sh',
         ):
             with self.subTest(path=path):
-                self.assertIsNone(select('README.md', path))
+                self.assertIsNone(select('ROADMAP.md', path))
 
     def test_a_directory_prefix_is_not_a_package(self):
         self.assertIsNone(changes.owner('keela-tools/src/main.rs', {'keela': 'keela'}))

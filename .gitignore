@@ -4,3 +4,6 @@ target/
 .env
 .env.*
 !.env.example
+keela-fuzz/Cargo.lock
+keela-fuzz/artifacts/
+keela-fuzz/corpus/

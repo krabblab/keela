@@ -55,6 +55,9 @@ codes! {
     FileName => "K002",
     FileUnreadable => "K003",
     ProjectTooLarge => "K004",
+    FileUnwritable => "K005",
+    /// The formatter would change what a file means.
+    Unformatted => "K006",
 
     // Reading a file.
     Unexpected => "K101",
