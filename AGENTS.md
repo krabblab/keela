@@ -16,6 +16,7 @@ anywhere, and scripts the work agents do. The language itself is not built yet:
 | `keela-target/` | The protocol for target plugins, without vendor names |
 | `keela-scripts/` | Checks that the Makefile and CI run |
 | `keela-assets/` | Brand files |
+| `keela-handbook/` | How Keela is built, and the record of each decision |
 
 A crate depends only on crates earlier in the path from source to program: syntax, types, then
 compiler. The compiler also takes the engine's settings from the host, because native code loads

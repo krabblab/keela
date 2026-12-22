@@ -66,6 +66,7 @@ plan first. Keela hands work to agents and is never an agent itself.
 
 - [Roadmap](ROADMAP.md): the product and language contracts, and what each release delivers
 - [Design](DESIGN.md): the logo, colors, type, and brand rules
+- [Handbook](keela-handbook/README.md): how Keela is built, and the decisions behind it
 - [Contributing](CONTRIBUTING.md): how changes are made
 - [Agent guidance](AGENTS.md): rules for coding agents working in this repository
 
