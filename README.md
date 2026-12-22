@@ -1,5 +1,7 @@
 # Keela
 
+![Keela: the language to define, script and share AI agents](keela-assets/brand/png/keela-social-preview-light-1280x640.png)
+
 `A little claw with big plans.`
 
 Keela is a small, typed language for agents. Use it to define agents and their setups, keep
@@ -58,6 +60,7 @@ plan first. Keela hands work to agents and is never an agent itself.
 ## Documentation
 
 - [Roadmap](ROADMAP.md): the product and language contracts, and what each release delivers
+- [Design](DESIGN.md): the logo, colors, type, and brand rules
 - [Contributing](CONTRIBUTING.md): how changes are made
 - [Agent guidance](AGENTS.md): rules for coding agents working in this repository
 

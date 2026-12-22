@@ -29,8 +29,7 @@ version needs fixes while the next one is being built.
 - Keep the core free of vendor names. Behavior for one agent belongs in its target plugin.
 - Change the grammar, specification, examples, and tests together.
 - Follow Krabb's [COPYWRITING.md](https://github.com/krabblab/krabb/blob/main/COPYWRITING.md)
-  for text people read, and its
-  [DESIGN.md](https://github.com/krabblab/krabb/blob/main/DESIGN.md) for the shared brand.
+  for text people read, and this repository's [DESIGN.md](DESIGN.md) for the brand.
 - Write everything in the repository in English.
 - Use one precise word for names when possible, and no vague utility modules.
 - Comment only to explain a reason the code cannot show.
