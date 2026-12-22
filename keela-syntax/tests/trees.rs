@@ -476,6 +476,8 @@ fn a_large_file_takes_no_more_time_for_each_byte() {
             format!("const x = [\n{}]", "\"\"\"\n\u{c}\"\"\"\n\"\"\",\n".repeat(80_000)),
         ),
         ("braces in a string", format!("const x = \"{{{}", "{".repeat(400_000))),
+        ("types", "const x:A<B>=1\n".repeat(80_000)),
+        ("parentheses", "(".repeat(200_000) + &"\nreturn".repeat(200_000)),
         ("interpolations", format!("const x = \"{}\"", "{a}".repeat(150_000))),
     ] {
         let started = std::time::Instant::now();
@@ -490,9 +492,21 @@ fn a_large_file_takes_no_more_time_for_each_byte() {
 
 #[test]
 fn a_file_with_too_much_code_is_refused() {
-    let errors = read(&"a ".repeat(600_000)).errors;
+    // The limit is met by a word, by a piece of a string, and before a brace inside of one.
+    for text in [
+        "a ".repeat(600_000),
+        format!("const x = [-a,{}]", "\"abc\",".repeat(125_100)),
+        format!("{}\"{{\n{}", "a\n".repeat(499_997), "a\n".repeat(1_000_000)),
+    ] {
+        let errors = read(&text).errors;
 
-    assert!(errors.iter().any(|error| error.message.contains("too much code")), "{errors:?}");
+        let last = errors.last().map(|error| error.message.as_str());
+
+        // Nothing is said about what comes after the limit.
+
+        assert_eq!(last, Some("this file holds too much code"), "{errors:?}");
+        assert!(errors.len() <= 2, "{errors:?}");
+    }
 }
 
 #[test]
@@ -528,4 +542,17 @@ fn any_mix_of_words_and_symbols_is_read_without_a_panic() {
             assert!(text.get(error.span.start..error.span.end).is_some(), "{text:?}: {error:?}");
         }
     }
+}
+
+#[test]
+fn a_forgotten_parenthesis_ends_with_its_block() {
+    let text = "agent a {\n  tools = [\n    read\n}\n\nagent b { c = 1 }\nconst y = 2";
+    let parsed = read(text);
+
+    assert_eq!(parsed.errors.len(), 1, "{:?}", parsed.errors);
+    assert_eq!(parsed.file.items.len(), 3);
+
+    let parsed = read("fn a() {\n  print(\n}\n\nfn b() {}");
+
+    assert_eq!(parsed.errors.len(), 1, "{:?}", parsed.errors);
 }

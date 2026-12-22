@@ -56,9 +56,7 @@ impl Parser {
             TokenKind::Keyword(Keyword::Record) => ItemKind::Record(self.record()?),
             TokenKind::Keyword(Keyword::Enum) => ItemKind::Enum(self.choices()?),
 
-            TokenKind::Name(_) if self.begins_block() || self.begins_misnamed_block() => {
-                ItemKind::Block(self.block()?)
-            }
+            TokenKind::Name(_) if self.begins_block() => ItemKind::Block(self.block()?),
 
             TokenKind::Keyword(Keyword::Use) => {
                 let error = SyntaxError::new(start, "`pub` cannot stand before `use`");
@@ -161,13 +159,6 @@ impl Parser {
         self.is_after(1, Symbol::OpenBrace) || self.begins_labeled_block()
     }
 
-    /// Two words in a row at the top of a file can only be a block whose name is wrong.
-    fn begins_misnamed_block(&self) -> bool {
-        let label = self.token_after(1);
-
-        !label.starts_line && matches!(label.kind, TokenKind::Name(_) | TokenKind::TypeName(_))
-    }
-
     pub(super) fn begins_labeled_block(&self) -> bool {
         let label = self.token_after(1);
 
@@ -176,7 +167,10 @@ impl Parser {
         }
 
         match label.kind {
-            TokenKind::Name(_) => self.is_after(2, Symbol::OpenBrace),
+            // `Reviewer {` and `code-reviewer {` begin one too, whose name is wrong.
+            TokenKind::Name(_) | TokenKind::TypeName(_) => {
+                self.is_after(2, Symbol::OpenBrace) || self.is_after(2, Symbol::Minus)
+            }
 
             TokenKind::TextStart => {
                 let mut inside = 0_usize;

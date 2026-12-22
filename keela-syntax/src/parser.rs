@@ -319,19 +319,16 @@ impl Parser {
     /// Continues after an error in what began at a token: on the next line that is outside of
     /// everything it opened. A forgotten parenthesis is given up at the next statement.
     fn recover(&mut self, start: usize) {
-        let mut open = Vec::new();
+        let mut open = Open::default();
 
         for index in start..self.at {
-            self.follow(&mut open, index);
+            open.follow(index, &self.tokens[index]);
         }
 
         // In `tools = [read` before the next line, the bracket is what was forgotten. One that
         // ends its line has its items below, and then the mistake is among them.
         if self.token().starts_line {
-            while open.last().is_some_and(|index| !self.is_brace(*index) && !self.ends_line(*index))
-            {
-                open.pop();
-            }
+            open.forget_while(|index| !self.ends_line(index));
         }
 
         loop {
@@ -344,12 +341,11 @@ impl Parser {
 
             let done = match token.kind {
                 TokenKind::End => true,
-                // It closes what is around the mistake.
-                TokenKind::Symbol(Symbol::CloseBrace) => open.is_empty(),
+                // It closes what is around the mistake, whatever parentheses were forgotten.
+                TokenKind::Symbol(Symbol::CloseBrace) => open.braces == 0,
 
                 _ => {
-                    let outside = open.is_empty()
-                        || certain && !open.iter().any(|index| self.is_brace(*index));
+                    let outside = open.found.is_empty() || certain && open.braces == 0;
 
                     let next = self.at > start && outside;
 
@@ -361,56 +357,9 @@ impl Parser {
                 return;
             }
 
-            self.follow(&mut open, self.at);
+            open.follow(self.at, token);
             self.at += 1;
         }
-    }
-
-    /// Keeps track of the tokens that opened something.
-    fn follow(&self, open: &mut Vec<usize>, index: usize) {
-        use Symbol as Is;
-        use TokenKind::{InterpolationEnd, InterpolationStart, Symbol as Sign};
-
-        let token = &self.tokens[index];
-
-        let opens =
-            [Sign(Is::OpenBrace), Sign(Is::OpenParen), Sign(Is::OpenBracket), InterpolationStart];
-
-        let closes =
-            [Sign(Is::CloseBrace), Sign(Is::CloseParen), Sign(Is::CloseBracket), InterpolationEnd];
-
-        if opens.contains(&token.kind) {
-            open.push(index);
-        } else if closes.contains(&token.kind) {
-            open.pop();
-        } else if token.never_came() {
-            // The string swallowed the rest of its line, with what would have closed these.
-            while open.last().is_some_and(|index| !self.is_brace(*index)) {
-                open.pop();
-            }
-        }
-    }
-
-    /// In `List<Int>=` the last two symbols only look like one.
-    fn split_greater_equal(&mut self) {
-        if !self.is(Symbol::GreaterEqual) {
-            return;
-        }
-
-        let Span { start, end } = self.token().span;
-
-        let token = |symbol, start, end| Token {
-            kind: TokenKind::Symbol(symbol),
-            span: Span::new(start, end),
-            starts_line: false,
-        };
-
-        self.tokens[self.at] = token(Symbol::Greater, start, start + 1);
-        self.tokens.insert(self.at + 1, token(Symbol::Equal, start + 1, end));
-    }
-
-    fn is_brace(&self, index: usize) -> bool {
-        self.tokens[index].kind == TokenKind::Symbol(Symbol::OpenBrace)
     }
 
     fn ends_line(&self, index: usize) -> bool {
@@ -503,21 +452,113 @@ impl Parser {
         let name = self.type_name()?;
         let start = name.span;
 
-        let mut arguments = Vec::new();
-
         if self.same_line() && self.eat(Symbol::Less) {
             if self.is(Symbol::Greater) {
                 return Err(self.expected("a type"));
             }
 
-            arguments = self.separated(Symbol::Greater, |parser| {
-                let argument = parser.type_of()?;
-                parser.split_greater_equal();
+            let (found, end) = self.with_lines(false, Self::type_arguments)?;
 
-                Ok(argument)
-            })?;
+            return Ok(Type { name, arguments: found, span: start.to(end) });
         }
 
-        Ok(Type { name, arguments, span: self.since(start) })
+        Ok(Type { name, arguments: Vec::new(), span: start })
+    }
+
+    /// Reads types up to the closing `>`, and tells where that is.
+    fn type_arguments(&mut self) -> Result<(Vec<Type>, Span)> {
+        let mut found = Vec::new();
+
+        loop {
+            found.push(self.deeper(Self::type_of)?);
+
+            let span = self.token().span;
+
+            // In `List<Int>=` the last two symbols only look like one. Its `=` is still to read.
+            if self.is(Symbol::GreaterEqual) {
+                self.tokens[self.at] = Token {
+                    kind: TokenKind::Symbol(Symbol::Equal),
+                    span: Span::new(span.start + 1, span.end),
+                    starts_line: false,
+                };
+
+                return Ok((found, Span::new(span.start, span.start + 1)));
+            }
+
+            let comma = self.eat(Symbol::Comma);
+            let span = self.token().span;
+
+            if self.eat(Symbol::Greater) {
+                return Ok((found, span));
+            }
+
+            if !comma {
+                return Err(self.expected("`,` or `>`"));
+            }
+        }
+    }
+}
+
+/// What a mistake opened and did not close yet.
+#[derive(Default)]
+struct Open {
+    /// Where each one stands, and what closes it.
+    found: Vec<(usize, TokenKind)>,
+    braces: usize,
+}
+
+impl Open {
+    fn follow(&mut self, index: usize, token: &Token) {
+        let brace = TokenKind::Symbol(Symbol::CloseBrace);
+
+        let closing = match token.kind {
+            TokenKind::Symbol(Symbol::OpenBrace) => brace.clone(),
+            TokenKind::Symbol(Symbol::OpenParen) => TokenKind::Symbol(Symbol::CloseParen),
+            TokenKind::Symbol(Symbol::OpenBracket) => TokenKind::Symbol(Symbol::CloseBracket),
+            TokenKind::InterpolationStart => TokenKind::InterpolationEnd,
+
+            TokenKind::Symbol(Symbol::CloseParen | Symbol::CloseBracket) => {
+                self.close(&token.kind);
+
+                return;
+            }
+
+            // It also ends the parentheses inside, which someone forgot.
+            TokenKind::Symbol(Symbol::CloseBrace) | TokenKind::InterpolationEnd => {
+                self.forget_while(|_| true);
+                self.close(&token.kind);
+
+                return;
+            }
+
+            // The string swallowed the rest of its line, with what would have closed these.
+            _ if token.never_came() => {
+                self.forget_while(|_| true);
+
+                return;
+            }
+
+            _ => return,
+        };
+
+        self.braces += usize::from(closing == brace);
+        self.found.push((index, closing));
+    }
+
+    fn close(&mut self, kind: &TokenKind) {
+        if self.found.pop_if(|(_, closing)| closing == kind).is_some() {
+            self.braces -= usize::from(*kind == TokenKind::Symbol(Symbol::CloseBrace));
+        }
+    }
+
+    /// Gives up the innermost parentheses and brackets that fit.
+    fn forget_while(&mut self, fits: impl Fn(usize) -> bool) {
+        let parentheses = [Symbol::CloseParen, Symbol::CloseBracket].map(TokenKind::Symbol);
+
+        while self
+            .found
+            .pop_if(|(index, kind)| parentheses.contains(kind) && fits(*index))
+            .is_some()
+        {}
     }
 }

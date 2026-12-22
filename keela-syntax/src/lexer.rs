@@ -30,6 +30,7 @@ pub fn lex(source: &Source) -> Lexed {
         at: 0,
         starts_line: true,
         open: Vec::new(),
+        stopped: false,
         out: Lexed { tokens: Vec::new(), comments: Vec::new(), errors: Vec::new() },
     };
 
@@ -60,6 +61,8 @@ struct Lexer<'a> {
     starts_line: bool,
     /// From the outermost one. There are never more than `MAX_TEXT_DEPTH`.
     open: Vec<Interpolation>,
+    /// Whether the file has too much code or too many errors, so the rest is not looked at.
+    stopped: bool,
     out: Lexed,
 }
 
@@ -70,7 +73,9 @@ impl Lexer<'_> {
             self.at = '\u{feff}'.len_utf8();
         }
 
-        while let Some(next) = self.peek() {
+        while !self.stopped
+            && let Some(next) = self.peek()
+        {
             let start = self.at;
 
             match next {
@@ -102,6 +107,14 @@ impl Lexer<'_> {
 
         let end = self.text.len();
 
+        self.at = end;
+
+        // Half of a file would only bring errors about where it was cut.
+        if self.out.tokens.len() == MAX_TOKENS {
+            self.out.tokens.clear();
+            self.open.clear();
+        }
+
         self.leave_text(end, |_| true);
         self.push(TokenKind::End, end);
     }
@@ -127,15 +140,19 @@ impl Lexer<'_> {
     }
 
     fn push(&mut self, kind: TokenKind, start: usize) {
-        if self.out.tokens.len() == MAX_TOKENS {
-            let error =
-                SyntaxError::new(Span::new(start, self.at), "this file holds too much code");
-
-            self.at = self.text.len();
-            self.error(error.with_help("Split it into several files"));
-        }
-
         let span = Span::new(start, self.at);
+
+        if self.out.tokens.len() == MAX_TOKENS {
+            if !self.stopped {
+                self.stopped = true;
+
+                let error = SyntaxError::new(span, "this file holds too much code");
+
+                self.error(error.with_help("Split it into several files"));
+            }
+
+            return;
+        }
 
         self.out.tokens.push(Token { kind, span, starts_line: self.starts_line });
         self.starts_line = false;
@@ -146,7 +163,7 @@ impl Lexer<'_> {
 
         // A file with this many is not Keela at all, and each one takes memory.
         if self.out.errors.len() >= MAX_ERRORS {
-            self.at = self.text.len();
+            self.stopped = true;
         }
     }
 
@@ -400,6 +417,12 @@ impl Lexer<'_> {
 
         loop {
             let start = self.at;
+
+            if self.stopped {
+                self.push(TokenKind::TextEnd, start);
+
+                return;
+            }
 
             if self.rest().starts_with(closing) {
                 let own_line = !quote.long || self.closes_own_line();

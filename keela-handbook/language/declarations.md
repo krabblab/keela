@@ -210,6 +210,19 @@ agent code-reviewer { model = "fast" }
 
 ```keela fails
 agent reviewer {
+  mcp Linear { command = "linear" }
+}
+
+let rounds = 3
+```
+
+```text
+2:7: only types start with a capital letter, and `Linear` is the name of a block. Write `linear`
+5:1: expected a declaration, found `let`. Statements go inside `fn main() { ... }`
+```
+
+```keela fails
+agent reviewer {
   budget: 2.usd
   tools = [read
   time = 10.minutes
