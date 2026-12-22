@@ -53,13 +53,18 @@ impl Source {
         &self.text
     }
 
+    /// The line of a byte offset, counted from 1. It takes no longer on a very long line.
+    pub fn line_of(&self, offset: usize) -> usize {
+        self.line_starts.partition_point(|start| *start <= offset.min(self.text.len()))
+    }
+
     /// The position of a byte offset, with columns counted in characters rather than bytes.
     ///
     /// An offset past the end gives the end of the file, and one inside a character gives that
     /// character, so reporting an error can never fail itself.
     pub fn position(&self, offset: usize) -> Position {
         let offset = offset.min(self.text.len());
-        let index = self.line_starts.partition_point(|start| *start <= offset) - 1;
+        let index = self.line_of(offset) - 1;
         let line = &self.text[self.line_starts[index]..];
         let within = offset - self.line_starts[index];
 
@@ -103,6 +108,7 @@ mod tests {
         assert_eq!(source.position(0).to_string(), "1:1");
         assert_eq!(source.position(10).to_string(), "2:1");
         assert_eq!(source.position(bang).to_string(), "2:12");
+        assert_eq!(source.line_of(bang), 2);
     }
 
     #[test]

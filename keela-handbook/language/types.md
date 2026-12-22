@@ -7,12 +7,27 @@ Functions, records, and empty values name their types. Everywhere else the value
 
 ## Basic Types
 
-| Type | Holds | Can Do |
+| Type | Holds |
+| --- | --- |
+| `String` | Text |
+| `Int` | A whole number of 64 bits |
+| `Decimal` | A number with a fraction |
+| `Bool` | `true` or `false` |
+
+Their names, and `some`, `ok`, and `failed`, belong to the language. Nothing else can have them.
+
+| Call | Takes | Gives |
 | --- | --- | --- |
-| `String` | Text | `length` `contains` `starts_with` `ends_with` `split` `lines` `trim` `replace` `lower` `upper` `int` `decimal` |
-| `Int` | A whole number of 64 bits | `decimal` |
-| `Decimal` | A number with a fraction | `round` |
-| `Bool` | `true` or `false` | |
+| `text.length()` | | How many characters it has |
+| `text.contains(part)` `starts_with` `ends_with` | A `String` | A `Bool` |
+| `text.split(mark)` | A `String` | The `List<String>` between the marks |
+| `text.lines()` | | A `List<String>` |
+| `text.trim()` `lower` `upper` | | The changed `String` |
+| `text.replace(old, new)` | Two `String`s | The `String` with every `old` replaced |
+| `text.int()` | | An `Option<Int>`, which is `none` when it is no whole number |
+| `text.decimal()` | | An `Option<Decimal>` |
+| `count.decimal()` | | The `Int` as a `Decimal` |
+| `share.round()` | | The nearest `Int`, and the one further from zero for a half |
 
 ```keela
 const name = "keela"
@@ -31,7 +46,7 @@ const loud = name.uppercase()
 
 ```text
 1:22: expected a String, found an Int. Put it into a string, as in `"{...}"`
-2:20: expected an Int, found a String. Read a number from it with `.int()`
+2:20: expected an Int, found a String. Read a number from it, as in `.int() else 0`
 3:24: expected a Decimal, found an Int. Write `1.0`
 4:13: an Int goes from -9223372036854775808 to 9223372036854775807. Write a smaller number, or a Decimal with a dot
 5:19: a String has no function `uppercase`. Write `.upper()`
@@ -56,9 +71,9 @@ const both = 1 < "2"
 ```
 
 ```text
-1:18: expected an Int, found a Decimal. Turn it into one with `.round()`
+1:14: this multiplies an Int and a Decimal. Write `5.0`
 2:14: this adds numbers, and here is a String. Put strings together in one, as in `"{first}{second}"`
-3:18: expected an Int, found a String. Read a number from it with `.int()`
+3:18: this compares numbers, and here is a String. Read a number from it with `.int()` or `.decimal()`
 ```
 
 ## Values In Text
@@ -88,10 +103,28 @@ print("Hello {nmaes.length()}")
 All items of a list have one type, and so have all values of a map. The keys of a map are strings.
 Neither ever changes: what adds something gives a new one.
 
-| Type | Can Do |
-| --- | --- |
-| `List<T>` | `length` `get` `first` `last` `contains` `add` `concat` `reverse` `join` `filter` `find` `any` `all` `map` `fold` |
-| `Map<String, T>` | `length` `get` `has` `set` `remove` `keys` `values` |
+| Call | Takes | Gives |
+| --- | --- | --- |
+| `list.length()` | | How many items it has |
+| `list.get(place)` | An `Int`, where the first item is at 0 | An `Option<T>` |
+| `list.first()` `last` | | An `Option<T>` |
+| `list.contains(item)` | A `T` that can be compared | A `Bool` |
+| `list.add(item)` | A `T` | A list with one more at the end |
+| `list.concat(other)` | A `List<T>` | A list with the items of both |
+| `list.reverse()` | | The list from its end |
+| `list.join(mark)` | A `String` | The items of a `List<String>` as one `String` |
+| `list.filter(test)` | `item => Bool` | A list of those that pass |
+| `list.find(test)` | `item => Bool` | An `Option<T>` with the first that passes |
+| `list.any(test)` `all` | `item => Bool` | A `Bool` |
+| `list.map(change)` | `item => ...` | A list of what the function gives |
+| `list.fold(start, step)` | A start and `(sum, item) => ...` | What the last step gives, or the start |
+| `map.length()` | | How many entries it has |
+| `map.get(key)` | A `String` | An `Option<T>` |
+| `map.has(key)` | A `String` | A `Bool` |
+| `map.set(key, value)` | A `String` and a `T` | A map with that entry |
+| `map.remove(key)` | A `String` | A map without that entry |
+| `map.keys()` | | A `List<String>` |
+| `map.values()` | | A `List<T>` |
 
 ```keela statements
 const numbers = [3, 1, 2]
@@ -117,7 +150,7 @@ const first = [1, 2].first() + 1
 2:34: the key "docs" is there already. Remove one
 3:7: nothing shows the whole type of `nothing`. Write it, as in `nothing: List<String> = ...`
 4:18: the keys of a map are strings. Write `Map<String, String>`
-5:35: this returns nothing, and a value is expected. Put it on a line of its own
+5:35: this returns nothing, and a value is expected. Use a `for` loop
 6:15: this adds numbers, and here is an Option<Int>. Say what to use when it is missing, with `else`
 ```
 
@@ -153,7 +186,7 @@ const plain = Report
 ```
 
 ```text
-6:8: a `Endless` would hold another one without end. Let one of the fields be missing, as in `Option<Endless>`
+6:8: `Endless` would hold another one without end. Let one of the fields be missing, as in `Option<Endless>`
 8:15: this `Report` has no `title`. Add it, as in `title = ...`, or give it a default in the record
 9:24: a Report has no field `titel`. Did you mean `title`?
 9:49: expected a String, found an Int. Put it into a string, as in `"{...}"`
@@ -180,7 +213,7 @@ const careful = risk == "high"
 ```text
 1:24: `Risk` has the value `low` already. Remove one of them
 3:19: `Risk` has no value `hihg`. Did you mean `high`?
-4:25: this is a String, and what it is compared with a Risk. Compare two values of one type
+4:25: this is a String, and it is compared with a Risk. Compare two values of one type
 ```
 
 ## Comparing
@@ -277,7 +310,12 @@ fn main() {
 `main` it ends the program with the message. An error keeps its `message`, and the `place` in the
 source where it began.
 
-A result that nobody looks at is a mistake. `_ = ...` ignores one on purpose.
+A result that nobody looks at is a mistake, also when it has a name, is given to a function, or is in
+a list. `_ = ...` ignores one on purpose. Keela does not follow each item of a list: whoever asks for
+its length has looked at it.
+
+A record and a constant at the top of a file hold no failures, because what they hold is used far from
+where it was made. `?` cannot leave a `parallel for`, whose other rounds still run.
 
 ```keela rejected
 fn save(text: String) -> Result {
@@ -298,6 +336,13 @@ fn read() -> Result<String> {
 }
 
 const loaded = read()?
+const later = read()
+
+record Page { text: Result<String> }
+
+fn ignore(page: Result<String>) {
+  parallel for part in ["a", "b"] { save(part)? }
+}
 ```
 
 ```text
@@ -307,12 +352,17 @@ const loaded = read()?
 11:44: `?` cannot pass a failure out of a small function. Use a `for` loop, or handle the failure with `else`
 15:10: expected a Result<String>, found a String. Write it as `ok(...)`
 18:22: there is no function here that could pass a failure on. Handle it with `else`
+19:7: `later` can hold a failure, and it belongs to no function. Handle the failure here with `else`, or do this in a function
+21:21: a record holds no failure, and `text` could be one. Handle it first, and keep what came out of it, such as an Option or a message
+23:11: `page` can hold a failure, and nothing looks at it. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+24:47: `?` cannot leave a `parallel for`, whose other rounds still run. Handle the failure with `else`, or end the round with it and look at the list after
 ```
 
 ## Functions
 
 A function gets as many values as it names, and those with a default may be left out from the end.
-Every way through it ends with a `return` when it returns something.
+Every way through it ends with a `return` when it returns something. `main` returns nothing, or a
+`Result` without a value.
 
 ```keela
 fn greet(name: String, times: Int = 1) -> String {
@@ -345,9 +395,9 @@ const small = x => x + 1
 3:1: `first` can end here without returning its String. Add a `return`
 5:27: `name` needs a value, and one before it does not. Put the parameters with a default last
 6:10: `second` does not say that it returns something. Write its type, as in `fn second(...) -> Int`
-9:20: `first` takes 1 value, and this gives 0. Write it as in `first(String)`
+9:20: `first` takes 1 value, and this gives 0. Write it as in `first("...")`
 10:21: expected a String, found an Int. Put it into a string, as in `"{...}"`
-11:14: there is no `missing` here. Give it a value with `const missing = ...`, or bring it with `use`
+11:14: there is no `missing` here. Write it, as in `fn missing(...) { ... }`, or bring it with `use`
 12:15: nothing here says what `x` can be. Write a function with `fn`, or put this into a call such as `.map(...)`
 ```
 
@@ -388,7 +438,7 @@ fn count(numbers: List<Int>) -> Int {
 ```text
 4:9: `limit` is taken already, on line 1. Choose another name
 8:27: `total` never changes. Declare it with `var` instead of `const`
-9:36: `seen` cannot change in here, where several could do it at once. Give back a value, and collect the values outside
+9:36: `seen` cannot change inside of a small function or a `parallel for`. Give back a value, and collect the values outside
 11:3: `numbers` was given from outside and never changes. Copy it into a variable first, as in `var changed = numbers`
 12:3: `limit` never changes. Declare it with `var` instead of `const`
 13:3: there is no `sum` here. Declare it first, as in `var sum = ...`
@@ -474,13 +524,13 @@ fn describe(risk: Risk, found: Option<Bool>, count: Int) {
 6:9: this does not cover every Int. Add `_ => ...` for everything else
 6:37: nothing gets here, because the patterns before it fit all of this. Remove it, or move it up
 10:5: nothing gets here, because the patterns before it fit all of this. Remove it, or move it up
-13:17: this fits a String, and the value is an Int. Use a name to fit any value
+13:17: this fits a String, and the value is an Int. Write a whole number, as in `1`
 ```
 
 ## Any
 
 `Any` is a value whose type is not known, and the only way around the checks. It has to be written,
-and it has no use until `as` has found out what it is, which can fail.
+and it has no use until `as` has found out what it is, which can fail. Two of them are not compared.
 
 ```keela
 record Report { title: String }
@@ -501,7 +551,7 @@ fn title_of(answer: Any) -> String {
 ```
 
 ```text
-2:16: `as` finds out what an Any is, and this is a String. Read what is in it first
+2:16: `as` finds out what an Any is, and this is a String. Remove the `as`
 4:17: an Any has no field `title`. Check what it is first, with `as`
 ```
 
@@ -545,8 +595,8 @@ fn main() {
 
 ## Order And Circles
 
-Declarations can stand in any order. Functions may call each other in a circle. A constant cannot
-need itself, not even through a function.
+Declarations can stand in any order. Functions may call each other in a circle. A constant or a default
+cannot need itself, not even through a function.
 
 ```keela
 const second = first + 1
@@ -561,10 +611,14 @@ const first = second + 1
 const second = third()
 
 fn third() -> Int { return first }
+
+fn fourth(count: Int = fifth()) -> Int { return count }
+fn fifth() -> Int { return fourth() }
 ```
 
 ```text
 1:7: `first` needs itself to get a value, through `second` and `third`. Give one of them a value of its own
+6:4: a default of `fourth` needs itself to get a value, through `fifth`. Give one of them a value of its own
 ```
 
 ## Limits

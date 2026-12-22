@@ -14,6 +14,9 @@ pub const MAX_ERRORS: usize = 100;
 /// file takes far more memory than its source, and this bounds it.
 const MAX_TOKENS: usize = 500_000;
 
+/// How long a name can be. Errors repeat names, so this also bounds every message.
+const MAX_NAME: usize = 100;
+
 /// The tokens of a file. The last one is always the end, and every error has a place.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lexed {
@@ -185,7 +188,7 @@ impl Lexer<'_> {
         let error = if !word.is_ascii() {
             let error = Diagnostic::new(
                 Span::new(start, self.at),
-                format!("`{word}` has letters that names do not use"),
+                format!("`{}` has letters that names do not use", shortened(word)),
             );
 
             Some(error.with_help("Write it with the letters a to z, digits, and `_`"))
@@ -193,6 +196,13 @@ impl Lexer<'_> {
             let error = Diagnostic::new(Span::new(start, self.at), "a name starts with a letter");
 
             Some(error.with_help("Leave out the `_` in front"))
+        } else if word.len() > MAX_NAME {
+            let error = Diagnostic::new(
+                Span::new(start, self.at),
+                format!("a name has at most {MAX_NAME} letters, and this one has {}", word.len()),
+            );
+
+            Some(error.with_help("Choose a shorter one"))
         } else {
             None
         };
@@ -621,4 +631,15 @@ impl Lexer<'_> {
         self.at += 1 + length + usize::from(closed);
         found.filter(|_| closed)
     }
+}
+
+/// The start of a word that could be as long as its file.
+fn shortened(word: &str) -> String {
+    let mut shown: String = word.chars().take(MAX_NAME).collect();
+
+    if shown.len() < word.len() {
+        shown += "...";
+    }
+
+    shown
 }

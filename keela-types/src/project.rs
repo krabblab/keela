@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{self, Read};
+use std::io::{ErrorKind, Read};
 use std::path::{Component, Path, PathBuf};
 
 use keela_syntax::tree::{File, ItemKind, Name};
@@ -14,28 +14,74 @@ use crate::graph;
 /// read is bounded.
 pub const MAX_FILES: usize = 1_000;
 
-/// How large all files of a project can be together.
-pub const MAX_PROJECT_BYTES: usize = 32 * 1024 * 1024;
+/// How large all files of a project can be together. Their trees take about eighty times as much
+/// memory in the worst case.
+pub const MAX_PROJECT_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProjectError {
     #[error("there is no file {0}")]
     Missing(String),
 
-    #[error("the name of a Keela file is a name with `.keela` after it, unlike {0}")]
+    #[error(
+        "{0} is no name for a Keela file. It starts with a small letter, has only letters, digits, \
+         and `_`, and ends with `.keela`"
+    )]
     Name(String),
 
-    #[error("{name} cannot be read: {cause}")]
-    Unreadable { name: String, cause: String },
-
-    #[error(transparent)]
-    Source(#[from] SourceError),
+    #[error("{name} cannot be read: {cause}. {}", cause.help())]
+    Unreadable { name: String, cause: ReadError },
 
     #[error("the project has more than {MAX_FILES} files")]
     TooManyFiles,
 
     #[error("the project is larger than {MAX_PROJECT_BYTES} bytes")]
     TooLarge,
+}
+
+/// Why a file that is there cannot be read. What the system says about it differs between
+/// machines, so it is left out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ReadError {
+    #[error("a link leads out of the project")]
+    Outside,
+
+    #[error("it is not a file")]
+    NotAFile,
+
+    #[error("it is not text")]
+    NotText,
+
+    #[error("it is larger than {MAX_SOURCE_BYTES} bytes")]
+    TooLarge,
+
+    #[error("you may not open it")]
+    Denied,
+
+    #[error("the system could not open it")]
+    Failed,
+}
+
+impl ReadError {
+    pub fn help(self) -> &'static str {
+        match self {
+            Self::Outside => "Put a copy of the file into the project",
+            Self::NotAFile => "Rename what is there, or write the file",
+            Self::NotText => "Save it as UTF-8",
+            Self::TooLarge => "Split it into smaller files",
+            Self::Denied => "Change its permissions",
+            Self::Failed => "Look whether an editor can open it",
+        }
+    }
+}
+
+impl From<std::io::Error> for ReadError {
+    fn from(error: std::io::Error) -> Self {
+        match error.kind() {
+            ErrorKind::PermissionDenied => Self::Denied,
+            _ => Self::Failed,
+        }
+    }
 }
 
 /// Where the text of a project comes from.
@@ -45,7 +91,7 @@ pub trait Files {
     /// # Errors
     ///
     /// Says why a file that is there cannot be read.
-    fn read(&self, path: &[&str]) -> io::Result<Option<String>>;
+    fn read(&self, path: &[&str]) -> Result<Option<String>, ReadError>;
 }
 
 /// The files of a project on this machine.
@@ -59,32 +105,29 @@ impl Folder {
     /// # Errors
     ///
     /// Fails when the folder is not there.
-    pub fn new(root: &Path) -> io::Result<Self> {
+    pub fn new(root: &Path) -> std::io::Result<Self> {
         Ok(Self { root: root.canonicalize()? })
     }
 }
 
 impl Files for Folder {
-    fn read(&self, path: &[&str]) -> io::Result<Option<String>> {
+    fn read(&self, path: &[&str]) -> Result<Option<String>, ReadError> {
         let wanted = path.iter().collect::<PathBuf>().with_extension("keela");
 
         let found = match self.root.join(&wanted).canonicalize() {
             Ok(found) => found,
 
             Err(error)
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-                ) =>
+                if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) =>
             {
                 return Ok(None);
             }
 
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.into()),
         };
 
         let Ok(inside) = found.strip_prefix(&self.root) else {
-            return Err(io::Error::other("a link leads out of the project"));
+            return Err(ReadError::Outside);
         };
 
         // Some systems find `Team/a.keela` for `team/a.keela`. Others would not, and a project has
@@ -93,16 +136,21 @@ impl Files for Folder {
             return Ok(None);
         }
 
-        let mut text = String::new();
-        let limit = MAX_SOURCE_BYTES as u64 + 1;
-
+        // Opening something else, such as a pipe, could wait forever.
         if !found.metadata()?.is_file() {
-            return Err(io::Error::other("it is not a file"));
+            return Err(ReadError::NotAFile);
         }
 
-        fs::File::open(found)?.take(limit).read_to_string(&mut text)?;
+        let mut bytes = Vec::new();
 
-        Ok(Some(text))
+        // One byte more shows that there is more, and a character could be cut there.
+        fs::File::open(found)?.take(MAX_SOURCE_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+
+        if bytes.len() > MAX_SOURCE_BYTES {
+            return Err(ReadError::TooLarge);
+        }
+
+        String::from_utf8(bytes).map(Some).map_err(|_| ReadError::NotText)
     }
 }
 
@@ -119,7 +167,7 @@ fn same_but_for_case(a: &Path, b: &Path) -> bool {
 
 /// Files that are only in memory, by the path that an import would use, such as `team.reviewer`.
 impl Files for HashMap<String, String> {
-    fn read(&self, path: &[&str]) -> io::Result<Option<String>> {
+    fn read(&self, path: &[&str]) -> Result<Option<String>, ReadError> {
         Ok(self.get(&path.join(".")).cloned())
     }
 }
@@ -160,20 +208,26 @@ impl Project {
     ///
     /// # Errors
     ///
-    /// Fails when a file cannot be read, or when the project is too large. A mistake in the source
-    /// is no failure here: [`check`](crate::check) reports it with all the others.
+    /// Fails when the first file cannot be read, or when the project is too large. A mistake in the
+    /// source and an import that cannot be read are no failures here: [`check`](crate::check)
+    /// reports them with all the others.
     pub fn load(files: &impl Files, entry: &str) -> Result<Self, ProjectError> {
         let mut loader = Loader { files, known: HashMap::new(), modules: Vec::new(), bytes: 0 };
         let mut problems = Vec::new();
 
-        if loader.find(&[entry])?.is_none() {
-            return Err(ProjectError::Missing(format!("{entry}.keela")));
+        let name = format!("{entry}.keela");
+
+        match loader.find(&[entry])? {
+            Ok(Some(_)) => {}
+            Ok(None) => return Err(ProjectError::Missing(name)),
+            Err(cause) => return Err(ProjectError::Unreadable { name, cause }),
         }
 
         let mut at = 0;
 
-        // Reading an import adds the file it names to the end.
-        while at < loader.modules.len() {
+        // Reading an import adds the file it names to the end. Nobody would see more errors than
+        // these, and each one takes memory.
+        while at < loader.modules.len() && problems.len() < MAX_ERRORS {
             loader.imports(at, &mut problems)?;
             at += 1;
         }
@@ -217,7 +271,10 @@ impl Project {
 
     /// A problem in one line, as `team/reviewer.keela:3:8: ...`.
     pub fn describe(&self, problem: &Problem) -> String {
-        problem.diagnostic.describe(&self.modules[problem.file].source)
+        match self.source(problem.file) {
+            Some(source) => problem.diagnostic.describe(source),
+            None => problem.diagnostic.message.clone(),
+        }
     }
 
     fn sort(&mut self) {
@@ -235,7 +292,7 @@ impl Project {
 
         for group in graph::groups(&edges) {
             if graph::is_cycle(&group, &edges) {
-                let way = graph::way_around(&group, &edges);
+                let way = graph::way_around(group[0], &group, &edges);
 
                 self.report_cycle(&way);
             }
@@ -287,35 +344,37 @@ fn is_name(text: &str) -> bool {
         && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// The file that a path leads to, if there is one.
+type Found = Result<Option<usize>, ReadError>;
+
 struct Loader<'f, F> {
     files: &'f F,
-    /// Every path that was looked for, and its file if there is one.
-    known: HashMap<String, Option<usize>>,
+    /// What came of every path that was looked for.
+    known: HashMap<String, Found>,
     modules: Vec<Module>,
     bytes: usize,
 }
 
 impl<F: Files> Loader<'_, F> {
-    fn find(&mut self, path: &[&str]) -> Result<Option<usize>, ProjectError> {
+    fn find(&mut self, path: &[&str]) -> Result<Found, ProjectError> {
         let key = path.join(".");
 
         if let Some(known) = self.known.get(&key) {
             return Ok(*known);
         }
 
-        let name = format!("{}.keela", path.join("/"));
-
-        let text = self.files.read(path).map_err(|error| ProjectError::Unreadable {
-            name: name.clone(),
-            cause: error.to_string(),
-        })?;
-
-        let Some(text) = text else {
-            self.known.insert(key, None);
-
-            return Ok(None);
+        let found = match self.files.read(path) {
+            Ok(Some(text)) => self.add(format!("{}.keela", path.join("/")), text)?,
+            Ok(None) => Ok(None),
+            Err(cause) => Err(cause),
         };
 
+        self.known.insert(key, found);
+
+        Ok(found)
+    }
+
+    fn add(&mut self, name: String, text: String) -> Result<Found, ProjectError> {
         self.bytes += text.len();
 
         if self.bytes > MAX_PROJECT_BYTES {
@@ -326,13 +385,14 @@ impl<F: Files> Loader<'_, F> {
             return Err(ProjectError::TooManyFiles);
         }
 
-        let index = self.modules.len();
-        let source = Source::new(name, text)?;
+        let source = match Source::new(name, text) {
+            Ok(source) => source,
+            Err(SourceError::TooLarge { .. }) => return Ok(Err(ReadError::TooLarge)),
+        };
 
         self.modules.push(Module { source, file: File::default(), imports: Vec::new() });
-        self.known.insert(key, Some(index));
 
-        Ok(Some(index))
+        Ok(Ok(Some(self.modules.len() - 1)))
     }
 
     /// Parses a file and finds the ones it names.
@@ -345,6 +405,10 @@ impl<F: Files> Loader<'_, F> {
         for (item, path) in parsed.file.items.iter().enumerate().filter_map(|(index, item)| {
             if let ItemKind::Use(path) = &item.kind { Some((index, path)) } else { None }
         }) {
+            if problems.len() >= MAX_ERRORS {
+                break;
+            }
+
             match self.import(path)? {
                 Ok(import) => self.modules[at].imports.push((item, import)),
                 Err(diagnostic) => problems.push(Problem { file: at, diagnostic }),
@@ -362,9 +426,22 @@ impl<F: Files> Loader<'_, F> {
         let is_type = last.text.starts_with(|c: char| c.is_ascii_uppercase());
         let span = path[0].span.to(last.span);
 
-        let file = if is_type { None } else { self.find(&names)? };
+        let file = if is_type { Ok(None) } else { self.find(&names)? };
 
-        let around = if folders.is_empty() { None } else { self.find(&names[..folders.len()])? };
+        let around =
+            if folders.is_empty() { Ok(None) } else { self.find(&names[..folders.len()])? };
+
+        let unreadable = |names: &[&str], cause: ReadError| {
+            let message = format!("`{}.keela` cannot be read: {cause}", names.join("/"));
+
+            Ok(Err(Diagnostic::new(span, message).with_help(cause.help())))
+        };
+
+        let (file, around) = match (file, around) {
+            (Err(cause), _) => return unreadable(&names, cause),
+            (_, Err(cause)) => return unreadable(&names[..folders.len()], cause),
+            (Ok(file), Ok(around)) => (file, around),
+        };
 
         Ok(match (file, around) {
             // The file wins only when it is alone: whoever reads the line cannot see which it is.

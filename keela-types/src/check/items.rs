@@ -6,13 +6,14 @@ use std::rc::Rc;
 use keela_syntax::tree::{self, ItemKind, Label, Name, Slot};
 
 use super::bodies::Frame;
+use super::mentions::defaults_of;
 use super::{Checker, Enum, Field, Known, MAX_PARAMETERS, Meaning, Record, item_name, kind_of};
 use crate::graph;
 use crate::project::{Import, all};
 use crate::types::{Id, Kind, Signature, Type};
 
 /// Types that are always there.
-const SIMPLE: [(&str, Type); 11] = [
+const SIMPLE: [(&str, Type); 10] = [
     ("Bool", Type::Bool),
     ("Int", Type::Int),
     ("Decimal", Type::Decimal),
@@ -23,8 +24,6 @@ const SIMPLE: [(&str, Type); 11] = [
     ("Skill", Type::Block(Kind::Skill)),
     ("Hook", Type::Block(Kind::Hook)),
     ("Mcp", Type::Block(Kind::Mcp)),
-    // It can also take a type.
-    ("Result", Type::Invalid),
 ];
 
 /// Types that take another one.
@@ -47,9 +46,9 @@ impl<'p> Checker<'p> {
             let id = Id { file: self.file, item };
 
             if let ItemKind::Use(_) = declared.kind {
-                if let Some(meaning) = self.imported(item) {
-                    self.name_item(name, meaning);
-                }
+                let meaning = self.imported(item).unwrap_or(Meaning::Unknown);
+
+                self.name_item(name, meaning);
             } else {
                 self.name_item(name, Meaning::Item(id));
             }
@@ -81,10 +80,7 @@ impl<'p> Checker<'p> {
             return self.report_maker(name);
         }
 
-        let is_type = SIMPLE.iter().any(|(simple, _)| *simple == name.text)
-            || HOLDERS.contains(&name.text.as_str());
-
-        if is_type {
+        if is_of_language(&name.text) {
             return self.report(
                 name.span,
                 format!("`{}` is a type of the language", name.text),
@@ -206,67 +202,30 @@ impl<'p> Checker<'p> {
             })
             .collect();
 
-        let position: HashMap<_, _> =
+        let names: Vec<_> = records.iter().map(|(_, record)| &record.name).collect();
+        let places: HashMap<_, _> =
             records.iter().enumerate().map(|(index, (item, _))| (*item, index)).collect();
 
         let mut fields: Vec<_> =
             records.iter().map(|(_, record)| self.fields(&record.name, &record.fields)).collect();
 
-        // One edge for each record that is anywhere in a field, and one when it is the field
-        // itself.
-        let here = self.file;
+        self.report_endless(&names, &fields, &places);
 
-        let edges = |fields: &Vec<Field>, whole: bool| -> Vec<usize> {
-            let types = fields.iter().map(|field| &field.of);
-
-            let named = types.filter_map(|of| {
-                let core = if whole { of } else { innermost(of) };
-
-                match core {
-                    Type::Record(id, _) if id.file == here => position.get(&id.item).copied(),
-                    _ => None,
-                }
-            });
-
-            named.collect()
-        };
-
-        let whole: Vec<_> = fields.iter().map(|fields| edges(fields, true)).collect();
-        let any: Vec<_> = fields.iter().map(|fields| edges(fields, false)).collect();
-
-        for group in graph::groups(&whole) {
-            if graph::is_cycle(&group, &whole) {
-                let way = graph::way_around(&group, &whole);
-                let name = &records[way[0]].1.name;
-
-                let through = if way.len() == 1 {
-                    String::new()
-                } else {
-                    let others = way[1..].iter().map(|index| records[*index].1.name.text.as_str());
-
-                    format!(", through {}", all(others))
-                };
-
-                self.report(
-                    name.span,
-                    format!("a `{}` would hold another one without end{through}", name.text),
-                    format!("Let one of the fields be missing, as in `Option<{}>`", name.text),
-                );
-            }
-        }
+        let edges: Vec<Vec<_>> = fields
+            .iter()
+            .map(|fields| {
+                fields.iter().filter_map(|field| self.record_in(&field.of, &places)).collect()
+            })
+            .collect();
 
         // Those that a record refers to come first. In a circle all of them share the answer.
-        for group in graph::groups(&any) {
+        for group in graph::groups(&edges) {
             let all_of = |test: fn(&Self, &Type) -> bool| {
                 group.iter().flat_map(|index| &fields[*index]).all(|field| {
-                    let inside_group = match innermost(&field.of) {
-                        Type::Record(id, _) if id.file == here => position
-                            .get(&id.item)
-                            .is_some_and(|index| group.binary_search(index).is_ok()),
-                        _ => false,
-                    };
+                    let inside = self.record_in(&field.of, &places);
 
-                    inside_group && !field.of.can_fail() || test(self, &field.of)
+                    inside.is_some_and(|index| group.binary_search(&index).is_ok())
+                        || test(self, &field.of)
                 })
             };
 
@@ -275,18 +234,63 @@ impl<'p> Checker<'p> {
 
             for index in group {
                 let fields = std::mem::take(&mut fields[index]);
+                let names = fields.iter().map(|field| field.name.clone());
+                let by_name = names.enumerate().map(|(index, name)| (name, index)).collect();
+                let needed = fields.iter().filter(|field| !field.has_default).count();
 
-                let by_name = fields
-                    .iter()
-                    .enumerate()
-                    .map(|(index, field)| (field.name.clone(), index))
-                    .collect();
-
-                let id = Id { file: here, item: records[index].0 };
-                let record = Record { fields, by_name, comparable, answerable };
+                let id = Id { file: self.file, item: records[index].0 };
+                let record = Record { fields, by_name, needed, comparable, answerable };
 
                 self.known.insert(id, Known::Record(Rc::new(record)));
             }
+        }
+    }
+
+    /// The record of this file that is somewhere in a type, by its place among the others.
+    fn record_in(&self, of: &Type, places: &HashMap<usize, usize>) -> Option<usize> {
+        match innermost(of) {
+            Type::Record(id, _) if id.file == self.file => places.get(&id.item).copied(),
+            _ => None,
+        }
+    }
+
+    /// Reports records that hold themselves as a whole, so that none could ever be made.
+    fn report_endless(
+        &mut self,
+        names: &[&Name],
+        fields: &[Vec<Field>],
+        places: &HashMap<usize, usize>,
+    ) {
+        let edges: Vec<Vec<_>> = fields
+            .iter()
+            .map(|fields| {
+                let whole = fields.iter().filter(|field| field.of.inside().is_none());
+
+                whole.filter_map(|field| self.record_in(&field.of, places)).collect()
+            })
+            .collect();
+
+        for group in graph::groups(&edges) {
+            if !graph::is_cycle(&group, &edges) {
+                continue;
+            }
+
+            let way = graph::way_around(group[0], &group, &edges);
+            let name = names[way[0]];
+
+            let through = if way.len() == 1 {
+                String::new()
+            } else {
+                let others = way[1..].iter().map(|index| names[*index].text.as_str());
+
+                format!(", through {}", all(others))
+            };
+
+            self.report(
+                name.span,
+                format!("`{}` would hold another one without end{through}", name.text),
+                format!("Let one of the fields be missing, as in `Option<{}>`", name.text),
+            );
         }
     }
 
@@ -305,9 +309,22 @@ impl<'p> Checker<'p> {
                 continue;
             }
 
+            let mut of = self.type_of(&slot.annotation);
+
+            // It would leave the function that made it, and nobody could tell whether it was seen.
+            if of.can_fail() {
+                self.report(
+                    slot.annotation.span,
+                    format!("a record holds no failure, and `{}` could be one", slot.name.text),
+                    "Handle it first, and keep what came out of it, such as an Option or a message",
+                );
+
+                of = Type::Invalid;
+            }
+
             fields.push(Field {
                 name: slot.name.text.clone(),
-                of: self.type_of(&slot.annotation),
+                of,
                 has_default: slot.default.is_some(),
             });
         }
@@ -427,7 +444,11 @@ impl<'p> Checker<'p> {
     pub(super) fn named_type(&mut self, name: &Name) -> Type {
         let text = name.text.as_str();
 
-        if let Some((Meaning::Item(id), _)) = self.names[self.file].get(text).copied() {
+        if let Some(meaning) = self.meaning(text) {
+            let Meaning::Item(id) = meaning else {
+                return Type::Invalid;
+            };
+
             let shown = Rc::from(text);
 
             return match self.project.modules[id.file].file.items[id.item].kind {
@@ -435,6 +456,16 @@ impl<'p> Checker<'p> {
                 ItemKind::Enum(_) => Type::Enum(id, shown),
                 _ => Type::Invalid,
             };
+        }
+
+        if is_of_language(text) {
+            self.report(
+                name.span,
+                format!("`{text}` is a type of the language and not a value"),
+                instead_of_type(text),
+            );
+
+            return Type::Invalid;
         }
 
         // What other languages call the same things.
@@ -514,18 +545,26 @@ impl<'p> Checker<'p> {
             ItemKind::Const(binding) => {
                 self.frame = Frame::constant();
 
-                let of = self.binding(binding);
+                let mut of = self.binding(binding);
+
+                if of.can_fail() {
+                    self.report(
+                        binding.name.span,
+                        format!(
+                            "`{}` can hold a failure, and it belongs to no function",
+                            binding.name.text
+                        ),
+                        "Handle the failure here with `else`, or do this in a function",
+                    );
+
+                    of = Type::Invalid;
+                }
 
                 // One in a circle has been given up already.
                 self.known.entry(id).or_insert(Known::Value(of));
             }
 
-            ItemKind::Function(function) => {
-                self.defaults(&function.parameters);
-                self.function(function, id);
-            }
-
-            ItemKind::Record(record) => self.defaults(&record.fields),
+            ItemKind::Function(function) => self.function(function, id),
 
             ItemKind::Block(block) => {
                 if let Some(Label::Text(text)) = &block.label {
@@ -534,14 +573,15 @@ impl<'p> Checker<'p> {
                 }
             }
 
-            ItemKind::Use(_) | ItemKind::Enum(_) => {}
+            ItemKind::Record(_) | ItemKind::Use(_) | ItemKind::Enum(_) => {}
         }
     }
 
-    fn defaults(&mut self, slots: &[Slot]) {
+    /// Checks the defaults of a function or a record.
+    pub(super) fn check_defaults(&mut self, item: usize) {
         self.frame = Frame::constant();
 
-        for slot in slots {
+        for slot in defaults_of(&self.tree().items[item].kind) {
             if let Some(default) = &slot.default {
                 let of = self.type_of(&slot.annotation);
 
@@ -585,4 +625,27 @@ impl<'p> Checker<'p> {
 
 fn innermost(of: &Type) -> &Type {
     std::iter::successors(Some(of), |of| of.inside()).last().unwrap_or(of)
+}
+
+fn is_of_language(name: &str) -> bool {
+    SIMPLE.iter().any(|(simple, _)| *simple == name) || HOLDERS.contains(&name)
+}
+
+/// What to write where the name of a type stands and a value is meant.
+fn instead_of_type(name: &str) -> String {
+    let help = match name {
+        "Bool" => "Write `true` or `false`",
+        "Int" => "Read one from a string with `.int()`",
+        "Decimal" => "Read one from a string with `.decimal()`",
+        "String" => "Put a value into a string, as in `\"{...}\"`",
+        "Any" => "Write a value of any type",
+        "List" => "Write one, as in `[1, 2]`",
+        "Map" => "Write one, as in `{ \"docs\" = \"ada\" }`",
+        "Option" => "Write `some(...)` or `none`",
+        "Result" => "Write `ok(...)` or `failed(...)`",
+        "Error" => "Make a failure with `failed(\"...\")`",
+        block => return format!("Write one, as in `{} {{ ... }}`", block.to_lowercase()),
+    };
+
+    help.to_owned()
 }

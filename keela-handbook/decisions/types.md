@@ -21,23 +21,27 @@ The [chapter on types](../language/types.md) holds the rules. These are the choi
   then the same words would appear in a `match` and nowhere else.
 - **`main` needs no `Result` to use `?`.** A failure there ends the program with its message, which is
   what a script wants.
-- **A failure cannot get lost.** A result that is not used is an error, also when it has a name that
-  nobody reads, and when it is inside of a list.
+- **A failure is hard to lose.** A result that is not used is an error, also when it has a name that
+  nobody reads, is given to a function that ignores it, or is inside of a list. Records and constants
+  at the top of a file hold none, because nobody could tell whether those were looked at. Two gaps
+  stay: a variable that gets a new result before the old one was read, and the single items of a list
+  that was only counted.
 - **A name means one thing.** A local name cannot repeat one from around it or from the top of the
   file. It costs a rename now and then, and no reader has to work out which one is meant.
 - **`Int` and `Decimal` never mix by themselves.** The conversion is short, and it shows where a
   fraction gets lost.
 - **`Any` accepts everything and gives nothing.** Data from outside has to pass `as` before it can be
   used, so the one hole in the checks has a mark in the source.
-- **What runs at the same time cannot change what is around it.** `parallel for` gives a list instead,
-  so there is nothing to lock.
+- **What runs at the same time cannot change what is around it, or leave.** `parallel for` gives a list
+  instead, so there is nothing to lock. `return` and `?` would have to stop the other rounds in the
+  middle of their work.
 - **A path begins at the folder of the main file.** There is no project file to write or to keep
   correct. A path that could mean both a file and something in one is an error.
 
 ## Checking A Stranger's Files
 
-- **Everything is bounded:** the files of a project and their size, the depth of types, the parameters
-  of a function, and the number of errors. Time grows in proportion to the source, and tests hold
+- **Everything is bounded:** the files of a project and their size, the length of names, the depth of
+  types, the parameters of a function, and the number of errors. Time grows in proportion to the source, and tests hold
   files with 20,000 lines that are built to be slow.
 - **Chains of any length need no deep stack.** Constants and records can depend on each other in long
   rows, so their order is found without recursion.

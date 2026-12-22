@@ -7,9 +7,13 @@
 mod bodies;
 mod calls;
 mod expressions;
+mod failures;
 mod items;
 mod mentions;
+mod messages;
+mod operators;
 mod patterns;
+mod records;
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -48,6 +52,8 @@ pub fn check(project: &Project) -> Vec<Problem> {
         opened: Vec::new(),
         frame: Frame::constant(),
         outside: 0,
+        clock: 0,
+        rewritten: Vec::new(),
     };
 
     for &file in &project.order {
@@ -68,6 +74,8 @@ enum Meaning {
     Item(Id),
     /// A file, after `use team.reviewer`.
     File(usize),
+    /// An import that was reported.
+    Unknown,
 }
 
 /// What is known about a declaration.
@@ -84,6 +92,8 @@ enum Known {
 struct Record {
     fields: Vec<Field>,
     by_name: HashMap<String, usize>,
+    /// How many of them have no default.
+    needed: usize,
     /// Whether two of them can be compared.
     comparable: bool,
     /// Whether an agent can answer with one.
@@ -120,6 +130,10 @@ struct Checker<'p> {
     /// How many small functions and parallel rounds are around. What is outside of the innermost
     /// one can be read there, and not changed.
     outside: usize,
+    /// Counts what is read, to tell whether something was read since.
+    clock: usize,
+    /// The variables with a result that got a new one inside of the open loops, in that order.
+    rewritten: Vec<String>,
 }
 
 impl<'p> Checker<'p> {
@@ -127,12 +141,17 @@ impl<'p> Checker<'p> {
         &self.project.modules[self.file].file
     }
 
+    /// Whether nobody would see another error.
+    fn is_full(&self) -> bool {
+        self.problems.len() >= MAX_ERRORS
+    }
+
     fn report(&mut self, span: Span, message: impl Into<String>, help: impl Into<String>) {
         let told = self.problems.iter().any(|problem| {
             problem.file == self.file && problem.diagnostic.span.start == span.start
         });
 
-        if told || self.problems.len() >= MAX_ERRORS {
+        if told || self.is_full() {
             return;
         }
 
@@ -144,7 +163,7 @@ impl<'p> Checker<'p> {
     /// The name that was probably meant, as the end of a message.
     fn suggest<'a>(&self, wrong: &str, names: impl Iterator<Item = &'a str>) -> Option<String> {
         // Nobody would see it.
-        if self.problems.len() >= MAX_ERRORS {
+        if self.is_full() {
             return None;
         }
 
@@ -171,13 +190,7 @@ impl<'p> Checker<'p> {
 
     /// The line of a place in this file.
     fn line(&self, span: Span) -> usize {
-        self.project.modules[self.file].source.position(span.start).line
-    }
-
-    fn checks_values(&mut self, order: Vec<Vec<usize>>) {
-        for item in order.into_iter().flatten() {
-            self.check_item(item);
-        }
+        self.project.modules[self.file].source.line_of(span.start)
     }
 
     /// Checks what stands in the declarations, in an order in which every constant is known before
@@ -188,32 +201,54 @@ impl<'p> Checker<'p> {
 
         for group in &groups {
             if graph::is_cycle(group, &edges) {
-                self.report_circle(&graph::way_around(group, &edges), group);
+                self.report_circle(group, &edges);
             }
         }
 
-        self.checks_values(groups);
+        let count = self.tree().items.len();
+
+        for node in groups.into_iter().flatten() {
+            if node < count {
+                self.check_item(node);
+            } else {
+                self.check_defaults(node - count);
+            }
+        }
     }
 
     /// Functions may call each other in a circle. A constant or a default in one has no value.
-    fn report_circle(&mut self, way: &[usize], group: &[usize]) {
+    fn report_circle(&mut self, group: &[usize], edges: &[Vec<usize>]) {
         let items = &self.tree().items;
+        let is_default = |node: usize| node >= items.len();
+        let is_const = |node: usize| {
+            items.get(node).is_some_and(|item| matches!(item.kind, ItemKind::Const(_)))
+        };
 
-        let begins =
-            |item: &usize| matches!(items[*item].kind, ItemKind::Const(_) | ItemKind::Record(_));
+        let item_of = |node: usize| if is_default(node) { node - items.len() } else { node };
+
+        let name_of = |node: usize| item_name(&items[item_of(node)].kind);
+
+        let begins = |node: &usize| is_const(*node) || is_default(*node);
 
         let Some(start) = group.iter().copied().find(begins) else {
             return;
         };
 
-        let name = item_name(&items[start].kind).expect("constants and records have a name");
+        let Some(name) = name_of(start) else {
+            return;
+        };
 
-        let others: Vec<_> = way
+        let way = graph::way_around(start, group, edges);
+
+        let mut others: Vec<_> = way
             .iter()
-            .filter(|item| **item != start)
-            .filter_map(|item| item_name(&items[*item].kind))
+            .filter(|node| item_of(**node) != item_of(start))
+            .filter_map(|node| name_of(*node))
             .map(|name| name.text.as_str())
             .collect();
+
+        // A function and its defaults are one thing to a reader.
+        others.dedup();
 
         let through = if others.is_empty() {
             String::new()
@@ -221,13 +256,15 @@ impl<'p> Checker<'p> {
             format!(", through {}", crate::project::all(others.into_iter()))
         };
 
+        let what = if is_default(start) { "a default of " } else { "" };
+
         self.report(
             name.span,
-            format!("`{}` needs itself to get a value{through}", name.text),
+            format!("{what}`{}` needs itself to get a value{through}", name.text),
             "Give one of them a value of its own",
         );
 
-        for item in group.iter().filter(|item| matches!(items[**item].kind, ItemKind::Const(_))) {
+        for item in group.iter().filter(|node| is_const(**node)) {
             self.known.insert(Id { file: self.file, item: *item }, Known::Value(Type::Invalid));
         }
     }

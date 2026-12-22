@@ -126,6 +126,11 @@ impl Type {
         matches!(self, Self::Invalid | Self::Open | Self::Never)
     }
 
+    /// Whether nothing at all is known.
+    pub fn is_unknown(&self) -> bool {
+        matches!(self, Self::Open | Self::Invalid)
+    }
+
     /// Whether some part is not known.
     pub fn is_open(&self) -> bool {
         matches!(self, Self::Open) || self.inside().is_some_and(Self::is_open)
@@ -141,8 +146,33 @@ impl Type {
         matches!(self, Self::Result(_)) || self.inside().is_some_and(Self::can_fail)
     }
 
+    /// Whether a function that returns this can end without a `return`.
+    pub fn may_end(&self) -> bool {
+        match self {
+            Self::Nothing | Self::Invalid => true,
+            Self::Result(inner) => **inner == Self::Nothing,
+            _ => false,
+        }
+    }
+
+    /// Whether `Any` would hide something in this that has to be looked at.
+    fn hides(&self) -> bool {
+        matches!(self, Self::Nothing | Self::Function(_) | Self::Result(_))
+            || self.inside().is_some_and(Self::hides)
+    }
+
     /// The one type that two values share, if they do.
     pub fn join(&self, other: &Self) -> Option<Self> {
+        // An error that was reported says more than a type that is not known, so it stays.
+        if *self == Self::Invalid && other.is_silent() {
+            return Some(Self::Invalid);
+        }
+
+        // Something can still come from what is not known, and nothing from what never ends.
+        if *self == Self::Open && *other == Self::Never {
+            return Some(Self::Open);
+        }
+
         if self.is_silent() {
             return Some(other.clone());
         }
@@ -163,10 +193,7 @@ impl Type {
 
     /// Whether a value of this type can stand where another one is expected.
     pub fn fits(&self, expected: &Self) -> bool {
-        // A failure that hides in `Any` would never be looked at.
-        let hides = matches!(self, Self::Nothing | Self::Function(_)) || self.can_fail();
-
-        matches!(expected, Self::Any) && !hides || self.join(expected).is_some()
+        matches!(expected, Self::Any) && !self.hides() || self.join(expected).is_some()
     }
 }
 

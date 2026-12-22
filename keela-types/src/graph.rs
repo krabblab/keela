@@ -73,10 +73,8 @@ pub(crate) fn is_cycle(group: &[usize], edges: &[Vec<usize>]) -> bool {
     group.len() > 1 || edges[group[0]].contains(&group[0])
 }
 
-/// One way around a cycle, from the first node of its group.
-pub(crate) fn way_around(group: &[usize], edges: &[Vec<usize>]) -> Vec<usize> {
-    // The shortest way back to the start, so the message names no detour.
-    let start = group[0];
+/// The shortest way from one node of a cycle back to it, so that a message names no detour.
+pub(crate) fn way_around(start: usize, group: &[usize], edges: &[Vec<usize>]) -> Vec<usize> {
     let mut came_from = std::collections::HashMap::new();
     let mut queue = std::collections::VecDeque::from([start]);
 
@@ -122,8 +120,8 @@ mod tests {
 
         assert_eq!(found, [vec![0, 1, 2, 3], vec![4]]);
         assert!(found.iter().all(|group| is_cycle(group, &edges)));
-        assert_eq!(way_around(&found[0], &edges), [0, 1, 2]);
-        assert_eq!(way_around(&found[1], &edges), [4]);
+        assert_eq!(way_around(0, &found[0], &edges), [0, 1, 2]);
+        assert_eq!(way_around(4, &found[1], &edges), [4]);
     }
 
     #[test]
@@ -132,6 +130,6 @@ mod tests {
         let edges: Vec<_> = (1..=length).map(|next| vec![next % length]).collect();
 
         assert_eq!(groups(&edges).len(), 1);
-        assert_eq!(way_around(&groups(&edges)[0], &edges).len(), length);
+        assert_eq!(way_around(0, &groups(&edges)[0], &edges).len(), length);
     }
 }

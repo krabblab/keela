@@ -6,7 +6,9 @@ folder of that file is where every path begins.
 ## Using Another File
 
 `use team.reviewer` looks for `team/reviewer.keela`. When there is no such file, it looks for `reviewer` in
-`team.keela`. What it brings goes by the last name of the path.
+`team.keela`. What it brings goes by the last name of the path. A type needs a `use` of its own.
+
+Keela first reads every file, and looks at types and private names once all of them can be read.
 
 ```keela team/prompts.keela
 pub const style = "Be brief."
@@ -108,5 +110,5 @@ use first
 
 ## Limits
 
-A path never leaves the folder of the project, not even through a link. A project has at most 1,000
-files and 32 MB of source.
+A path never leaves the folder of the project, not even through a link. A file has at most 4 MiB,
+and a project at most 1,000 files and 8 MiB.

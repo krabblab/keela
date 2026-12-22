@@ -5,7 +5,8 @@ use std::collections::{HashMap, HashSet};
 use keela_syntax::Span;
 use keela_syntax::tree::{Arm, Expression, Name, Pattern, PatternKind};
 
-use super::bodies::{Role, Want, a};
+use super::bodies::{Role, Want, value_span};
+use super::messages::a;
 use super::{Checker, Enum, Known};
 use crate::types::Type;
 
@@ -42,7 +43,7 @@ impl Checker<'_> {
                 checker.body(&arm.body, want)
             });
 
-            given.push((result, last_span(arm)));
+            given.push((result, value_span(&arm.body)));
         }
 
         if !matches!(of, Type::Invalid | Type::Never)
@@ -95,7 +96,7 @@ impl Checker<'_> {
 
     /// Checks a pattern, names what it takes out, and says whether it fits anything new.
     fn pattern(&mut self, pattern: &Pattern, of: &Type, cover: &mut Cover, alone: bool) -> bool {
-        let new = !self.is_full(cover, of);
+        let new = !self.is_covered(cover, of);
 
         let written = match &pattern.kind {
             PatternKind::Anything => {
@@ -169,10 +170,15 @@ impl Checker<'_> {
                     return true;
                 };
 
-                self.choice(&choices, &named, value);
+                let known = self.choice(&choices, &named, value);
 
                 if !named.fits(of) {
                     return self.never_fits(pattern, &a(&named), of);
+                }
+
+                // It takes nothing away from the values that are there.
+                if !known {
+                    return true;
                 }
 
                 value.text.clone()
@@ -225,6 +231,8 @@ impl Checker<'_> {
             Type::Option(_) => "Patterns for it are `some(...)` and `none`".to_owned(),
             Type::Result(_) => "Patterns for it are `ok(...)` and `failed(...)`".to_owned(),
             Type::Bool => "Patterns for it are `true` and `false`".to_owned(),
+            Type::Int => "Write a whole number, as in `1`".to_owned(),
+            Type::Text => "Write a string, as in `\"...\"`".to_owned(),
             Type::Decimal => "Write its number with a dot, as in `1.0`".to_owned(),
             Type::Enum(_, name) => format!("Patterns for it look like `{name}.value`"),
             Type::List(_) => "Compare its `.length()`, or take an item with `.first()`".to_owned(),
@@ -274,9 +282,9 @@ impl Checker<'_> {
     }
 
     /// Whether the arms fit every value. It is asked for each pattern, so it only counts.
-    fn is_full(&self, cover: &Cover, of: &Type) -> bool {
+    fn is_covered(&self, cover: &Cover, of: &Type) -> bool {
         let within = |maker: &str, inner: &Type| {
-            cover.inside.get(maker).is_some_and(|cover| self.is_full(cover, inner))
+            cover.inside.get(maker).is_some_and(|cover| self.is_covered(cover, inner))
         };
 
         cover.everything
@@ -304,10 +312,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Makes sure that an enum has a value.
-    pub(super) fn choice(&mut self, choices: &Enum, of: &Type, value: &Name) {
+    /// Reports a value that an enum does not have, and says whether it has it.
+    pub(super) fn choice(&mut self, choices: &Enum, of: &Type, value: &Name) -> bool {
         if choices.known.contains(&value.text) {
-            return;
+            return true;
         }
 
         let names = choices.values.iter().map(String::as_str);
@@ -317,6 +325,7 @@ impl Checker<'_> {
             .unwrap_or_else(|| format!("It has {}", crate::project::all(names)));
 
         self.report(value.span, format!("`{of}` has no value `{}`", value.text), help);
+        false
     }
 }
 
@@ -333,9 +342,4 @@ fn plain_number(digits: &str) -> String {
     } else {
         format!("{sign}{whole}.{part}")
     }
-}
-
-/// Where the value of an arm stands.
-fn last_span(arm: &Arm) -> Span {
-    arm.body.statements.last().map_or(arm.body.span, |statement| statement.span)
 }

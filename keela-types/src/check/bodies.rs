@@ -8,6 +8,7 @@ use keela_syntax::tree::{
 };
 
 use super::items::MAKERS;
+use super::messages::{a, filled, handling};
 use super::{Checker, Known, MAX_TYPE_DEPTH, Meaning};
 use crate::types::{Id, Type};
 
@@ -19,7 +20,10 @@ pub(super) struct Local {
     pub span: Span,
     /// How many small functions and parallel rounds were around it.
     pub outside: usize,
+    /// Whether anything looked at its last value.
     pub used: bool,
+    /// When it was last read, by the clock of the checker.
+    pub read_at: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +67,12 @@ pub(super) enum Want<'t> {
     Value(Option<&'t Type>),
 }
 
+impl Want<'_> {
+    pub fn is_nothing(self) -> bool {
+        matches!(self, Self::Nothing)
+    }
+}
+
 impl Frame {
     pub fn constant() -> Self {
         Self::new(Gives::Nowhere)
@@ -77,6 +87,9 @@ impl Frame {
     }
 }
 
+/// What to do with a last line that gives nothing.
+const LAST: &str = "End these braces with a value";
+
 impl Checker<'_> {
     pub(super) fn function(&mut self, function: &tree::Function, id: Id) {
         let Some(Known::Function(signature)) = self.known(id).cloned() else {
@@ -86,19 +99,14 @@ impl Checker<'_> {
         let name = &function.name;
         let of = signature.returns.clone();
 
-        if name.text == "main" && self.file == 0 {
-            let fine =
-                matches!(&of, Type::Nothing | Type::Invalid) || of == Type::result(Type::Nothing);
+        if name.text == "main" && self.file == 0 && !of.may_end() {
+            let span = function.returns.as_ref().map_or(name.span, |returns| returns.span);
 
-            if !fine {
-                let span = function.returns.as_ref().map_or(name.span, |returns| returns.span);
-
-                self.report(
-                    span,
-                    format!("nobody can use what `main` returns, and it says {of}"),
-                    "Leave it out, or write `Result` when the program can fail",
-                );
-            }
+            self.report(
+                span,
+                format!("nobody can use what `main` returns, and it says {of}"),
+                "Leave it out, or write `Result` when the program can fail",
+            );
         }
 
         self.frame = Frame::new(Gives::Declared { of: of.clone(), name: name.text.clone() });
@@ -111,10 +119,7 @@ impl Checker<'_> {
             checker.body(&function.body, Want::Nothing)
         });
 
-        let may_end =
-            matches!(of, Type::Nothing | Type::Invalid) || of == Type::result(Type::Nothing);
-
-        if ends != Type::Never && !may_end {
+        if ends != Type::Never && !of.may_end() {
             self.report(
                 last_brace(&function.body),
                 format!("`{}` can end here without returning its {of}", name.text),
@@ -140,13 +145,12 @@ impl Checker<'_> {
 
             if let Some(local) = closed
                 && !local.used
-                && local.role != Role::Parameter
                 && local.of.can_fail()
             {
                 self.report(
                     local.span,
                     format!("`{name}` can hold a failure, and nothing looks at it"),
-                    "Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`",
+                    handling(&local.of),
                 );
             }
         }
@@ -179,7 +183,8 @@ impl Checker<'_> {
         }
 
         let of = self.settled(name, of);
-        let local = Local { of, role, span: name.span, outside: self.outside, used: false };
+        let local =
+            Local { of, role, span: name.span, outside: self.outside, used: false, read_at: 0 };
         let before = self.locals.insert(name.text.clone(), local);
 
         self.opened.push((name.text.clone(), before));
@@ -246,8 +251,8 @@ impl Checker<'_> {
                 && let StatementKind::Expression(value) = &statement.kind
             {
                 let of = match expected {
-                    Some(expected) => self.check(value, expected),
-                    None => self.value(value, None),
+                    Some(expected) => self.check_or(value, expected, LAST),
+                    None => self.value_or(value, None, LAST),
                 };
 
                 if leaves {
@@ -318,9 +323,12 @@ impl Checker<'_> {
             }
 
             StatementKind::While(condition, body) => {
+                // Each round reads the condition again.
+                let start = self.clock;
+
                 self.check(condition, &Type::Bool);
 
-                let left = self.repeat(false, |checker| {
+                let left = self.repeat(false, start, |checker| {
                     checker.body(body, Want::Nothing);
                 });
 
@@ -348,6 +356,17 @@ impl Checker<'_> {
         let of = fields.iter().fold(of, |of, field| self.field_of(&of, field));
 
         self.check(value, &of);
+
+        if fields.is_empty()
+            && of.can_fail()
+            && let Some(local) = self.locals.get_mut(&name.text)
+        {
+            local.used = false;
+
+            if !self.frame.loops.is_empty() {
+                self.rewritten.push(name.text.clone());
+            }
+        }
     }
 
     /// The type of a variable that is given a new value.
@@ -373,7 +392,7 @@ impl Checker<'_> {
         match role {
             Role::Var if outside < self.outside => self.report(
                 name.span,
-                format!("`{text}` cannot change in here, where several could do it at once"),
+                format!("`{text}` cannot change inside of a small function or a `parallel for`"),
                 "Give back a value, and collect the values outside",
             ),
 
@@ -426,11 +445,7 @@ impl Checker<'_> {
         };
 
         let Some(value) = value else {
-            let fine = expected.as_ref().is_some_and(|of| {
-                matches!(of, Type::Nothing | Type::Invalid) || *of == Type::result(Type::Nothing)
-            });
-
-            if !fine {
+            if !expected.as_ref().is_some_and(Type::may_end) {
                 let what = expected.map_or("a value".to_owned(), |of| format!("a value: {of}"));
 
                 self.report(
@@ -451,13 +466,20 @@ impl Checker<'_> {
                 _ => String::new(),
             };
 
-            return if of != Type::Invalid {
-                self.report(
-                    value.span,
-                    format!("`{name}` does not say that it returns something"),
-                    format!("Write its type, as in `fn {name}(...) -> {}`", filled(&of)),
-                );
+            if of == Type::Invalid {
+                return;
+            }
+
+            // What `main` returns could go nowhere.
+            let help = if name == "main" && self.file == 0 {
+                "Remove the value, or show it with `print(...)`".to_owned()
+            } else {
+                format!("Write its type, as in `fn {name}(...) -> {}`", filled(&of))
             };
+
+            let message = format!("`{name}` does not say that it returns something");
+
+            return self.report(value.span, message, help);
         }
 
         let of = match &expected {
@@ -507,8 +529,16 @@ impl Checker<'_> {
         );
     }
 
-    /// Checks the body of a loop, and says whether a `break` leaves it.
-    fn repeat<T>(&mut self, parallel: bool, round: impl FnOnce(&mut Self) -> T) -> (T, bool) {
+    /// Checks the body of a loop, and says whether a `break` leaves it. The loop began at `start`
+    /// on the clock.
+    fn repeat<T>(
+        &mut self,
+        parallel: bool,
+        start: usize,
+        round: impl FnOnce(&mut Self) -> T,
+    ) -> (T, bool) {
+        let before = self.rewritten.len();
+
         self.frame.loops.push(Loop { parallel, left: false });
         self.outside += usize::from(parallel);
 
@@ -516,7 +546,22 @@ impl Checker<'_> {
 
         self.outside -= usize::from(parallel);
 
-        (result, self.frame.loops.pop().is_some_and(|around| around.left))
+        // The next round reads what this one wrote at its end.
+        for name in &self.rewritten[before..] {
+            if let Some(local) = self.locals.get_mut(name)
+                && local.read_at > start
+            {
+                local.used = true;
+            }
+        }
+
+        let left = self.frame.loops.pop().is_some_and(|around| around.left);
+
+        if self.frame.loops.is_empty() {
+            self.rewritten.truncate(before);
+        }
+
+        (result, left)
     }
 
     pub(super) fn each(&mut self, each: &For, want: Want<'_>) -> Type {
@@ -551,7 +596,7 @@ impl Checker<'_> {
             Want::Nothing => Want::Nothing,
         };
 
-        let (given, _) = self.repeat(each.parallel, |checker| {
+        let (given, _) = self.repeat(each.parallel, self.clock, |checker| {
             checker.scope(|checker| {
                 checker.name(&each.item, item, Role::Part);
                 checker.body(&each.body, inner)
@@ -582,7 +627,12 @@ impl Checker<'_> {
             ExpressionKind::For(each) => return self.each(each, Want::Nothing),
 
             ExpressionKind::Else(inner, fallback @ Fallback::Body(..)) => {
-                self.fall_back(inner, fallback, expression.span, Want::Nothing);
+                let of = self.fall_back(inner, fallback, expression.span, Want::Nothing);
+
+                // One failure can be inside of another, or of an option.
+                if of.can_fail() {
+                    self.report_lost(expression.span, &of);
+                }
 
                 // It goes on when nothing failed.
                 return Type::Nothing;
@@ -592,11 +642,7 @@ impl Checker<'_> {
         };
 
         if of.can_fail() {
-            self.report(
-                expression.span,
-                "this can fail, and nothing looks at the failure",
-                "Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`",
-            );
+            self.report_lost(expression.span, &of);
         } else if of != Type::Invalid && !does_something(expression) {
             let help = match &expression.kind {
                 ExpressionKind::Binary(tree::BinaryOperator::Equal, ..) => {
@@ -614,6 +660,10 @@ impl Checker<'_> {
         }
 
         of
+    }
+
+    fn report_lost(&mut self, span: Span, of: &Type) {
+        self.report(span, "this can fail, and nothing looks at the failure", handling(of));
     }
 
     pub(super) fn report_unknown(&mut self, name: &str, span: Span, otherwise: &str) {
@@ -658,25 +708,7 @@ fn last_brace(body: &Body) -> Span {
     Span::new(body.span.end.saturating_sub(1), body.span.end)
 }
 
-/// A type as an example, with something in the place of what is not known.
-pub(super) fn filled(of: &Type) -> Type {
-    match of {
-        Type::Open | Type::Invalid | Type::Never => Type::Text,
-        Type::List(inner) => Type::list(filled(inner)),
-        Type::Map(inner) => Type::map(filled(inner)),
-        Type::Option(inner) => Type::option(filled(inner)),
-        Type::Result(inner) => Type::result(filled(inner)),
-        other => other.clone(),
-    }
-}
-
-/// A type with its article, for the middle of a message.
-pub(super) fn a(of: &Type) -> String {
-    let name = of.to_string();
-
-    match of {
-        Type::Nothing | Type::Function(_) => name,
-        _ if name.starts_with(['A', 'E', 'I', 'O', 'U']) => format!("an {name}"),
-        _ => format!("a {name}"),
-    }
+/// The place of the value that a body gives.
+pub(super) fn value_span(body: &Body) -> Span {
+    body.statements.last().map_or(body.span, |statement| statement.span)
 }

@@ -96,6 +96,32 @@ fn a_file_built_to_be_slow_is_checked_in_time() {
     let locals = format!("fn main() {{\n{}}}\n", many(&|n| format!("  const b{n} = {n}\n")));
 
     assert_eq!(ends_soon("many local names", &locals), [""; 0]);
+
+    let fields = many(&|n| format!("  f{n}: Int = 1\n"));
+    let made = many(&|_| "R {}, ".to_owned());
+    let text = format!("record R {{\n{fields}}}\nconst all = [{made}]\n");
+
+    assert_eq!(ends_soon("many records with many fields", &text), [""; 0]);
+
+    let taken = many(&|_| "  _ = [1].map(x => 1)\n".to_owned());
+    let text = format!("fn f({}x: Int) {{\n{taken}}}\n", " ".repeat(1_000_000));
+
+    assert_eq!(ends_soon("a taken name on a long line", &text).len(), 100);
+
+    let changed = many(&|_| "    last = save()\n".to_owned());
+    let loops = "  while true {\n".repeat(30);
+
+    let text = format!(
+        "fn save() -> Result {{ return }}\nfn f() {{\n  var last = save()\n{loops}{changed}    \
+         _ = last\n{}}}\n",
+        "}\n".repeat(30)
+    );
+
+    assert_eq!(ends_soon("a result that changes in many loops", &text), [""; 0]);
+
+    let unknown = many(&|n| format!("use a{n}\n"));
+
+    assert_eq!(ends_soon("many files that are not there", &unknown).len(), 100);
 }
 
 #[test]

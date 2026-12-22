@@ -3,14 +3,21 @@
 use std::collections::HashMap;
 
 use keela_syntax::tree::{
-    Body, Expression, ExpressionKind, Fallback, Field, ItemKind, Label, LambdaBody, Piece, Slot,
-    StatementKind,
+    Block, Body, Expression, ExpressionKind, Fallback, Field, ItemKind, Label, LambdaBody, Piece,
+    Slot, StatementKind,
 };
 
 use super::{Checker, item_name};
 
+/// What a name is used for: how many values it is called or made with. Fewer than there are
+/// need the defaults of the others.
+type Look<'l> = dyn FnMut(&str, usize) + 'l;
+
 impl Checker<'_> {
-    /// For each declaration, the others that have to be there before it can have a value.
+    /// For each declaration, what has to be there before it can have a value.
+    ///
+    /// The defaults of a function or a record are a node of their own, after all declarations.
+    /// Only what leaves out a value needs them.
     ///
     /// No local name repeats one from the top of a file, so a name can be looked up without
     /// knowing where it stands.
@@ -24,47 +31,65 @@ impl Checker<'_> {
             .filter_map(|(index, item)| Some((item_name(&item.kind)?.text.as_str(), index)))
             .collect();
 
-        items
-            .iter()
-            .map(|item| {
-                let mut found = Vec::new();
+        let needed = |within: &dyn Fn(&mut Look<'_>)| {
+            let mut found = Vec::new();
 
-                let mut look = |name: &str| found.extend(own.get(name).copied());
+            within(&mut |name, given| {
+                let Some(&index) = own.get(name) else {
+                    return;
+                };
 
-                match &item.kind {
-                    ItemKind::Const(binding) => names(&binding.value, &mut look),
+                found.push(index);
 
-                    ItemKind::Function(function) => {
-                        in_defaults(&function.parameters, &mut look);
-                        in_body(&function.body, &mut look);
+                if given < defaults_of(&items[index].kind).len() {
+                    found.push(items.len() + index);
+                }
+            });
+
+            found.sort_unstable();
+            found.dedup();
+            found
+        };
+
+        let values = items.iter().map(|item| {
+            needed(&|look| match &item.kind {
+                ItemKind::Const(binding) => names(&binding.value, look),
+                ItemKind::Function(function) => in_body(&function.body, look),
+
+                ItemKind::Block(block) => {
+                    if let Some(Label::Text(text)) = &block.label {
+                        names(text, look);
                     }
-
-                    ItemKind::Record(record) => in_defaults(&record.fields, &mut look),
-
-                    ItemKind::Block(block) => {
-                        if let Some(Label::Text(text)) = &block.label {
-                            names(text, &mut look);
-                        }
-                    }
-
-                    ItemKind::Use(_) | ItemKind::Enum(_) => {}
                 }
 
-                found.sort_unstable();
-                found.dedup();
-                found
+                ItemKind::Record(_) | ItemKind::Use(_) | ItemKind::Enum(_) => {}
             })
-            .collect()
+        });
+
+        let defaults = items.iter().map(|item| {
+            needed(&|look| {
+                for default in
+                    defaults_of(&item.kind).iter().filter_map(|slot| slot.default.as_ref())
+                {
+                    names(default, look);
+                }
+            })
+        });
+
+        values.chain(defaults).collect()
     }
 }
 
-fn in_defaults(slots: &[Slot], look: &mut impl FnMut(&str)) {
-    for default in slots.iter().filter_map(|slot| slot.default.as_ref()) {
-        names(default, look);
+/// The parameters or fields of a declaration, which can have defaults.
+pub(super) fn defaults_of(kind: &ItemKind) -> &[Slot] {
+    match kind {
+        ItemKind::Function(function) => &function.parameters,
+        ItemKind::Record(record) => &record.fields,
+        _ => &[],
     }
 }
 
-fn in_body(body: &Body, look: &mut impl FnMut(&str)) {
+fn in_body(body: &Body, look: &mut Look<'_>) {
     for statement in &body.statements {
         match &statement.kind {
             StatementKind::Const(binding) | StatementKind::Var(binding) => {
@@ -87,7 +112,17 @@ fn in_body(body: &Body, look: &mut impl FnMut(&str)) {
     }
 }
 
-fn in_fields(fields: &[Field], look: &mut impl FnMut(&str)) {
+/// Finds the names in the fields of a block, also in the blocks inside of it.
+pub(super) fn in_block(block: &Block, look: &mut Look<'_>) {
+    for field in &block.fields {
+        match field {
+            Field::Value(_, value) => names(value, look),
+            Field::Block(inner) => in_block(inner, look),
+        }
+    }
+}
+
+pub(super) fn in_fields(fields: &[Field], look: &mut Look<'_>) {
     for field in fields {
         if let Field::Value(_, value) = field {
             names(value, look);
@@ -96,9 +131,9 @@ fn in_fields(fields: &[Field], look: &mut impl FnMut(&str)) {
 }
 
 /// Finds every name in an expression that can stand for a declaration.
-fn names(expression: &Expression, look: &mut impl FnMut(&str)) {
+fn names(expression: &Expression, look: &mut Look<'_>) {
     match &expression.kind {
-        ExpressionKind::Name(name) => look(name),
+        ExpressionKind::Name(name) => look(name, 0),
 
         ExpressionKind::None | ExpressionKind::Invalid => {}
 
@@ -123,7 +158,7 @@ fn names(expression: &Expression, look: &mut impl FnMut(&str)) {
 
         // Making a record can use its defaults.
         ExpressionKind::Record(name, fields) => {
-            look(&name.text);
+            look(&name.text, fields.len());
             in_fields(fields, look);
         }
 
@@ -142,7 +177,11 @@ fn names(expression: &Expression, look: &mut impl FnMut(&str)) {
         | ExpressionKind::Unary(_, inner) => names(inner, look),
 
         ExpressionKind::Call(function, arguments) => {
-            names(function, look);
+            match &function.kind {
+                ExpressionKind::Name(name) => look(name, arguments.len()),
+                _ => names(function, look),
+            }
+
             arguments.iter().for_each(|argument| names(argument, look));
         }
 

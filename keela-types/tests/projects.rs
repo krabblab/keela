@@ -69,9 +69,10 @@ fn mistakes_come_from_every_file_and_name_it() {
     assert_eq!(
         errors(&main),
         [
-            "main.keela:3:20: expected an Int, found a String. Read a number from it with `.int()`",
-            "team/names.keela:2:21: expected an Int, found a String. Read a number from it with \
-             `.int()`",
+            "main.keela:3:20: expected an Int, found a String. Read a number from it, as in \
+             `.int() else 0`",
+            "team/names.keela:2:21: expected an Int, found a String. Read a number from it, as in \
+             `.int() else 0`",
         ]
     );
 }
@@ -108,6 +109,47 @@ fn a_name_in_other_letters_is_another_file_everywhere() {
     assert!(errors(&main)[0].contains("there is no file"), "{:?}", errors(&main));
 }
 
+#[test]
+fn an_import_that_cannot_be_read_is_an_error_at_its_line() {
+    let place = Place::new("unreadable");
+    let main = place.write("main.keela", "use team.folder\nuse team.bytes\nuse team.large\n");
+
+    fs::create_dir_all(place.0.join("team/folder.keela")).unwrap();
+    fs::write(place.0.join("team/bytes.keela"), [0xff, 0xfe]).unwrap();
+
+    // The limit falls into the middle of a character.
+    place.write("team/large.keela", &format!("#{}", "é".repeat(2 * 1024 * 1024 + 1)));
+
+    assert_eq!(
+        errors(&main),
+        [
+            "main.keela:1:5: `team/folder.keela` cannot be read: it is not a file. Rename what is \
+             there, or write the file",
+            "main.keela:2:5: `team/bytes.keela` cannot be read: it is not text. Save it as UTF-8",
+            "main.keela:3:5: `team/large.keela` cannot be read: it is larger than 4194304 bytes. \
+             Split it into smaller files",
+        ]
+    );
+}
+
+#[test]
+fn an_import_with_a_mistake_is_told_once() {
+    let place = Place::new("once");
+
+    let main = place.write(
+        "main.keela",
+        "use team.secret\nuse team.Secret\n\nconst a = secret\nconst b = secret + 1\n\
+         const c: Secret = Secret { a = 1 }\n",
+    );
+
+    place.write("team.keela", "const secret = 1\nrecord Secret { a: Int }\n");
+
+    let found = errors(&main);
+
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found.iter().all(|error| error.contains("is private to")), "{found:?}");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_link_leads_nowhere_outside_of_the_project() {
@@ -117,11 +159,12 @@ fn a_link_leads_nowhere_outside_of_the_project() {
     place.write("outside/names.keela", "pub const first = \"ada\"\n");
     std::os::unix::fs::symlink(place.0.join("outside"), place.0.join("project/team")).unwrap();
 
-    let error = Project::open(&main).unwrap_err();
-
     assert_eq!(
-        error.to_string(),
-        "team/names.keela cannot be read: a link leads out of the project"
+        errors(&main),
+        [
+            "main.keela:1:5: `team/names.keela` cannot be read: a link leads out of the project. Put a \
+          copy of the file into the project"
+        ]
     );
 
     // Inside of the project it is fine.

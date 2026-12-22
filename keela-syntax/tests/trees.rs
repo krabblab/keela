@@ -556,3 +556,19 @@ fn a_forgotten_parenthesis_ends_with_its_block() {
 
     assert_eq!(parsed.errors.len(), 1, "{:?}", parsed.errors);
 }
+
+#[test]
+fn a_name_is_short_enough_to_repeat_in_every_error() {
+    let longest = "a".repeat(100);
+
+    assert_eq!(read(&format!("const {longest} = 1")).errors, []);
+
+    let long = read(&format!("const {longest}a = 1"));
+
+    assert_eq!(long.errors.len(), 1);
+    assert_eq!(long.errors[0].message, "a name has at most 100 letters, and this one has 101");
+
+    let foreign = read(&format!("const {} = 1", "é".repeat(1_000_000)));
+
+    assert!(foreign.errors[0].message.len() < 300);
+}

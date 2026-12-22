@@ -4,7 +4,8 @@ use keela_syntax::Span;
 use keela_syntax::tree::{Expression, ExpressionKind, LambdaBody, Name};
 
 use super::Checker;
-use super::bodies::{Frame, Gives, Role, Want, a, unwrapped};
+use super::bodies::{Frame, Gives, Role, Want, unwrapped};
+use super::messages::{a, samples, small_function};
 use crate::project::all;
 use crate::types::{Signature, Type};
 
@@ -164,6 +165,21 @@ impl Checker<'_> {
             _ => {}
         }
 
+        if let ExpressionKind::Name(name) = &function.kind
+            && !self.locals.contains_key(name)
+            && self.meaning(name).is_none()
+        {
+            self.report_unknown(
+                name,
+                function.span,
+                "Write it, as in `fn {}(...) { ... }`, or bring it with `use`",
+            );
+
+            self.look_at(arguments);
+
+            return Type::Invalid;
+        }
+
         let of = self.value(function, None);
 
         let signature = match of {
@@ -205,7 +221,14 @@ impl Checker<'_> {
         }
     }
 
-    fn arguments(&mut self, name: &str, given: &[Expression], takes: &Signature, span: Span) {
+    /// Checks what is given to a function, and gives the type of each value.
+    fn arguments(
+        &mut self,
+        name: &str,
+        given: &[Expression],
+        takes: &Signature,
+        span: Span,
+    ) -> Vec<Type> {
         let most = takes.parameters.len();
 
         if given.len() < takes.needed || given.len() > most {
@@ -218,7 +241,7 @@ impl Checker<'_> {
             let help = if most == 0 {
                 format!("Write `{name}()`")
             } else {
-                format!("Write it as in `{name}({})`", listed(&takes.parameters))
+                format!("Write it as in `{name}({})`", samples(&takes.parameters))
             };
 
             self.report(
@@ -228,11 +251,12 @@ impl Checker<'_> {
             );
         }
 
-        for (argument, of) in given.iter().zip(&takes.parameters) {
-            self.check(argument, of);
-        }
+        let pairs = given.iter().zip(&takes.parameters);
+        let checked = pairs.map(|(argument, of)| self.check(argument, of)).collect();
 
         self.look_at(given.get(most..).unwrap_or_default());
+
+        checked
     }
 
     /// Calls one of the functions that are always there.
@@ -312,20 +336,21 @@ impl Checker<'_> {
 
         match (found, given) {
             (Method::Plain(parameters, gives), _) => {
-                self.check_items_of(of, name);
+                self.check_list_method(of, name);
 
                 let needed = parameters.len();
                 let signature = Signature { parameters, needed, returns: Type::Nothing };
 
-                // `[]` learns what it holds from what is added to it.
-                if let (true, "add", [argument]) = (item.is_open(), name.text.as_str(), given) {
-                    let added = self.value(argument, None);
+                let shown = format!(".{}", name.text);
+                let checked = self.arguments(&shown, given, &signature, span);
 
-                    return Type::list(item.join(&added).unwrap_or(added));
+                // `[]` and `{}` learn what they hold from what is added to them.
+                match (item.is_open(), name.text.as_str(), checked.as_slice()) {
+                    (true, "add", [added]) if *added != Type::Never => Type::list(added.clone()),
+                    (true, "set", [_, set]) if *set != Type::Never => Type::map(set.clone()),
+                    (true, "concat", [other]) if *other != Type::Never => other.clone(),
+                    _ => gives,
                 }
-
-                self.arguments(&name.text, given, &signature, span);
-                gives
             }
 
             (Method::Test(gives), [test]) => {
@@ -374,7 +399,7 @@ impl Checker<'_> {
     }
 
     /// Some of what a list can do depends on what it holds.
-    fn check_items_of(&mut self, of: &Type, name: &Name) {
+    fn check_list_method(&mut self, of: &Type, name: &Name) {
         let Type::List(item) = of else {
             return;
         };
@@ -420,7 +445,7 @@ impl Checker<'_> {
             self.report(
                 given.span,
                 format!("this gets {}, and names {}", values(takes.len()), names.len()),
-                if takes.len() == 1 { "Write `item => ...`" } else { "Write `(a, b) => ...`" },
+                format!("Write {}", small_function(takes.len())),
             );
 
             return expected.cloned().unwrap_or(Type::Invalid);
@@ -438,7 +463,10 @@ impl Checker<'_> {
 
             match (body.as_ref(), expected) {
                 (LambdaBody::Value(value), Some(expected)) => checker.check(value, expected),
-                (LambdaBody::Value(value), None) => checker.value(value, None),
+
+                (LambdaBody::Value(value), None) => {
+                    checker.value_or(value, None, "Use a `for` loop")
+                }
 
                 (LambdaBody::Body(body), _) => {
                     if checker.body(body, Want::Nothing) != Type::Never {
@@ -476,7 +504,7 @@ impl Checker<'_> {
                 self.report(
                     given.span,
                     format!("expected a function, found {}", a(&other)),
-                    "Write one, as in `item => ...`",
+                    format!("Write one, as in {}", small_function(takes.len())),
                 );
 
                 return Type::Invalid;
@@ -496,7 +524,7 @@ impl Checker<'_> {
                     listed(&signature.parameters),
                     listed(takes)
                 ),
-                "Write a small one around it, as in `item => ...`",
+                format!("Write a small one around it, as in {}", small_function(takes.len())),
             );
         }
 
@@ -507,7 +535,7 @@ impl Checker<'_> {
                 self.report(
                     given.span,
                     format!("this function returns {}, and {expected} is expected", a(&returns)),
-                    "Write a small one around it, as in `item => ...`",
+                    format!("Write a small one around it, as in {}", small_function(takes.len())),
                 );
             }
         } else if returns == Type::Nothing {

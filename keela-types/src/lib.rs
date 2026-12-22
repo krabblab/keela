@@ -9,4 +9,7 @@ mod project;
 mod types;
 
 pub use check::check;
-pub use project::{Files, Folder, MAX_FILES, MAX_PROJECT_BYTES, Problem, Project, ProjectError};
+
+pub use project::{
+    Files, Folder, MAX_FILES, MAX_PROJECT_BYTES, Problem, Project, ProjectError, ReadError,
+};
