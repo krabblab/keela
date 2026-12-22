@@ -52,8 +52,12 @@ rust_lines=$(find "$root" -type f -name '*.rs' \
         -exec cat {} + | awk 'END { print NR + 0 }')
 script_lines=$(find "$root/keela-scripts" -type f \( -name '*.sh' -o -name '*.py' \) \
     -exec cat {} + | awk 'END { print NR + 0 }')
-tests=$(rg -o --glob '*.rs' --glob '!target/**' --glob '!.git/**' \
-    '#\[(tokio::test|test)\]' "$root" | wc -l)
+
+# rg exits 1 when nothing matches, which is a count of zero here and not a failure.
+matches=$(rg -o --glob '*.rs' --glob '!target/**' --glob '!.git/**' \
+    '#\[(tokio::test|test)\]' "$root") || [[ $? -eq 1 ]] || die "Counting tests failed."
+
+tests=$(printf '%s' "$matches" | awk 'END { print NR + 0 }')
 total_lines=$((rust_lines + script_lines))
 
 info "Rust lines: $rust_lines."

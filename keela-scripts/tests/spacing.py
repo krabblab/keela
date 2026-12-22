@@ -2,9 +2,11 @@
 
 import ast
 import importlib.util
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -287,6 +289,52 @@ last";
 
             self.assertEqual(checked.returncode, 0, checked.stderr)
             self.assertEqual(rust.read_text(), formatted)
+
+    def test_an_empty_rust_file_stays_empty(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / "keela-scripts"
+
+            scripts.mkdir()
+
+            for name in ("spacing.sh", "spacing.py"):
+                shutil.copyfile(SCRIPTS / name, scripts / name)
+
+            rust = root / "empty.rs"
+
+            rust.write_text("")
+
+            for arguments in (["--check"], []):
+                result = subprocess.run(
+                    ["bash", str(scripts / "spacing.sh")] + arguments,
+                    capture_output=True, text=True, timeout=30,
+                )
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(rust.read_text(), "")
+
+    def test_python_files_keep_their_encoding_and_line_endings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = "def check():\r\n    name = 'caffè'\r\n    return name\r\n"
+            path = root / "a.py"
+
+            path.write_bytes(source.encode("utf-8"))
+
+            command = [sys.executable, "-X", "utf8=0", str(SCRIPTS / "spacing.py"), str(root)]
+            environment = dict(os.environ, LC_ALL="C", PYTHONUTF8="0")
+
+            result = subprocess.run(
+                command + ["false", "a.py"],
+                capture_output=True, text=True, timeout=30, env=environment,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+            fixed = path.read_bytes()
+
+            self.assertIn("caffè".encode("utf-8"), fixed)
+            self.assertNotIn(b"\r\r", fixed)
 
 
 if __name__ == "__main__":
