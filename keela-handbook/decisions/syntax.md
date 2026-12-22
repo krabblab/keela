@@ -52,8 +52,8 @@ choices behind it that would be costly to change.
 - **One run reports every mistake.** After an error, reading goes on with the next line outside
   of what the mistake opened. When a missing brace swallowed the rest of a file, the next
   declaration shows where it must have ended.
-- **Everything is bounded:** the size of a file, the depth of nesting, the length of a chain, and
-  the number of errors. The deepest file that is accepted needs 256 KB of stack in an
+- **Everything is bounded:** the size of a file, its tokens, the depth of nesting, the length of a
+  chain, and the number of errors. Reading takes time in proportion to the size. The deepest file that is accepted needs 256 KB of stack in an
   optimized build, and Windows gives a program one megabyte.
 
 ## Alternatives

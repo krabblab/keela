@@ -4,8 +4,15 @@ use crate::{Source, Span, SyntaxError};
 /// Texts inside the braces of texts, and so on. Nobody reads more, and each level costs memory.
 const MAX_TEXT_DEPTH: usize = 16;
 
+/// What a line may be indented with.
+const BLANK: [char; 2] = [' ', '\t'];
+
 /// How many errors one run reports.
 pub(crate) const MAX_ERRORS: usize = 100;
+
+/// How many tokens a file may have. A long text is one, so only code comes near it. The tree of a
+/// file takes far more memory than its source, and this bounds it.
+const MAX_TOKENS: usize = 500_000;
 
 /// The tokens of a file. The last one is always the end, and every error has a place.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,12 +37,11 @@ pub fn lex(source: &Source) -> Lexed {
     lexer.out
 }
 
-/// What the lexer is inside of.
-enum Open {
-    /// A brace of the code itself.
-    Brace,
-    /// The braces of an interpolation, which give way to the text around them.
-    Interpolation(Quote),
+/// A text whose braces are open, and which goes on after them.
+struct Interpolation {
+    quote: Quote,
+    /// How many braces of the code inside are open.
+    braces: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -52,12 +58,18 @@ struct Lexer<'a> {
     text: &'a str,
     at: usize,
     starts_line: bool,
-    open: Vec<Open>,
+    /// From the outermost one. There are never more than `MAX_TEXT_DEPTH`.
+    open: Vec<Interpolation>,
     out: Lexed,
 }
 
 impl Lexer<'_> {
     fn run(&mut self) {
+        // Some editors on Windows put this mark in front of a file.
+        if self.text.starts_with('\u{feff}') {
+            self.at = '\u{feff}'.len_utf8();
+        }
+
         while let Some(next) = self.peek() {
             let start = self.at;
 
@@ -70,7 +82,7 @@ impl Lexer<'_> {
                 ' ' | '\t' | '\r' => self.at += 1,
 
                 '/' if self.rest().starts_with("//") => {
-                    self.skip_while(|c| c != '\n');
+                    self.skip_line();
                     self.out.comments.push(Span::new(start, self.at));
                 }
 
@@ -82,7 +94,8 @@ impl Lexer<'_> {
                 }
 
                 '0'..='9' => self.number(start),
-                'a'..='z' | 'A'..='Z' | '_' => self.word(start),
+                '_' => self.word(start),
+                _ if next.is_alphabetic() => self.word(start),
                 _ => self.symbol(start, next),
             }
         }
@@ -107,7 +120,21 @@ impl Lexer<'_> {
         self.at += rest.find(|c| !fits(c)).unwrap_or(rest.len());
     }
 
+    fn skip_line(&mut self) {
+        let line = self.rest().lines().next().unwrap_or_default().len();
+
+        self.at += line;
+    }
+
     fn push(&mut self, kind: TokenKind, start: usize) {
+        if self.out.tokens.len() == MAX_TOKENS {
+            let error =
+                SyntaxError::new(Span::new(start, self.at), "this file holds too much code");
+
+            self.at = self.text.len();
+            self.error(error.with_help("Split it into several files"));
+        }
+
         let span = Span::new(start, self.at);
 
         self.out.tokens.push(Token { kind, span, starts_line: self.starts_line });
@@ -124,7 +151,7 @@ impl Lexer<'_> {
     }
 
     fn word(&mut self, start: usize) {
-        self.skip_while(|c| c.is_ascii_alphanumeric() || c == '_');
+        self.skip_while(|c| c.is_alphanumeric() || c == '_');
 
         let word = &self.text[start..self.at];
 
@@ -138,7 +165,27 @@ impl Lexer<'_> {
             TokenKind::Name(word.to_owned())
         };
 
+        let error = if !word.is_ascii() {
+            let error = SyntaxError::new(
+                Span::new(start, self.at),
+                format!("`{word}` has letters that names do not use"),
+            );
+
+            Some(error.with_help("Write it with the letters a to z, digits, and `_`"))
+        } else if word.len() > 1 && word.starts_with('_') {
+            let error = SyntaxError::new(Span::new(start, self.at), "a name starts with a letter");
+
+            Some(error.with_help("Leave out the `_` in front"))
+        } else {
+            None
+        };
+
+        // It is a name all the same, so what follows is read as it was meant.
         self.push(kind, start);
+
+        if let Some(error) = error {
+            self.error(error);
+        }
     }
 
     fn number(&mut self, start: usize) {
@@ -168,8 +215,14 @@ impl Lexer<'_> {
                 format!("`{written}` is neither a number nor a name"),
             );
 
-            self.error(error.with_help("Write units after a dot, as in `5.usd`"));
-            self.push(TokenKind::Invalid, start);
+            let help = if loose {
+                "`_` stands only between two digits"
+            } else {
+                "Write units after a dot, as in `5.usd`"
+            };
+
+            self.push(TokenKind::Number(digits), start);
+            self.error(error.with_help(help));
         } else {
             self.push(TokenKind::Number(digits), start);
         }
@@ -181,11 +234,9 @@ impl Lexer<'_> {
 
     fn symbol(&mut self, start: usize, next: char) {
         if next == '}'
-            && let Some(Open::Interpolation(quote)) = self.open.last()
+            && self.open.last().is_some_and(|open| open.braces == 0)
+            && let Some(Interpolation { quote, .. }) = self.open.pop()
         {
-            let quote = *quote;
-
-            self.open.pop();
             self.at += 1;
             self.push(TokenKind::InterpolationEnd, start);
             self.text_until_end(quote);
@@ -193,26 +244,15 @@ impl Lexer<'_> {
             return;
         }
 
-        let found = Symbol::ALL.iter().find(|symbol| self.rest().starts_with(symbol.text()));
-
-        // `=>` before `=` and so on is the order of the list. These two only look like Keela.
-        let foreign = ["&&", "||", "!", ";", "'", "+=", "-=", "*=", "/="]
-            .into_iter()
-            .find(|text| self.rest().starts_with(text) && !self.rest().starts_with("!="));
-
-        if let Some(text) = foreign {
-            self.at += text.len();
-            self.error(foreign_symbol(Span::new(start, self.at), text));
-            self.push(TokenKind::Invalid, start);
-
+        if self.foreign_symbol(start) {
             return;
         }
 
+        // `=>` before `=` and so on is the order of the list.
+        let found = Symbol::ALL.iter().find(|symbol| self.rest().starts_with(symbol.text()));
+
         let Some(symbol) = found else {
             self.at += next.len_utf8();
-            // A whole word in another script is one mistake.
-            self.skip_while(|c| c.is_alphanumeric() && !c.is_ascii());
-
             let written = &self.text[start..self.at];
             let error = SyntaxError::new(
                 Span::new(start, self.at),
@@ -227,18 +267,68 @@ impl Lexer<'_> {
             return;
         };
 
-        match symbol {
-            Symbol::OpenBrace => self.open.push(Open::Brace),
+        if let Some(open) = self.open.last_mut() {
+            match symbol {
+                Symbol::OpenBrace => open.braces += 1,
+                Symbol::CloseBrace => open.braces -= 1,
 
-            Symbol::CloseBrace => {
-                self.open.pop();
+                _ => {}
             }
-
-            _ => {}
         }
 
         self.at += symbol.text().len();
         self.push(TokenKind::Symbol(*symbol), start);
+    }
+
+    /// People arrive from other languages, so what they are used to gets an answer. It is read as
+    /// what they meant, and the rest of the line needs no other errors.
+    fn foreign_symbol(&mut self, start: usize) -> bool {
+        let foreign = ["&&", "||", "!", ";", "'", "#", "+=", "-=", "*=", "/="];
+        let found = foreign.into_iter().find(|text| self.rest().starts_with(text));
+
+        let Some(text) = found.filter(|_| !self.rest().starts_with("!=")) else { return false };
+
+        self.at += text.len();
+
+        let error = SyntaxError::new(
+            Span::new(start, self.at),
+            format!("`{text}` has no meaning in Keela"),
+        );
+
+        let help = match text {
+            "&&" => "Write `and`".to_owned(),
+            "||" => "Write `or`".to_owned(),
+            "!" => "Write `not`".to_owned(),
+            ";" => "A new line ends a statement, so leave it out".to_owned(),
+            "'" => "Strings start and end with `\"`".to_owned(),
+            "#" => "A comment starts with `//`".to_owned(),
+            _ => format!("Write the whole sum, as in `total = total {} 1`", &text[..1]),
+        };
+
+        match text {
+            "&&" => self.push(TokenKind::Keyword(Keyword::And), start),
+            "||" => self.push(TokenKind::Keyword(Keyword::Or), start),
+            "!" => self.push(TokenKind::Keyword(Keyword::Not), start),
+            ";" => self.starts_line = true,
+            "'" => self.single_quoted(start),
+            "#" => self.skip_line(),
+            _ => self.push(TokenKind::Symbol(Symbol::Equal), start),
+        }
+
+        self.error(error.with_help(help));
+
+        true
+    }
+
+    fn single_quoted(&mut self, start: usize) {
+        self.push(TokenKind::TextStart, start);
+
+        let line = self.rest().lines().next().unwrap_or_default();
+        let inside = line.find('\'').unwrap_or(line.len());
+        let closing = usize::from(inside < line.len());
+
+        self.at += inside + closing;
+        self.push(TokenKind::TextEnd, self.at - closing);
     }
 
     fn start_text(&mut self, start: usize, raw: bool) {
@@ -249,6 +339,15 @@ impl Lexer<'_> {
         let mut quote = Quote { start, long, raw, margin: 0 };
 
         self.push(TokenKind::TextStart, start);
+
+        if long && self.open.iter().any(|open| open.quote.long) {
+            let error = SyntaxError::new(
+                Span::new(start, self.at),
+                "a long string cannot stand inside of another one",
+            );
+
+            self.error(error.with_help("Give the inner string a name with `const` first"));
+        }
 
         if long {
             quote.margin = self.margin();
@@ -280,7 +379,7 @@ impl Lexer<'_> {
             .lines()
             .skip(1)
             .find_map(|line| {
-                let inner = line.trim_start_matches([' ', '\t']);
+                let inner = line.trim_start_matches(BLANK);
 
                 inner.starts_with("\"\"\"").then_some(line.len() - inner.len())
             })
@@ -303,7 +402,7 @@ impl Lexer<'_> {
             let start = self.at;
 
             if self.rest().starts_with(closing) {
-                let own_line = self.closes_own_line();
+                let own_line = !quote.long || self.closes_own_line();
 
                 // The line break before the closing quotes only puts them on their own line.
                 if quote.long && own_line {
@@ -314,7 +413,7 @@ impl Lexer<'_> {
                 self.at += closing.len();
 
                 // On the line of the opening quotes, those are the mistake that was told.
-                if quote.long && !own_line && self.text[quote.start..start].contains('\n') {
+                if !own_line && self.text[quote.start..start].contains('\n') {
                     let error = SyntaxError::new(
                         Span::new(start, self.at),
                         "the closing quotes of a long string stand on a line of their own",
@@ -364,12 +463,9 @@ impl Lexer<'_> {
                     self.finish_piece(std::mem::take(&mut piece), piece_start);
                     self.at = start + 1;
 
-                    let depth =
-                        self.open.iter().filter(|open| matches!(open, Open::Interpolation(_)));
-
-                    if depth.count() < MAX_TEXT_DEPTH {
+                    if self.open.len() < MAX_TEXT_DEPTH {
                         self.push(TokenKind::InterpolationStart, start);
-                        self.open.push(Open::Interpolation(quote));
+                        self.open.push(Interpolation { quote, braces: 0 });
 
                         return;
                     }
@@ -398,9 +494,7 @@ impl Lexer<'_> {
     }
 
     fn closes_own_line(&self) -> bool {
-        let line = self.text[..self.at].rfind('\n').map_or(0, |index| index + 1);
-
-        self.text[line..self.at].trim().is_empty()
+        self.text[..self.at].trim_end_matches(BLANK).ends_with('\n')
     }
 
     fn skip_margin(&mut self, quote: Quote) {
@@ -440,23 +534,13 @@ impl Lexer<'_> {
 
     /// Ends the texts whose braces are still open, from the outermost one that must end here.
     fn leave_text(&mut self, at: usize, ends: impl Fn(&Quote) -> bool) {
-        let outermost = self
-            .open
-            .iter()
-            .position(|open| matches!(open, Open::Interpolation(quote) if ends(quote)));
+        let outermost = self.open.iter().position(|open| ends(&open.quote));
 
         let Some(index) = outermost else { return };
 
         let after = std::mem::replace(&mut self.at, at);
 
-        let quotes: Vec<_> = self
-            .open
-            .drain(index..)
-            .filter_map(|open| match open {
-                Open::Interpolation(quote) => Some(quote),
-                Open::Brace => None,
-            })
-            .collect();
+        let quotes: Vec<_> = self.open.drain(index..).map(|open| open.quote).collect();
 
         let error = SyntaxError::new(Span::new(quotes[0].start, at), "this string never ends");
 
@@ -475,7 +559,7 @@ impl Lexer<'_> {
     fn escape(&mut self, start: usize) -> Option<char> {
         let next = self.peek();
 
-        self.at += next.filter(|c| *c != '\n').map_or(0, char::len_utf8);
+        self.at += next.filter(|c| !matches!(c, '\r' | '\n')).map_or(0, char::len_utf8);
 
         let found = match next {
             Some('n') => Some('\n'),
@@ -516,18 +600,4 @@ impl Lexer<'_> {
         self.at += 1 + length + usize::from(closed);
         found.filter(|_| closed)
     }
-}
-
-/// People arrive from other languages, so what they are used to gets an answer.
-fn foreign_symbol(span: Span, text: &str) -> SyntaxError {
-    let error = SyntaxError::new(span, format!("`{text}` has no meaning in Keela"));
-
-    error.with_help(match text {
-        "&&" => "Write `and`".to_owned(),
-        "||" => "Write `or`".to_owned(),
-        "!" => "Write `not`".to_owned(),
-        ";" => "A new line ends a statement, so leave it out".to_owned(),
-        "'" => "Strings start and end with `\"`".to_owned(),
-        _ => format!("Write the whole sum, as in `total = total {} 1`", &text[..1]),
-    })
 }

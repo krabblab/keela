@@ -39,7 +39,7 @@ pub enum ItemKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Binding {
     pub name: Name,
-    pub of: Option<Type>,
+    pub annotation: Option<Type>,
     pub value: Expression,
 }
 
@@ -68,7 +68,7 @@ pub struct Enum {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Slot {
     pub name: Name,
-    pub of: Type,
+    pub annotation: Type,
     pub default: Option<Expression>,
 }
 
@@ -83,7 +83,7 @@ pub struct Type {
 /// Fields between braces after the kind of thing they describe.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
-    /// `agent`, `allow`, the name of a target, or the name of a record.
+    /// `agent`, `allow`, or the name of a target.
     pub kind: Name,
     pub label: Option<Label>,
     pub fields: Vec<Field>,
@@ -151,8 +151,10 @@ pub struct Expression {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExpressionKind {
-    /// A value, a function, or a type, as in `Risk.high`.
+    /// A value or a function.
     Name(String),
+    /// A type, as in `Risk.high`.
+    TypeName(String),
     Number(String),
     Bool(bool),
     None,
@@ -160,8 +162,12 @@ pub enum ExpressionKind {
     List(Vec<Expression>),
     /// `{ "key" = value }`
     Map(Vec<(Expression, Expression)>),
-    /// `Report { ... }`, or `agent "name" { ... }` where a value is expected
+    /// `Report { summary = "Fine" }`
+    Record(Name, Vec<Field>),
+    /// `agent "name" { ... }` where a value is expected
     Block(Box<Block>),
+    /// Parentheses, which the formatter keeps.
+    Group(Box<Expression>),
 
     Field(Box<Expression>, Name),
     Call(Box<Expression>, Vec<Expression>),
@@ -190,7 +196,7 @@ pub enum ExpressionKind {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Piece {
-    Text(String),
+    Text(String, Span),
     Value(Expression),
 }
 
@@ -280,12 +286,17 @@ impl ExpressionKind {
         };
 
         match self {
-            Self::Name(_) | Self::Number(_) | Self::Bool(_) | Self::None | Self::Invalid => 0,
+            Self::Name(_)
+            | Self::TypeName(_)
+            | Self::Number(_)
+            | Self::Bool(_)
+            | Self::None
+            | Self::Invalid => 0,
 
             Self::Text(pieces) => pieces
                 .iter()
                 .map(|piece| match piece {
-                    Piece::Text(_) => 0,
+                    Piece::Text(..) => 0,
                     Piece::Value(value) => value.height,
                 })
                 .max()
@@ -297,9 +308,13 @@ impl ExpressionKind {
                 entries.iter().map(|(key, value)| key.height.max(value.height)).max().unwrap_or(0)
             }
 
+            Self::Record(_, fields) => fields_height(fields),
             Self::Block(block) => block.height(),
 
-            Self::Field(inner, _) | Self::Pass(inner) | Self::As(inner, _) => inner.height,
+            Self::Group(inner) | Self::Field(inner, _) | Self::Pass(inner) | Self::As(inner, _) => {
+                inner.height
+            }
+
             Self::Unary(_, inner) => inner.height,
 
             Self::Call(function, arguments) => function.height.max(tallest(arguments)),

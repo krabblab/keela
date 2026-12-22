@@ -30,6 +30,30 @@ const notes = read("notes.md") else return
 1:37: expected a value, found `return`. Put statements between braces, as in `{ return }`
 ```
 
+After `else` and after `=>`, a brace always begins statements, and a name before it is that of
+the error. A map stands in parentheses there, and so does a fallback right before a body.
+
+```keela statements
+const headers = find("headers") else ({ "Accept" = "text/plain" })
+
+for issue in (find("issues") else known) {
+  print(issue.title)
+}
+```
+
+```keela statements fails
+const headers = find("headers") else { "Accept" = "text/plain" }
+
+for issue in find("issues") else known {
+  print(issue.title)
+}
+```
+
+```text
+1:40: these braces hold statements, not a map. Put the map in parentheses
+5:2: expected `{`, found a new line. A name between `else` and `{` is that of the error. Put a fallback that is a value in parentheses
+```
+
 ## Operators
 
 From loose to tight: `or`, `and`, `not`, comparisons, `to`, then `+` and `-`, then `*`, `/`, and
@@ -55,11 +79,13 @@ const numbers = 1 to count - 1
 ```keela statements fails
 const fine = 1 < round < 5
 const odd = 1 to 3 to 5
+const same = ready == not late
 ```
 
 ```text
 1:24: `<` cannot follow another one. Join two comparisons with `and`
 2:20: `to` cannot follow another one. A range has one start and one end
+3:23: `not` cannot follow this operator. Put `not` and its value in parentheses
 ```
 
 ## Attached Parts
@@ -100,13 +126,15 @@ print "Hello"
 
 ```ebnf
 value = name | type-name | number | string | "true" | "false" | "none" | list | map | record-value
-      | block | lambda | ask | if | match | for | "(" expression ")"
+      | named-block | lambda | ask | if | match | for | "(" expression ")"
 list = "[" [ expression { "," expression } ] "]"
 map = "{" { string "=" expression separator } "}"
 record-value = type-name fields
+named-block = name label fields
 ```
 
-`none` stands for a value that is missing. A map has keys in quotes, and a record has names.
+The brace of a record or a block stands on the same line as its name. `none` stands for a value
+that is missing. A map has keys in quotes, and a record has names.
 
 ```keela
 const targets = [claude_code, codex]
@@ -148,7 +176,8 @@ const names = people.map(person => {
 ## Asking An Agent
 
 `ask` hands work to an agent. The agent comes first and then the prompt. What follows is about
-the answer: `as` gives it a type, and `?` passes a failure on.
+the answer: `as` gives it a type, and `?` passes a failure on. An agent that is defined on the spot,
+or a list in place of a prompt, stands in parentheses.
 
 ```ebnf
 ask = "ask" value { member } value { member }
@@ -157,6 +186,8 @@ ask = "ask" value { member } value { member }
 ```keela statements
 const answer = ask reviewer "Review {branch}"?
 const report = ask team.reviewer prompts.get("review") as Report?
+
+if ask judge "Is this ready to merge?" { merge(branch) }
 ```
 
 ```keela statements fails
@@ -190,11 +221,17 @@ const label = if draft { "draft" } else { "ready" }
 ```
 
 ```keela statements fails
-if risk = Risk.high { print("Look closely") }
+if risk = Risk.high {
+  const reviewers = 2
+  print("Look closely")
+}
+
+const label = if draft { "draft" } else "ready"
 ```
 
 ```text
 1:9: `=` gives a value a name. Compare two values with `==`
+6:41: expected `{` or `if`, found a string. Both sides of an `if` stand between braces
 ```
 
 ## Choosing With Match
@@ -266,7 +303,7 @@ pub const reviewers = for language in ["rust", "go"] {
 
 ## Limits
 
-Braces, parentheses, and expressions go at most 64 levels deep, where braces around statements
-or fields count twice. One expression has at most 200 parts in a row, and strings stand inside
-of strings at most 16 levels deep. Nobody writes more by hand, and a file that does could
-otherwise exhaust the memory of whoever reads it.
+Code can be at least 20 levels deep in braces, parentheses, and lists, and most of it far deeper.
+One expression has at most 200 parts in a row, strings stand inside of strings at most 16 levels
+deep, and a file holds at most 500,000 words and symbols. Nobody writes more by hand, and a file
+that does could otherwise exhaust the memory of whoever reads it.

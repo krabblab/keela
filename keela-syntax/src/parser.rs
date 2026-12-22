@@ -16,7 +16,8 @@ pub const MAX_DEPTH: u16 = 64;
 /// being nested. Whoever walks the tree can use recursion because of this.
 pub const MAX_HEIGHT: u16 = 200;
 
-/// A file as far as it could be read. The tree is whole only when there are no errors.
+/// A file as far as it could be read. The tree is whole only when there are no errors. It leaves out
+/// what has no meaning, such as commas, which whoever needs them finds with [`lex`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Parsed {
     pub file: File,
@@ -44,6 +45,7 @@ pub fn parse(source: &Source) -> Parsed {
     let mut errors = parser.errors;
 
     errors.sort_by_key(|error| error.span.start);
+    errors.truncate(MAX_ERRORS);
 
     Parsed { file, comments: lexed.comments, errors }
 }
@@ -311,10 +313,11 @@ impl Parser {
                 Keyword::Fn | Keyword::Pub | Keyword::Use | Keyword::Record | Keyword::Enum
             )
         ) && !self.is_after(1, Symbol::Equal)
+            && !self.is_after(1, Symbol::Colon)
     }
 
     /// Continues after an error in what began at a token: on the next line that is outside of
-    /// everything it opened.
+    /// everything it opened. A forgotten parenthesis is given up at the next statement.
     fn recover(&mut self, start: usize) {
         let mut open = Vec::new();
 
@@ -345,7 +348,10 @@ impl Parser {
                 TokenKind::Symbol(Symbol::CloseBrace) => open.is_empty(),
 
                 _ => {
-                    let next = self.at > start && (open.is_empty() || certain);
+                    let outside = open.is_empty()
+                        || certain && !open.iter().any(|index| self.is_brace(*index));
+
+                    let next = self.at > start && outside;
 
                     token.starts_line && (next || self.begins_item())
                 }
@@ -385,6 +391,24 @@ impl Parser {
         }
     }
 
+    /// In `List<Int>=` the last two symbols only look like one.
+    fn split_greater_equal(&mut self) {
+        if !self.is(Symbol::GreaterEqual) {
+            return;
+        }
+
+        let Span { start, end } = self.token().span;
+
+        let token = |symbol, start, end| Token {
+            kind: TokenKind::Symbol(symbol),
+            span: Span::new(start, end),
+            starts_line: false,
+        };
+
+        self.tokens[self.at] = token(Symbol::Greater, start, start + 1);
+        self.tokens.insert(self.at + 1, token(Symbol::Equal, start + 1, end));
+    }
+
     fn is_brace(&self, index: usize) -> bool {
         self.tokens[index].kind == TokenKind::Symbol(Symbol::OpenBrace)
     }
@@ -405,7 +429,12 @@ impl Parser {
             TokenKind::TypeName(text) => {
                 let mut small = text.clone();
 
-                small[..1].make_ascii_lowercase();
+                // `MAX_ROUNDS` is how other languages write a constant.
+                if text.chars().any(|c| c.is_ascii_lowercase()) {
+                    small[..1].make_ascii_lowercase();
+                } else {
+                    small.make_ascii_lowercase();
+                }
 
                 let error = SyntaxError::new(
                     token.span,
@@ -453,7 +482,10 @@ impl Parser {
             TokenKind::Name(text) => {
                 let mut capital = text.clone();
 
-                capital[..1].make_ascii_uppercase();
+                // A name in another alphabet has an error already, and no first letter to change.
+                if let Some(first) = capital.get_mut(..1) {
+                    first.make_ascii_uppercase();
+                }
 
                 let error = SyntaxError::new(
                     token.span,
@@ -471,11 +503,20 @@ impl Parser {
         let name = self.type_name()?;
         let start = name.span;
 
-        let arguments = if self.same_line() && self.eat(Symbol::Less) {
-            self.separated(Symbol::Greater, Self::type_of)?
-        } else {
-            Vec::new()
-        };
+        let mut arguments = Vec::new();
+
+        if self.same_line() && self.eat(Symbol::Less) {
+            if self.is(Symbol::Greater) {
+                return Err(self.expected("a type"));
+            }
+
+            arguments = self.separated(Symbol::Greater, |parser| {
+                let argument = parser.type_of()?;
+                parser.split_greater_equal();
+
+                Ok(argument)
+            })?;
+        }
 
         Ok(Type { name, arguments, span: self.since(start) })
     }

@@ -64,8 +64,7 @@ impl Parser {
                 return Ok(value);
             }
 
-            let named = matches!(parser.token().kind, TokenKind::Name(_))
-                && parser.is_after(1, Symbol::OpenBrace);
+            let named = matches!(parser.token().kind, TokenKind::Name(_)) && parser.brace_follows();
 
             let fallback = if named {
                 let name = parser.name("the name of an error")?;
@@ -83,6 +82,12 @@ impl Parser {
     /// Reads operators that hold at least this tightly.
     fn operation(&mut self, least: u8) -> Result<Expression> {
         let start = self.token().span;
+
+        if least > NOT && self.is_word(Keyword::Not) {
+            let error = SyntaxError::new(start, "`not` cannot follow this operator");
+
+            return Err(self.report(error.with_help("Put `not` and its value in parentheses")));
+        }
 
         let mut left = if self.eat_word(Keyword::Not) {
             let inner = self.deeper(|parser| parser.operation(NOT))?;
@@ -146,7 +151,7 @@ impl Parser {
     /// `with` to the `ask` itself, because they are about its answer.
     fn postfix(&mut self, whole: bool) -> Result<Expression> {
         let start = self.token().span;
-        let mut value = self.primary()?;
+        let mut value = self.primary(whole)?;
 
         loop {
             // A chain of calls often goes on with a dot on the next line.
@@ -182,7 +187,15 @@ impl Parser {
         }
     }
 
-    fn primary(&mut self) -> Result<Expression> {
+    /// Whether a brace stands after the next token, on the same line. On a line of its own it would
+    /// begin a map.
+    fn brace_follows(&self) -> bool {
+        self.is_after(1, Symbol::OpenBrace) && !self.token_after(1).starts_line
+    }
+
+    /// Reads a value. In the words of an `ask`, a name before a string is the agent and its prompt,
+    /// and not a block, unless parentheses say so.
+    fn primary(&mut self, blocks: bool) -> Result<Expression> {
         let token = self.token().clone();
 
         let kind = match token.kind {
@@ -191,17 +204,23 @@ impl Parser {
                 self.lambda(vec![parameter])?
             }
 
-            TokenKind::Name(_) if self.begins_labeled_block() => {
+            TokenKind::Name(_) if blocks && self.begins_labeled_block() => {
                 ExpressionKind::Block(Box::new(self.block()?))
             }
 
-            TokenKind::TypeName(_) if self.is_after(1, Symbol::OpenBrace) => {
-                ExpressionKind::Block(Box::new(self.block()?))
+            TokenKind::TypeName(_) if self.brace_follows() => {
+                let name = self.type_name()?;
+                ExpressionKind::Record(name, self.fields()?)
             }
 
-            TokenKind::Name(text) | TokenKind::TypeName(text) => {
+            TokenKind::Name(text) => {
                 self.advance();
                 ExpressionKind::Name(text)
+            }
+
+            TokenKind::TypeName(text) => {
+                self.advance();
+                ExpressionKind::TypeName(text)
             }
 
             TokenKind::Number(text) => {
@@ -273,7 +292,7 @@ impl Parser {
 
     fn no_value(&mut self) -> Failed {
         let token = self.token();
-        let continues = token.starts_line && operator(&token.kind).is_some();
+        let continues = self.lines_matter && token.starts_line && operator(&token.kind).is_some();
 
         if continues {
             let error = SyntaxError::new(
@@ -302,17 +321,14 @@ impl Parser {
     fn parenthesized(&mut self) -> Result<Expression> {
         let start = self.advance().span;
 
-        let mut inner = self.with_lines(false, |parser| {
+        let inner = self.with_lines(false, |parser| {
             let inner = parser.expression()?;
             parser.expect(Symbol::CloseParen)?;
 
             Ok(inner)
         })?;
 
-        // An error about the value underlines its parentheses too.
-        inner.span = self.since(start);
-
-        Ok(inner)
+        self.expression_of(ExpressionKind::Group(Box::new(inner)), start)
     }
 
     /// The names in `(a, b) =>`, when that is what follows.
@@ -378,7 +394,7 @@ impl Parser {
             let token = self.advance();
 
             match token.kind {
-                TokenKind::TextPiece(piece) => pieces.push(Piece::Text(piece)),
+                TokenKind::TextPiece(piece) => pieces.push(Piece::Text(piece, token.span)),
 
                 TokenKind::InterpolationStart => {
                     let value = self.with_lines(false, |parser| {
@@ -423,11 +439,18 @@ impl Parser {
                 return Err(self.report(error.with_help("Compare two values with `==`")));
             }
 
-            branches.push((condition, self.body()?));
+            let body = self.body_after(&condition)?;
+
+            branches.push((condition, body));
 
             if !self.eat_word(Keyword::Else) {
                 return Ok(ExpressionKind::If(branches, None));
             }
+        }
+
+        if !self.is(Symbol::OpenBrace) {
+            return Err(self
+                .expected_with_help("`{` or `if`", "Both sides of an `if` stand between braces"));
         }
 
         Ok(ExpressionKind::If(branches, Some(self.body()?)))
@@ -537,7 +560,7 @@ impl Parser {
         let mut fixed = String::new();
 
         for piece in pieces {
-            let Piece::Text(part) = piece else {
+            let Piece::Text(part, _) = piece else {
                 let error =
                     SyntaxError::new(text.span, "a pattern is fixed, so it cannot hold `{...}`");
 
@@ -565,6 +588,8 @@ impl Parser {
 
         let items = self.expression()?;
 
-        Ok(ExpressionKind::For(Box::new(For { parallel, item, items, body: self.body()? })))
+        let body = self.body_after(&items)?;
+
+        Ok(ExpressionKind::For(Box::new(For { parallel, item, items, body })))
     }
 }

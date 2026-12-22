@@ -55,7 +55,10 @@ impl Parser {
             TokenKind::Keyword(Keyword::Fn) => ItemKind::Function(self.function()?),
             TokenKind::Keyword(Keyword::Record) => ItemKind::Record(self.record()?),
             TokenKind::Keyword(Keyword::Enum) => ItemKind::Enum(self.choices()?),
-            TokenKind::Name(_) if self.begins_block() => ItemKind::Block(self.block()?),
+
+            TokenKind::Name(_) if self.begins_block() || self.begins_misnamed_block() => {
+                ItemKind::Block(self.block()?)
+            }
 
             TokenKind::Keyword(Keyword::Use) => {
                 let error = SyntaxError::new(start, "`pub` cannot stand before `use`");
@@ -90,7 +93,7 @@ impl Parser {
 
         let mut path = vec![self.name("the name of a file or folder")?];
 
-        while self.same_line() && self.eat(Symbol::Dot) {
+        while self.eat(Symbol::Dot) {
             path.push(self.name("the name of something in it")?);
         }
 
@@ -100,11 +103,11 @@ impl Parser {
     /// Reads `name: Type = value`, after `const` or `var`.
     pub(super) fn binding(&mut self) -> Result<Binding> {
         let name = self.name("the name of a value")?;
-        let of = if self.eat(Symbol::Colon) { Some(self.type_of()?) } else { None };
+        let annotation = if self.eat(Symbol::Colon) { Some(self.type_of()?) } else { None };
 
         self.expect(Symbol::Equal)?;
 
-        Ok(Binding { name, of, value: self.expression()? })
+        Ok(Binding { name, annotation, value: self.expression()? })
     }
 
     fn function(&mut self) -> Result<Function> {
@@ -147,15 +150,22 @@ impl Parser {
             return Err(self.expected_with_help("`:`", &help));
         }
 
-        let of = self.type_of()?;
+        let annotation = self.type_of()?;
         let default = if self.eat(Symbol::Equal) { Some(self.expression()?) } else { None };
 
-        Ok(Slot { name, of, default })
+        Ok(Slot { name, annotation, default })
     }
 
     /// Whether a name is the kind of a block: `allow {`, `agent reviewer {`, or `agent "x" {`.
     fn begins_block(&self) -> bool {
         self.is_after(1, Symbol::OpenBrace) || self.begins_labeled_block()
+    }
+
+    /// Two words in a row at the top of a file can only be a block whose name is wrong.
+    fn begins_misnamed_block(&self) -> bool {
+        let label = self.token_after(1);
+
+        !label.starts_line && matches!(label.kind, TokenKind::Name(_) | TokenKind::TypeName(_))
     }
 
     pub(super) fn begins_labeled_block(&self) -> bool {
@@ -195,15 +205,23 @@ impl Parser {
     }
 
     pub(super) fn block(&mut self) -> Result<Block> {
-        let kind = match self.token().kind {
-            TokenKind::TypeName(_) => self.type_name()?,
-            _ => self.name("the kind of a block")?,
-        };
-
+        let kind = self.name("the kind of a block")?;
         let start = kind.span;
 
         let label = match self.token().kind {
-            TokenKind::Name(_) => Some(Label::Name(self.name("a name")?)),
+            TokenKind::Name(_) | TokenKind::TypeName(_) => {
+                let name = self.name("the name of a block")?;
+
+                if self.is(Symbol::Minus) {
+                    let help =
+                        format!("Write `{}_...`, or put the whole name in quotes", name.text);
+
+                    return Err(self.expected_with_help("`{`", &help));
+                }
+
+                Some(Label::Name(name))
+            }
+
             TokenKind::TextStart => Some(Label::Text(self.text()?)),
             _ => None,
         };

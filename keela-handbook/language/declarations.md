@@ -5,7 +5,7 @@ A file holds declarations and nothing else. What a program does stands in its fu
 ## Files
 
 ```ebnf
-file = { item }
+file = { item new-line }
 item = import | [ "pub" ] ( constant | function | record | enum | block )
 ```
 
@@ -199,6 +199,16 @@ pub agent reviewer {
 ```
 
 ```keela fails
+agent Reviewer { model = "fast" }
+agent code-reviewer { model = "fast" }
+```
+
+```text
+1:7: only types start with a capital letter, and `Reviewer` is the name of a block. Write `reviewer`
+2:11: expected `{`, found `-`. Write `code_...`, or put the whole name in quotes
+```
+
+```keela fails
 agent reviewer {
   budget: 2.usd
   tools = [read
@@ -213,8 +223,8 @@ agent reviewer {
 
 ## Several Errors
 
-One run reports every mistake in a file. After each one, reading goes on with the next line
-that is not a part of it.
+One run reports every mistake in a file, up to 100. After each one, reading goes on with the next
+line that is not a part of it.
 
 ```keela fails
 fn first() {

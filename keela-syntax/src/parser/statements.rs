@@ -1,9 +1,27 @@
 use super::{Parser, Result};
 use crate::SyntaxError;
 use crate::token::{Keyword, Symbol, TokenKind};
-use crate::tree::{Body, Expression, ExpressionKind, Name, Statement, StatementKind, Target};
+
+use crate::tree::{
+    Body, Expression, ExpressionKind, Fallback, Name, Statement, StatementKind, Target,
+};
 
 impl Parser {
+    /// Reads the body that belongs to a condition, or to the list of a loop.
+    pub(super) fn body_after(&mut self, head: &Expression) -> Result<Body> {
+        let named = matches!(head.kind, ExpressionKind::Else(_, Fallback::Body(Some(_), _)));
+
+        if named && !self.is(Symbol::OpenBrace) {
+            return Err(self.expected_with_help(
+                "`{`",
+                "A name between `else` and `{` is that of the error. Put a fallback that is a value \
+                 in parentheses",
+            ));
+        }
+
+        self.body()
+    }
+
     pub(super) fn body(&mut self) -> Result<Body> {
         let (statements, span) = self.braced(Self::statement)?;
 
@@ -50,7 +68,9 @@ impl Parser {
 
                 let condition = self.expression()?;
 
-                StatementKind::While(condition, self.body()?)
+                let body = self.body_after(&condition)?;
+
+                StatementKind::While(condition, body)
             }
 
             TokenKind::Symbol(Symbol::Underscore) => {
@@ -82,6 +102,12 @@ impl Parser {
             return Ok(StatementKind::Expression(left));
         }
 
+        if matches!(left.kind, ExpressionKind::Text(_)) {
+            let error = SyntaxError::new(left.span, "these braces hold statements, not a map");
+
+            return Err(self.report(error.with_help("Put the map in parentheses")));
+        }
+
         let Some(path) = path_of(&left) else {
             let error = SyntaxError::new(left.span, "only a variable or a field of one can change");
 
@@ -102,7 +128,7 @@ pub(super) fn body_of(statements: Vec<Statement>, span: crate::Span) -> Body {
 
 fn path_of(expression: &Expression) -> Option<Vec<Name>> {
     match &expression.kind {
-        ExpressionKind::Name(text) if text.starts_with(|c: char| c.is_ascii_lowercase()) => {
+        ExpressionKind::Name(text) => {
             Some(vec![Name { text: text.clone(), span: expression.span }])
         }
 

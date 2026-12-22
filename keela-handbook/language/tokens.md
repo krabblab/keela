@@ -11,8 +11,8 @@ const name = "Pinch"
     print(name)
 ```
 
-A statement goes on when it cannot be over yet: inside of parentheses and brackets, and after
-an operator at the end of a line.
+A statement goes on when it cannot be over yet: inside of parentheses and brackets, after an
+operator at the end of a line, and before the body or the value that it still needs.
 
 ```keela statements
 const total = 1 +
@@ -34,7 +34,13 @@ const text = read("notes.md")
   else "nothing yet"
 ```
 
-Any other operator stands at the end of a line.
+Any other operator stands at the end of a line. Only a minus sign can begin one, because it can
+belong to a number: the second line here is a value of its own.
+
+```keela statements
+print(total)
+-1
+```
 
 ```keela statements fails
 const total = 1
@@ -85,10 +91,14 @@ record Report {
 
 ```keela fails
 const Limit = 3
+const MAX_ROUNDS = 3
+const _hidden = 3
 ```
 
 ```text
 1:7: only types start with a capital letter, and `Limit` is the name of a value. Write `limit`
+2:7: only types start with a capital letter, and `MAX_ROUNDS` is the name of a value. Write `max_rounds`
+3:7: a name starts with a letter. Leave out the `_` in front
 ```
 
 ```keela fails
@@ -142,10 +152,12 @@ const patience = 10.minutes
 
 ```keela fails
 const patience = 10minutes
+const issues = 1_000_
 ```
 
 ```text
 1:18: `10minutes` is neither a number nor a name. Write units after a dot, as in `5.usd`
+2:16: `1_000_` is neither a number nor a name. `_` stands only between two digits
 ```
 
 ## Strings
@@ -200,11 +212,12 @@ print("}")
 ## Long And Raw Strings
 
 A long string stands between three quotes, each on a line of its own. The closing quotes say
-how far every line is indented, and that much is left out.
+how far every line is indented, and that much is left out. A line that is indented less loses
+only what it has.
 
 ```ebnf
 long-string = '"""' new-line { character | escape | interpolation } '"""'
-raw-string = "r" ( short-string | long-string )
+raw-string = "r" ( '"' { character } '"' | '"""' new-line { character } '"""' )
 ```
 
 ```keela
@@ -233,6 +246,8 @@ const instructions = """
 2:22: the closing quotes of a long string stand on a line of their own. Add a new line before `"""`
 ```
 
+A long string does not stand inside the braces of another one.
+
 After an `r`, a string keeps every character: a brace is a brace, and a backslash too.
 
 ```keela
@@ -245,8 +260,10 @@ const script = r"""
 
 ## Other Characters
 
-Outside of strings and comments, Keela uses the letters `a` to `z`, digits, and the symbols of
-these chapters.
+Characters that other languages use are read as what they mean there, so the rest of the line is
+still checked.
+
+Keela itself uses the letters `a` to `z`, digits, and the symbols of these chapters.
 
 ```keela statements fails
 if ready && !late { print('now') }
@@ -256,7 +273,16 @@ if ready && !late { print('now') }
 1:10: `&&` has no meaning in Keela. Write `and`
 1:13: `!` has no meaning in Keela. Write `not`
 1:27: `'` has no meaning in Keela. Strings start and end with `"`
-1:31: `'` has no meaning in Keela. Strings start and end with `"`
+```
+
+```keela statements fails
+# Not a comment.
+print(100 @ 3)
+```
+
+```text
+1:1: `#` has no meaning in Keela. A comment starts with `//`
+2:11: `@` has no meaning in Keela. Outside of strings, use the letters a to z, digits, and `_`
 ```
 
 ```keela fails
@@ -264,5 +290,5 @@ const größe = 3
 ```
 
 ```text
-1:9: `öß` has no meaning in Keela. Outside of strings, use the letters a to z, digits, and `_`
+1:7: `größe` has letters that names do not use. Write it with the letters a to z, digits, and `_`
 ```

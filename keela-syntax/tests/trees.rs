@@ -29,14 +29,16 @@ fn join(parts: impl IntoIterator<Item = String>) -> String {
 
 fn show(expression: &Expression) -> String {
     match &expression.kind {
-        ExpressionKind::Name(text) | ExpressionKind::Number(text) => text.clone(),
+        ExpressionKind::Name(text)
+        | ExpressionKind::TypeName(text)
+        | ExpressionKind::Number(text) => text.clone(),
         ExpressionKind::Bool(value) => value.to_string(),
         ExpressionKind::None => "none".to_owned(),
         ExpressionKind::Invalid => "invalid".to_owned(),
 
         ExpressionKind::Text(pieces) => {
             let pieces = pieces.iter().map(|piece| match piece {
-                Piece::Text(text) => format!("{text:?}"),
+                Piece::Text(text, _) => format!("{text:?}"),
                 Piece::Value(value) => show(value),
             });
 
@@ -52,7 +54,13 @@ fn show(expression: &Expression) -> String {
             format!("(map{})", join(entries))
         }
 
+        ExpressionKind::Record(name, fields) => {
+            format!("({}{})", name.text, join(fields.iter().map(show_field)))
+        }
+
         ExpressionKind::Block(block) => show_block(block),
+        ExpressionKind::Group(inner) => format!("(group {})", show(inner)),
+
         ExpressionKind::Field(inner, name) => format!("{}.{}", show(inner), name.text),
 
         ExpressionKind::Call(function, arguments) => {
@@ -191,7 +199,7 @@ fn operators_hold_as_tightly_as_the_language_says() {
     for (text, wanted) in [
         ("1 + 2 * 3 - 4", "(Subtract (Add 1 (Multiply 2 3)) 4)"),
         ("8 / 4 % 3", "(Remainder (Divide 8 4) 3)"),
-        ("(1 + 2) * 3", "(Multiply (Add 1 2) 3)"),
+        ("(1 + 2) * 3", "(Multiply (group (Add 1 2)) 3)"),
         ("a or b and not c == d", "(Or a (And b (Not (Equal c d))))"),
         ("not a and b", "(And (Not a) b)"),
         ("not not a", "(Not (Not a))"),
@@ -214,6 +222,10 @@ fn what_follows_a_value_attaches_to_it_in_order() {
         ("ask a.b \"x\" as Report?", "(pass (as (ask a.b (text \"x\")) Report))"),
         ("ask pick(1) get(2).text?", "(pass (ask (call pick 1) (call get 2).text))"),
         ("-f(1)", "(Minus (call f 1))"),
+        (
+            "ask (agent \"a\" { b = 1 }) \"x\"",
+            "(ask (group (agent (text \"a\") b=1)) (text \"x\"))",
+        ),
         ("a.if.with", "a.if.with"),
     ] {
         assert_eq!(value(text), wanted, "{text}");
@@ -234,8 +246,10 @@ fn braces_mean_what_stands_before_them() {
         ("a else { b }", "(else a {b})"),
         ("a else Point { x = 1 }", "(else a (Point x=1))"),
         ("(a, b,) => a + b", "((a b) => (Add a b))"),
-        ("(a)", "a"),
+        ("(a)", "(group a)"),
         ("for a in b { c }", "(for a b {c})"),
+        ("for a in ask b \"c\" { d }", "(for a (ask b (text \"c\")) {d})"),
+        ("if ask a b { c }", "(if (ask a b) {c})"),
         ("parallel for a in b { ask c d }", "(parallel a b {(ask c d)})"),
     ] {
         assert_eq!(value(text), wanted, "{text}");
@@ -247,7 +261,7 @@ fn a_brace_after_an_arrow_opens_a_body() {
     assert_eq!(value("a => { b }"), "((a) => {b})");
 
     assert_eq!(value("() => {}"), "(() => {})");
-    assert_eq!(value("a => ({})"), "((a) => (map))");
+    assert_eq!(value("a => ({})"), "((a) => (group (map)))");
 }
 
 #[test]
@@ -261,6 +275,7 @@ fn a_match_keeps_its_patterns_apart() {
         ("_", "none", "_", "none"),
     ] {
         let shown = value(&format!("match a {{ {pattern} => {body} }}"));
+
         assert_eq!(shown, format!("(match a {wanted} => {{{inside}}})"));
     }
 
@@ -298,7 +313,7 @@ fn lines_end_statements_only_where_they_can() {
 
     let statements = [
         "a",
-        "b",
+        "(group b)",
         "(Minus c)",
         "(call d (Add 1 2))",
         "(call e (if x {y; (Minus 1)}))",
@@ -326,6 +341,14 @@ fn strings_keep_what_was_written_between_their_quotes() {
     ] {
         assert_eq!(value(text), wanted, "{text}");
     }
+}
+
+#[test]
+fn a_type_may_touch_the_equal_sign_and_a_file_may_start_with_a_mark() {
+    let parsed = read("\u{feff}const x: Map<String, List<Int>>= {}\r\n// Done.\r\n");
+
+    assert_eq!(parsed.errors, []);
+    assert_eq!(parsed.comments[0].end - parsed.comments[0].start, "// Done.".len());
 }
 
 #[test]
@@ -438,5 +461,71 @@ fn a_file_full_of_mistakes_stops_after_a_hundred() {
         let errors = read(&text).errors;
 
         assert!((100..=101).contains(&errors.len()), "{} errors", errors.len());
+    }
+}
+
+#[test]
+fn a_large_file_takes_no_more_time_for_each_byte() {
+    // Each of these once made the lexer look back over everything before it.
+    for (name, text) in [
+        ("strings on one line", format!("const x = [{}]", "\"\",".repeat(300_000))),
+        ("open braces", "{\n".repeat(400_000)),
+        ("open functions", "fn a() {\n".repeat(100_000)),
+        (
+            "long strings",
+            format!("const x = [\n{}]", "\"\"\"\n\u{c}\"\"\"\n\"\"\",\n".repeat(80_000)),
+        ),
+        ("braces in a string", format!("const x = \"{{{}", "{".repeat(400_000))),
+        ("interpolations", format!("const x = \"{}\"", "{a}".repeat(150_000))),
+    ] {
+        let started = std::time::Instant::now();
+
+        read(&text);
+
+        // It takes well under a second, and took minutes.
+
+        assert!(started.elapsed().as_secs() < 20, "{name}");
+    }
+}
+
+#[test]
+fn a_file_with_too_much_code_is_refused() {
+    let errors = read(&"a ".repeat(600_000)).errors;
+
+    assert!(errors.iter().any(|error| error.message.contains("too much code")), "{errors:?}");
+}
+
+#[test]
+fn any_mix_of_words_and_symbols_is_read_without_a_panic() {
+    let words = [
+        "fn", "f", "(", ")", "{", "}", "[", "]", "=", "=>", "->", ":", ",", ".", "?", "\n", "\n",
+        "Report", "agent", "\"a\"", "\"", "\"{", "}\"", "\"\"\"\n", "r\"", "if", "else", "match",
+        "for", "in", "ask", "as", "with", "not", "to", "-", "<", ">", ">=", "1", "2.5", "_", "|",
+        "return", "const", "var", "use", "pub", "record", "enum", "é", "'", ";", "#", "//", "\\",
+    ];
+
+    // A fixed start makes a failure repeat.
+    let mut state = 1_u64;
+
+    for _ in 0..30_000 {
+        let mut text = String::new();
+
+        for _ in 0..24 {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+
+            text += words[(state >> 33) as usize % words.len()];
+
+            if state >> 63 == 0 {
+                text.push(' ');
+            }
+        }
+
+        let parsed = read(&text);
+
+        for error in &parsed.errors {
+            assert!(text.get(error.span.start..error.span.end).is_some(), "{text:?}: {error:?}");
+        }
     }
 }
