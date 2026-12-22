@@ -1,10 +1,24 @@
+use std::fmt;
+
 use crate::Source;
 
 /// A range of bytes in a source file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub struct Span {
     pub start: usize,
     pub end: usize,
+}
+
+impl fmt::Debug for Span {
+    /// With a plus sign, as in `{:+?}`, places are left out. Two trees that then look the same mean
+    /// the same, however they are written.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if formatter.sign_plus() {
+            return Ok(());
+        }
+
+        write!(formatter, "{}..{}", self.start, self.end)
+    }
 }
 
 impl Span {
@@ -18,17 +32,110 @@ impl Span {
     }
 }
 
+macro_rules! codes {
+    ($($(#[$note:meta])* $variant:ident => $text:literal,)+) => {
+        /// What kind of mistake an error is about. A code never changes its meaning, and one that is
+        /// no longer used stays unused.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Code { $($(#[$note])* $variant,)+ }
+
+        impl Code {
+            pub const ALL: &[Self] = &[$(Self::$variant,)+];
+
+            pub fn text(self) -> &'static str {
+                match self { $(Self::$variant => $text,)+ }
+            }
+        }
+    };
+}
+
+codes! {
+    // The files of a project.
+    FileMissing => "K001",
+    FileName => "K002",
+    FileUnreadable => "K003",
+    ProjectTooLarge => "K004",
+
+    // Reading a file.
+    Unexpected => "K101",
+    /// What other languages write.
+    Foreign => "K102",
+    Name => "K103",
+    Number => "K104",
+    EndlessText => "K105",
+    Text => "K106",
+    Brace => "K107",
+    TooMuch => "K108",
+    Order => "K109",
+    Misplaced => "K110",
+
+    // Names, and what they stand for.
+    UnknownName => "K201",
+    UnknownType => "K202",
+    Taken => "K203",
+    Import => "K204",
+    FileCircle => "K205",
+    Private => "K206",
+    ValueCircle => "K207",
+    EndlessRecord => "K208",
+    NotAValue => "K209",
+
+    // Types.
+    Mismatch => "K301",
+    Unclear => "K302",
+    TypeArguments => "K303",
+    NoField => "K304",
+    NoFunction => "K305",
+    Fields => "K306",
+    Arguments => "K307",
+    NotAFunction => "K308",
+    Operands => "K309",
+    Comparison => "K310",
+    Unsuited => "K311",
+    NumberRange => "K312",
+    NoValue => "K313",
+    Declaration => "K314",
+
+    // Failures.
+    Ignored => "K401",
+    Pass => "K402",
+    Fallback => "K403",
+    HeldFailure => "K404",
+
+    // The way through a program.
+    Fixed => "K501",
+    Leave => "K502",
+    Unused => "K503",
+    Unreachable => "K504",
+    Uncovered => "K505",
+    Pattern => "K506",
+
+    // Blocks.
+    BlockName => "K601",
+    BlockKind => "K602",
+}
+
+impl Code {
+    /// The page that explains this mistake, with an example and its fix.
+    pub fn explanation(self) -> String {
+        const PAGE: &str = "https://github.com/krabblab/keela/blob/main/keela-handbook/errors.md";
+
+        format!("{PAGE}#{}", self.text().to_lowercase())
+    }
+}
+
 /// A mistake in a source file, with its place and the way to fix it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
+    pub code: Code,
     pub span: Span,
     pub message: String,
     pub help: Option<String>,
 }
 
 impl Diagnostic {
-    pub fn new(span: Span, message: impl Into<String>) -> Self {
-        Self { span, message: message.into(), help: None }
+    pub fn new(code: Code, span: Span, message: impl Into<String>) -> Self {
+        Self { code, span, message: message.into(), help: None }
     }
 
     pub fn with_help(mut self, help: impl Into<String>) -> Self {

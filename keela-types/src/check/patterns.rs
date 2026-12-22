@@ -2,8 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use keela_syntax::Span;
 use keela_syntax::tree::{Arm, Expression, Name, Pattern, PatternKind};
+use keela_syntax::{Code, Span};
 
 use super::bodies::{Role, Want, value_span};
 use super::messages::a;
@@ -33,6 +33,7 @@ impl Checker<'_> {
 
                     if !checker.pattern(pattern, &of, &mut cover, alone) {
                         checker.report(
+                            Code::Unreachable,
                             pattern.span,
                             "nothing gets here, because the patterns before it fit all of this",
                             "Remove it, or move it up",
@@ -61,7 +62,7 @@ impl Checker<'_> {
                 format!("this does not cover `{missing}`")
             };
 
-            self.report(value.span, message, help);
+            self.report(Code::Uncovered, value.span, message, help);
         }
 
         self.one_of(given, want)
@@ -83,6 +84,7 @@ impl Checker<'_> {
 
                 None => {
                     self.report(
+                        Code::Mismatch,
                         span,
                         format!("this gives {}, and an earlier case {}", a(&of), a(&shared)),
                         "Give the same type in every case",
@@ -110,12 +112,18 @@ impl Checker<'_> {
 
                 if !alone {
                     self.report(
+                        Code::Pattern,
                         pattern.span,
                         format!("`{text}` would have no value when another pattern fits"),
                         "Write `_`, or give each pattern its own arm",
                     );
                 } else if *of == Type::Nothing {
-                    self.report(pattern.span, "there is no value here to name", "Write `_`");
+                    self.report(
+                        Code::Pattern,
+                        pattern.span,
+                        "there is no value here to name",
+                        "Write `_`",
+                    );
                 } else {
                     self.name(&name, of.clone(), Role::Part);
                 }
@@ -161,6 +169,7 @@ impl Checker<'_> {
                 let Some(choices) = self.choices(&named) else {
                     if named != Type::Invalid {
                         self.report(
+                            Code::Pattern,
                             name.span,
                             format!("`{}` is not an enum, so it has no values", name.text),
                             "Take a record apart by its fields after `=>`",
@@ -214,6 +223,7 @@ impl Checker<'_> {
 
             (other, _) => {
                 self.report(
+                    Code::Pattern,
                     maker.span,
                     format!("no pattern is called `{other}`"),
                     "Patterns with parentheses are `some(...)`, `ok(...)`, and `failed(...)`",
@@ -239,7 +249,12 @@ impl Checker<'_> {
             _ => "Use a name to fit any value".to_owned(),
         };
 
-        self.report(pattern.span, format!("this fits {what}, and the value is {}", a(of)), help);
+        self.report(
+            Code::Pattern,
+            pattern.span,
+            format!("this fits {what}, and the value is {}", a(of)),
+            help,
+        );
 
         true
     }
@@ -324,7 +339,12 @@ impl Checker<'_> {
             .suggest(&value.text, names.clone())
             .unwrap_or_else(|| format!("It has {}", crate::project::all(names)));
 
-        self.report(value.span, format!("`{of}` has no value `{}`", value.text), help);
+        self.report(
+            Code::Pattern,
+            value.span,
+            format!("`{of}` has no value `{}`", value.text),
+            help,
+        );
         false
     }
 }

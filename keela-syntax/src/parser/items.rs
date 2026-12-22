@@ -1,6 +1,6 @@
 use super::{Failed, Parser, Result};
-use crate::Diagnostic;
 use crate::token::{Keyword, Symbol, TokenKind};
+use crate::{Code, Diagnostic};
 
 use crate::tree::{
     Binding, Block, Enum, Field, File, Function, Item, ItemKind, Label, Record, Slot,
@@ -28,7 +28,11 @@ impl Parser {
 
                     // At the top there is nothing left to close.
                     if self.is(Symbol::CloseBrace) {
-                        let error = Diagnostic::new(self.token().span, "this `}` closes nothing");
+                        let error = Diagnostic::new(
+                            Code::Brace,
+                            self.token().span,
+                            "this `}` closes nothing",
+                        );
 
                         self.report(error.with_help("Remove it"));
                         self.advance();
@@ -59,13 +63,15 @@ impl Parser {
             TokenKind::Name(_) if self.begins_block() => ItemKind::Block(self.block()?),
 
             TokenKind::Keyword(Keyword::Use) => {
-                let error = Diagnostic::new(start, "`pub` cannot stand before `use`");
+                let error =
+                    Diagnostic::new(Code::Misplaced, start, "`pub` cannot stand before `use`");
 
                 return Err(self.report(error.with_help("Others import it from its own file")));
             }
 
             TokenKind::Keyword(Keyword::Var) => {
                 let error = Diagnostic::new(
+                    Code::Misplaced,
                     self.token().span,
                     "nothing at the top of a file can change, so `var` stands only in functions",
                 );
@@ -244,6 +250,7 @@ impl Parser {
 
         if self.is(Symbol::Colon) {
             let error = Diagnostic::new(
+                Code::Misplaced,
                 self.token().span,
                 format!("a colon comes before a type, and `{}` takes a value", name.text),
             );

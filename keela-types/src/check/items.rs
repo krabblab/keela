@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use keela_syntax::Code;
 use keela_syntax::tree::{self, ItemKind, Label, Name, Slot};
 
 use super::bodies::Frame;
@@ -82,6 +83,7 @@ impl<'p> Checker<'p> {
 
         if is_of_language(&name.text) {
             return self.report(
+                Code::Taken,
                 name.span,
                 format!("`{}` is a type of the language", name.text),
                 "Choose another name",
@@ -94,6 +96,7 @@ impl<'p> Checker<'p> {
             let line = self.line(earlier);
 
             return self.report(
+                Code::Taken,
                 name.span,
                 format!("`{}` is taken already, on line {line}", name.text),
                 "Choose another name",
@@ -105,6 +108,7 @@ impl<'p> Checker<'p> {
 
     pub(super) fn report_maker(&mut self, name: &Name) {
         self.report(
+            Code::Taken,
             name.span,
             format!("`{}` makes a value of the language, so nothing else has this name", name.text),
             "Choose another name",
@@ -141,7 +145,12 @@ impl<'p> Checker<'p> {
                     .suggest(&name.text, own.map(|(name, _)| *name))
                     .unwrap_or_else(|| "Look for its name there".to_owned());
 
-                self.report(name.span, format!("`{shown}` has no `{}`", name.text), help);
+                self.report(
+                    Code::Import,
+                    name.span,
+                    format!("`{shown}` has no `{}`", name.text),
+                    help,
+                );
 
                 return None;
             }
@@ -149,6 +158,7 @@ impl<'p> Checker<'p> {
 
         if !other.file.items[found.item].public {
             self.report(
+                Code::Private,
                 name.span,
                 format!("`{}` is private to `{shown}`", name.text),
                 "Write `pub` before it there",
@@ -169,6 +179,7 @@ impl<'p> Checker<'p> {
                 values.push(value.text.clone());
             } else {
                 self.report(
+                    Code::Declaration,
                     value.span,
                     format!("`{}` has the value `{}` already", choices.name.text, value.text),
                     "Remove one of them",
@@ -178,6 +189,7 @@ impl<'p> Checker<'p> {
 
         if values.is_empty() {
             self.report(
+                Code::Declaration,
                 choices.name.span,
                 format!("`{}` has no values, so nothing can be one", choices.name.text),
                 "Add one, as in `{ low, high }`",
@@ -287,6 +299,7 @@ impl<'p> Checker<'p> {
             };
 
             self.report(
+                Code::EndlessRecord,
                 name.span,
                 format!("`{}` would hold another one without end{through}", name.text),
                 format!("Let one of the fields be missing, as in `Option<{}>`", name.text),
@@ -301,6 +314,7 @@ impl<'p> Checker<'p> {
         for slot in slots {
             if !seen.insert(slot.name.text.as_str()) {
                 self.report(
+                    Code::Declaration,
                     slot.name.span,
                     format!("`{}` has the field `{}` already", record.text, slot.name.text),
                     "Remove one of them",
@@ -314,6 +328,7 @@ impl<'p> Checker<'p> {
             // It would leave the function that made it, and nobody could tell whether it was seen.
             if of.can_fail() {
                 self.report(
+                    Code::HeldFailure,
                     slot.annotation.span,
                     format!("a record holds no failure, and `{}` could be one", slot.name.text),
                     "Handle it first, and keep what came out of it, such as an Option or a message",
@@ -342,6 +357,7 @@ impl<'p> Checker<'p> {
 
             if needed < index {
                 self.report(
+                    Code::Declaration,
                     slot.name.span,
                     format!("`{}` needs a value, and one before it does not", slot.name.text),
                     "Put the parameters with a default last",
@@ -353,6 +369,7 @@ impl<'p> Checker<'p> {
 
         if let Some(extra) = function.parameters.get(MAX_PARAMETERS) {
             self.report(
+                Code::TooMuch,
                 extra.name.span,
                 format!("a function takes at most {MAX_PARAMETERS} values"),
                 "Put them into a record",
@@ -390,6 +407,7 @@ impl<'p> Checker<'p> {
 
         if count > 0 && of != Type::Invalid {
             self.report(
+                Code::TypeArguments,
                 written.span,
                 format!("`{name}` takes no other type"),
                 format!("Write `{name}`"),
@@ -413,6 +431,7 @@ impl<'p> Checker<'p> {
 
             ("Map", [_, of]) => {
                 self.report(
+                    Code::TypeArguments,
                     written.arguments[0].span,
                     "the keys of a map are strings",
                     format!("Write `Map<String, {of}>`"),
@@ -430,6 +449,7 @@ impl<'p> Checker<'p> {
                 };
 
                 self.report(
+                    Code::TypeArguments,
                     written.span,
                     format!("`{name}` takes {what}"),
                     format!("Write it as in `{example}`"),
@@ -460,6 +480,7 @@ impl<'p> Checker<'p> {
 
         if is_of_language(text) {
             self.report(
+                Code::NotAValue,
                 name.span,
                 format!("`{text}` is a type of the language and not a value"),
                 instead_of_type(text),
@@ -491,7 +512,7 @@ impl<'p> Checker<'p> {
                 format!("Declare it with `record {text} {{ ... }}`, or bring it with `use`")
             });
 
-        self.report(name.span, format!("there is no type `{text}`"), help);
+        self.report(Code::UnknownType, name.span, format!("there is no type `{text}`"), help);
 
         Type::Invalid
     }
@@ -500,7 +521,12 @@ impl<'p> Checker<'p> {
     fn block_kind(&mut self, block: &tree::Block) -> Type {
         if block.kind.text == "allow" {
             if let Some(Label::Name(name)) = &block.label {
-                self.report(name.span, "`allow` has no name", "Write `allow { ... }`");
+                self.report(
+                    Code::BlockName,
+                    name.span,
+                    "`allow` has no name",
+                    "Write `allow { ... }`",
+                );
             }
 
             return Type::Nothing;
@@ -512,6 +538,7 @@ impl<'p> Checker<'p> {
             let kind = &block.kind.text;
 
             self.report(
+                Code::BlockName,
                 block.kind.span,
                 format!("this {kind} has no name"),
                 format!("Write it as in `{kind} reviewer {{ ... }}`"),
@@ -532,7 +559,12 @@ impl<'p> Checker<'p> {
             .suggest(&word.text, words.clone())
             .unwrap_or_else(|| format!("Keela knows {}", all(words)));
 
-        self.report(word.span, format!("there is no kind of block `{}`", word.text), help);
+        self.report(
+            Code::BlockKind,
+            word.span,
+            format!("there is no kind of block `{}`", word.text),
+            help,
+        );
 
         Type::Invalid
     }
@@ -549,6 +581,7 @@ impl<'p> Checker<'p> {
 
                 if of.can_fail() {
                     self.report(
+                        Code::HeldFailure,
                         binding.name.span,
                         format!(
                             "`{}` can hold a failure, and it belongs to no function",

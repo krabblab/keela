@@ -5,7 +5,7 @@ mod statements;
 use crate::lexer::{MAX_ERRORS, lex};
 use crate::token::{Keyword, Symbol, Token, TokenKind};
 use crate::tree::{File, Name, Type};
-use crate::{Diagnostic, Source, Span};
+use crate::{Code, Diagnostic, Source, Span};
 
 /// How deeply braces, parentheses, and expressions may be nested. A level of braces around
 /// statements or fields counts twice, once for the braces and once for what is in them. With
@@ -23,8 +23,21 @@ pub struct Parsed {
     pub file: File,
     /// Where comments stand, for the formatter.
     pub comments: Vec<Span>,
+    /// What only the parser knows about some tokens, in the order of the file, for the formatter.
+    pub(crate) marks: Vec<(usize, Mark)>,
     /// In the order of the file.
     pub errors: Vec<Diagnostic>,
+}
+
+/// What a token means for the layout, by the place where the token starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mark {
+    /// It stands on a line of its own and belongs to the line before.
+    Joins,
+    /// It is a `<` or `>` around types, and no comparison.
+    Angle,
+    /// It closes a list, whose last entry may have a comma.
+    EndsList,
 }
 
 /// Reads a whole file and reports every mistake in it, not only the first one.
@@ -35,10 +48,12 @@ pub fn parse(source: &Source) -> Parsed {
         tokens: lexed.tokens,
         at: 0,
         entry_at: 0,
+        value_end: 0,
         lines_matter: true,
         depth: 0,
         unclosed_at: None,
         errors: lexed.errors,
+        marks: Vec::new(),
     };
 
     let file = parser.file();
@@ -47,7 +62,12 @@ pub fn parse(source: &Source) -> Parsed {
     errors.sort_by_key(|error| error.span.start);
     errors.truncate(MAX_ERRORS);
 
-    Parsed { file, comments: lexed.comments, errors }
+    // A list is marked at its end, after everything in it.
+    let mut marks = parser.marks;
+
+    marks.sort_by_key(|(at, _)| *at);
+
+    Parsed { file, comments: lexed.comments, marks, errors }
 }
 
 /// An error was reported, and whoever can continue after it does.
@@ -60,12 +80,15 @@ struct Parser {
     at: usize,
     /// Where the entry or declaration that is being read began.
     entry_at: usize,
+    /// The token after the last expression that was read whole.
+    value_end: usize,
     /// Inside parentheses and brackets a new line is only space.
     lines_matter: bool,
     depth: u16,
     /// The token at which a missing brace was noticed, so the braces around it are not blamed too.
     unclosed_at: Option<usize>,
     errors: Vec<Diagnostic>,
+    marks: Vec<(usize, Mark)>,
 }
 
 impl Parser {
@@ -124,6 +147,20 @@ impl Parser {
         found
     }
 
+    /// Reads an `else`, which may stand on the line after its brace.
+    fn eat_else(&mut self) -> bool {
+        let after_brace = self
+            .at
+            .checked_sub(1)
+            .is_some_and(|index| self.tokens[index].kind == TokenKind::Symbol(Symbol::CloseBrace));
+
+        if self.is_word(Keyword::Else) && self.token().starts_line && after_brace {
+            self.mark(Mark::Joins);
+        }
+
+        self.eat_word(Keyword::Else)
+    }
+
     fn eat_word(&mut self, keyword: Keyword) -> bool {
         let found = self.is_word(keyword);
 
@@ -132,6 +169,10 @@ impl Parser {
         }
 
         found
+    }
+
+    fn mark(&mut self, mark: Mark) {
+        self.marks.push((self.token().span.start, mark));
     }
 
     fn report(&mut self, error: Diagnostic) -> Failed {
@@ -171,12 +212,17 @@ impl Parser {
             let end = self.previous_span().end;
 
             return Diagnostic::new(
+                Code::Unexpected,
                 Span::new(end, end),
                 format!("expected {what}, found a new line"),
             );
         }
 
-        Diagnostic::new(token.span, format!("expected {what}, found {}", token.kind.describe()))
+        Diagnostic::new(
+            Code::Unexpected,
+            token.span,
+            format!("expected {what}, found {}", token.kind.describe()),
+        )
     }
 
     fn expect(&mut self, symbol: Symbol) -> Result<()> {
@@ -186,7 +232,8 @@ impl Parser {
     /// Runs one level deeper, unless that is too deep.
     fn deeper<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         if self.depth >= MAX_DEPTH {
-            let error = Diagnostic::new(self.token().span, "this is nested too deeply");
+            let error =
+                Diagnostic::new(Code::TooMuch, self.token().span, "this is nested too deeply");
 
             return Err(self.report(error.with_help("Give the inner parts names with `const`")));
         }
@@ -217,7 +264,7 @@ impl Parser {
         self.with_lines(false, |parser| {
             let mut found = Vec::new();
 
-            while !parser.eat(close) {
+            while !parser.is(close) {
                 found.push(parser.deeper(&mut read)?);
 
                 if !parser.eat(Symbol::Comma) && !parser.is(close) {
@@ -225,13 +272,29 @@ impl Parser {
                 }
             }
 
+            parser.mark(Mark::EndsList);
+            parser.advance();
+
             Ok(found)
         })
     }
 
     /// Reads what stands between braces, each on its own line or after a comma. An entry with an
     /// error is left out, and the ones after it are still read.
-    fn braced<T>(
+    fn braced<T>(&mut self, read: impl FnMut(&mut Self) -> Result<T>) -> Result<(Vec<T>, Span)> {
+        // On one line with a value such as `Red`, the brace would begin a record of that name.
+        let begins_record = self.at > 0
+            && self.value_end == self.at
+            && matches!(self.tokens[self.at - 1].kind, TokenKind::TypeName(_));
+
+        if self.is(Symbol::OpenBrace) && self.token().starts_line && !begins_record {
+            self.mark(Mark::Joins);
+        }
+
+        self.entries(read)
+    }
+
+    fn entries<T>(
         &mut self,
         mut read: impl FnMut(&mut Self) -> Result<T>,
     ) -> Result<(Vec<T>, Span)> {
@@ -296,7 +359,7 @@ impl Parser {
 
             // With the errors at their limit, the rest of the file was never looked at.
             if self.errors.len() < MAX_ERRORS {
-                let error = Diagnostic::new(open, "this `{` is never closed");
+                let error = Diagnostic::new(Code::Brace, open, "this `{` is never closed");
 
                 self.report(error.with_help("Add the missing `}`"));
             }
@@ -386,6 +449,7 @@ impl Parser {
                 }
 
                 let error = Diagnostic::new(
+                    Code::Name,
                     token.span,
                     format!("only types start with a capital letter, and `{text}` is {what}"),
                 );
@@ -397,6 +461,7 @@ impl Parser {
                 let word = keyword.text();
 
                 let error = Diagnostic::new(
+                    Code::Name,
                     token.span,
                     format!("`{word}` has a meaning of its own, so it cannot be {what}"),
                 );
@@ -437,6 +502,7 @@ impl Parser {
                 }
 
                 let error = Diagnostic::new(
+                    Code::Name,
                     token.span,
                     format!("types start with a capital letter, and `{text}` does not"),
                 );
@@ -452,7 +518,10 @@ impl Parser {
         let name = self.type_name()?;
         let start = name.span;
 
-        if self.same_line() && self.eat(Symbol::Less) {
+        if self.same_line() && self.is(Symbol::Less) {
+            self.mark(Mark::Angle);
+            self.advance();
+
             if self.is(Symbol::Greater) {
                 return Err(self.expected("a type"));
             }
@@ -476,6 +545,8 @@ impl Parser {
 
             // In `List<Int>=` the last two symbols only look like one. Its `=` is still to read.
             if self.is(Symbol::GreaterEqual) {
+                self.mark(Mark::Angle);
+
                 self.tokens[self.at] = Token {
                     kind: TokenKind::Symbol(Symbol::Equal),
                     span: Span::new(span.start + 1, span.end),
@@ -488,7 +559,10 @@ impl Parser {
             let comma = self.eat(Symbol::Comma);
             let span = self.token().span;
 
-            if self.eat(Symbol::Greater) {
+            if self.is(Symbol::Greater) {
+                self.mark(Mark::Angle);
+                self.advance();
+
                 return Ok((found, span));
             }
 

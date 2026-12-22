@@ -1,7 +1,7 @@
 //! What can fail or be missing: `?`, `else`, `as`, and `ask`.
 
-use keela_syntax::Span;
 use keela_syntax::tree::{self, Body, Expression, ExpressionKind, Fallback, Name};
+use keela_syntax::{Code, Span};
 
 use super::Checker;
 use super::bodies::{Gives, Role, Want, unwrapped, value_span};
@@ -22,7 +22,7 @@ impl Checker<'_> {
 
                 let message = format!("`?` passes a failure on, and this is {}", a(&other));
 
-                self.report(span, message, help);
+                self.report(Code::Pass, span, message, help);
 
                 return match other {
                     Type::Option(given) => given.as_ref().clone(),
@@ -34,7 +34,7 @@ impl Checker<'_> {
         let mark = Span::new(span.end.saturating_sub(1), span.end);
 
         if self.frame.in_parallel() {
-            self.report(
+            self.report(Code::Pass,
                 mark,
                 "`?` cannot leave a `parallel for`, whose other rounds still run",
                 "Handle the failure with `else`, or end the round with it and look at the list after",
@@ -53,6 +53,7 @@ impl Checker<'_> {
                 let of = Type::result(of.clone());
 
                 self.report(
+                    Code::Pass,
                     mark,
                     format!("`{name}` does not say that it can fail"),
                     format!("Let it return `{of}`, or handle the failure with `else`"),
@@ -60,12 +61,14 @@ impl Checker<'_> {
             }
 
             Gives::Found { .. } => self.report(
+                Code::Pass,
                 mark,
                 "`?` cannot pass a failure out of a small function",
                 "Use a `for` loop, or handle the failure with `else`",
             ),
 
             Gives::Nowhere => self.report(
+                Code::Pass,
                 mark,
                 "there is no function here that could pass a failure on",
                 "Handle it with `else`",
@@ -93,12 +96,14 @@ impl Checker<'_> {
             };
 
             self.report(
+                Code::Unsuited,
                 inner.span,
                 format!("`as` finds out what an Any is, and this is {}", a(&given)),
                 help,
             );
         } else if !self.is_answerable(&of) {
             self.report(
+                Code::Unsuited,
                 written.span,
                 format!("{} cannot be read from data", a(&of)),
                 "Ask for strings, numbers, enums, and records of them",
@@ -137,6 +142,7 @@ impl Checker<'_> {
                 let end = Span::new(span.start, inner.span.end);
 
                 self.report(
+                    Code::Fallback,
                     end,
                     format!("{} is always there, so its `else` never runs", a(other)),
                     "Remove the `else`",
@@ -149,6 +155,7 @@ impl Checker<'_> {
         match fallback {
             Fallback::Value(value) if is_pointless(value, &of, &given) => {
                 self.report(
+                    Code::Fallback,
                     value.span,
                     "without a value this is `none` already",
                     "Remove the `else none`",
@@ -162,6 +169,7 @@ impl Checker<'_> {
 
                 if other != Type::Nothing && other != Type::Never {
                     self.report(
+                        Code::Fallback,
                         value.span,
                         "nothing is returned here, so nothing can take its place",
                         "Write statements between braces after `else`",
@@ -204,6 +212,7 @@ impl Checker<'_> {
             if let Some(name) = name {
                 let error = if let Type::Option(_) = of {
                     checker.report(
+                        Code::Fallback,
                         name.span,
                         "a missing value comes without an error",
                         "Remove the name: `else { ... }`",
@@ -226,6 +235,7 @@ impl Checker<'_> {
 
         given.join(&other).unwrap_or_else(|| {
             self.report(
+                Code::Mismatch,
                 value_span(body),
                 format!("this gives {}, and it stands for {}", a(&other), a(&given)),
                 "Give a value of the same type",

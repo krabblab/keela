@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use keela_syntax::tree::{File, ItemKind, Name};
-use keela_syntax::{Diagnostic, MAX_ERRORS, Span};
+use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Span};
 
 use crate::graph;
 use crate::project::{Problem, Project};
@@ -146,7 +146,13 @@ impl<'p> Checker<'p> {
         self.problems.len() >= MAX_ERRORS
     }
 
-    fn report(&mut self, span: Span, message: impl Into<String>, help: impl Into<String>) {
+    fn report(
+        &mut self,
+        code: Code,
+        span: Span,
+        message: impl Into<String>,
+        help: impl Into<String>,
+    ) {
         let told = self.problems.iter().any(|problem| {
             problem.file == self.file && problem.diagnostic.span.start == span.start
         });
@@ -155,7 +161,7 @@ impl<'p> Checker<'p> {
             return;
         }
 
-        let diagnostic = Diagnostic::new(span, message).with_help(help);
+        let diagnostic = Diagnostic::new(code, span, message).with_help(help);
 
         self.problems.push(Problem { file: self.file, diagnostic });
     }
@@ -259,6 +265,7 @@ impl<'p> Checker<'p> {
         let what = if is_default(start) { "a default of " } else { "" };
 
         self.report(
+            Code::ValueCircle,
             name.span,
             format!("{what}`{}` needs itself to get a value{through}", name.text),
             "Give one of them a value of its own",

@@ -6,7 +6,10 @@ use std::io::{ErrorKind, Read};
 use std::path::{Component, Path, PathBuf};
 
 use keela_syntax::tree::{File, ItemKind, Name};
-use keela_syntax::{Diagnostic, MAX_ERRORS, MAX_SOURCE_BYTES, Source, SourceError, Span, parse};
+
+use keela_syntax::{
+    Code, Diagnostic, MAX_ERRORS, MAX_SOURCE_BYTES, Source, SourceError, Span, parse,
+};
 
 use crate::graph;
 
@@ -60,6 +63,17 @@ pub enum ReadError {
 
     #[error("the system could not open it")]
     Failed,
+}
+
+impl ProjectError {
+    pub fn code(&self) -> Code {
+        match self {
+            Self::Missing(_) => Code::FileMissing,
+            Self::Name(_) => Code::FileName,
+            Self::Unreadable { .. } => Code::FileUnreadable,
+            Self::TooManyFiles | Self::TooLarge => Code::ProjectTooLarge,
+        }
+    }
 }
 
 impl ReadError {
@@ -313,10 +327,15 @@ impl Project {
         let names = way.iter().map(|file| self.modules[*file].source.name());
 
         let diagnostic = if way.len() == 1 {
-            Diagnostic::new(span, "a file cannot use itself").with_help("Remove this line")
+            Diagnostic::new(Code::FileCircle, span, "a file cannot use itself")
+                .with_help("Remove this line")
         } else {
-            Diagnostic::new(span, format!("these files use each other in a circle: {}", all(names)))
-                .with_help("Move what they share into a file of its own")
+            Diagnostic::new(
+                Code::FileCircle,
+                span,
+                format!("these files use each other in a circle: {}", all(names)),
+            )
+            .with_help("Move what they share into a file of its own")
         };
 
         self.problems.push(Problem { file: way[0], diagnostic });
@@ -434,7 +453,7 @@ impl<F: Files> Loader<'_, F> {
         let unreadable = |names: &[&str], cause: ReadError| {
             let message = format!("`{}.keela` cannot be read: {cause}", names.join("/"));
 
-            Ok(Err(Diagnostic::new(span, message).with_help(cause.help())))
+            Ok(Err(Diagnostic::new(Code::Import, span, message).with_help(cause.help())))
         };
 
         let (file, around) = match (file, around) {
@@ -446,6 +465,7 @@ impl<F: Files> Loader<'_, F> {
         Ok(match (file, around) {
             // The file wins only when it is alone: whoever reads the line cannot see which it is.
             (Some(_), Some(around)) => Err(Diagnostic::new(
+                Code::Import,
                 span,
                 format!(
                     "this can be the file `{}.keela` or something in `{}`",
@@ -473,7 +493,7 @@ impl<F: Files> Loader<'_, F> {
 
         let entry = self.modules[0].source.name();
 
-        Diagnostic::new(span, message)
+        Diagnostic::new(Code::Import, span, message)
             .with_help(format!("Paths start at the folder of `{entry}`, the file that began"))
     }
 }

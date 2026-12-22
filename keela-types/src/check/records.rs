@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::rc::Rc;
 
+use keela_syntax::Code;
 use keela_syntax::tree::{Block, Expression, ExpressionKind, Field, Label, Name};
 
 use super::calls::{called_like, has_method};
@@ -19,6 +20,7 @@ impl Checker<'_> {
         let Some(record) = self.fields_of(&of) else {
             if of != Type::Invalid {
                 self.report(
+                    Code::Fields,
                     name.span,
                     format!("`{}` is an enum, so it has no fields", name.text),
                     format!("Take one of its values, as in `{}.value`", name.text),
@@ -51,6 +53,7 @@ impl Checker<'_> {
             .collect();
 
         self.report(
+            Code::Fields,
             name.span,
             format!("this `{}` has no {}", name.text, all(missing.iter().copied())),
             format!(
@@ -86,6 +89,7 @@ impl Checker<'_> {
 
                 Field::Block(block) => {
                     self.report(
+                        Code::Fields,
                         block.kind.span,
                         format!("a record has no blocks, and `{}` begins one", block.kind.text),
                         format!("Write `{} = ...`", block.kind.text),
@@ -103,6 +107,7 @@ impl Checker<'_> {
 
             if !given.insert(index) {
                 self.report(
+                    Code::Fields,
                     name.span,
                     format!("`{}` has a value already", name.text),
                     "Remove one of them",
@@ -126,7 +131,12 @@ impl Checker<'_> {
             }
         });
 
-        self.report(name.span, format!("{} has no field `{}`", a(of), name.text), help);
+        self.report(
+            Code::NoField,
+            name.span,
+            format!("{} has no field `{}`", a(of), name.text),
+            help,
+        );
     }
 
     /// Checks values whose place could not be understood, for the mistakes inside of them.
@@ -175,6 +185,7 @@ impl Checker<'_> {
                     self.choice(&choices, &of, name);
                 } else if of != Type::Invalid {
                     self.report(
+                        Code::NotAValue,
                         target.span,
                         format!("`{text}` is a type, and only a value of it has fields"),
                         format!("Make one first, as in `{text} {{ ... }}`"),
@@ -236,7 +247,12 @@ impl Checker<'_> {
             _ => self.methods_help(of, &name.text),
         };
 
-        self.report(name.span, format!("{} has no field `{}`", a(of), name.text), help);
+        self.report(
+            Code::NoField,
+            name.span,
+            format!("{} has no field `{}`", a(of), name.text),
+            help,
+        );
 
         Type::Invalid
     }
@@ -255,6 +271,7 @@ impl Checker<'_> {
             self.skip_fields(fields);
         } else {
             self.report(
+                Code::Unsuited,
                 inner.span,
                 format!("`with` changes fields, and {} has none", a(&of)),
                 "Use it with a record or an agent",

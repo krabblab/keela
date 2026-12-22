@@ -1,7 +1,7 @@
 //! Calls: of functions, of what every value can do, and of small functions given to them.
 
-use keela_syntax::Span;
 use keela_syntax::tree::{Expression, ExpressionKind, LambdaBody, Name};
+use keela_syntax::{Code, Span};
 
 use super::Checker;
 use super::bodies::{Frame, Gives, Role, Want, unwrapped};
@@ -188,6 +188,7 @@ impl Checker<'_> {
             other => {
                 if !matches!(other, Type::Invalid | Type::Never) {
                     self.report(
+                        Code::NotAFunction,
                         function.span,
                         format!("only functions can be called, and this is {}", a(&other)),
                         "Remove the parentheses",
@@ -247,6 +248,7 @@ impl Checker<'_> {
             };
 
             self.report(
+                Code::Arguments,
                 span,
                 format!("`{name}` takes {count}, and this gives {}", given.len()),
                 help,
@@ -280,6 +282,7 @@ impl Checker<'_> {
             };
 
             self.report(
+                Code::Arguments,
                 span,
                 format!("`{name}` takes 1 value, and this gives {}", arguments.len()),
                 help,
@@ -367,6 +370,7 @@ impl Checker<'_> {
 
                 if whole.is_open() {
                     self.report(
+                        Code::Unclear,
                         start.span,
                         "nothing shows the whole type of this start",
                         "Give it a name with its type first, as in `const start: List<Int> = []`",
@@ -389,6 +393,7 @@ impl Checker<'_> {
                 let name = &name.text;
 
                 self.report(
+                    Code::Arguments,
                     span,
                     format!("`{name}` takes {}, and this gives {}", values(count), given.len()),
                     format!("Write it as in `.{name}{example}`"),
@@ -408,6 +413,7 @@ impl Checker<'_> {
 
         if name.text == "join" && !item.fits(&Type::Text) {
             self.report(
+                Code::Unsuited,
                 name.span,
                 format!("`join` puts strings together, and this list holds {item}"),
                 "Turn the items into strings first, as in `.map(item => \"{item}\")`",
@@ -416,6 +422,7 @@ impl Checker<'_> {
 
         if name.text == "contains" && !self.is_comparable(item) {
             self.report(
+                Code::Comparison,
                 name.span,
                 format!("two values cannot be compared as {item}"),
                 "Look for something in them, with `.any(...)`",
@@ -434,7 +441,12 @@ impl Checker<'_> {
             _ => self.methods_help(of, text),
         };
 
-        self.report(name.span, format!("{} has no function `{text}`", a(of)), help);
+        self.report(
+            Code::NoFunction,
+            name.span,
+            format!("{} has no function `{text}`", a(of)),
+            help,
+        );
     }
 
     /// Checks a function that is given to another one, and says what it returns.
@@ -445,6 +457,7 @@ impl Checker<'_> {
 
         if names.len() != takes.len() {
             self.report(
+                Code::Arguments,
                 given.span,
                 format!("this gets {}, and names {}", values(takes.len()), names.len()),
                 format!("Write {}", small_function(takes.len())),
@@ -477,6 +490,7 @@ impl Checker<'_> {
                         let end = Span::new(body.span.end - 1, body.span.end);
 
                         checker.report(
+                            Code::NoValue,
                             end,
                             "this can end here without returning a value",
                             "Add a `return`, or use a `for` loop when there is none",
@@ -506,6 +520,7 @@ impl Checker<'_> {
 
             other => {
                 self.report(
+                    Code::NotAFunction,
                     given.span,
                     format!("expected a function, found {}", a(&other)),
                     format!("Write one, as in {}", small_function(takes.len())),
@@ -522,6 +537,7 @@ impl Checker<'_> {
 
         if !fits {
             self.report(
+                Code::Arguments,
                 given.span,
                 format!(
                     "this function takes ({}), and gets ({})",
@@ -537,6 +553,7 @@ impl Checker<'_> {
         if let Some(expected) = expected {
             if !returns.fits(expected) {
                 self.report(
+                    Code::Mismatch,
                     given.span,
                     format!("this function returns {}, and {expected} is expected", a(&returns)),
                     format!("Write a small one around it, as in {}", small_function(takes.len())),
@@ -544,6 +561,7 @@ impl Checker<'_> {
             }
         } else if returns == Type::Nothing {
             self.report(
+                Code::NoValue,
                 given.span,
                 "this function returns nothing, and a value is expected",
                 "Use a `for` loop",
