@@ -11,3 +11,11 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+keela-host.workspace = true
+thiserror.workspace = true
+wasmtime = { workspace = true, features = ["cranelift"] }
+
+[dev-dependencies]
+wat.workspace = true

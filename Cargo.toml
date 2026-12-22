@@ -27,6 +27,19 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# The runtime that every executable Keela builds starts with, so its size counts most.
+[profile.runtime]
+inherits = "release"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
 [workspace.dependencies]
 clap = { version = "4", features = ["derive"] }
+keela-compiler = { path = "keela-compiler" }
+keela-host = { path = "keela-host" }
 thiserror = "2"
+# A long-term support release: every twelfth version gets fixes for two years.
+wasmtime = { version = "48", default-features = false, features = ["runtime", "std"] }
+wat = "1"
