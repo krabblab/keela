@@ -9,5 +9,19 @@ authors.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-[lints]
-workspace = true
+# Loading native code is unsafe by nature, so this crate denies unsafe code, which marked
+# places may allow, instead of forbidding it like the others.
+[lints.rust]
+unsafe_code = "deny"
+
+[[bin]]
+name = "keela-runtime"
+path = "src/main.rs"
+
+[dependencies]
+thiserror.workspace = true
+wasmtime.workspace = true
+
+[dev-dependencies]
+keela-compiler.workspace = true
+wat.workspace = true

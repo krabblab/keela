@@ -90,6 +90,12 @@ jobs:
     needs: test
     uses: ./.github/workflows/build.yml
 
+  # Every change to code is held to the size and startup budgets of the executables Keela builds.
+  footprint:
+    name: Footprint
+    needs: test
+    uses: ./.github/workflows/footprint.yml
+
   # Only this job may write, and it runs no repository code: it publishes the badge file alone.
   badge:
     name: Badge

@@ -4,7 +4,7 @@ COVERAGE_PROFILE ?= full
 BASE ?= origin/main
 .DEFAULT_GOAL := all
 .PHONY: all help install hooks precommit fmt spacing scripts clippy check test doctest doc \
-        audit coverage build release metrics gate
+        audit coverage footprint build release metrics gate
 
 all: build
 	$(MAKE) install
@@ -25,6 +25,7 @@ help:
 	@printf '%s\n' '  doc       Build the documentation with warnings denied'
 	@printf '%s\n' '  audit     Check dependencies for advisories, licenses, and sources'
 	@printf '%s\n' '  coverage  Run all package tests and coverage gates, then summarize failures'
+	@printf '%s\n' '  footprint Measure the size and startup of an executable Keela builds'
 	@printf '%s\n' '  build     Build the debug workspace'
 	@printf '%s\n' '  release   Build optimized binaries'
 	@printf '%s\n' '  metrics   Report source and test counts'
@@ -69,6 +70,9 @@ audit:
 coverage:
 	CARGO_BUILD_JOBS=$(JOBS) bash keela-scripts/coverage.sh "$(COVERAGE_PROFILE)"
 
+footprint:
+	CARGO_BUILD_JOBS=$(JOBS) python3 -B keela-scripts/footprint.py
+
 build:
 	CARGO_BUILD_JOBS=$(JOBS) $(CARGO) build --workspace --locked
 
@@ -81,4 +85,4 @@ metrics:
 precommit:
 	CARGO_BUILD_JOBS=$(JOBS) bash keela-scripts/precommit.sh $(BASE)
 
-gate: fmt scripts clippy doctest doc audit coverage build metrics
+gate: fmt scripts clippy doctest doc audit coverage footprint build metrics

@@ -23,7 +23,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 
 # Paths that no Rust build, test, or workflow reads.
-INERT_DIRECTORIES = ('keela-assets/',)
+INERT_DIRECTORIES = ('keela-assets/', 'keela-handbook/')
 
 INERT_ROOT = {'LICENSE', 'NOTICE'}
 INERT_NAMES = {'README.md', 'AGENTS.md', 'AGENTS.reference.md', 'CHANGELOG.md'}

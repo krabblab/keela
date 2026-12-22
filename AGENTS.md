@@ -11,14 +11,16 @@ anywhere, and scripts the work agents do. The language itself is not built yet:
 | `keela/` | The command line |
 | `keela-syntax/` | Source files, tokens, and the syntax tree |
 | `keela-types/` | Type checking |
-| `keela-compiler/` | Compilation to WebAssembly |
+| `keela-compiler/` | Compilation to WebAssembly, and from there to native code |
 | `keela-host/` | The runtime, and the one place that enforces permissions |
 | `keela-target/` | The protocol for target plugins, without vendor names |
 | `keela-scripts/` | Checks that the Makefile and CI run |
 | `keela-assets/` | Brand files |
+| `keela-handbook/` | How Keela is built, and the record of each decision |
 
 A crate depends only on crates earlier in the path from source to program: syntax, types, then
-compiler. Extend this map as modules land.
+compiler. The compiler also takes the engine's settings from the host, because native code loads
+only into the engine it was compiled for. Extend this map as modules land.
 
 ## Non-Negotiables
 
