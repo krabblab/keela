@@ -215,7 +215,9 @@ impl Checker<'_> {
     fn look_at(&mut self, arguments: &[Expression]) {
         for argument in arguments {
             // A small function says nothing without the function that takes it.
-            if !matches!(unwrapped(argument).kind, ExpressionKind::Lambda(..)) {
+            if matches!(unwrapped(argument).kind, ExpressionKind::Lambda(..)) {
+                self.skip(argument);
+            } else {
                 self.value(argument, None);
             }
         }
@@ -447,6 +449,8 @@ impl Checker<'_> {
                 format!("this gets {}, and names {}", values(takes.len()), names.len()),
                 format!("Write {}", small_function(takes.len())),
             );
+
+            self.skip(given);
 
             return expected.cloned().unwrap_or(Type::Invalid);
         }

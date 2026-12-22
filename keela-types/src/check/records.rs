@@ -6,7 +6,7 @@ use std::rc::Rc;
 use keela_syntax::tree::{Block, Expression, ExpressionKind, Field, Label, Name};
 
 use super::calls::{called_like, has_method};
-use super::mentions::{in_block, in_fields};
+use super::mentions::{all_names, all_names_of};
 use super::messages::a;
 use super::{Checker, Known, Meaning, Record};
 use crate::project::all;
@@ -144,6 +144,16 @@ impl Checker<'_> {
         }
     }
 
+    /// Counts the names in an expression that is not checked as looked at, because nobody can say
+    /// that they are not.
+    pub(super) fn skip(&mut self, expression: &Expression) {
+        all_names(expression, &mut |name, _| self.look_at_local(name));
+    }
+
+    fn skip_fields(&mut self, fields: &[Field]) {
+        all_names_of(fields, &mut |name, _| self.look_at_local(name));
+    }
+
     /// A block that is a value. What stands in it is not checked yet.
     pub(super) fn block(&mut self, block: &Block) -> Type {
         if let Some(Label::Text(text)) = &block.label {
@@ -151,7 +161,7 @@ impl Checker<'_> {
         }
 
         // Whoever checks them later sees the failures in them, so they count as looked at.
-        in_block(block, &mut |name, _| self.look_at_local(name));
+        self.skip_fields(&block.fields);
 
         self.kind(&block.kind)
     }
@@ -241,11 +251,9 @@ impl Checker<'_> {
         }
 
         // The fields of a block are not checked yet.
-        if let Type::Block(_) = of {
-            in_fields(fields, &mut |name, _| self.look_at_local(name));
-        }
-
-        if !matches!(of, Type::Block(_) | Type::Invalid | Type::Never) {
+        if matches!(of, Type::Block(_) | Type::Invalid | Type::Never) {
+            self.skip_fields(fields);
+        } else {
             self.report(
                 inner.span,
                 format!("`with` changes fields, and {} has none", a(&of)),

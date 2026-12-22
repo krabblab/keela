@@ -355,6 +355,8 @@ impl Checker<'_> {
 
         let of = fields.iter().fold(of, |of, field| self.field_of(&of, field));
 
+        let read_at = self.locals.get(&name.text).map_or(0, |local| local.read_at);
+
         self.check(value, &of);
 
         if fields.is_empty()
@@ -362,6 +364,9 @@ impl Checker<'_> {
             && let Some(local) = self.locals.get_mut(&name.text)
         {
             local.used = false;
+
+            // Reading the old value to make the new one looks at neither.
+            local.read_at = read_at;
 
             if !self.frame.loops.is_empty() {
                 self.rewritten.push(name.text.clone());
@@ -471,7 +476,9 @@ impl Checker<'_> {
             }
 
             // What `main` returns could go nowhere.
-            let help = if name == "main" && self.file == 0 {
+            let help = if name == "main" && self.file == 0 && of.can_fail() {
+                format!("Leave out `return`. {}", handling(&of))
+            } else if name == "main" && self.file == 0 {
                 "Remove the value, or show it with `print(...)`".to_owned()
             } else {
                 format!("Write its type, as in `fn {name}(...) -> {}`", filled(&of))

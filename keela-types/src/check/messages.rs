@@ -30,7 +30,10 @@ impl Checker<'_> {
                 "Say what to use when it is missing, as in `... else other`".to_owned()
             }
 
-            (_, Type::Option(inner)) if of.fits(inner) => "Write it as `some(...)`".to_owned(),
+            (_, Type::Option(inner)) if goes_into(of, inner) => {
+                "Write it as `some(...)`".to_owned()
+            }
+
             (_, Type::Result(inner)) if of.fits(inner) => "Write it as `ok(...)`".to_owned(),
 
             (Type::Any, _) => format!(
@@ -46,7 +49,11 @@ impl Checker<'_> {
             }
 
             (_, Type::Bool) => "Compare it with something, as in `... == ...`".to_owned(),
-            (_, Type::List(inner)) if of.fits(inner) => "Put it in a list: `[...]`".to_owned(),
+
+            (_, Type::List(inner)) if goes_into(of, inner) => {
+                "Put it in a list: `[...]`".to_owned()
+            }
+
             _ => "Change one of the two".to_owned(),
         };
 
@@ -72,6 +79,12 @@ impl Checker<'_> {
             _ => String::new(),
         }
     }
+}
+
+/// Whether a value belongs inside of an option or a list, as its one item. `Any` accepts another
+/// option or list too, and then the advice to wrap it would nest them.
+fn goes_into(of: &Type, inner: &Type) -> bool {
+    of.fits(inner) && !(*inner == Type::Any && matches!(of, Type::Option(_) | Type::List(_)))
 }
 
 /// A type as an example, with something in the place of what is not known.

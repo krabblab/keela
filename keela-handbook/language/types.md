@@ -596,7 +596,8 @@ fn main() {
 ## Order And Circles
 
 Declarations can stand in any order. Functions may call each other in a circle. A constant or a default
-cannot need itself, not even through a function.
+cannot need itself, not even through a function. All defaults of a function or a record count as one
+here, so a default cannot use its own function or record while it leaves out any value with a default.
 
 ```keela
 const second = first + 1

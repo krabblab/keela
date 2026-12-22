@@ -462,3 +462,51 @@ const x = g()
 const aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 1
 =>
 1:7: a name has at most 100 letters, and this one has 116. Choose a shorter one
+---
+fn save(x: Int) -> Result<Int> { return if x == 1 { failed("no") } else { ok(x) } }
+fn keep(old: Result<Int>, new: Result<Int>) -> Result<Int> { return ok((old else 0) + (new else 0)) }
+fn main() {
+  var all: List<Result<Int>> = []
+  for x in [1, 2] { all = all.add(save(x)) }
+  var last = save(1)
+  for x in [1, 2] { last = keep(last, save(x)) }
+  var tries = save(1)
+  while (tries else 0) == 0 { tries = save(2) }
+}
+=>
+4:7: `all` can hold a failure, and nothing looks at it. Go through it with `for`, and look at each one
+6:7: `last` can hold a failure, and nothing looks at it. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+---
+fn m(l: List<Int>) -> String {
+  const xs = for i in l { some(if i > 1 { continue } else { continue }) }
+  const more = xs.add(some(1))
+  const text: String = (more.first() else none) else "a"
+  return text
+}
+=>
+2:9: nothing shows the whole type of `xs`. Write it, as in `xs: List<Option<String>> = ...`
+---
+fn save() -> Result { return }
+fn f(l: List<Int>) -> Option<Any> { return l.first() }
+fn g(l: List<Int>) -> List<Any> { return l }
+fn h(l: List<Int>) -> Option<Any> { return 1 }
+fn main() { return save() }
+=>
+2:44: expected an Option<Any>, found an Option<Int>. Change one of the two
+3:42: expected a List<Any>, found a List<Int>. Change one of the two
+4:44: expected an Option<Any>, found an Int. Write it as `some(...)`
+5:20: `main` does not say that it returns something. Leave out `return`. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+---
+fn f(r: Result<String>) -> Agent {
+  return agent "a" { helpers = [agent "b" { description = r else "x" }] }
+}
+fn g(r: Result<String>, a: Agent) -> Agent { return a with { hook "b" { description = r else "x" } } }
+fn h(r: Result<Int>, s: Result<Int>, t: Result<Int>) {
+  const a = nope.map(x => r else 0)
+  const b = nope with { a = s else 0 }
+  const c = [1].map((x, y) => t else 0)
+}
+=>
+6:13: there is no `nope` here. Give it a value with `const nope = ...`, or bring it with `use`
+7:13: there is no `nope` here. Give it a value with `const nope = ...`, or bring it with `use`
+8:21: this gets 1 value, and names 2. Write `item => ...`

@@ -147,6 +147,8 @@ impl Checker<'_> {
                     "Write a function with `fn`, or put this into a call such as `.map(...)`",
                 );
 
+                self.skip(expression);
+
                 Type::Invalid
             }
 

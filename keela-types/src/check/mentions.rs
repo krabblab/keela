@@ -3,15 +3,22 @@
 use std::collections::HashMap;
 
 use keela_syntax::tree::{
-    Block, Body, Expression, ExpressionKind, Fallback, Field, ItemKind, Label, LambdaBody, Piece,
-    Slot, StatementKind,
+    Body, Expression, ExpressionKind, Fallback, Field, ItemKind, Label, LambdaBody, Piece, Slot,
+    StatementKind,
 };
 
 use super::{Checker, item_name};
 
-/// What a name is used for: how many values it is called or made with. Fewer than there are
-/// need the defaults of the others.
-type Look<'l> = dyn FnMut(&str, usize) + 'l;
+/// Goes through the names of an expression.
+struct Look<'l> {
+    /// Gets each name, and how many values it is called or made with. Fewer than there are need
+    /// the defaults of the others.
+    found: &'l mut dyn FnMut(&str, usize),
+
+    /// Whether to go into the blocks that are values. Their fields may refer to others in a
+    /// circle, such as agents that call each other.
+    blocks: bool,
+}
 
 impl Checker<'_> {
     /// For each declaration, what has to be there before it can have a value.
@@ -34,7 +41,7 @@ impl Checker<'_> {
         let needed = |within: &dyn Fn(&mut Look<'_>)| {
             let mut found = Vec::new();
 
-            within(&mut |name, given| {
+            let mut add = |name: &str, given: usize| {
                 let Some(&index) = own.get(name) else {
                     return;
                 };
@@ -44,7 +51,9 @@ impl Checker<'_> {
                 if given < defaults_of(&items[index].kind).len() {
                     found.push(items.len() + index);
                 }
-            });
+            };
+
+            within(&mut Look { found: &mut add, blocks: false });
 
             found.sort_unstable();
             found.dedup();
@@ -112,20 +121,23 @@ fn in_body(body: &Body, look: &mut Look<'_>) {
     }
 }
 
-/// Finds the names in the fields of a block, also in the blocks inside of it.
-pub(super) fn in_block(block: &Block, look: &mut Look<'_>) {
-    for field in &block.fields {
-        match field {
-            Field::Value(_, value) => names(value, look),
-            Field::Block(inner) => in_block(inner, look),
-        }
-    }
+/// Finds every name in an expression, also in the blocks inside of it.
+pub(super) fn all_names(expression: &Expression, found: &mut dyn FnMut(&str, usize)) {
+    names(expression, &mut Look { found, blocks: true });
 }
 
-pub(super) fn in_fields(fields: &[Field], look: &mut Look<'_>) {
+/// Finds every name in some fields, also in the blocks inside of them.
+pub(super) fn all_names_of(fields: &[Field], found: &mut dyn FnMut(&str, usize)) {
+    in_fields(fields, &mut Look { found, blocks: true });
+}
+
+fn in_fields(fields: &[Field], look: &mut Look<'_>) {
     for field in fields {
-        if let Field::Value(_, value) = field {
-            names(value, look);
+        match field {
+            Field::Value(_, value) => names(value, look),
+            Field::Block(inner) if look.blocks => in_fields(&inner.fields, look),
+
+            Field::Block(_) => {}
         }
     }
 }
@@ -133,7 +145,7 @@ pub(super) fn in_fields(fields: &[Field], look: &mut Look<'_>) {
 /// Finds every name in an expression that can stand for a declaration.
 fn names(expression: &Expression, look: &mut Look<'_>) {
     match &expression.kind {
-        ExpressionKind::Name(name) => look(name, 0),
+        ExpressionKind::Name(name) => (look.found)(name, 0),
 
         ExpressionKind::None | ExpressionKind::Invalid => {}
 
@@ -158,15 +170,17 @@ fn names(expression: &Expression, look: &mut Look<'_>) {
 
         // Making a record can use its defaults.
         ExpressionKind::Record(name, fields) => {
-            look(&name.text, fields.len());
+            (look.found)(&name.text, fields.len());
             in_fields(fields, look);
         }
 
-        // The fields of a block may refer to others in a circle, such as agents that call each
-        // other.
         ExpressionKind::Block(block) => {
             if let Some(Label::Text(text)) = &block.label {
                 names(text, look);
+            }
+
+            if look.blocks {
+                in_fields(&block.fields, look);
             }
         }
 
@@ -178,7 +192,7 @@ fn names(expression: &Expression, look: &mut Look<'_>) {
 
         ExpressionKind::Call(function, arguments) => {
             match &function.kind {
-                ExpressionKind::Name(name) => look(name, arguments.len()),
+                ExpressionKind::Name(name) => (look.found)(name, arguments.len()),
                 _ => names(function, look),
             }
 

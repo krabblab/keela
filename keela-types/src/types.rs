@@ -131,9 +131,10 @@ impl Type {
         matches!(self, Self::Open | Self::Invalid)
     }
 
-    /// Whether some part is not known.
+    /// Whether some part is not known. A list of what never ends says nothing about its values
+    /// either.
     pub fn is_open(&self) -> bool {
-        matches!(self, Self::Open) || self.inside().is_some_and(Self::is_open)
+        matches!(self, Self::Open | Self::Never) || self.inside().is_some_and(Self::is_open)
     }
 
     /// How many types are inside of each other.
