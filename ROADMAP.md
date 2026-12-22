@@ -51,8 +51,8 @@ earlier as increments.
   Loops and functions may compute declarations, and the same source always gives the same
   result. Evaluating a stranger's setup therefore cannot touch the machine. Applying it can,
   so Keela shows what it would run before it does.
-- Use braces and blocks, with no meaning in whitespace. Keep the grammar small and regular,
-  so people, formatters, and models all get it right.
+- Use braces and blocks. A new line ends a statement, and indentation has no meaning. Keep
+  the grammar small and regular, so people, formatters, and models all get it right.
 - Check types before anything runs, and infer them wherever possible. Leaving the type
   system takes an explicit mark in the source.
 - Return failures as results, passed up with `?`. There are no exceptions.
