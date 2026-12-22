@@ -7,4 +7,4 @@ mod executable;
 mod program;
 
 pub use executable::{ExecutableError, MAX_PROGRAM_BYTES, pack, unpack};
-pub use program::{ProgramError, engine, run};
+pub use program::{ProgramError, config, run};

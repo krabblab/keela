@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Measure an executable that Keela packs, and fail when it is too large or slow to start.
 
-footprint.py [--json FILE]
+footprint.py
     Build the runtime, pack the example program onto it, and measure the result on this
     machine: size, startup time, memory, and the time to compile and pack. Prints a
-    Markdown table, also to $GITHUB_STEP_SUMMARY when it is set, and writes FILE as JSON.
-    Exits 1 when the program misbehaves or breaks a budget.
+    Markdown table, also to $GITHUB_STEP_SUMMARY when it is set. Exits 1 when the
+    program misbehaves or breaks a budget.
 """
 
-import json
 import os
 from pathlib import Path
 import platform
@@ -71,7 +70,12 @@ def run(executable):
     process = subprocess.Popen(
         [str(executable)], env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
-    output, errors = process.communicate(timeout=60)
+    try:
+        output, errors = process.communicate(timeout=60)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        raise
+
     elapsed = (time.perf_counter() - started) * 1000
 
     if process.returncode != 0 or output != b'Hello from Keela.\n':
@@ -136,13 +140,16 @@ def measure(executable):
 def table(result):
     megabytes = '{:.1f} MB'.format
 
+    # Windows tells the peak of a whole run, and the others the memory at the first print.
+    memory = 'Memory, peak' if result['system'].startswith('Windows') else 'Memory'
+
     rows = [
         ('System', result['system']),
         ('Executable size', megabytes(result['size_bytes'] / 1e6)),
         ('Startup, median', f"{result['startup_ms']} ms"),
         ('Startup, slowest', f"{result['slowest_ms']} ms"),
         ('First start', f"{result['first_ms']} ms"),
-        ('Memory', megabytes(result['memory_bytes'] / 1e6)),
+        (memory, megabytes(result['memory_bytes'] / 1e6)),
         ('Compile and pack', f"{result['pack_ms']} ms"),
         ('Build of the runtime', f"{result['runtime_build_s']} s"),
     ]
@@ -169,7 +176,7 @@ def main(arguments):
         print(__doc__.strip())
         return 0
 
-    if arguments and (arguments[0] != '--json' or len(arguments) != 2):
+    if arguments:
         print(__doc__.strip(), file=sys.stderr)
         return 2
 
@@ -203,9 +210,6 @@ def main(arguments):
     if summary:
         with open(summary, 'a', encoding='utf-8') as file:
             file.write(table(result))
-
-    if arguments:
-        Path(arguments[1]).write_text(json.dumps(result, indent=4) + '\n', encoding='utf-8')
 
     problems = broken(result)
 

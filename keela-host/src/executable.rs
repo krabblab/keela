@@ -10,7 +10,7 @@ const FOOTER_BYTES: u64 = 16;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ExecutableError {
-    #[error("This runtime holds no program. Build one with keela build.")]
+    #[error("This executable holds no program. Build it with keela build, or download it again.")]
     Empty,
 
     #[error("This executable is damaged. Build or download it again.")]
@@ -25,8 +25,9 @@ pub enum ExecutableError {
 
 /// Joins a runtime and a program into one executable.
 ///
-/// The program goes after the end of the runtime, where every supported system ignores it, so
-/// packing needs no linker and works for another system's runtime too.
+/// The program goes after the end of the runtime, where every supported system ignores it when
+/// it starts, so packing needs no linker and works for another system's runtime too. Signing is
+/// another matter: a signature added afterwards moves or rejects what follows the runtime.
 pub fn pack(runtime: &[u8], program: &[u8]) -> Result<Vec<u8>, ExecutableError> {
     let size = program.len() as u64;
 

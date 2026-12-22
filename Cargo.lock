@@ -578,6 +578,7 @@ name = "keela-compiler"
 version = "0.1.0"
 dependencies = [
  "keela-host",
+ "target-lexicon",
  "thiserror",
  "wasmtime",
  "wat",

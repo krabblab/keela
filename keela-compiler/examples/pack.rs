@@ -1,6 +1,6 @@
 //! Builds `hello.wat` into one executable: `pack RUNTIME OUTPUT`.
 //!
-//! `keela-scripts/prototype.py` measures the result. `keela build` replaces this later.
+//! `keela-scripts/footprint.py` measures the result. `keela build` replaces this later.
 
 use std::{env, error::Error, fs, time::Instant};
 

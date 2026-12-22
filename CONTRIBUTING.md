@@ -28,7 +28,8 @@ make hooks
 `make precommit` runs before each commit. It checks formatting and spacing, then runs Clippy
 and the tests of every package your changes affect.
 
-`make gate` is the complete check for one machine. It also needs
+`make gate` is the complete check for one machine. It holds a packed
+executable to 10 MB and 50 ms of startup, which `make footprint` measures alone. It also needs
 [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov),
 [cargo-deny](https://github.com/EmbarkStudios/cargo-deny), and
 [ripgrep](https://github.com/BurntSushi/ripgrep). Each package must cover at least 80% of its

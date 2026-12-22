@@ -83,13 +83,7 @@ jobs:
 
       - name: Measure an Executable
         shell: bash
-        run: python -B keela-scripts/footprint.py --json footprint.json
-
-      - name: Upload the Measurements
-        if: always()
-        uses: actions/upload-artifact@v7
-
-        with:
-          name: footprint-${{ matrix.target }}
-          path: footprint.json
-          retention-days: 7
+        # macOS has only python3, and Windows calls it python.
+        run: |
+          python=$(command -v python || command -v python3)
+          "$python" -B keela-scripts/footprint.py

@@ -21,6 +21,9 @@ fn run(name: &str, program: &[u8]) -> Output {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(file);
     let _guard = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
 
+    // macOS remembers a file's signature, and stops one that was changed in place.
+    let _ = fs::remove_file(&path);
+
     // A copy keeps the runtime's permission to run.
     fs::copy(RUNTIME, &path).unwrap();
     fs::write(&path, keela_host::pack(&fs::read(RUNTIME).unwrap(), program).unwrap()).unwrap();
@@ -108,6 +111,6 @@ fn a_runtime_without_a_program_says_how_to_build_one() {
 
     assert_eq!(
         error(&output).trim_end(),
-        "This runtime holds no program. Build one with keela build."
+        "This executable holds no program. Build it with keela build, or download it again."
     );
 }

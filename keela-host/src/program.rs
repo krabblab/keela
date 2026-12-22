@@ -6,19 +6,19 @@ use wasmtime::{Caller, Config, Engine, Extern, Linker, Module, Store};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProgramError {
-    #[error("This program was built for another Keela runtime or system. Build it again.")]
-    Incompatible(#[source] wasmtime::Error),
+    #[error("This program was built for another Keela runtime or system. Build it again. ({0:#})")]
+    Incompatible(wasmtime::Error),
 
     #[error("The program stopped: {0:#}")]
     Failed(wasmtime::Error),
 }
 
-/// The engine that both the compiler and the runtime use.
+/// The settings that both the compiler and the runtime use.
 ///
 /// Native code loads only into an engine with the settings it was compiled with, so they have
 /// one definition.
-pub fn engine() -> wasmtime::Result<Engine> {
-    Engine::new(&Config::new())
+pub fn config() -> Config {
+    Config::new()
 }
 
 /// Runs native code that `keela-compiler` produced, and returns the program's exit code.
@@ -30,7 +30,7 @@ pub fn engine() -> wasmtime::Result<Engine> {
 /// this as any executable does: whoever can change its program can change its runtime too.
 #[allow(unsafe_code)]
 pub unsafe fn run(native: &[u8]) -> Result<i32, ProgramError> {
-    let engine = engine().map_err(ProgramError::Failed)?;
+    let engine = Engine::new(&config()).map_err(ProgramError::Failed)?;
 
     // SAFETY: the caller upholds this function's contract, which is the same one.
     let module =
@@ -47,7 +47,12 @@ fn start(engine: &Engine, module: &Module) -> wasmtime::Result<i32> {
 
     let instance = linker.instantiate(&mut store, module)?;
 
-    instance.get_typed_func::<(), i32>(&mut store, "main")?.call(&mut store, ())
+    let result = instance.get_typed_func::<(), i32>(&mut store, "main")?.call(&mut store, ());
+
+    // Text without a final newline is still waiting here, and an error at exit would be lost.
+    io::stdout().flush()?;
+
+    result
 }
 
 fn print(mut caller: Caller<'_, ()>, start: u32, length: u32) -> wasmtime::Result<()> {
