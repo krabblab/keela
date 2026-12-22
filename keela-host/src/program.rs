@@ -50,9 +50,12 @@ fn start(engine: &Engine, module: &Module) -> wasmtime::Result<i32> {
     let result = instance.get_typed_func::<(), i32>(&mut store, "main")?.call(&mut store, ());
 
     // Text without a final newline is still waiting here, and an error at exit would be lost.
-    io::stdout().flush()?;
+    let flushed = io::stdout().flush();
+    let code = result?;
 
-    result
+    flushed?;
+
+    Ok(code)
 }
 
 fn print(mut caller: Caller<'_, ()>, start: u32, length: u32) -> wasmtime::Result<()> {

@@ -65,6 +65,11 @@ pub fn unpack(executable: &mut (impl Read + Seek)) -> Result<Vec<u8>, Executable
     executable.seek(SeekFrom::Start(start))?;
     executable.take(size).read_to_end(&mut program)?;
 
+    // The file can become shorter while it is read.
+    if program.len() as u64 != size {
+        return Err(ExecutableError::Damaged);
+    }
+
     Ok(program)
 }
 
@@ -89,6 +94,35 @@ mod tests {
 
             assert!(matches!(error, ExecutableError::Empty));
         }
+    }
+
+    #[test]
+    fn a_file_that_shrinks_while_it_is_read_is_damage() {
+        struct Shrinking(Cursor<Vec<u8>>);
+
+        impl Read for Shrinking {
+            fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+                let count = self.0.read(buffer)?;
+
+                // The footer has been read, so the end goes.
+                if self.0.position() == self.0.get_ref().len() as u64 {
+                    self.0.get_mut().truncate(b"runtimeprog".len());
+                }
+
+                Ok(count)
+            }
+        }
+
+        impl Seek for Shrinking {
+            fn seek(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+                self.0.seek(position)
+            }
+        }
+
+        let packed = pack(b"runtime", b"program").unwrap();
+        let error = unpack(&mut Shrinking(Cursor::new(packed))).unwrap_err();
+
+        assert!(matches!(error, ExecutableError::Damaged));
     }
 
     #[test]

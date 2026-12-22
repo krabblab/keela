@@ -90,7 +90,7 @@ jobs:
     needs: test
     uses: ./.github/workflows/build.yml
 
-  # Every change is held to the size and startup budgets of the executables Keela builds.
+  # Every change to code is held to the size and startup budgets of the executables Keela builds.
   footprint:
     name: Footprint
     needs: test

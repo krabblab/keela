@@ -30,7 +30,12 @@ STARTUP_BUDGET = 50
 def cargo(*arguments):
     started = time.perf_counter()
 
-    subprocess.run(['cargo', *arguments, '--locked'], cwd=ROOT, check=True)
+    # With a target of its own, Cargo builds in another folder, and older files would be measured.
+    environment = dict(os.environ)
+
+    environment.pop('CARGO_BUILD_TARGET', None)
+
+    subprocess.run(['cargo', *arguments, '--locked'], cwd=ROOT, check=True, env=environment)
 
     return time.perf_counter() - started
 

@@ -23,7 +23,7 @@ Nothing is compiled on the machine that runs the program.
 
 ## Measurements
 
-`make footprint` packs a hand-written program that prints one line, and starts it 50 times. CI
+`make footprint` packs a hand-written program that prints one line, and times 50 starts. CI
 runs it on every platform and fails when a limit is broken. These are its results for commit
 `476c124`:
 
@@ -37,8 +37,8 @@ runs it on every platform and fails when a limit is broken. These are its result
 | Windows aarch64 | 0.7 MB | 14.0 ms | 15.2 ms | 25.4 ms | 5.8 MB | 8.7 ms |
 
 Memory on Windows is the peak of the whole run. Elsewhere it is what the program holds at its
-first print. Building the runtime takes one to two minutes on these machines, but only when
-Keela itself is built. A person who writes programs never waits for it.
+first print. Building the runtime took between 21 seconds and under three minutes on these machines, but only
+when Keela itself is built. A person who writes programs never waits for it.
 
 These numbers are a floor. A real program adds its own code, a garbage collector, and the parts
 of the runtime that reach the network and start other programs. The same check keeps running,
