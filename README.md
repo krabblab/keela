@@ -1,6 +1,6 @@
 # Keela
 
-![Keela: the language to define, share, apply, and script AI agents](keela-assets/brand/png/keela-social-preview-light-1280x640.png)
+![Keela: the language to define, script and share AI agents](keela-assets/brand/png/keela-social-preview-light-1280x640.png)
 
 `A little claw with big plans.`
 
