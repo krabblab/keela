@@ -1,0 +1,80 @@
+CARGO ?= cargo
+JOBS ?= 2
+COVERAGE_PROFILE ?= full
+BASE ?= origin/main
+.DEFAULT_GOAL := all
+.PHONY: all help install hooks precommit fmt spacing scripts clippy check test doc audit coverage \
+        build release metrics gate
+
+all: build
+	$(MAKE) install
+
+help:
+	@printf '%s\n' 'Keela development targets:'
+	@printf '%s\n' '  all       Build the workspace, then install the CLI (default)'
+	@printf '%s\n' '  install   Install the keela binary only'
+	@printf '%s\n' '  hooks     Install Lefthook git hooks'
+	@printf '%s\n' '  precommit Fast gate on changes since BASE: format, spacing, Clippy, tests'
+	@printf '%s\n' '  fmt       Check Rust and Python formatting and spacing'
+	@printf '%s\n' '  spacing   Apply code block spacing'
+	@printf '%s\n' '  scripts   Check scripts and Markdown links, then run script tests'
+	@printf '%s\n' '  clippy    Run Clippy with warnings denied'
+	@printf '%s\n' '  check     Type-check the workspace'
+	@printf '%s\n' '  test      Run all workspace tests without stopping at the first failure'
+	@printf '%s\n' '  doc       Build the documentation with warnings denied'
+	@printf '%s\n' '  audit     Check dependencies for advisories, licenses, and sources'
+	@printf '%s\n' '  coverage  Run all package tests and coverage gates, then summarize failures'
+	@printf '%s\n' '  build     Build the debug workspace'
+	@printf '%s\n' '  release   Build optimized binaries'
+	@printf '%s\n' '  metrics   Report source and test counts'
+	@printf '%s\n' '  gate      Run the complete local quality gate: every check, test, and coverage gate'
+
+install:
+	$(CARGO) install --path keela --locked --force
+
+hooks:
+	lefthook install
+
+fmt:
+	$(CARGO) fmt --all --check
+	bash keela-scripts/spacing.sh --check
+
+spacing:
+	bash keela-scripts/spacing.sh
+
+scripts:
+	@for script in keela-scripts/*.sh; do bash -n "$$script" || exit 1; done
+	python3 -B keela-scripts/links.py
+	python3 -B -m unittest discover -s keela-scripts/tests -p '*.py'
+
+clippy:
+	CARGO_BUILD_JOBS=$(JOBS) $(CARGO) clippy --workspace --all-targets --locked -- -D warnings
+
+check:
+	CARGO_BUILD_JOBS=$(JOBS) $(CARGO) check --workspace --locked
+
+test:
+	CARGO_BUILD_JOBS=$(JOBS) $(CARGO) test --workspace --no-fail-fast --locked
+
+doc:
+	CARGO_BUILD_JOBS=$(JOBS) RUSTDOCFLAGS='-D warnings' $(CARGO) doc --workspace --no-deps --locked
+
+audit:
+	$(CARGO) deny check
+
+coverage:
+	CARGO_BUILD_JOBS=$(JOBS) bash keela-scripts/coverage.sh "$(COVERAGE_PROFILE)"
+
+build:
+	CARGO_BUILD_JOBS=$(JOBS) $(CARGO) build --workspace --locked
+
+release:
+	CARGO_BUILD_JOBS=$(JOBS) $(CARGO) build --workspace --release --locked
+
+metrics:
+	bash keela-scripts/metrics.sh
+
+precommit:
+	CARGO_BUILD_JOBS=$(JOBS) bash keela-scripts/precommit.sh $(BASE)
+
+gate: fmt scripts clippy doc audit coverage build metrics

@@ -1,0 +1,145 @@
+name: Test
+run-name: >-
+  ${{ format('test: run every test on every target on {0}', github.ref_name) }}
+
+on:
+  workflow_dispatch:
+
+  workflow_call:
+    inputs:
+      packages:
+        description: "JSON array of packages to test; empty tests every package"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# Tests and coverage need no debug info, and CI never reuses incremental state.
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
+jobs:
+  keela:
+    name: Keela (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+
+    env:
+      KEELA_COVERAGE_PACKAGES: ${{ join(fromJSON(inputs.packages || '[]'), ' ') }}
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        include:
+          - name: Linux x86_64
+            os: linux
+            arch: x86_64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            coverage: true
+            coverage_profile: full
+            # One full Linux run stands for the workspace in the README's coverage badge.
+            badge: true
+
+          - name: Linux aarch64
+            os: linux
+            arch: aarch64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            coverage: true
+            coverage_profile: full
+
+          - name: macOS x86_64
+            os: macos
+            arch: x86_64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+            coverage: true
+            coverage_profile: platform
+
+          - name: macOS aarch64
+            os: macos
+            arch: aarch64
+            runner: macos-15
+            target: aarch64-apple-darwin
+            coverage: true
+            coverage_profile: platform
+
+          - name: Windows x86_64
+            os: windows
+            arch: x86_64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            coverage: true
+            coverage_profile: platform
+
+          - name: Windows aarch64
+            os: windows
+            arch: aarch64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            coverage: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@be52e43a62bf64eb2a436df752ae83cd2f34e88b # 1.100
+
+        with:
+          toolchain: "1.100"
+          components: llvm-tools-preview
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+        with:
+          shared-key: test-${{ matrix.target }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - if: matrix.coverage
+        name: Install Coverage Tool
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2
+
+        with:
+          tool: cargo-llvm-cov
+
+      - if: matrix.coverage
+        name: Run Coverage
+        shell: bash
+        env:
+          # Only main publishes the badge, so other runs skip its extra reports.
+          KEELA_COVERAGE_BADGE: >-
+            ${{ matrix.badge && github.event_name == 'push' && github.ref == 'refs/heads/main'
+            && 'coverage.json' || '' }}
+
+        run: bash keela-scripts/coverage.sh "${{ matrix.coverage_profile }}"
+
+      - if: matrix.badge && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        name: Upload Coverage Badge
+        uses: actions/upload-artifact@v7
+
+        with:
+          name: coverage-badge
+          path: coverage.json
+          retention-days: 1
+          if-no-files-found: error
+
+      - if: matrix.coverage == false
+        name: Run Workspace Tests
+        shell: pwsh
+
+        run: |
+          $selection = @('--workspace')
+
+          if ($env:KEELA_COVERAGE_PACKAGES) {
+            $selection = $env:KEELA_COVERAGE_PACKAGES -split ' ' | ForEach-Object { '-p', $_ }
+          }
+
+          cargo test @selection --no-fail-fast --locked --target "${{ matrix.target }}"

@@ -1,5 +1,10 @@
 # Keela
 
+[![Checks](https://img.shields.io/github/actions/workflow/status/krabblab/keela/main.yml?branch=main&label=Checks)](https://github.com/krabblab/keela/actions/workflows/main.yml?query=branch%3Amain)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkrabblab%2Fkeela%2Fbadges%2Fcoverage.json)](https://github.com/krabblab/keela/actions/workflows/main.yml?query=branch%3Amain)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-0A5C55)](LICENSE)
+[![Rust: 2024](https://img.shields.io/badge/Rust-2024-0A5C55)](https://www.rust-lang.org/)
+
 ![Keela: the language to define, share, apply, and script AI agents](keela-assets/brand/png/keela-social-preview-light-1280x640.png)
 
 `A little claw with big plans.`
@@ -66,8 +71,15 @@ plan first. Keela hands work to agents and is never an agent itself.
 
 ## Development
 
-Keela will be written in Rust. There is no code to build yet: the first step is the prototype
-described in [v0.1](ROADMAP.md#v01--first-pinch).
+Keela is written in Rust. The workspace, checks, and continuous integration are in place, and
+the language comes next, starting with the prototype described in
+[v0.1](ROADMAP.md#v01--first-pinch). To build what is there:
+
+```bash
+make build
+```
+
+[Contributing](CONTRIBUTING.md#set-up-and-check) lists the tools and the checks.
 
 ## Support
 
