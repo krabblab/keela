@@ -160,7 +160,7 @@ impl<'p> Checker<'p> {
             .filter(|name| is_type(name) == is_type(wrong) && *name != wrong)
             .filter(|name| name.len().abs_diff(wrong.len()) <= allowed)
             .map(|name| (distance(wrong, name), name))
-            .filter(|(distance, _)| *distance <= allowed)
+            .filter(|(distance, name)| *distance <= allowed && *distance < name.len())
             .min()
             .map(|(_, name)| format!("Did you mean `{name}`?"))
     }

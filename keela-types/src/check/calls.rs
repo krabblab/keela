@@ -95,11 +95,19 @@ fn method(of: &Type, name: &str) -> Option<Method> {
     })
 }
 
-impl Checker<'_> {
-    pub(super) fn has_method(&self, of: &Type, name: &str) -> bool {
-        method(of, name).is_some()
-    }
+pub(super) fn has_method(of: &Type, name: &str) -> bool {
+    method(of, name).is_some()
+}
 
+/// How a call looks, with or without something between its parentheses.
+pub(super) fn called_like(of: &Type, name: &str) -> String {
+    match method(of, name) {
+        Some(Method::Plain(parameters, _)) if parameters.is_empty() => format!(".{name}()"),
+        _ => format!(".{name}(...)"),
+    }
+}
+
+impl Checker<'_> {
     pub(super) fn methods_help(&self, of: &Type, wrong: &str) -> String {
         let names = names_of(of).iter().copied();
 
@@ -118,7 +126,7 @@ impl Checker<'_> {
         };
 
         if names.clone().any(|name| name == familiar) {
-            return format!("Write `.{familiar}(...)`");
+            return format!("Write `{}`", called_like(of, familiar));
         }
 
         self.suggest(wrong, names.clone()).unwrap_or_else(|| {
@@ -441,6 +449,8 @@ impl Checker<'_> {
                             "this can end here without returning a value",
                             "Add a `return`, or use a `for` loop when there is none",
                         );
+
+                        return Type::Invalid;
                     }
 
                     match &checker.frame.gives {

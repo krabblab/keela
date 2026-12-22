@@ -34,7 +34,7 @@ const loud = name.uppercase()
 2:20: expected an Int, found a String. Read a number from it with `.int()`
 3:24: expected a Decimal, found an Int. Write `1.0`
 4:13: an Int goes from -9223372036854775808 to 9223372036854775807. Write a smaller number, or a Decimal with a dot
-5:19: a String has no function `uppercase`. Write `.upper(...)`
+5:19: a String has no function `uppercase`. Write `.upper()`
 ```
 
 ## Numbers

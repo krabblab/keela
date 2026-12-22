@@ -10,6 +10,7 @@ use keela_syntax::tree::{
 };
 
 use super::bodies::{Gives, Role, Want, a, unwrapped};
+use super::calls::{called_like, has_method};
 use super::{Checker, Known, Meaning, Record};
 use crate::project::all;
 use crate::types::{Id, Type};
@@ -141,7 +142,7 @@ impl Checker<'_> {
 
             (Type::Decimal, Type::Int) => "Turn it into one with `.round()`".to_owned(),
 
-            (Type::Result(inner), _) if inner.fits(expected) => {
+            (Type::Result(inner), _) if *expected == Type::Any || inner.fits(expected) => {
                 "Pass a failure on with `?`, or handle it with `else`".to_owned()
             }
 
@@ -532,8 +533,8 @@ impl Checker<'_> {
             Type::Option(_) => "It can be missing. Say what to do then, with `else`".to_owned(),
             Type::Result(_) => "It can be a failure. Pass it on with `?` first".to_owned(),
 
-            _ if self.has_method(of, &name.text) => {
-                format!("Call it with parentheses: `.{}(...)`", name.text)
+            _ if has_method(of, &name.text) => {
+                format!("Call it with parentheses: `{}`", called_like(of, &name.text))
             }
 
             _ => self.methods_help(of, &name.text),
@@ -555,7 +556,7 @@ impl Checker<'_> {
                     _ => "Remove it",
                 };
 
-                let message = format!("`?` passes a failure on, and {} is none", a(&other));
+                let message = format!("`?` passes a failure on, and this is {}", a(&other));
 
                 self.report(span, message, help);
 

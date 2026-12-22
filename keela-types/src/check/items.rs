@@ -364,7 +364,14 @@ impl<'p> Checker<'p> {
             return self.holder(written);
         }
 
-        if count > 0 {
+        if name == "Result" {
+            return Type::result(Type::Nothing);
+        }
+
+        let simple = SIMPLE.iter().find(|(simple, _)| *simple == name);
+        let of = simple.map_or_else(|| self.named_type(&written.name), |(_, of)| of.clone());
+
+        if count > 0 && of != Type::Invalid {
             self.report(
                 written.span,
                 format!("`{name}` takes no other type"),
@@ -374,15 +381,7 @@ impl<'p> Checker<'p> {
             return Type::Invalid;
         }
 
-        if name == "Result" {
-            return Type::result(Type::Nothing);
-        }
-
-        if let Some((_, simple)) = SIMPLE.iter().find(|(simple, _)| *simple == name) {
-            return simple.clone();
-        }
-
-        self.named_type(&written.name)
+        of
     }
 
     fn holder(&mut self, written: &tree::Type) -> Type {
