@@ -3,9 +3,22 @@
 ## Mission And Repository Map
 
 Keela is a small, typed language that defines agents and their setups, applies them
-anywhere, and scripts the work agents do. The repository is at the design stage:
-[ROADMAP.md](ROADMAP.md) holds the contracts and the plan, [DESIGN.md](DESIGN.md) the brand, and
-`keela-assets/` its files. Extend this map as modules land.
+anywhere, and scripts the work agents do. The language itself is not built yet:
+[ROADMAP.md](ROADMAP.md) holds the contracts and the plan, and [DESIGN.md](DESIGN.md) the brand.
+
+| Path | Holds |
+| --- | --- |
+| `keela/` | The command line |
+| `keela-syntax/` | Source files, tokens, and the syntax tree |
+| `keela-types/` | Type checking |
+| `keela-compiler/` | Compilation to WebAssembly |
+| `keela-host/` | The runtime, and the one place that enforces permissions |
+| `keela-target/` | The protocol for target plugins, without vendor names |
+| `keela-scripts/` | Checks that the Makefile and CI run |
+| `keela-assets/` | Brand files |
+
+A crate depends only on crates earlier in the path from source to program: syntax, types, then
+compiler. Extend this map as modules land.
 
 ## Non-Negotiables
 
@@ -41,9 +54,18 @@ logical phases with blank lines. Comment only to explain a reason.
 
 ## Testing And Validation
 
+Run `make precommit` while working and `make gate` before a pull request leaves draft.
 Fuzz parsers and protocols, and test targets against recorded fixtures. Automated tests must
 not call paid provider APIs. For documentation-only changes, check links and whitespace.
 
+## Free Region
+
 ## Further Context
 
-Follow [CONTRIBUTING.md](CONTRIBUTING.md) for branches, commits, issues, and pull requests.
+Follow [CONTRIBUTING.md](CONTRIBUTING.md) for branches, commits, issues, and pull requests, and
+see [AGENTS.reference.md](AGENTS.reference.md) for decisions and evidence.
+
+---
+
+> Generated and maintained by [Agentskill](https://github.com/airscripts/agentskill).
+> Do not touch this file. It is automatically managed by Agentskill.

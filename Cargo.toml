@@ -1,0 +1,32 @@
+[workspace]
+members = [
+    "keela",
+    "keela-syntax",
+    "keela-types",
+    "keela-compiler",
+    "keela-host",
+    "keela-target",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+authors = ["Francesco Sardone"]
+repository = "https://github.com/krabblab/keela"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[workspace.dependencies]
+clap = { version = "4", features = ["derive"] }
+thiserror = "2"

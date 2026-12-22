@@ -1,0 +1,30 @@
+name: Security
+run-name: >-
+  ${{ format('ci(security): audit dependencies on {0}', github.ref_name) }}
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 4 * * 0"
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    name: Dependencies
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+        with:
+          persist-credentials: false
+
+      - name: Check Dependency Policy
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+
+        with:
+          rust-version: "1.96.0"
