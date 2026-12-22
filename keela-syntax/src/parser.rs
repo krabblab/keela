@@ -362,24 +362,26 @@ impl Parser {
 
     /// Keeps track of the tokens that opened something.
     fn follow(&self, open: &mut Vec<usize>, index: usize) {
+        use Symbol as Is;
+        use TokenKind::{InterpolationEnd, InterpolationStart, Symbol as Sign};
+
         let token = &self.tokens[index];
 
-        match token.kind {
-            TokenKind::Symbol(Symbol::OpenBrace | Symbol::OpenParen | Symbol::OpenBracket)
-            | TokenKind::InterpolationStart => open.push(index),
-            TokenKind::Symbol(Symbol::CloseBrace | Symbol::CloseParen | Symbol::CloseBracket)
-            | TokenKind::InterpolationEnd => {
+        let opens =
+            [Sign(Is::OpenBrace), Sign(Is::OpenParen), Sign(Is::OpenBracket), InterpolationStart];
+
+        let closes =
+            [Sign(Is::CloseBrace), Sign(Is::CloseParen), Sign(Is::CloseBracket), InterpolationEnd];
+
+        if opens.contains(&token.kind) {
+            open.push(index);
+        } else if closes.contains(&token.kind) {
+            open.pop();
+        } else if token.never_came() {
+            // The string swallowed the rest of its line, with what would have closed these.
+            while open.last().is_some_and(|index| !self.is_brace(*index)) {
                 open.pop();
             }
-
-            // The string swallowed the rest of its line, with what would have closed these.
-            TokenKind::TextEnd if token.never_came() => {
-                while open.last().is_some_and(|index| !self.is_brace(*index)) {
-                    open.pop();
-                }
-            }
-
-            _ => {}
         }
     }
 

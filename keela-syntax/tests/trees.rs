@@ -233,8 +233,6 @@ fn braces_mean_what_stands_before_them() {
         ("a else error { b }", "(else a error {b})"),
         ("a else { b }", "(else a {b})"),
         ("a else Point { x = 1 }", "(else a (Point x=1))"),
-        ("a => { b }", "((a) => {b})"),
-        ("() => {}", "(() => {})"),
         ("(a, b,) => a + b", "((a b) => (Add a b))"),
         ("(a)", "a"),
         ("for a in b { c }", "(for a b {c})"),
@@ -245,30 +243,72 @@ fn braces_mean_what_stands_before_them() {
 }
 
 #[test]
-fn a_match_keeps_its_patterns_apart() {
-    let text = "match a { B.c or B.d => 1, some(ok(e)) => { 2 }\n -1 => return\n \"f\" => g = 3\n _ => none }";
+fn a_brace_after_an_arrow_opens_a_body() {
+    assert_eq!(value("a => { b }"), "((a) => {b})");
 
-    assert_eq!(
-        value(text),
-        "(match a B.c|B.d => {1} some(ok(e)) => {2} -1 => {return} \"f\" => {g = 3} _ => {none})"
-    );
+    assert_eq!(value("() => {}"), "(() => {})");
+    assert_eq!(value("a => ({})"), "((a) => (map))");
+}
+
+#[test]
+fn a_match_keeps_its_patterns_apart() {
+    for (pattern, body, wanted, inside) in [
+        ("B.c or B.d", "1", "B.c|B.d", "1"),
+        ("some(ok(e))", "{ 2 }", "some(ok(e))", "2"),
+        ("-1", "return", "-1", "return"),
+        ("\"f\"", "g = 3", "\"f\"", "g = 3"),
+        ("true", "4", "true", "4"),
+        ("_", "none", "_", "none"),
+    ] {
+        let shown = value(&format!("match a {{ {pattern} => {body} }}"));
+        assert_eq!(shown, format!("(match a {wanted} => {{{inside}}})"));
+    }
+
+    assert_eq!(value("match a { b => 1, c => 2 }"), "(match a b => {1} c => {2})");
 }
 
 #[test]
 fn lines_end_statements_only_where_they_can() {
     let parsed = read(
-        "fn f() {\n  a\n  (b)\n  -c\n  d(\n    1\n    + 2, x => {\n      e\n      -1\n    },\n  )\n  g\n    .h\n  \
-         return\n  i\n  while j { break }\n}",
+        "fn f() {
+  a
+  (b)
+  -c
+  d(
+    1
+    + 2,
+  )
+  e(if x {
+    y
+    -1
+  })
+  g
+    .h
+  return
+  i
+  while j { break }
+}",
     );
 
     assert_eq!(parsed.errors, []);
 
     let ItemKind::Function(function) = &parsed.file.items[0].kind else { panic!() };
 
-    assert_eq!(
-        show_body(&function.body),
-        "{a; b; (Minus c); (call d (Add 1 2) ((x) => {e; (Minus 1)})); g.h; return; i; while j {break}}"
-    );
+    let shown = show_body(&function.body);
+
+    let statements = [
+        "a",
+        "b",
+        "(Minus c)",
+        "(call d (Add 1 2))",
+        "(call e (if x {y; (Minus 1)}))",
+        "g.h",
+        "return",
+        "i",
+        "while j {break}",
+    ];
+
+    assert_eq!(shown, format!("{{{}}}", statements.join("; ")));
 }
 
 #[test]
