@@ -1,0 +1,119 @@
+use super::{Parser, Result};
+use crate::SyntaxError;
+use crate::token::{Keyword, Symbol, TokenKind};
+use crate::tree::{Body, Expression, ExpressionKind, Name, Statement, StatementKind, Target};
+
+impl Parser {
+    pub(super) fn body(&mut self) -> Result<Body> {
+        let (statements, span) = self.braced(Self::statement)?;
+
+        Ok(body_of(statements, span))
+    }
+
+    pub(super) fn statement(&mut self) -> Result<Statement> {
+        let start = self.token().span;
+
+        let kind = match self.token().kind {
+            TokenKind::Keyword(Keyword::Const) => {
+                self.advance();
+                StatementKind::Const(self.binding()?)
+            }
+
+            TokenKind::Keyword(Keyword::Var) => {
+                self.advance();
+                StatementKind::Var(self.binding()?)
+            }
+
+            TokenKind::Keyword(Keyword::Return) => {
+                self.advance();
+
+                let ends = !self.same_line()
+                    || self.is(Symbol::CloseBrace)
+                    || self.is(Symbol::Comma)
+                    || self.token().kind == TokenKind::End;
+
+                StatementKind::Return(if ends { None } else { Some(self.expression()?) })
+            }
+
+            TokenKind::Keyword(Keyword::Break) => {
+                self.advance();
+                StatementKind::Break
+            }
+
+            TokenKind::Keyword(Keyword::Continue) => {
+                self.advance();
+                StatementKind::Continue
+            }
+
+            TokenKind::Keyword(Keyword::While) => {
+                self.advance();
+
+                let condition = self.expression()?;
+
+                StatementKind::While(condition, self.body()?)
+            }
+
+            TokenKind::Symbol(Symbol::Underscore) => {
+                self.advance();
+                self.expect(Symbol::Equal)?;
+                StatementKind::Assign(Target::Nothing, self.expression()?)
+            }
+
+            TokenKind::Name(ref word)
+                if word == "let" && matches!(self.token_after(1).kind, TokenKind::Name(_)) =>
+            {
+                let error = SyntaxError::new(start, "`let` has no meaning in Keela");
+
+                return Err(self.report(error.with_help(
+                    "Write `const` for a value that never changes, or `var` for one that does",
+                )));
+            }
+
+            _ => self.expression_or_assignment()?,
+        };
+
+        Ok(Statement { kind, span: self.since(start) })
+    }
+
+    fn expression_or_assignment(&mut self) -> Result<StatementKind> {
+        let left = self.expression()?;
+
+        if !self.same_line() || !self.is(Symbol::Equal) {
+            return Ok(StatementKind::Expression(left));
+        }
+
+        let Some(path) = path_of(&left) else {
+            let error = SyntaxError::new(left.span, "only a variable or a field of one can change");
+
+            return Err(self.report(error.with_help("Compare two values with `==`")));
+        };
+
+        self.advance();
+
+        Ok(StatementKind::Assign(Target::Path(path), self.expression()?))
+    }
+}
+
+pub(super) fn body_of(statements: Vec<Statement>, span: crate::Span) -> Body {
+    let height = statements.iter().map(|statement| statement.kind.height()).max().unwrap_or(0);
+
+    Body { statements, span, height }
+}
+
+fn path_of(expression: &Expression) -> Option<Vec<Name>> {
+    match &expression.kind {
+        ExpressionKind::Name(text) if text.starts_with(|c: char| c.is_ascii_lowercase()) => {
+            Some(vec![Name { text: text.clone(), span: expression.span }])
+        }
+
+        ExpressionKind::Field(inner, name) => {
+            let mut path = path_of(inner)?;
+
+            path.push(name.clone());
+
+            Some(path)
+        }
+
+        _ => None,
+    }
+}

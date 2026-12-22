@@ -2,6 +2,11 @@
 
 How Keela is built, and why it is built that way.
 
+## Language
+
+The [language specification](language/README.md) grows with the implementation. Each rule has an
+example, and every example runs as a test.
+
 ## Decisions
 
 Each record states one choice that would be costly to change, what was measured, and what would
@@ -10,3 +15,4 @@ reopen it.
 | Record | Decision |
 | --- | --- |
 | [Executables Through WebAssembly](decisions/executables.md) | Compile through WebAssembly, and pack native code with a prebuilt runtime |
+| [How Keela Is Written](decisions/syntax.md) | Fields with `=`, types with a colon, lines without semicolons, and one way to write each thing |
