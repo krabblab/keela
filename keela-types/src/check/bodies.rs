@@ -250,7 +250,11 @@ impl Checker<'_> {
                     None => self.value(value, None),
                 };
 
-                return if leaves { Type::Never } else { of };
+                if leaves {
+                    return Type::Never;
+                }
+
+                return of;
             }
 
             leaves |= self.statement(statement);

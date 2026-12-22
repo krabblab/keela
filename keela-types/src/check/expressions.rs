@@ -770,7 +770,11 @@ impl Checker<'_> {
         if matches!(first, Type::Invalid | Type::Never | Type::Open) {
             let second = self.value(right, None);
 
-            return if is_number(&second) { second } else { Type::Invalid };
+            if !is_number(&second) {
+                return Type::Invalid;
+            }
+
+            return second;
         }
 
         if !is_number(&first) {

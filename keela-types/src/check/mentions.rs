@@ -100,11 +100,9 @@ fn names(expression: &Expression, look: &mut impl FnMut(&str)) {
     match &expression.kind {
         ExpressionKind::Name(name) => look(name),
 
-        ExpressionKind::TypeName(_)
-        | ExpressionKind::Number(_)
-        | ExpressionKind::Bool(_)
-        | ExpressionKind::None
-        | ExpressionKind::Invalid => {}
+        ExpressionKind::None | ExpressionKind::Invalid => {}
+
+        ExpressionKind::TypeName(_) | ExpressionKind::Number(_) | ExpressionKind::Bool(_) => {}
 
         ExpressionKind::Text(pieces) => {
             for piece in pieces {
