@@ -1,5 +1,5 @@
 use super::{Failed, Parser, Result};
-use crate::SyntaxError;
+use crate::Diagnostic;
 use crate::token::{Keyword, Symbol, TokenKind};
 
 use crate::tree::{
@@ -28,7 +28,7 @@ impl Parser {
 
                     // At the top there is nothing left to close.
                     if self.is(Symbol::CloseBrace) {
-                        let error = SyntaxError::new(self.token().span, "this `}` closes nothing");
+                        let error = Diagnostic::new(self.token().span, "this `}` closes nothing");
 
                         self.report(error.with_help("Remove it"));
                         self.advance();
@@ -59,13 +59,13 @@ impl Parser {
             TokenKind::Name(_) if self.begins_block() => ItemKind::Block(self.block()?),
 
             TokenKind::Keyword(Keyword::Use) => {
-                let error = SyntaxError::new(start, "`pub` cannot stand before `use`");
+                let error = Diagnostic::new(start, "`pub` cannot stand before `use`");
 
                 return Err(self.report(error.with_help("Others import it from its own file")));
             }
 
             TokenKind::Keyword(Keyword::Var) => {
-                let error = SyntaxError::new(
+                let error = Diagnostic::new(
                     self.token().span,
                     "nothing at the top of a file can change, so `var` stands only in functions",
                 );
@@ -92,6 +92,12 @@ impl Parser {
         let mut path = vec![self.name("the name of a file or folder")?];
 
         while self.eat(Symbol::Dot) {
+            // Nothing is inside of a type, so one ends the path.
+            if matches!(self.token().kind, TokenKind::TypeName(_)) {
+                path.push(self.type_name()?);
+                break;
+            }
+
             path.push(self.name("the name of something in it")?);
         }
 
@@ -237,7 +243,7 @@ impl Parser {
         let name = self.field_name()?;
 
         if self.is(Symbol::Colon) {
-            let error = SyntaxError::new(
+            let error = Diagnostic::new(
                 self.token().span,
                 format!("a colon comes before a type, and `{}` takes a value", name.text),
             );

@@ -1,0 +1,573 @@
+# Types
+
+Every value has a type, and Keela checks all of them before anything runs. A mistake in the last
+line of a program is found before its first line does something.
+
+Functions, records, and empty values name their types. Everywhere else the value shows it.
+
+## Basic Types
+
+| Type | Holds | Can Do |
+| --- | --- | --- |
+| `String` | Text | `length` `contains` `starts_with` `ends_with` `split` `lines` `trim` `replace` `lower` `upper` `int` `decimal` |
+| `Int` | A whole number of 64 bits | `decimal` |
+| `Decimal` | A number with a fraction | `round` |
+| `Bool` | `true` or `false` | |
+
+```keela
+const name = "keela"
+const loud = name.upper()
+const long = name.length() > 20
+const share: Decimal = 0.5
+```
+
+```keela rejected
+const name: String = 5
+const count: Int = "5"
+const share: Decimal = 1
+const big = 9223372036854775808
+const loud = name.uppercase()
+```
+
+```text
+1:22: expected a String, found an Int. Put it into a string, as in `"{...}"`
+2:20: expected an Int, found a String. Read a number from it with `.int()`
+3:24: expected a Decimal, found an Int. Write `1.0`
+4:13: an Int goes from -9223372036854775808 to 9223372036854775807. Write a smaller number, or a Decimal with a dot
+5:19: a String has no function `uppercase`. Write `.upper(...)`
+```
+
+## Numbers
+
+Both sides of a calculation have the same type, and so has the result. Dividing two `Int`s leaves
+out the rest, which `%` gives. A result that is too large for its type is a failure of the program,
+and never a wrong number.
+
+```keela statements
+const pages = 95 / 10 + 1
+const rest = 95 % 10
+const average = 95.decimal() / 10.0
+```
+
+```keela statements rejected
+const half = 5 * 0.5
+const name = "kee" + "la"
+const both = 1 < "2"
+```
+
+```text
+1:18: expected an Int, found a Decimal. Turn it into one with `.round()`
+2:14: this adds numbers, and here is a String. Put strings together in one, as in `"{first}{second}"`
+3:18: expected an Int, found a String. Read a number from it with `.int()`
+```
+
+## Values In Text
+
+A string can hold strings, numbers, a `Bool`, values of an enum, and errors.
+
+```keela statements
+const rounds = 3
+print("Round {rounds} of {rounds + 1}")
+```
+
+```keela statements rejected
+const names = ["ada", "bob"]
+print("Hello {names}")
+print("Hello {names.first()}")
+print("Hello {nmaes.length()}")
+```
+
+```text
+2:15: a List<String> cannot stand in a text. Put its items together with `.join(", ")`
+3:15: an Option<String> cannot stand in a text. Say what to show when it is missing: `else "nothing"`
+4:15: there is no `nmaes` here. Did you mean `names`?
+```
+
+## Lists And Maps
+
+All items of a list have one type, and so have all values of a map. The keys of a map are strings.
+Neither ever changes: what adds something gives a new one.
+
+| Type | Can Do |
+| --- | --- |
+| `List<T>` | `length` `get` `first` `last` `contains` `add` `concat` `reverse` `join` `filter` `find` `any` `all` `map` `fold` |
+| `Map<String, T>` | `length` `get` `has` `set` `remove` `keys` `values` |
+
+```keela statements
+const numbers = [3, 1, 2]
+const large = numbers.filter(number => number > 1)
+const sum = numbers.fold(0, (sum, number) => sum + number)
+const labels = numbers.map(number => "#{number}").join(", ")
+
+var owners: Map<String, String> = {}
+owners = owners.set("docs", "ada")
+```
+
+```keela statements rejected
+const mixed = [1, "two"]
+const owners = { "docs" = "ada", "docs" = "bob" }
+const nothing = []
+const total: Map<Int, String> = {}
+const names = ["ada"].map(name => print(name))
+const first = [1, 2].first() + 1
+```
+
+```text
+1:19: this is a String, and the first item of this list is an Int. Give all of them one type
+2:34: the key "docs" is there already. Remove one
+3:7: nothing shows the whole type of `nothing`. Write it, as in `nothing: List<String> = ...`
+4:18: the keys of a map are strings. Write `Map<String, String>`
+5:35: this returns nothing, and a value is expected. Put it on a line of its own
+6:15: this adds numbers, and here is an Option<Int>. Say what to use when it is missing, with `else`
+```
+
+## Records
+
+A record gives a value to each of its fields, except to those with a default. `with` makes a copy
+with some of them changed.
+
+```keela
+record Report {
+  title: String
+  open: Bool = true
+  parts: List<Report> = []
+}
+
+const first = Report { title = "First" }
+const closed = first with { open = false }
+const title = closed.title
+```
+
+```keela rejected
+record Report {
+  title: String
+  open: Bool = true
+}
+
+record Endless { next: Endless }
+
+const empty = Report {}
+const wrong = Report { titel = "First", title = 1 }
+const title = wrong.name
+const plain = Report
+```
+
+```text
+6:8: a `Endless` would hold another one without end. Let one of the fields be missing, as in `Option<Endless>`
+8:15: this `Report` has no `title`. Add it, as in `title = ...`, or give it a default in the record
+9:24: a Report has no field `titel`. Did you mean `title`?
+9:49: expected a String, found an Int. Put it into a string, as in `"{...}"`
+10:21: a Report has no field `name`. It has `title` and `open`
+11:15: `Report` is a type and not a value. Make one, as in `Report { ... }`
+```
+
+## Enums
+
+```keela
+enum Risk { low, high }
+
+const risk = Risk.high
+const careful = risk == Risk.high
+```
+
+```keela rejected
+enum Risk { low, high, low }
+
+const risk = Risk.hihg
+const careful = risk == "high"
+```
+
+```text
+1:24: `Risk` has the value `low` already. Remove one of them
+3:19: `Risk` has no value `hihg`. Did you mean `high`?
+4:25: this is a String, and what it is compared with a Risk. Compare two values of one type
+```
+
+## Comparing
+
+Two values are equal when everything in them is. Agents, functions, errors, and results are not
+compared.
+
+```keela
+record Point { x: Int, y: Int }
+
+const same = Point { x = 1, y = 2 } == Point { x = 1, y = 2 }
+const listed = [1, 2] == [1, 2]
+const missing = [1].first() == none
+```
+
+```keela rejected
+agent writer { model = "fast" }
+agent editor { model = "fast" }
+
+const same = writer == editor
+```
+
+```text
+4:14: two values cannot be compared as Agent. Compare something in them
+```
+
+## Missing Values
+
+An `Option` holds a value, or nothing. `some(...)` and `none` make one, and `else` or `match` takes the
+value out.
+
+```keela
+record Issue { title: String, owner: Option<String> = none }
+
+fn owner_of(issue: Issue) -> String {
+  return issue.owner else "nobody"
+}
+
+const mine = Issue { title = "Fix it", owner = some("ada") }
+```
+
+```keela rejected
+record Issue { title: String, owner: Option<String> = none }
+
+const mine = Issue { title = "Fix it", owner = "ada" }
+
+fn owner_of(issue: Issue) -> String {
+  const length = issue.owner.length()
+  const title = issue.title else ""
+
+  return issue.owner
+}
+```
+
+```text
+3:48: expected an Option<String>, found a String. Write it as `some(...)`
+6:30: an Option<String> has no function `length`. It can be missing. Say what to do then, with `else`
+7:17: a String is always there, so its `else` never runs. Remove the `else`
+9:10: expected a String, found an Option<String>. Say what to use when it is missing, as in `... else other`
+```
+
+## Failures
+
+There are no exceptions. What can fail returns a `Result`, which is `ok(...)` with a value or
+`failed(...)` with a message. `Result` alone is for functions that give no value: they are fine when
+they end.
+
+```keela
+fn share(total: Int, people: Int) -> Result<Int> {
+  if people == 0 { return failed("Nobody is there") }
+
+  return ok(total / people)
+}
+
+fn announce(people: Int) -> Result {
+  const each = share(100, people)?
+
+  print("Everybody gets {each}")
+}
+
+fn main() {
+  announce(4)?
+
+  const each = share(100, 0) else error {
+    print("{error.message}, at {error.place}")
+    return
+  }
+
+  print("{each}")
+}
+```
+
+`?` passes a failure on to whoever called the function, which has to say that it can fail. In
+`main` it ends the program with the message. An error keeps its `message`, and the `place` in the
+source where it began.
+
+A result that nobody looks at is a mistake. `_ = ...` ignores one on purpose.
+
+```keela rejected
+fn save(text: String) -> Result {
+  if text == "" { return failed("There is nothing to save") }
+}
+
+fn store(text: String) {
+  save(text)
+  save(text)?
+  _ = save(text)
+
+  const saved = save(text)
+  const all = ["a", "b"].map(part => read()?)
+}
+
+fn read() -> Result<String> {
+  return "text"
+}
+
+const loaded = read()?
+```
+
+```text
+6:3: this can fail, and nothing looks at the failure. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+7:13: `store` does not say that it can fail. Let it return `Result`, or handle the failure with `else`
+10:9: `saved` can hold a failure, and nothing looks at it. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+11:44: `?` cannot pass a failure out of a small function. Use a `for` loop, or handle the failure with `else`
+15:10: expected a Result<String>, found a String. Write it as `ok(...)`
+18:22: there is no function here that could pass a failure on. Handle it with `else`
+```
+
+## Functions
+
+A function gets as many values as it names, and those with a default may be left out from the end.
+Every way through it ends with a `return` when it returns something.
+
+```keela
+fn greet(name: String, times: Int = 1) -> String {
+  for round in 1 to times { print("Hello {name}, {round}") }
+
+  return name
+}
+
+const once = greet("ada")
+const twice = greet("ada", 2)
+const all = ["ada", "bob"].map(greet)
+```
+
+```keela rejected
+fn first(name: String) -> String {
+  if name != "" { return name }
+}
+
+fn second(times: Int = 1, name: String) {
+  return times
+}
+
+const none_given = first()
+const wrong = first(1)
+const lost = missing(1)
+const small = x => x + 1
+```
+
+```text
+3:1: `first` can end here without returning its String. Add a `return`
+5:27: `name` needs a value, and one before it does not. Put the parameters with a default last
+6:10: `second` does not say that it returns something. Write its type, as in `fn second(...) -> Int`
+9:20: `first` takes 1 value, and this gives 0. Write it as in `first(String)`
+10:21: expected a String, found an Int. Put it into a string, as in `"{...}"`
+11:14: there is no `missing` here. Give it a value with `const missing = ...`, or bring it with `use`
+12:15: nothing here says what `x` can be. Write a function with `fn`, or put this into a call such as `.map(...)`
+```
+
+## Names
+
+A name means one thing. Inside of a function it cannot be one that the function or the top of the
+file has already. Two functions, or two loops after each other, can use the same one.
+
+A `var` can change, and nothing else can. A small function and a round of `parallel for` can read
+what is around them, and not change it.
+
+```keela statements
+var total = 0
+
+for number in [1, 2] { total = total + number }
+for number in [3, 4] { total = total + number }
+```
+
+```keela rejected
+const limit = 3
+
+fn count(numbers: List<Int>) -> Int {
+  const limit = 5
+  const total = 0
+  var seen = 0
+
+  for number in numbers { total = total + number }
+  parallel for number in numbers { seen = seen + 1 }
+
+  numbers = []
+  limit = 4
+  sum = total
+
+  return seen
+}
+```
+
+```text
+4:9: `limit` is taken already, on line 1. Choose another name
+8:27: `total` never changes. Declare it with `var` instead of `const`
+9:36: `seen` cannot change in here, where several could do it at once. Give back a value, and collect the values outside
+11:3: `numbers` was given from outside and never changes. Copy it into a variable first, as in `var changed = numbers`
+12:3: `limit` never changes. Declare it with `var` instead of `const`
+13:3: there is no `sum` here. Declare it first, as in `var sum = ...`
+```
+
+## Choosing And Repeating
+
+A condition is a `Bool`. Used as values, `if` and `match` give the same type in every case.
+
+```keela
+enum Risk { low, high }
+
+fn advice(risk: Risk, rounds: Int) -> String {
+  const again = if rounds > 1 { "again" } else { "once" }
+
+  return match risk {
+    Risk.low => "Merge {again}"
+    Risk.high => "Look {again}"
+  }
+}
+```
+
+```keela statements rejected
+const names = ["ada"]
+
+if names.length() { print("Some") }
+if names.length() == 1 { print("One") } else { print("More") }
+
+const label = if names.length() > 1 { "many" }
+const size = if names.length() > 1 { "many" } else { 1 }
+
+for name in names.first() { print("{name}") }
+names.length() == 1
+break
+```
+
+```text
+3:4: expected a Bool, found an Int. Compare it with something, as in `... == ...`
+6:15: this has no value when the condition does not hold. Add an `else { ... }` that gives one
+7:54: this gives an Int, and an earlier case a String. Give the same type in every case
+9:13: `for` goes through a list, and this is an Option<String>. Say what to do without one: `else []`
+10:1: this value is not used. One `=` gives a variable a new value
+11:1: `break` stands only in a loop. Leave a function with `return`
+```
+
+## Covering Every Case
+
+A `match` has an arm for every value there can be. An arm that nothing reaches is a mistake.
+
+```keela
+enum Risk { low, high }
+
+fn describe(found: Option<Result<Risk>>) -> String {
+  return match found {
+    some(ok(Risk.low)) => "low"
+    some(ok(risk)) => "{risk}"
+    some(failed(error)) => error.message
+    none => "nothing"
+  }
+}
+```
+
+```keela rejected
+enum Risk { low, medium, high }
+
+fn describe(risk: Risk, found: Option<Bool>, count: Int) {
+  match risk { Risk.low or Risk.high => print("Fine") }
+  match found { some(true) => print("Yes"), none => print("No") }
+  match count { 0 => print("None"), 0 => print("Again") }
+
+  match risk {
+    other => print("{other}")
+    Risk.low => print("Low")
+  }
+
+  match count { "one" => print("One"), _ => print("Other") }
+}
+```
+
+```text
+4:9: this does not cover `Risk.medium`. Add `Risk.medium => ...`, or `_ => ...` for everything else
+5:9: this does not cover `some(false)`. Add `some(false) => ...`, or `_ => ...` for everything else
+6:9: this does not cover every Int. Add `_ => ...` for everything else
+6:37: nothing gets here, because the patterns before it fit all of this. Remove it, or move it up
+10:5: nothing gets here, because the patterns before it fit all of this. Remove it, or move it up
+13:17: this fits a String, and the value is an Int. Use a name to fit any value
+```
+
+## Any
+
+`Any` is a value whose type is not known, and the only way around the checks. It has to be written,
+and it has no use until `as` has found out what it is, which can fail.
+
+```keela
+record Report { title: String }
+
+fn title_of(answer: Any) -> Result<String> {
+  const report = answer as Report?
+
+  return ok(report.title)
+}
+```
+
+```keela rejected
+fn title_of(answer: Any) -> String {
+  const name = "ada" as String else ""
+
+  return answer.title
+}
+```
+
+```text
+2:16: `as` finds out what an Any is, and this is a String. Read what is in it first
+4:17: an Any has no field `title`. Check what it is first, with `as`
+```
+
+## Agents
+
+`agent`, `skill`, `hook`, and `mcp` make an `Agent`, a `Skill`, a `Hook`, and an `Mcp`. Their fields are not
+checked yet. `ask` gives a `Result<String>`, or a result of the type after `as`.
+
+```keela
+record Verdict { ready: Bool, reasons: List<String> }
+
+agent judge { description = "Judges changes" }
+
+pub const reviewers = for language in ["rust", "go"] {
+  agent "{language}-reviewer" { description = "Reviews {language}" }
+}
+
+fn main() {
+  const verdict = ask judge "Is this ready?" as Verdict?
+
+  if verdict.ready { print(verdict.reasons.join(", ")) }
+}
+```
+
+```keela rejected
+agnet judge { description = "Judges changes" }
+agent helper { description = "Helps" }
+
+fn main() {
+  const answer = ask "helper" "Is this ready?"?
+  const other = ask helper 5 as Agent?
+}
+```
+
+```text
+1:1: there is no kind of block `agnet`. Did you mean `agent`?
+5:22: expected an Agent, found a String. Change one of the two
+6:28: expected a String, found an Int. Put it into a string, as in `"{...}"`
+6:33: an Agent cannot be read from data. Ask for strings, numbers, enums, and records of them
+```
+
+## Order And Circles
+
+Declarations can stand in any order. Functions may call each other in a circle. A constant cannot
+need itself, not even through a function.
+
+```keela
+const second = first + 1
+const first = 1
+
+fn even(number: Int) -> Bool { return number == 0 or odd(number - 1) }
+fn odd(number: Int) -> Bool { return number != 0 and even(number - 1) }
+```
+
+```keela rejected
+const first = second + 1
+const second = third()
+
+fn third() -> Int { return first }
+```
+
+```text
+1:7: `first` needs itself to get a value, through `second` and `third`. Give one of them a value of its own
+```
+
+## Limits
+
+Types are at most 64 levels deep, and a function takes at most 50 values. One run reports up to 100
+errors for a whole project.

@@ -10,7 +10,7 @@ anywhere, and scripts the work agents do. The language itself is not built yet:
 | --- | --- |
 | `keela/` | The command line |
 | `keela-syntax/` | Source files, tokens, and the syntax tree |
-| `keela-types/` | Type checking |
+| `keela-types/` | The files of a project, and type checking |
 | `keela-compiler/` | Compilation to WebAssembly, and from there to native code |
 | `keela-host/` | The runtime, and the one place that enforces permissions |
 | `keela-target/` | The protocol for target plugins, without vendor names |

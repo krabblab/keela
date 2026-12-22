@@ -2,54 +2,12 @@
 //! cannot drift apart.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
 
 use keela_syntax::{Source, parse};
 
-struct Fence {
-    /// What stands after the three backticks, such as `keela fails`.
-    info: String,
-    text: String,
-    /// Where it is, for whoever has to fix it.
-    place: String,
-    section: String,
-}
+mod examples;
 
-fn handbook() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../keela-handbook/language")
-}
-
-fn fences(path: &Path) -> Vec<Fence> {
-    let text = std::fs::read_to_string(path).unwrap();
-    let name = path.file_name().unwrap().to_string_lossy().into_owned();
-    let mut found: Vec<Fence> = Vec::new();
-    let mut section = String::new();
-    let mut inside = false;
-
-    for (index, line) in text.lines().enumerate() {
-        if let Some(info) = line.strip_prefix("```") {
-            if !inside {
-                found.push(Fence {
-                    info: info.to_owned(),
-                    text: String::new(),
-                    place: format!("{name}:{}", index + 1),
-                    section: format!("{name}, {section}"),
-                });
-            }
-
-            inside = !inside;
-        } else if inside {
-            let fence = found.last_mut().unwrap();
-
-            fence.text += line;
-            fence.text += "\n";
-        } else if let Some(heading) = line.strip_prefix("## ") {
-            section = heading.to_owned();
-        }
-    }
-
-    found
-}
+use examples::{Fence, fences, handbook};
 
 fn chapters() -> Vec<Fence> {
     let mut paths: Vec<_> =

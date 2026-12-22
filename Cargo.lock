@@ -608,6 +608,10 @@ version = "0.1.0"
 [[package]]
 name = "keela-types"
 version = "0.1.0"
+dependencies = [
+ "keela-syntax",
+ "thiserror",
+]
 
 [[package]]
 name = "leb128fmt"

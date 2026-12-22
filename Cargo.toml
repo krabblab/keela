@@ -39,6 +39,7 @@ strip = true
 clap = { version = "4", features = ["derive"] }
 keela-compiler = { path = "keela-compiler" }
 keela-host = { path = "keela-host" }
+keela-syntax = { path = "keela-syntax" }
 target-lexicon = "0.13"
 thiserror = "2"
 # A long-term support release: every twelfth version gets fixes for two years.

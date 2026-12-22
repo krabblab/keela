@@ -7,7 +7,7 @@ use crate::tree::{
     PatternKind, Piece, UnaryOperator,
 };
 
-use crate::{Span, SyntaxError};
+use crate::{Diagnostic, Span};
 
 /// How tightly `not` holds what follows: looser than a comparison, tighter than `and`.
 const NOT: u8 = 3;
@@ -46,7 +46,7 @@ impl Parser {
         let height = kind.inner_height() + 1;
 
         if height > MAX_HEIGHT {
-            let error = SyntaxError::new(span, "this expression has too many parts");
+            let error = Diagnostic::new(span, "this expression has too many parts");
 
             return Err(self.report(error.with_help("Give some of them names with `const`")));
         }
@@ -84,7 +84,7 @@ impl Parser {
         let start = self.token().span;
 
         if least > NOT && self.is_word(Keyword::Not) {
-            let error = SyntaxError::new(start, "`not` cannot follow this operator");
+            let error = Diagnostic::new(start, "`not` cannot follow this operator");
 
             return Err(self.report(error.with_help("Put `not` and its value in parentheses")));
         }
@@ -126,7 +126,7 @@ impl Parser {
 
         let written = self.token().kind.describe();
         let error =
-            SyntaxError::new(self.token().span, format!("{written} cannot follow another one"));
+            Diagnostic::new(self.token().span, format!("{written} cannot follow another one"));
 
         Err(self.report(error.with_help(if strength == COMPARISON {
             "Join two comparisons with `and`"
@@ -176,7 +176,7 @@ impl Parser {
             } else if whole && self.eat_word(Keyword::With) {
                 ExpressionKind::With(Box::new(value), self.fields()?)
             } else if self.is(Symbol::OpenBracket) {
-                let error = SyntaxError::new(self.token().span, "brackets only make lists");
+                let error = Diagnostic::new(self.token().span, "brackets only make lists");
 
                 return Err(self.report(error.with_help("Take one item with `.get(0)`")));
             } else {
@@ -295,7 +295,7 @@ impl Parser {
         let continues = self.lines_matter && token.starts_line && operator(&token.kind).is_some();
 
         if continues {
-            let error = SyntaxError::new(
+            let error = Diagnostic::new(
                 token.span,
                 format!("a line cannot start with {}", token.kind.describe()),
             );
@@ -434,7 +434,7 @@ impl Parser {
             let condition = self.expression()?;
 
             if self.same_line() && self.is(Symbol::Equal) {
-                let error = SyntaxError::new(self.token().span, "`=` gives a value a name");
+                let error = Diagnostic::new(self.token().span, "`=` gives a value a name");
 
                 return Err(self.report(error.with_help("Compare two values with `==`")));
             }
@@ -562,7 +562,7 @@ impl Parser {
         for piece in pieces {
             let Piece::Text(part, _) = piece else {
                 let error =
-                    SyntaxError::new(text.span, "a pattern is fixed, so it cannot hold `{...}`");
+                    Diagnostic::new(text.span, "a pattern is fixed, so it cannot hold `{...}`");
 
                 return Err(self.report(error.with_help("Compare the strings with `if` and `==`")));
             };

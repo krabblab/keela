@@ -5,7 +5,7 @@ mod statements;
 use crate::lexer::{MAX_ERRORS, lex};
 use crate::token::{Keyword, Symbol, Token, TokenKind};
 use crate::tree::{File, Name, Type};
-use crate::{Source, Span, SyntaxError};
+use crate::{Diagnostic, Source, Span};
 
 /// How deeply braces, parentheses, and expressions may be nested. A level of braces around
 /// statements or fields counts twice, once for the braces and once for what is in them. With
@@ -24,7 +24,7 @@ pub struct Parsed {
     /// Where comments stand, for the formatter.
     pub comments: Vec<Span>,
     /// In the order of the file.
-    pub errors: Vec<SyntaxError>,
+    pub errors: Vec<Diagnostic>,
 }
 
 /// Reads a whole file and reports every mistake in it, not only the first one.
@@ -65,7 +65,7 @@ struct Parser {
     depth: u16,
     /// The token at which a missing brace was noticed, so the braces around it are not blamed too.
     unclosed_at: Option<usize>,
-    errors: Vec<SyntaxError>,
+    errors: Vec<Diagnostic>,
 }
 
 impl Parser {
@@ -134,7 +134,7 @@ impl Parser {
         found
     }
 
-    fn report(&mut self, error: SyntaxError) -> Failed {
+    fn report(&mut self, error: Diagnostic) -> Failed {
         // The lexer has told about an invalid token already.
         let told = self.token().kind == TokenKind::Invalid
             || self.errors.iter().any(|earlier| earlier.span.start == error.span.start);
@@ -163,20 +163,20 @@ impl Parser {
         self.report(error)
     }
 
-    fn expectation(&self, what: &str) -> SyntaxError {
+    fn expectation(&self, what: &str) -> Diagnostic {
         let token = self.token();
 
         // What is missing belongs at the end of the line, and not before the next one.
         if self.lines_matter && token.starts_line && self.at > self.entry_at {
             let end = self.previous_span().end;
 
-            return SyntaxError::new(
+            return Diagnostic::new(
                 Span::new(end, end),
                 format!("expected {what}, found a new line"),
             );
         }
 
-        SyntaxError::new(token.span, format!("expected {what}, found {}", token.kind.describe()))
+        Diagnostic::new(token.span, format!("expected {what}, found {}", token.kind.describe()))
     }
 
     fn expect(&mut self, symbol: Symbol) -> Result<()> {
@@ -186,7 +186,7 @@ impl Parser {
     /// Runs one level deeper, unless that is too deep.
     fn deeper<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         if self.depth >= MAX_DEPTH {
-            let error = SyntaxError::new(self.token().span, "this is nested too deeply");
+            let error = Diagnostic::new(self.token().span, "this is nested too deeply");
 
             return Err(self.report(error.with_help("Give the inner parts names with `const`")));
         }
@@ -296,7 +296,7 @@ impl Parser {
 
             // With the errors at their limit, the rest of the file was never looked at.
             if self.errors.len() < MAX_ERRORS {
-                let error = SyntaxError::new(open, "this `{` is never closed");
+                let error = Diagnostic::new(open, "this `{` is never closed");
 
                 self.report(error.with_help("Add the missing `}`"));
             }
@@ -385,7 +385,7 @@ impl Parser {
                     small.make_ascii_lowercase();
                 }
 
-                let error = SyntaxError::new(
+                let error = Diagnostic::new(
                     token.span,
                     format!("only types start with a capital letter, and `{text}` is {what}"),
                 );
@@ -396,7 +396,7 @@ impl Parser {
             TokenKind::Keyword(keyword) => {
                 let word = keyword.text();
 
-                let error = SyntaxError::new(
+                let error = Diagnostic::new(
                     token.span,
                     format!("`{word}` has a meaning of its own, so it cannot be {what}"),
                 );
@@ -436,7 +436,7 @@ impl Parser {
                     first.make_ascii_uppercase();
                 }
 
-                let error = SyntaxError::new(
+                let error = Diagnostic::new(
                     token.span,
                     format!("types start with a capital letter, and `{text}` does not"),
                 );

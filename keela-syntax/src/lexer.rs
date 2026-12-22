@@ -1,5 +1,5 @@
 use crate::token::{Keyword, Symbol, Token, TokenKind};
-use crate::{Source, Span, SyntaxError};
+use crate::{Diagnostic, Source, Span};
 
 /// Texts inside the braces of texts, and so on. Nobody reads more, and each level costs memory.
 const MAX_TEXT_DEPTH: usize = 16;
@@ -8,7 +8,7 @@ const MAX_TEXT_DEPTH: usize = 16;
 const BLANK: [char; 2] = [' ', '\t'];
 
 /// How many errors one run reports.
-pub(crate) const MAX_ERRORS: usize = 100;
+pub const MAX_ERRORS: usize = 100;
 
 /// How many tokens a file may have. A long text is one, so only code comes near it. The tree of a
 /// file takes far more memory than its source, and this bounds it.
@@ -20,7 +20,7 @@ pub struct Lexed {
     pub tokens: Vec<Token>,
     /// Where comments stand, for the formatter. They have no other meaning.
     pub comments: Vec<Span>,
-    pub errors: Vec<SyntaxError>,
+    pub errors: Vec<Diagnostic>,
 }
 
 /// Splits a file into tokens. It reads on after an error, so one run finds them all.
@@ -146,7 +146,7 @@ impl Lexer<'_> {
             if !self.stopped {
                 self.stopped = true;
 
-                let error = SyntaxError::new(span, "this file holds too much code");
+                let error = Diagnostic::new(span, "this file holds too much code");
 
                 self.error(error.with_help("Split it into several files"));
             }
@@ -158,7 +158,7 @@ impl Lexer<'_> {
         self.starts_line = false;
     }
 
-    fn error(&mut self, error: SyntaxError) {
+    fn error(&mut self, error: Diagnostic) {
         self.out.errors.push(error);
 
         // A file with this many is not Keela at all, and each one takes memory.
@@ -183,14 +183,14 @@ impl Lexer<'_> {
         };
 
         let error = if !word.is_ascii() {
-            let error = SyntaxError::new(
+            let error = Diagnostic::new(
                 Span::new(start, self.at),
                 format!("`{word}` has letters that names do not use"),
             );
 
             Some(error.with_help("Write it with the letters a to z, digits, and `_`"))
         } else if word.len() > 1 && word.starts_with('_') {
-            let error = SyntaxError::new(Span::new(start, self.at), "a name starts with a letter");
+            let error = Diagnostic::new(Span::new(start, self.at), "a name starts with a letter");
 
             Some(error.with_help("Leave out the `_` in front"))
         } else {
@@ -227,7 +227,7 @@ impl Lexer<'_> {
 
             let written = &self.text[start..self.at];
 
-            let error = SyntaxError::new(
+            let error = Diagnostic::new(
                 Span::new(start, self.at),
                 format!("`{written}` is neither a number nor a name"),
             );
@@ -271,7 +271,7 @@ impl Lexer<'_> {
         let Some(symbol) = found else {
             self.at += next.len_utf8();
             let written = &self.text[start..self.at];
-            let error = SyntaxError::new(
+            let error = Diagnostic::new(
                 Span::new(start, self.at),
                 format!("`{}` has no meaning in Keela", written.escape_debug()),
             );
@@ -307,10 +307,8 @@ impl Lexer<'_> {
 
         self.at += text.len();
 
-        let error = SyntaxError::new(
-            Span::new(start, self.at),
-            format!("`{text}` has no meaning in Keela"),
-        );
+        let error =
+            Diagnostic::new(Span::new(start, self.at), format!("`{text}` has no meaning in Keela"));
 
         let help = match text {
             "&&" => "Write `and`".to_owned(),
@@ -358,7 +356,7 @@ impl Lexer<'_> {
         self.push(TokenKind::TextStart, start);
 
         if long && self.open.iter().any(|open| open.quote.long) {
-            let error = SyntaxError::new(
+            let error = Diagnostic::new(
                 Span::new(start, self.at),
                 "a long string cannot stand inside of another one",
             );
@@ -381,7 +379,7 @@ impl Lexer<'_> {
         if self.text[self.at..line].trim().is_empty() {
             self.at = (line + 1).min(self.text.len());
         } else {
-            let error = SyntaxError::new(
+            let error = Diagnostic::new(
                 Span::new(start, self.at),
                 "a long string starts on the line after its quotes",
             );
@@ -437,7 +435,7 @@ impl Lexer<'_> {
 
                 // On the line of the opening quotes, those are the mistake that was told.
                 if !own_line && self.text[quote.start..start].contains('\n') {
-                    let error = SyntaxError::new(
+                    let error = Diagnostic::new(
                         Span::new(start, self.at),
                         "the closing quotes of a long string stand on a line of their own",
                     );
@@ -493,7 +491,7 @@ impl Lexer<'_> {
                         return;
                     }
 
-                    let error = SyntaxError::new(
+                    let error = Diagnostic::new(
                         Span::new(start, self.at),
                         "strings are nested too deeply here",
                     );
@@ -503,7 +501,7 @@ impl Lexer<'_> {
                 }
 
                 '}' if !quote.raw => {
-                    let error = SyntaxError::new(
+                    let error = Diagnostic::new(
                         Span::new(start, self.at),
                         "this `}` closes nothing in the string",
                     );
@@ -542,7 +540,7 @@ impl Lexer<'_> {
             help += ", or start it with `\"\"\"` to write several lines";
         }
 
-        let error = SyntaxError::new(Span::new(quote.start, self.at), "this string never ends")
+        let error = Diagnostic::new(Span::new(quote.start, self.at), "this string never ends")
             .with_help(help);
 
         self.error(error);
@@ -565,7 +563,7 @@ impl Lexer<'_> {
 
         let quotes: Vec<_> = self.open.drain(index..).map(|open| open.quote).collect();
 
-        let error = SyntaxError::new(Span::new(quotes[0].start, at), "this string never ends");
+        let error = Diagnostic::new(Span::new(quotes[0].start, at), "this string never ends");
 
         // The parser waits for these. They belong to the line that ended.
         self.starts_line = false;
@@ -596,7 +594,7 @@ impl Lexer<'_> {
         if found.is_none() {
             let written = &self.text[start..self.at];
 
-            let error = SyntaxError::new(
+            let error = Diagnostic::new(
                 Span::new(start, self.at),
                 format!(
                     "`{}` is not an escape",

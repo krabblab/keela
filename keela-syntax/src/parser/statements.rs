@@ -1,5 +1,5 @@
 use super::{Parser, Result};
-use crate::SyntaxError;
+use crate::Diagnostic;
 use crate::token::{Keyword, Symbol, TokenKind};
 
 use crate::tree::{
@@ -82,7 +82,7 @@ impl Parser {
             TokenKind::Name(ref word)
                 if word == "let" && matches!(self.token_after(1).kind, TokenKind::Name(_)) =>
             {
-                let error = SyntaxError::new(start, "`let` has no meaning in Keela");
+                let error = Diagnostic::new(start, "`let` has no meaning in Keela");
 
                 return Err(self.report(error.with_help(
                     "Write `const` for a value that never changes, or `var` for one that does",
@@ -103,13 +103,13 @@ impl Parser {
         }
 
         if matches!(left.kind, ExpressionKind::Text(_)) {
-            let error = SyntaxError::new(left.span, "these braces hold statements, not a map");
+            let error = Diagnostic::new(left.span, "these braces hold statements, not a map");
 
             return Err(self.report(error.with_help("Put the map in parentheses")));
         }
 
         let Some(path) = path_of(&left) else {
-            let error = SyntaxError::new(left.span, "only a variable or a field of one can change");
+            let error = Diagnostic::new(left.span, "only a variable or a field of one can change");
 
             return Err(self.report(error.with_help("Compare two values with `==`")));
         };
