@@ -97,7 +97,7 @@ jobs:
       - name: Install Spacing Tools
         run: |
           apt-get update
-          apt-get install --no-install-recommends -y python3
+          apt-get install --no-install-recommends -y python3 ripgrep
 
       - name: Install Rust Components
         run: rustup component add rustfmt
@@ -131,7 +131,7 @@ jobs:
       - name: Install Script Tools
         run: |
           apt-get update
-          apt-get install --no-install-recommends -y python3
+          apt-get install --no-install-recommends -y python3 ripgrep
 
       - name: Check Scripts and Links
         run: |
