@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: main-${{ github.workflow }}-${{ github.ref }}
-  # A run on main is never cancelled: the platform jobs and the badge run only there.
+  # A run on main is left to finish: the platform jobs and the badge run only there.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

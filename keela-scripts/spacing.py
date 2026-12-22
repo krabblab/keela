@@ -137,7 +137,7 @@ def main():
     paths = candidates(root, sys.argv[3:])
 
     for path in paths:
-        original = path.read_bytes().decode('utf-8')
+        original = path.read_text(encoding="utf-8")
 
         try:
             formatted = format_python(original)
@@ -158,7 +158,7 @@ def main():
 
             status = 1
         else:
-            path.write_bytes(formatted.encode('utf-8'))
+            path.write_text(formatted, encoding="utf-8")
             print(f"[FIXED] {path.relative_to(root)}")
 
     return status

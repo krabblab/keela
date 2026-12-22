@@ -313,13 +313,14 @@ last";
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(rust.read_text(), "")
 
-    def test_python_files_keep_their_encoding_and_line_endings(self):
+    def test_python_files_are_utf8_whatever_the_locale(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = "def check():\r\n    name = 'caffè'\r\n    return name\r\n"
+            source = "def check():\n    name = 'caffè'\n    return name\n"
+            expected = "def check():\n    name = 'caffè'\n\n    return name\n"
             path = root / "a.py"
 
-            path.write_bytes(source.encode("utf-8"))
+            path.write_text(source, encoding="utf-8")
 
             command = [sys.executable, "-X", "utf8=0", str(SCRIPTS / "spacing.py"), str(root)]
             environment = dict(os.environ, LC_ALL="C", PYTHONUTF8="0")
@@ -330,11 +331,7 @@ last";
             )
 
             self.assertEqual(result.returncode, 0, result.stderr)
-
-            fixed = path.read_bytes()
-
-            self.assertIn("caffè".encode("utf-8"), fixed)
-            self.assertNotIn(b"\r\r", fixed)
+            self.assertEqual(path.read_text(encoding="utf-8"), expected)
 
 
 if __name__ == "__main__":

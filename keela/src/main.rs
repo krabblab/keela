@@ -32,6 +32,11 @@ fn print_line(text: &str) -> ExitCode {
         // A reader that closed the pipe has all it wanted, as with `keela version | head -0`.
         Err(error) if error.kind() == ErrorKind::BrokenPipe => ExitCode::SUCCESS,
 
-        Err(_) => ExitCode::FAILURE,
+        Err(error) => {
+            // Nothing more can be done when this fails too.
+            let _ = writeln!(io::stderr(), "keela: {error}");
+
+            ExitCode::FAILURE
+        }
     }
 }
