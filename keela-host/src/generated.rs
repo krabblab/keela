@@ -2,21 +2,28 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
+use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::{fs, process};
+use std::time::Duration;
 
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
-use keela_target::is_inside;
+use keela_target::{Description, Scope, is_inside};
 use serde::{Deserialize, Serialize};
 
+use crate::folders;
 use crate::permissions::real;
 use crate::rendered::Rendered;
 use crate::targets::{checksum, is_checksum};
 
 /// The file that remembers what Keela made in a folder.
 pub const RECORD: &str = "keela-build.json";
+
+/// A file that is not finished.
+const PART: &str = ".keela-build.part";
+
+const MOST_WAITING: Duration = Duration::from_secs(10);
 
 /// The version of that file.
 const VERSION: u32 = 1;
@@ -32,18 +39,30 @@ pub enum GeneratedError {
     Foreign(PathBuf),
     #[error("{} was changed after Keela made it. Move it, or choose another folder with `--output`", .0.display())]
     Changed(PathBuf),
-    #[error("{} is damaged or from a later Keela, so nobody knows what belongs to Keela there. Choose another folder with `--output`", .0.display())]
+    #[error("{} is damaged, from a later Keela, or for a target that is not installed, so nobody knows what belongs to Keela there. Remove the folder, or choose another one with `--output`", .0.display())]
     Record(PathBuf),
     #[error("{} has `..` behind a folder that is not there yet. Write the path without it", .0.display())]
     Unclear(PathBuf),
+    #[error("another Keela builds right now. Try again once it is done")]
+    Busy,
     #[error("cannot use {}: {error}", .path.display())]
     File { path: PathBuf, error: io::Error },
 }
 
 /// A folder for generated files.
-pub struct Generated {
+pub struct Generated<'t> {
     shown: PathBuf,
+    place: PathBuf,
     folder: Dir,
+    around: Around<'t>,
+}
+
+/// What is around such a folder.
+struct Around<'t> {
+    /// Each target that is installed.
+    targets: &'t [Description],
+    /// Where they read their files, in small letters, because some disks do not tell them apart.
+    live: Vec<(PathBuf, PathBuf)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -64,46 +83,48 @@ struct Entry {
 /// What Keela made: each path with the checksums it can have.
 type Known = BTreeMap<String, BTreeSet<String>>;
 
-impl Generated {
-    /// Opens the folder, which is made when it is not there. None of `files` may be in a `live` place,
-    /// where a target would read it at once.
+impl<'t> Generated<'t> {
+    /// Makes a folder hold exactly these files, and what others put there. When it stops halfway, doing it
+    /// again finishes it. The first part of each path is the name of its target. Nothing goes where a
+    /// target reads: in the `projects`, in one that has the folder inside, or in the home of the user.
     ///
     /// # Errors
     ///
-    /// Fails before anything is made when it would be in such a place.
-    pub fn open(
+    /// Fails before it changes a file when that would take away work of somebody else, or reach an agent.
+    pub fn put(
         folder: &Path,
         files: &[Rendered],
-        live: &[PathBuf],
-    ) -> Result<Self, GeneratedError> {
+        targets: &'t [Description],
+        projects: &[PathBuf],
+    ) -> Result<(), GeneratedError> {
         let failed = |error| GeneratedError::File { path: folder.to_owned(), error };
         let place = resolved(folder)?;
+        let around = Around::new(targets, projects, &place);
 
-        for path in live {
-            let live = resolved(path)?;
+        around.look(&place)?;
+        around.look(&place.join(RECORD))?;
 
-            if files.iter().any(|file| place.join(&file.path).starts_with(&live)) {
-                return Err(GeneratedError::Live(path.clone()));
-            }
+        for file in files {
+            around.look(&place.join(&file.path))?;
         }
+
+        let _lock = lock()?;
 
         fs::create_dir_all(&place).map_err(failed)?;
 
-        let folder_ = Dir::open_ambient_dir(&place, ambient_authority()).map_err(failed)?;
+        let opened = Dir::open_ambient_dir(&place, ambient_authority()).map_err(failed)?;
+        let folder = Self { shown: folder.to_owned(), folder: opened, place, around };
 
-        Ok(Self { shown: folder.to_owned(), folder: folder_ })
+        folder.fill(files)
     }
 
-    /// Makes the folder hold exactly these files, and what others put there. When it stops halfway,
-    /// doing it again finishes it.
-    ///
-    /// # Errors
-    ///
-    /// Fails before it changes a file when that would take away work of somebody else.
-    pub fn put(&self, files: &[Rendered]) -> Result<(), GeneratedError> {
+    fn fill(&self, files: &[Rendered]) -> Result<(), GeneratedError> {
         let known = self.known()?;
 
         for (path, sums) in &known {
+            // A record can come with a project of somebody else.
+            self.around.look(&self.place.join(path))?;
+
             if self.sum(path)?.is_some_and(|sum| !sums.contains(&sum)) {
                 return Err(GeneratedError::Changed(self.shown.join(path)));
             }
@@ -115,7 +136,7 @@ impl Generated {
         for path in wanted.keys() {
             self.look_above(path, &is_stale)?;
 
-            if !known.contains_key(*path) && self.found(path)?.is_some() {
+            if !known.contains_key(*path) && !self.is_free(path, &known, &is_stale)? {
                 return Err(GeneratedError::Foreign(self.shown.join(path)));
             }
         }
@@ -161,7 +182,12 @@ impl Generated {
             .map_err(|error| self.failed(RECORD, error))?;
 
         let record: Record = serde_json::from_slice(&text).map_err(|_| damaged())?;
-        let is_sound = |entry: &Entry| is_inside(&entry.path) && is_checksum(&entry.sha256);
+
+        let is_sound = |entry: &Entry| {
+            is_inside(&entry.path)
+                && is_checksum(&entry.sha256)
+                && self.around.can_have(&entry.path)
+        };
 
         if record.version != VERSION || !record.files.iter().all(is_sound) {
             return Err(damaged());
@@ -210,6 +236,74 @@ impl Generated {
         Ok(())
     }
 
+    /// Whether a new file can have this path, once what is stale is gone.
+    fn is_free(
+        &self,
+        path: &str,
+        known: &Known,
+        is_stale: &impl Fn(&str) -> bool,
+    ) -> Result<bool, GeneratedError> {
+        match self.found(path)? {
+            None => Ok(true),
+            Some(found) if found.is_dir() => self.is_all_stale(path, is_stale),
+
+            // Some disks find `Reviewer` as `reviewer`, which was the name until now.
+            Some(_) => {
+                let is_same = |other: &String| is_stale(other) && other.eq_ignore_ascii_case(path);
+
+                Ok(known.keys().any(is_same) && !self.is_exact(path)?)
+            }
+        }
+    }
+
+    fn is_all_stale(
+        &self,
+        folder: &str,
+        is_stale: &impl Fn(&str) -> bool,
+    ) -> Result<bool, GeneratedError> {
+        let names = self.names(folder)?;
+
+        for name in &names {
+            let path = format!("{folder}/{name}");
+            let is_folder = self.found(&path)?.is_some_and(|found| found.is_dir());
+
+            let is_gone =
+                if is_folder { self.is_all_stale(&path, is_stale)? } else { is_stale(&path) };
+
+            if !is_gone {
+                return Ok(false);
+            }
+        }
+
+        // Keela removes what is empty only after it took something out.
+        Ok(!names.is_empty())
+    }
+
+    /// Whether each part of a path is there in the same letters.
+    fn is_exact(&self, path: &str) -> Result<bool, GeneratedError> {
+        let mut above = ".".to_owned();
+
+        for name in path.split('/') {
+            if !self.names(&above)?.iter().any(|other| other == name) {
+                return Ok(false);
+            }
+
+            above = format!("{above}/{name}");
+        }
+
+        Ok(true)
+    }
+
+    fn names(&self, folder: &str) -> Result<Vec<String>, GeneratedError> {
+        let failed = |error| self.failed(folder, error);
+        let entries = self.folder.read_dir(folder).map_err(failed)?;
+
+        entries
+            .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
+            .collect::<io::Result<_>>()
+            .map_err(failed)
+    }
+
     fn found(&self, path: &str) -> Result<Option<cap_std::fs::Metadata>, GeneratedError> {
         match self.folder.symlink_metadata(path) {
             Ok(found) => Ok(Some(found)),
@@ -242,7 +336,6 @@ impl Generated {
 
     /// Writes a file at once, so nobody ever finds a part of it.
     fn write(&self, path: &str, text: &[u8], is_executable: bool) -> Result<(), GeneratedError> {
-        let part = format!(".keela-{}.part", process::id());
         let failed = |error| self.failed(path, error);
 
         if let Some((above, _)) = path.rsplit_once('/') {
@@ -259,13 +352,18 @@ impl Generated {
         #[cfg(not(unix))]
         let _ = is_executable;
 
-        let mut file = self.folder.open_with(&part, &options).map_err(failed)?;
+        // One that stopped halfway left it, because only one Keela builds at a time.
+        let _ = self.folder.remove_file(PART);
+
+        let mut file =
+            self.folder.open_with(PART, &options).map_err(|error| self.failed(PART, error))?;
+
         let written = file.write_all(text).and_then(|()| file.sync_all());
 
         drop(file);
 
-        written.and_then(|()| self.folder.rename(&part, &self.folder, path)).map_err(|error| {
-            let _ = self.folder.remove_file(&part);
+        written.and_then(|()| self.folder.rename(PART, &self.folder, path)).map_err(|error| {
+            let _ = self.folder.remove_file(PART);
 
             failed(error)
         })
@@ -298,6 +396,70 @@ impl Generated {
 
     fn failed(&self, path: &str, error: io::Error) -> GeneratedError {
         GeneratedError::File { path: self.shown.join(path), error }
+    }
+}
+
+impl<'t> Around<'t> {
+    fn new(targets: &'t [Description], projects: &[PathBuf], place: &Path) -> Self {
+        let around = place.ancestors().map(Path::to_owned);
+        let projects: Vec<_> = projects.iter().cloned().chain(around).collect();
+        let homes: Vec<_> = folders::home().into_iter().collect();
+
+        let live = targets.iter().flat_map(|target| &target.places).flat_map(|location| {
+            let folders = match location.scope {
+                Scope::Project => &projects,
+                Scope::Home => &homes,
+            };
+
+            folders.iter().map(|folder| {
+                let path = folder.join(&location.path);
+
+                // Nobody reads a place that cannot be found.
+                let real = resolved(&path).unwrap_or_else(|_| path.clone());
+
+                (small(&real), path)
+            })
+        });
+
+        Self { targets, live: live.collect() }
+    }
+
+    /// Makes sure that no target reads a file at once.
+    fn look(&self, path: &Path) -> Result<(), GeneratedError> {
+        let path = small(path);
+
+        match self.live.iter().find(|(live, _)| path.starts_with(live)) {
+            Some((_, shown)) => Err(GeneratedError::Live(shown.clone())),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether a target that is installed can have such a file.
+    fn can_have(&self, path: &str) -> bool {
+        path.split_once('/').is_some_and(|(name, path)| {
+            let scopes = [Scope::Project, Scope::Home];
+            let target = self.targets.iter().find(|target| target.name == name);
+
+            target.is_some_and(|target| scopes.iter().any(|scope| target.owns(*scope, path)))
+        })
+    }
+}
+
+fn small(path: &Path) -> PathBuf {
+    PathBuf::from(path.to_string_lossy().to_lowercase())
+}
+
+/// Lets one Keela build at a time. It is no reason to stop when there is no place for that.
+fn lock() -> Result<Option<File>, GeneratedError> {
+    let Some(folder) = folders::caches().filter(|folder| folders::make_private(folder).is_ok())
+    else {
+        return Ok(None);
+    };
+
+    match folders::lock(&folder.join("build.lock"), MOST_WAITING) {
+        Ok(None) => Err(GeneratedError::Busy),
+        Ok(file) => Ok(file),
+        Err(_) => Ok(None),
     }
 }
 

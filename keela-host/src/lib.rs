@@ -39,7 +39,6 @@ pub use amounts::Measure;
 pub use cache::Cache;
 pub use conformance::{Requirement, examine};
 pub use executable::{ExecutableError, MAX_PROGRAM_BYTES, pack, unpack};
-pub use folders::home;
 pub use generated::{Generated, GeneratedError, RECORD};
 pub use image::{BlockNote, FieldNote, Image, Literal, Mark, Named, Shape};
 pub use keela_target::is_hidden;

@@ -178,7 +178,8 @@ Each list has at most 200 entries, and each title, version, word, and note is on
 - For the same setup, the answer is always the same. For one without blocks it is empty.
 
 Keela has checked the blocks against the description before, and left out what the target does not have, so a plugin does not
-have to look for it. A hook or a server that could not run without that is left out as a whole.
+have to look for it. An agent with an empty list of `tools` gets no tools. A hook that was only for tools that the target does
+not have is left out as a whole.
 
 ## Export
 

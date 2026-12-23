@@ -13,9 +13,17 @@ pub fn only_for(blocks: &[Block], target: &Description) -> Vec<Block> {
 fn reduced(block: &Block, target: &Description) -> Option<Block> {
     let fields = block.fields.iter().filter(|field| field.name != "targets");
     let fields = fields.filter_map(|field| reduced_field(block, field, target)).collect();
-    let block = Block { fields, ..block.clone() };
+    let left = Block { fields, ..block.clone() };
 
-    is_whole(&block).then_some(block)
+    (!is_without_tools(block, &left)).then_some(left)
+}
+
+/// Whether a hook was for some tools, and the target has none of them. An empty list could be taken for
+/// every tool.
+fn is_without_tools(whole: &Block, left: &Block) -> bool {
+    whole.kind == "hook"
+        && whole.words("tools").next().is_some()
+        && left.words("tools").next().is_none()
 }
 
 fn reduced_field(block: &Block, field: &Field, target: &Description) -> Option<Field> {
@@ -59,15 +67,4 @@ fn known(of: &str, field: &Field, target: &Description) -> Option<Field> {
     };
 
     Some(Field { value, is_optional: false, ..field.clone() })
-}
-
-/// Whether a block still does something without what the target has nothing for.
-fn is_whole(block: &Block) -> bool {
-    let has = |name| block.field(name).is_some();
-
-    match block.kind.as_str() {
-        "hook" => has("on") && has("run"),
-        "mcp" => has("run") || has("url"),
-        _ => true,
-    }
 }

@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use keela_host::{Generated, GeneratedError, RECORD, Rendered, render};
-use keela_target::Output;
+use keela_target::{Description, Output};
 use serde_json::{Value, from_value, json};
 
 struct Folder(PathBuf);
@@ -22,9 +22,13 @@ impl Folder {
     }
 
     fn put(&self, files: &[(&str, &str)]) -> Result<(), GeneratedError> {
+        self.put_into("build", files)
+    }
+
+    fn put_into(&self, output: &str, files: &[(&str, &str)]) -> Result<(), GeneratedError> {
         let files: Vec<_> = files.iter().map(|(path, text)| file(path, text)).collect();
 
-        Generated::open(&self.0.join("build"), &files, &[self.0.join(".desk/")])?.put(&files)
+        Generated::put(&self.0.join(output), &files, &[desk()], &[self.0.join("project")])
     }
 
     fn read(&self, path: &str) -> Option<String> {
@@ -43,6 +47,17 @@ impl Drop for Folder {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+/// A target that reads `.desk/`, and here everything in `any/` to keep the paths short.
+fn desk() -> Description {
+    let place = |path| json!({ "scope": "project", "path": path });
+
+    from_value(json!({
+        "name": "desk", "title": "Desk", "version": "1", "features": [], "options": [],
+        "places": [place(".desk/"), place("any/")]
+    }))
+    .unwrap()
 }
 
 fn file(path: &str, text: &str) -> Rendered {
@@ -65,70 +80,73 @@ fn rendered(outputs: &Value) -> Vec<Rendered> {
 fn the_folder_holds_what_was_built_last() {
     let folder = Folder::new("last");
 
-    folder.put(&[("desk/a/one.md", "1"), ("desk/two.md", "2")]).unwrap();
+    folder.put(&[("desk/any/a/one.md", "1"), ("desk/any/two.md", "2")]).unwrap();
 
     let first = folder.read(RECORD);
 
-    folder.put(&[("desk/a/one.md", "1"), ("desk/two.md", "2")]).unwrap();
+    folder.put(&[("desk/any/a/one.md", "1"), ("desk/any/two.md", "2")]).unwrap();
 
     assert_eq!(folder.read(RECORD), first);
 
     // A file can become a folder, and a folder that nobody needs goes away.
-    folder.put(&[("desk/two.md/three.md", "3")]).unwrap();
+    folder.put(&[("desk/any/two.md/three.md", "3")]).unwrap();
 
-    assert_eq!(folder.read("desk/two.md/three.md").as_deref(), Some("3"));
-    assert!(!folder.0.join("build/desk/a").exists());
+    assert_eq!(folder.read("desk/any/two.md/three.md").as_deref(), Some("3"));
+    assert!(!folder.0.join("build/desk/any/a").exists());
 }
 
 #[test]
 fn what_somebody_else_made_stays() {
     let folder = Folder::new("foreign");
 
-    folder.write("desk/mine.md", "mine");
-    folder.put(&[("desk/one.md", "1")]).unwrap();
+    folder.write("desk/any/mine.md", "mine");
+    folder.put(&[("desk/any/one.md", "1")]).unwrap();
 
-    let taken = folder.put(&[("desk/mine.md", "yours")]);
+    let taken = folder.put(&[("desk/any/mine.md", "yours")]);
 
-    assert!(matches!(taken, Err(GeneratedError::Foreign(path)) if path.ends_with("desk/mine.md")));
-    assert_eq!(folder.read("desk/one.md").as_deref(), Some("1"));
+    assert!(
+        matches!(taken, Err(GeneratedError::Foreign(path)) if path.ends_with("desk/any/mine.md"))
+    );
 
-    let below = folder.put(&[("desk/mine.md/two.md", "2")]);
+    assert_eq!(folder.read("desk/any/one.md").as_deref(), Some("1"));
+
+    let below = folder.put(&[("desk/any/mine.md/two.md", "2")]);
 
     assert!(matches!(below, Err(GeneratedError::Foreign(_))));
 
     folder.put(&[]).unwrap();
 
-    assert_eq!(folder.read("desk/mine.md").as_deref(), Some("mine"));
-    assert_eq!(folder.read("desk/one.md"), None);
+    assert_eq!(folder.read("desk/any/mine.md").as_deref(), Some("mine"));
+    assert_eq!(folder.read("desk/any/one.md"), None);
 }
 
 #[test]
 fn a_changed_file_is_no_longer_of_keela() {
     let folder = Folder::new("changed");
 
-    folder.put(&[("desk/one.md", "1")]).unwrap();
-    folder.write("desk/one.md", "better");
+    folder.put(&[("desk/any/one.md", "1")]).unwrap();
+    folder.write("desk/any/one.md", "better");
 
-    for files in [&[("desk/one.md", "2")][..], &[]] {
+    for files in [&[("desk/any/one.md", "2")][..], &[]] {
         assert!(matches!(folder.put(files), Err(GeneratedError::Changed(_))));
-        assert_eq!(folder.read("desk/one.md").as_deref(), Some("better"));
+        assert_eq!(folder.read("desk/any/one.md").as_deref(), Some("better"));
     }
 
     // Without it, there is nothing to lose.
-    fs::remove_file(folder.0.join("build/desk/one.md")).unwrap();
-    folder.put(&[("desk/one.md", "2")]).unwrap();
+    fs::remove_file(folder.0.join("build/desk/any/one.md")).unwrap();
+    folder.put(&[("desk/any/one.md", "2")]).unwrap();
 }
 
 #[test]
 fn a_build_that_stopped_halfway_is_finished_by_the_next() {
     let folder = Folder::new("halfway");
-    let new = [("desk/one.md", "2"), ("desk/two.md", "2")];
+    let new = [("desk/any/one.md", "2"), ("desk/any/two.md", "2")];
 
     folder.put(&new).unwrap();
 
     let after = folder.read(RECORD).unwrap();
 
-    folder.put(&[("desk/one.md", "1")]).unwrap();
+    folder.put(&[("desk/any/one.md", "1")]).unwrap();
 
     // It knew both, and wrote only the first.
     let entries = |text: &str| {
@@ -138,7 +156,7 @@ fn a_build_that_stopped_halfway_is_finished_by_the_next() {
     let both = [entries(&folder.read(RECORD).unwrap()), entries(&after)].concat();
 
     folder.write(RECORD, &json!({ "version": 1, "files": both }).to_string());
-    folder.write("desk/one.md", "2");
+    folder.write("desk/any/one.md", "2");
 
     folder.put(&new).unwrap();
 
@@ -161,7 +179,7 @@ fn a_record_is_not_trusted() {
     for record in ["{".to_owned(), named(2, "a.md"), named(1, "../outside.md"), named(1, "/a.md")] {
         folder.write(RECORD, &record);
 
-        assert!(matches!(folder.put(&[("desk/one.md", "1")]), Err(GeneratedError::Record(_))));
+        assert!(matches!(folder.put(&[("desk/any/one.md", "1")]), Err(GeneratedError::Record(_))));
     }
 
     assert_eq!(fs::read_to_string(&outside).unwrap(), "mine");
@@ -170,25 +188,112 @@ fn a_record_is_not_trusted() {
 #[test]
 fn nothing_goes_where_a_target_reads() {
     let folder = Folder::new("live");
-    let live = [folder.0.join(".desk/"), folder.0.join("build/desk/settings.json")];
 
-    let open = |output: &str, path: &str| {
-        Generated::open(&folder.0.join(output), &[file(path, "1")], &live).map(drop)
-    };
-
-    for (output, path) in [
-        (".desk", "desk/one.md"),
-        (".desk/more", "desk/one.md"),
-        ("new/../.desk", "desk/one.md"),
-        (".", ".desk/one.md"),
-        ("build", "desk/settings.json"),
+    for output in [
+        ".desk",
+        ".desk/more",
+        ".DESK",
+        "new/../.desk",
+        "project/.desk",
+        // A project can have the folder far inside.
+        "deep/er/.desk/more",
     ] {
-        assert!(open(output, path).is_err(), "{output} {path}");
+        for files in [&[("desk/any/one.md", "1")][..], &[]] {
+            assert!(folder.put_into(output, files).is_err(), "{output}");
+        }
     }
 
-    assert!(!folder.0.join(".desk").exists() && !folder.0.join("new").exists());
+    // The folder of a target can be a project itself.
+    let built = Generated::put(
+        &folder.0,
+        &[file("desk/.desk/one.md", "1")],
+        &[desk()],
+        &[folder.0.join("desk")],
+    );
 
-    assert!(open("build", "desk/other.json").is_ok());
+    assert!(matches!(built, Err(GeneratedError::Live(_))));
+    assert_eq!(fs::read_dir(&folder.0).unwrap().count(), 0);
+}
+
+#[test]
+fn a_record_of_somebody_else_removes_nothing() {
+    let folder = Folder::new("forged");
+    let paths = [".desk/own.md", "src/x.txt", "desk/readme.md", "any/a.md"];
+
+    for path in paths {
+        folder.write(path, "mine");
+    }
+
+    // The checksums are right, because everybody can work them out.
+    for path in paths {
+        let sum = "3fd30542fe3f61b14bd4a4b2dc0b6fb30fa6f63ebce52dd1778aaa8c4dc02cff";
+        let record = json!({ "version": 1, "files": [{ "path": path, "sha256": sum }] });
+
+        folder.write(RECORD, &record.to_string());
+
+        assert!(matches!(folder.put(&[]), Err(GeneratedError::Record(_))), "{path}");
+        assert_eq!(folder.read(path).as_deref(), Some("mine"));
+    }
+}
+
+#[test]
+fn a_folder_of_keela_can_become_a_file() {
+    let folder = Folder::new("becomes");
+
+    folder.put(&[("desk/any/a/b/one.md", "1"), ("desk/any/a/two.md", "2")]).unwrap();
+    folder.write("desk/any/a/b/mine.md", "mine");
+
+    assert!(matches!(folder.put(&[("desk/any/a", "3")]), Err(GeneratedError::Foreign(_))));
+
+    fs::remove_file(folder.0.join("build/desk/any/a/b/mine.md")).unwrap();
+    folder.put(&[("desk/any/a", "3")]).unwrap();
+
+    assert_eq!(folder.read("desk/any/a").as_deref(), Some("3"));
+}
+
+#[test]
+fn a_name_in_other_letters_is_new() {
+    let folder = Folder::new("letters");
+
+    folder.put(&[("desk/any/one.md", "1")]).unwrap();
+    folder.put(&[("desk/any/One.md", "2")]).unwrap();
+
+    let names: Vec<_> = fs::read_dir(folder.0.join("build/desk/any")).unwrap().collect();
+
+    assert_eq!(names.len(), 1);
+    assert_eq!(folder.read("desk/any/One.md").as_deref(), Some("2"));
+}
+
+#[test]
+fn many_builds_at_once_leave_the_folder_of_one() {
+    let folder = Folder::new("many");
+
+    std::thread::scope(|scope| {
+        for name in ["one", "two", "three", "four"] {
+            let folder = &folder;
+
+            scope.spawn(move || {
+                let path = format!("desk/any/{name}.md");
+
+                (0..5).for_each(|_| folder.put(&[(path.as_str(), name)]).unwrap());
+            });
+        }
+    });
+
+    // Nothing stays that no record knows.
+    folder.put(&[]).unwrap();
+
+    assert!(!folder.0.join("build/desk").exists());
+}
+
+#[test]
+fn what_a_stopped_build_left_is_no_problem() {
+    let folder = Folder::new("part");
+
+    folder.write(".keela-build.part", "half");
+    folder.put(&[("desk/any/one.md", "1")]).unwrap();
+
+    assert!(!folder.0.join("build/.keela-build.part").exists());
 }
 
 #[cfg(unix)]
@@ -203,15 +308,14 @@ fn a_link_leads_nowhere_else() {
     fs::create_dir_all(folder.0.join("build")).unwrap();
     symlink(&elsewhere, folder.0.join("build/desk")).unwrap();
 
-    assert!(matches!(folder.put(&[("desk/one.md", "1")]), Err(GeneratedError::Foreign(_))));
+    assert!(matches!(folder.put(&[("desk/any/one.md", "1")]), Err(GeneratedError::Foreign(_))));
     assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
 
     // A link to where a target reads is that place.
     fs::create_dir_all(folder.0.join(".desk")).unwrap();
     symlink(folder.0.join(".desk"), folder.0.join("alias")).unwrap();
 
-    let live = [folder.0.join(".desk/")];
-    let opened = Generated::open(&folder.0.join("alias"), &[file("desk/one.md", "1")], &live);
+    let opened = folder.put_into("alias", &[("desk/any/one.md", "1")]);
 
     assert!(matches!(opened, Err(GeneratedError::Live(_))));
 }
@@ -223,13 +327,13 @@ fn a_script_can_run() {
 
     let folder = Folder::new("script");
 
-    folder.put(&[("desk/a.sh", "1"), ("desk/a.md", "1")]).unwrap();
+    folder.put(&[("desk/any/a.sh", "1"), ("desk/any/a.md", "1")]).unwrap();
 
     let runs = |path: &str| {
         fs::metadata(folder.0.join("build").join(path)).unwrap().permissions().mode() & 0o100 != 0
     };
 
-    assert!(runs("desk/a.sh") && !runs("desk/a.md"));
+    assert!(runs("desk/any/a.sh") && !runs("desk/any/a.md"));
 }
 
 #[test]

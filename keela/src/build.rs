@@ -9,6 +9,7 @@ use keela_syntax::Code;
 use keela_target::Scope;
 use keela_types::Project;
 
+use crate::generate::Request;
 use crate::report::{Built, Report};
 use crate::{agree, check, generate, run};
 
@@ -71,15 +72,19 @@ pub fn run(file: &Path, wanted: Wanted) -> Report {
     } else {
         let scope = if wanted.is_home { Scope::Home } else { Scope::Project };
 
-        generate::run(
-            &setup,
-            &targets,
-            chosen.is_some(),
+        let request = Request {
+            setup: &setup,
+            file,
+            installed: project.targets(),
+            targets: &targets,
+            is_chosen: chosen.is_some(),
             scope,
-            wanted.output,
-            omitted,
-            &mut report,
-        );
+            output: wanted.output,
+        };
+
+        generate::run(&request, &mut report);
+
+        report.omitted = omitted;
     }
 
     report

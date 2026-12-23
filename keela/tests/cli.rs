@@ -1684,12 +1684,26 @@ fn a_setup_is_built_into_files() {
     assert_eq!(made["files"][0]["path"], "paper/.paper/reviewer.md");
     assert_eq!(made["left"], serde_json::json!([]));
 
-    fs::create_dir(folder.0.join(".paper")).unwrap();
-
     let (code, _, errors) = folder.run(&["build", "--output", ".paper"]);
 
     assert_eq!(code, 3);
     assert!(errors.contains("is where a target reads its files"), "{errors}");
+    assert!(!folder.0.join(".paper").exists());
+
+    // What goes along with an agent is not left behind.
+    let shared = "pub mcp m { run = [\"m\"] }\n\npub agent a { targets = [paper], mcp = [m] }\n";
+
+    fs::write(folder.0.join("main.keela"), shared).unwrap();
+
+    let (_, result, _) = folder.run(&["build"]);
+
+    assert!(!result.contains("go nowhere"), "{result}");
+
+    fs::write(folder.0.join("main.keela"), "pub mcp m { run = [\"m\"] }\n").unwrap();
+
+    let (_, result, _) = folder.run(&["build", "--target", "paper"]);
+
+    assert!(result.contains("Paper needs no files for this."), "{result}");
 }
 
 #[test]

@@ -95,7 +95,7 @@ build/paper/.paper/settings.json needs the value of `TICKETS_TOKEN` where it say
 - **They work without Keela.** They are what the target reads anyway, and the same setup with the same plugins gives the same files.
 - **They have no secrets.** `${NAME}` stands where the value of a secret belongs. Some agents fill it in themselves. For
   the others, write the value into your copy, and never commit it.
-- **Nothing changes for an agent.** Keela refuses a folder where a target of the setup reads its files, in this project or in your
+- **Nothing changes for an agent.** Keela refuses a folder where an installed target reads its files, in a project or in your
   home folder.
 - **Another build replaces the last one.** `keela-build.json` lists what Keela made, and only that is removed. Files of your
   own stay. When you changed a file that Keela made, it stops before it changes anything.

@@ -12,6 +12,7 @@ fn target() -> Description {
             { "of": "agent", "field": "hooks" },
             { "of": "agent.allow", "field": "read" },
             { "of": "hook", "field": "on", "words": ["finish"] },
+            { "of": "hook", "field": "tools", "words": ["read"] },
             { "of": "hook", "field": "run" }
         ]
     }))
@@ -42,7 +43,10 @@ fn reduced(blocks: &[Value]) -> Vec<Block> {
 #[test]
 fn what_a_target_lacks_does_not_arrive() {
     let hook = |name, on| {
-        let fields = json!({ "on": { "text": on }, "run": { "text": "fmt" } });
+        let tools = if name == "edits" { "edit" } else { "read" };
+
+        let fields =
+            json!({ "on": { "text": on }, "run": { "text": "fmt" }, "tools": texts(&[tools]) });
 
         json!({ "block": block("hook", name, &fields) })
     };
@@ -55,14 +59,14 @@ fn what_a_target_lacks_does_not_arrive() {
             "instructions": { "text": "b" },
             "model": { "text": "c" },
             "tools": texts(&["read", "edit"]),
-            "hooks": { "list": [hook("known", "finish"), hook("unknown", "start")] },
+            "hooks": { "list": [hook("known", "finish"), hook("edits", "finish")] },
             "allow": { "block": block("allow", "", &json!({ "read": texts(&["d"]), "run": texts(&["e"]) })) },
             "desk": { "block": block("desk", "", &json!({ "color": { "text": "red" } })) },
             "phone": { "block": block("phone", "", &json!({ "size": { "text": "big" } })) }
         }),
     );
 
-    // A hook that would never run is gone with the event that nobody knows.
+    // A hook without its tools could be taken for one that runs with every tool.
     let left = block(
         "agent",
         "a",

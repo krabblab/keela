@@ -55,7 +55,11 @@ pub fn compile(checked: &Checked<'_>) -> Result<Compiled, Problem> {
 
 /// Whether the main file has a `main`, so that it is a program.
 pub fn is_program(checked: &Checked<'_>) -> bool {
-    matches!(checked.meaning(0, "main"), Some(Meaning::Item(id)) if id.file == 0)
+    matches!(
+        checked.meaning(0, "main"),
+        Some(Meaning::Item(id))
+            if id.file == 0 && matches!(checked.item(id).kind, ItemKind::Function(_))
+    )
 }
 
 fn beginning(checked: &Checked<'_>) -> Result<Id, Problem> {

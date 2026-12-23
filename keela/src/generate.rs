@@ -4,30 +4,32 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use keela_compiler::Setup;
-use keela_host::{Generated, Rendered, Targets, home, printable, render, working_folder};
-use keela_target::{Block, Description, Omission, Scope, only_for, targets_of};
+use keela_host::{Generated, Rendered, Targets, printable, render, working_folder};
+use keela_target::{Block, Description, Scope, only_for, targets_of};
 
 use crate::report::{Files, GeneratedFile, NeededSecret, Report, count};
 
 const FOLDER: &str = "build";
 
-/// Asks each target for its files, and puts them into a folder that no target reads.
-pub fn run(
-    setup: &Setup,
-    targets: &[&Description],
-    is_chosen: bool,
-    scope: Scope,
-    output: Option<PathBuf>,
-    omitted: Vec<Omission>,
-    report: &mut Report,
-) {
-    let output = output.unwrap_or_else(|| PathBuf::from(FOLDER));
+/// A setup, and what somebody wants from it.
+pub struct Request<'a> {
+    pub setup: &'a Setup,
+    /// The file it is in.
+    pub file: &'a Path,
+    pub installed: &'a [Description],
+    pub targets: &'a [&'a Description],
+    /// Whether somebody named the target, which gets everything then.
+    pub is_chosen: bool,
+    pub scope: Scope,
+    pub output: Option<PathBuf>,
+}
 
-    match generate(setup, targets, is_chosen, scope, &output) {
+/// Asks each target for its files, and puts them into a folder that no target reads.
+pub fn run(request: &Request<'_>, report: &mut Report) {
+    match generate(request) {
         Ok(files) => {
-            report.summary = summary(&files, targets, scope);
+            report.summary = summary(&files, request.targets, request.scope);
             report.files = Some(files);
-            report.omitted = omitted;
         }
 
         Err(why) => report.stop(why),
@@ -37,6 +39,7 @@ pub fn run(
 /// The targets that a setup names, in the order of their names.
 pub fn named<'d>(setup: &Setup, targets: &'d [Description]) -> Vec<&'d Description> {
     let named: Vec<_> = setup.blocks.iter().flat_map(targets_of).collect();
+
     let mut found: Vec<_> =
         targets.iter().filter(|target| named.contains(&target.name.as_str())).collect();
 
@@ -44,34 +47,39 @@ pub fn named<'d>(setup: &Setup, targets: &'d [Description]) -> Vec<&'d Descripti
     found
 }
 
-fn generate(
-    setup: &Setup,
-    targets: &[&Description],
-    is_chosen: bool,
-    scope: Scope,
-    output: &Path,
-) -> Result<Files, String> {
+fn generate(request: &Request<'_>) -> Result<Files, String> {
+    let Request { setup, file, installed, targets, is_chosen, scope, output } = request;
+    let output = output.clone().unwrap_or_else(|| PathBuf::from(FOLDER));
+
     let mut rendered = Vec::new();
     let mut owners = BTreeMap::new();
 
-    for target in targets {
+    for target in *targets {
         let is_for =
-            |block: &&Block| is_chosen || targets_of(block).contains(&target.name.as_str());
+            |block: &&Block| *is_chosen || targets_of(block).contains(&target.name.as_str());
+
         let blocks: Vec<_> = setup.blocks.iter().filter(is_for).cloned().collect();
 
-        for file in files_of(target, scope, &blocks)? {
-            let path = format!("{}/{}", target.name, file.path);
+        for made in files_of(target, *scope, &blocks)? {
+            let path = format!("{}/{}", target.name, made.path);
 
             owners.insert(path.clone(), target.name.clone());
-            rendered.push(Rendered { path, ..file });
+            rendered.push(Rendered { path, ..made });
         }
     }
 
-    Generated::open(output, &rendered, &live(targets))
-        .and_then(|folder| folder.put(&rendered))
-        .map_err(|error| error.to_string())?;
+    let from = file.parent().filter(|folder| !folder.as_os_str().is_empty()).map(Path::to_owned);
+    let projects: Vec<_> = working_folder().ok().into_iter().chain(from).collect();
 
-    let is_left = |block: &&Block| !is_chosen && targets_of(block).is_empty();
+    Generated::put(&output, &rendered, installed, &projects).map_err(|error| error.to_string())?;
+
+    let mut gone = Vec::new();
+
+    for block in setup.blocks.iter().filter(|block| *is_chosen || !targets_of(block).is_empty()) {
+        collect(block, &mut gone);
+    }
+
+    let is_left = |block: &&Block| !gone.contains(&(block.kind.as_str(), block.name.as_str()));
     let left = setup.blocks.iter().filter(is_left);
 
     let secrets = rendered.iter().flat_map(|file| {
@@ -94,17 +102,31 @@ fn generate(
     })
 }
 
+/// Everything that goes along with a block.
+fn collect<'b>(block: &'b Block, found: &mut Vec<(&'b str, &'b str)>) {
+    found.push((&block.kind, &block.name));
+
+    for field in &block.fields {
+        for inner in block.listed(&field.name) {
+            collect(inner, found);
+        }
+    }
+}
+
 fn files_of(target: &Description, scope: Scope, blocks: &[Block]) -> Result<Vec<Rendered>, String> {
     let Description { name, title, .. } = target;
 
     if !target.places.iter().any(|place| place.scope == scope) {
         return Err(match scope {
             Scope::Project => format!(
-                "{title} keeps nothing in the folder of a project. Add `--home` to build what a \
-                 person has for all projects"
+                "{title} keeps nothing in the folder of a project. Add `--home`, or choose another \
+                 target with `--target`"
             ),
 
-            Scope::Home => format!("{title} keeps nothing for all projects. Leave out `--home`"),
+            Scope::Home => format!(
+                "{title} keeps nothing for all projects. Leave out `--home`, or choose another \
+                 target with `--target`"
+            ),
         });
     }
 
@@ -121,22 +143,6 @@ fn files_of(target: &Description, scope: Scope, blocks: &[Block]) -> Result<Vec<
     Ok(render(&outputs, |secret| format!("${{{secret}}}")))
 }
 
-/// Where the targets read their files in this project and in the home of the user.
-fn live(targets: &[&Description]) -> Vec<PathBuf> {
-    let places = targets.iter().flat_map(|target| &target.places);
-
-    places
-        .filter_map(|place| {
-            let folder = match place.scope {
-                Scope::Project => working_folder().ok(),
-                Scope::Home => home(),
-            };
-
-            folder.map(|folder| folder.join(&place.path))
-        })
-        .collect()
-}
-
 fn summary(files: &Files, targets: &[&Description], scope: Scope) -> String {
     let folder = printable(&files.folder);
 
@@ -151,6 +157,12 @@ fn summary(files: &Files, targets: &[&Description], scope: Scope) -> String {
     };
 
     for Description { name, title, .. } in targets {
+        if !files.files.iter().any(|file| file.target == *name) {
+            lines.push(format!("{title} needs no files for this."));
+
+            continue;
+        }
+
         lines.push(format!("Copy what is in {folder}/{name} into {place} for {title}."));
     }
 
