@@ -39,7 +39,7 @@ pub enum GeneratedError {
     Foreign(PathBuf),
     #[error("{} was changed after Keela made it. Move it, or choose another folder with `--output`", .0.display())]
     Changed(PathBuf),
-    #[error("{} is damaged, from a later Keela, or has files of a target that is not installed. Install that target again, or choose another folder with `--output`", .0.display())]
+    #[error("{} is damaged, from a later Keela, or has files of a target that is not installed. If a target is missing, install it again. Otherwise choose another folder with `--output`", .0.display())]
     Record(PathBuf),
     #[error("{} has `..` behind a folder that is not there yet. Write the path without it", .0.display())]
     Unclear(PathBuf),
@@ -151,6 +151,11 @@ impl<'t> Generated<'t> {
         // in different letters, and a build that stops here is like one that never began.
         for path in known.keys().filter(|path| is_stale(path)) {
             self.remove(path)?;
+        }
+
+        // A new record with a folder where it says there is a file would look like a change of somebody.
+        for path in wanted.keys() {
+            self.clear(path);
         }
 
         let before = known.iter().filter(|(path, _)| !is_stale(path)).flat_map(|(path, sums)| {
@@ -360,8 +365,6 @@ impl<'t> Generated<'t> {
     fn write(&self, path: &str, text: &[u8], is_executable: bool) -> Result<(), GeneratedError> {
         let failed = |error| self.failed(path, error);
 
-        self.clear(path);
-
         if let Some((above, _)) = path.rsplit_once('/') {
             self.folder.create_dir_all(above).map_err(failed)?;
         }
@@ -421,8 +424,10 @@ impl<'t> Generated<'t> {
         let mut path = path;
 
         while let Some((above, _)) = path.rsplit_once('/') {
-            if self.folder.remove_dir(above).is_err() {
-                break;
+            match self.folder.remove_dir(above) {
+                Err(error) if error.kind() != ErrorKind::NotFound => break,
+
+                _ => {}
             }
 
             path = above;
