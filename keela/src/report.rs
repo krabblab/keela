@@ -223,6 +223,9 @@ struct JsonAbility<'a> {
     ability: &'a Ability,
     #[serde(skip_serializing_if = "Option::is_none")]
     before: Option<&'a str>,
+    /// Whether an edit that stays leaves open what is there.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unsure: bool,
 }
 
 impl<'a> JsonChange<'a> {
@@ -281,6 +284,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             target: &change.target,
             ability: &change.ability,
             before: change.before.as_deref(),
+            unsure: change.is_unsure,
         });
 
         Self {

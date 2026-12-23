@@ -534,13 +534,20 @@ fn lines(plan: &Plan) -> Vec<Line> {
         Line { action: Some(*action), what: place(part), more: format!("  for {target}{gets}") }
     });
 
-    let able = plan.abilities.iter().map(|AbilityChange { action, target, ability, before }| {
+    let able = plan.abilities.iter().map(|change| {
+        let AbilityChange { action, target, ability, before, is_unsure } = change;
         let before = before.as_ref().map(|before| format!(", before: {}", printable(before)));
+
+        let doubt = match (is_unsure, action) {
+            (false, _) => "",
+            (true, Action::Add) => ", and can be there already",
+            (true, _) => ", but an edit that stays can still do what it did",
+        };
 
         Line {
             action: Some(*action),
             what: printable(&format!("{} {}: {}", ability.kind.text(), ability.name, ability.does)),
-            more: format!("  for {target}{}", before.unwrap_or_default()),
+            more: format!("  for {target}{}{doubt}", before.unwrap_or_default()),
         }
     });
 

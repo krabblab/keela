@@ -492,43 +492,185 @@ fn a_hook_that_somebody_changed_is_not_there_twice() {
     assert_eq!(changes(&plan), [(Action::Add, path)]);
 }
 
+fn tickets(does: &str) -> Ability {
+    Ability { kind: AbilityKind::Server, name: "tickets".to_owned(), does: does.to_owned() }
+}
+
+fn able(outputs: Value, abilities: &[Ability]) -> [Wanted; 1] {
+    [Wanted { abilities: abilities.to_vec(), ..wanted(outputs) }]
+}
+
+/// What a plan says about the abilities: the action, what each does, what it did, and whether an edit makes
+/// that unsure.
+fn asked(plan: &Plan) -> Vec<(Action, &str, Option<&str>, bool)> {
+    let mut found = Vec::new();
+
+    for one in &plan.abilities {
+        found.push((one.action, one.ability.does.as_str(), one.before.as_deref(), one.is_unsure));
+    }
+
+    found
+}
+
 #[test]
 fn what_an_edit_holds_up_is_asked_about_again() {
     let folder = Folder::new("drift-able");
-
-    let setup = |command: &str| {
-        let ability = Ability {
-            kind: AbilityKind::Server,
-            name: "files".to_owned(),
-            does: format!("runs `{command}`"),
-        };
-
-        [Wanted { abilities: vec![ability], ..wanted(json!([server(command)])) }]
-    };
-
     let path = ".desk/settings.json";
+
+    let setup =
+        |command: &str| able(json!([server(command)]), &[tickets(&format!("runs `{command}`"))]);
 
     folder.apply(folder.plan(&setup("one")));
     folder.write(path, &folder.read(path).unwrap().replace("\"one\"", "\"mine\""));
 
-    assert_eq!(folder.plan(&setup("one")).abilities, []);
+    assert_eq!(asked(&folder.plan(&setup("one"))), []);
 
-    for _ in 0..2 {
-        let plan = folder.plan(&setup("two"));
+    let plan = folder.plan(&setup("two"));
 
-        assert_eq!(plan.abilities[0].before.as_deref(), Some("runs `one`"));
+    // The edited server can still do what the old one did.
 
-        folder.apply(plan);
-    }
-
-    let name = ".desk/settings.json:mcp.files";
-    let plan = folder.plan_over("/team.keela", &setup("two"), None, &[name]);
-
-    assert_eq!(plan.abilities.len(), 1, "it runs only from now on");
+    assert_eq!(asked(&plan), [(Action::Change, "runs `two`", Some("runs `one`"), true)]);
 
     folder.apply(plan);
 
-    assert_eq!(folder.plan(&setup("two")).abilities, []);
+    // Somebody agreed, and nothing else happens as long as the edit stays.
+    let plan = folder.plan(&setup("two"));
+
+    assert_eq!((asked(&plan), plan.changes.len()), (vec![], 0));
+
+    folder.apply(plan);
+
+    // Only now it can run for the first time.
+    let name = ".desk/settings.json:mcp.files";
+    let plan = folder.plan_over("/team.keela", &setup("two"), None, &[name]);
+
+    assert_eq!(asked(&plan), [(Action::Add, "runs `two`", None, true)]);
+
+    folder.apply(plan);
+
+    assert_eq!(asked(&folder.plan(&setup("two"))), []);
+}
+
+#[test]
+fn what_went_away_beside_an_edit_is_asked_about_when_it_comes_back() {
+    let folder = Folder::new("drift-back");
+    let can = [tickets("runs `files`")];
+
+    folder.apply(folder.plan(&able(json!([file("One."), server("files")]), &can)));
+    folder.write(".desk/a.md", "Mine.");
+
+    let without = able(json!([file("Two.")]), &[]);
+    let plan = folder.plan(&without);
+
+    assert_eq!(asked(&plan), [(Action::Remove, "runs `files`", None, true)]);
+
+    folder.apply(plan);
+
+    assert_eq!(folder.read(".desk/settings.json"), None);
+
+    // It is gone, and nobody has to hear that twice.
+
+    assert_eq!(asked(&folder.plan(&without)), []);
+
+    let with = able(json!([file("Two."), server("files")]), &can);
+    let plan = folder.plan(&with);
+
+    assert_eq!(asked(&plan), [(Action::Add, "runs `files`", None, false)]);
+
+    folder.apply(plan);
+
+    assert_eq!(asked(&folder.plan(&with)), [], "it is there, and somebody agreed");
+}
+
+#[test]
+fn rights_that_grow_shrink_and_grow_beside_an_edit_are_asked_about_each_time() {
+    let folder = Folder::new("drift-wide");
+
+    // Another text for each, because the agent has to know what it may do.
+    let setup = |text: &str, does: &str| {
+        able(json!([file(text), entry(&["tools"], does)]), &[tickets(does)])
+    };
+
+    folder.apply(folder.plan(&setup("One.", "wide")));
+    folder.write(".desk/a.md", "Mine.");
+
+    for (text, does, before) in [("Two.", "narrow", "wide"), ("Three.", "wide", "narrow")] {
+        let plan = folder.plan(&setup(text, does));
+
+        assert_eq!(asked(&plan), [(Action::Change, does, Some(before), true)]);
+
+        folder.apply(plan);
+
+        assert_eq!(asked(&folder.plan(&setup(text, does))), []);
+    }
+}
+
+/// Changes something, and gives the setup that comes next.
+type Way<'w> = &'w dyn Fn(&Folder) -> [Wanted; 1];
+
+#[test]
+fn what_an_edit_held_up_is_asked_about_wherever_it_comes_from() {
+    let path = ".desk/settings.json";
+    let can = [tickets("runs `two`")];
+    let one = able(json!([file("One."), server("one")]), &[tickets("runs `one`")]);
+    let two = able(json!([file("One."), server("two")]), &can);
+
+    // Each way in which the held one can come: written again, and in another place of the setup.
+    let deleted = |folder: &Folder| {
+        fs::remove_file(folder.0.join("project").join(path)).unwrap();
+        two.clone()
+    };
+
+    let restored = |folder: &Folder| {
+        folder.write(path, &folder.read(path).unwrap().replace("\"mine\"", "\"one\""));
+        two.clone()
+    };
+
+    let moved = |_: &Folder| able(json!([file("Runs two."), server("two")]), &can);
+
+    let dropped = |_: &Folder| {
+        able(json!([file("One."), { "file": { "path": ".desk/b.md", "text": "two" } }]), &can)
+    };
+
+    let ways: [Way<'_>; 4] = [&deleted, &restored, &moved, &dropped];
+
+    for (index, way) in ways.into_iter().enumerate() {
+        let folder = Folder::new("drift-ways");
+
+        folder.apply(folder.plan(&one));
+        folder.write(path, &folder.read(path).unwrap().replace("\"one\"", "\"mine\""));
+        folder.apply(folder.plan(&two));
+
+        let next = way(&folder);
+        let plan = folder.plan(&next);
+
+        assert_eq!(asked(&plan), [(Action::Add, "runs `two`", None, true)], "{index}");
+
+        folder.apply(plan);
+
+        assert_eq!(asked(&folder.plan(&next)), [], "{index}");
+    }
+}
+
+#[test]
+fn an_edit_that_leaves_the_setup_can_still_do_what_it_could() {
+    let folder = Folder::new("drift-leaves");
+    let path = ".desk/settings.json";
+    let both = json!([server("files"), hook("a")]);
+
+    folder.apply(folder.plan(&able(both.clone(), &[tickets("runs `files`")])));
+
+    let before = folder.read(path).unwrap();
+
+    for (old, new) in [("\"files\"", "\"files\""), ("\"TOKEN\"", "\"MINE\""), ("\"a\"", "\"b\"")] {
+        folder.write(path, &before.replace(old, new));
+
+        assert_eq!(
+            asked(&folder.plan(&[])),
+            [(Action::Remove, "runs `files`", None, old != new)],
+            "{new}"
+        );
+    }
 }
 
 #[test]

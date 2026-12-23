@@ -103,7 +103,12 @@ fn able() -> Vec<Able> {
         does: "runs `files`".to_owned(),
     };
 
-    vec![Able { target: "desk".to_owned(), source: "/setups/main.keela".to_owned(), ability }]
+    vec![Able {
+        target: "desk".to_owned(),
+        source: "/setups/main.keela".to_owned(),
+        ability,
+        is_waiting: true,
+    }]
 }
 
 #[test]

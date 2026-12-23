@@ -95,6 +95,10 @@ pub struct Able {
     pub target: String,
     pub source: String,
     pub ability: Ability,
+    /// Whether somebody agreed to it while an edit held up a part, which can be the one that brings it. The
+    /// question comes again when it could come.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_waiting: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -529,7 +533,7 @@ fn is_of(owned: &[Owned], able: &[Able]) -> bool {
     let setups: HashSet<_> = owned.iter().flat_map(of).collect();
     let mut seen = HashSet::new();
 
-    able.iter().all(|Able { target, source, ability }| {
+    able.iter().all(|Able { target, source, ability, .. }| {
         setups.contains(&(target, source))
             && seen.insert((target, source, ability.kind, &ability.name))
     })

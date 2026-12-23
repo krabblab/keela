@@ -66,6 +66,9 @@ pub struct AbilityChange {
     pub ability: Ability,
     /// What it did until now.
     pub before: Option<String>,
+    /// Whether an edit that stays leaves this open: what is new can be there already, and what goes away or
+    /// is different can still do what it did.
+    pub is_unsure: bool,
 }
 
 /// Something about one file that people have to know.
@@ -133,7 +136,7 @@ pub fn plan(
         known: known_secrets(ownership.able(), &value_of),
         shared: Vec::new(),
         held: Vec::new(),
-        behind: Vec::new(),
+        dropped: Vec::new(),
         plan: Plan { made: ownership.made().clone(), ..Plan::default() },
     };
 
@@ -220,10 +223,17 @@ struct Planner<'a> {
     /// The targets that need a part which another one of the setup has.
     shared: Vec<(&'a Output, &'a str)>,
     /// The parts that stay as somebody made them, and that the setup still has.
-    held: Vec<Part>,
-    /// Those of them for which the setup has something else by now.
-    behind: Vec<Part>,
+    held: Vec<Held>,
+    /// The edited ones that the setup has no more. They stay, and are not Keela's any longer.
+    dropped: Vec<Owned>,
     plan: Plan,
+}
+
+/// A part that stays as somebody made it.
+struct Held {
+    part: Part,
+    /// Whether the setup has something else for it by now.
+    is_behind: bool,
 }
 
 /// A file while it is worked on.
@@ -316,7 +326,7 @@ impl<'w> Planner<'w> {
                 one.shared_with.extend(old.shared_with.iter().cloned().chain([now]));
             }
 
-            let is_held = self.held.contains(&one.part);
+            let is_held = self.held.iter().any(|held| held.part == one.part);
 
             let now = self.shared.iter().filter(|(output, _)| {
                 self.is_same(one, output) || (is_held && one.part == self.part_of(output))
@@ -778,11 +788,7 @@ impl<'w> Planner<'w> {
 
     /// Leaves a part as it is. Keela still knows what it wrote there, so the next plan says the same.
     fn hold(&mut self, target: &str, old: &Owned, print: &str) {
-        if !old.prints.contains(print) {
-            self.behind.push(old.part.clone());
-        }
-
-        self.held.push(old.part.clone());
+        self.held.push(Held { part: old.part.clone(), is_behind: !old.prints.contains(print) });
 
         self.plan.owned.push(Owned {
             target: target.to_owned(),
@@ -956,6 +962,10 @@ impl<'w> Planner<'w> {
                     self.note(file.path, &why);
                 }
 
+                if place.is_none() && !found.is_empty() {
+                    self.dropped.push(owned.clone());
+                }
+
                 place
                     .map(|index| shared::remove_item(&text, *format, key, index).map(Some))
                     .transpose()
@@ -982,8 +992,13 @@ impl<'w> Planner<'w> {
         }
 
         let diff = diff(self);
+        let may_remove = self.drift(&owned.target, &owned.part, Action::Remove, diff);
 
-        self.drift(&owned.target, &owned.part, Action::Remove, diff)
+        if !may_remove {
+            self.dropped.push(owned.clone());
+        }
+
+        may_remove
     }
 
     fn compare_abilities(
@@ -1007,8 +1022,8 @@ impl<'w> Planner<'w> {
                 continue;
             }
 
-            // Nobody agreed yet to what is not there yet, so the next plan has to say it again.
             let is_behind = self.is_behind(target);
+            let is_written = self.is_written(target);
 
             for ability in abilities {
                 let old = mine.iter().position(|able| {
@@ -1017,49 +1032,50 @@ impl<'w> Planner<'w> {
                         && able.ability.name == ability.name
                 });
 
-                let old = old.map(|old| mine.remove(old).ability.does);
+                let old = old.map(|old| mine.remove(old));
+                let same = old.as_ref().filter(|old| old.ability.does == ability.does);
 
-                let done = match &old {
-                    Some(old) if is_behind => {
-                        Some(Ability { does: old.clone(), ..ability.clone() })
-                    }
+                // Nobody knows which part brings it, so it can come with each one that is written.
+                let is_known =
+                    same.is_some_and(|same| !same.is_waiting || (is_behind && !is_written));
 
-                    None if is_behind => None,
-                    _ => Some(ability.clone()),
-                };
-
-                self.plan.able.extend(done.map(|ability| Able {
+                self.plan.able.push(Able {
                     target: target.clone(),
                     source: self.source.to_owned(),
-                    ability,
-                }));
+                    ability: ability.clone(),
+                    is_waiting: if is_known {
+                        same.is_some_and(|same| same.is_waiting)
+                    } else {
+                        is_behind
+                    },
+                });
 
-                let action = match &old {
-                    Some(old) if *old == ability.does => continue,
-                    Some(_) => Action::Change,
-                    None => Action::Add,
-                };
+                if is_known {
+                    continue;
+                }
+
+                let is_again = same.is_some();
+                let before = old.filter(|_| !is_again).map(|old| old.ability.does);
 
                 self.plan.abilities.push(AbilityChange {
-                    action,
+                    action: if before.is_some() { Action::Change } else { Action::Add },
                     target: target.clone(),
                     ability: ability.clone(),
-                    before: old,
+                    is_unsure: is_again || (before.is_some() && self.is_left(target)),
+                    before,
                 });
             }
         }
 
-        let left = mine.iter().filter(|able| self.is_behind(&able.target)).cloned();
-        let left: Vec<_> = left.collect();
-
-        self.plan.able.extend(left);
-
-        self.plan.abilities.extend(mine.into_iter().map(|able| AbilityChange {
-            action: Action::Remove,
-            target: able.target,
-            ability: able.ability,
-            before: None,
-        }));
+        for able in mine {
+            self.plan.abilities.push(AbilityChange {
+                action: Action::Remove,
+                is_unsure: self.is_left(&able.target),
+                target: able.target,
+                ability: able.ability,
+                before: None,
+            });
+        }
 
         // Without a part of the setup, there is nothing that could do it.
         let owned = &self.plan.owned;
@@ -1074,9 +1090,26 @@ impl<'w> Planner<'w> {
 
     /// Whether a part of a target stays although the setup has something else for it.
     fn is_behind(&self, target: &str) -> bool {
-        let mut owned = self.plan.owned.iter();
+        let is_behind =
+            |one: &Owned| self.held.iter().any(|held| held.is_behind && held.part == one.part);
 
-        owned.any(|one| self.is_of(one, target) && self.behind.contains(&one.part))
+        self.plan.owned.iter().any(|one| self.is_of(one, target) && is_behind(one))
+    }
+
+    /// Whether an old part of a target is still there, as somebody changed it.
+    fn is_left(&self, target: &str) -> bool {
+        self.is_behind(target) || self.dropped.iter().any(|one| self.is_of(one, target))
+    }
+
+    /// Whether a target gets something new or different.
+    fn is_written(&self, target: &str) -> bool {
+        let is_written = |one: &Owned| {
+            let mut changes = self.plan.changes.iter();
+
+            changes.any(|change| change.action != Action::Remove && change.part == one.part)
+        };
+
+        self.plan.owned.iter().any(|one| self.is_of(one, target) && is_written(one))
     }
 
     fn value_of(&self, name: &str) -> String {

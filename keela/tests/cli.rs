@@ -1752,6 +1752,7 @@ fn a_plan_shows_every_change_and_makes_none() {
     assert_eq!(planned["changes"][1]["key"], serde_json::json!(["servers", "tickets"]));
     assert_eq!(planned["changes"][1]["secrets"], serde_json::json!(["TICKETS_TOKEN"]));
     assert_eq!(planned["abilities"][0]["name"], "tickets");
+    assert_eq!(planned["abilities"][0].get("unsure"), None);
     assert_eq!(planned["file"], "team.plan");
 
     let kept = folder.read("team.plan");
@@ -1983,6 +1984,61 @@ fn an_edit_is_shown_and_stays_until_somebody_names_it() {
     let record = find_lock(&folder.0).unwrap().with_extension("json");
 
     assert!(!record.exists(), "nothing is Keela's any more");
+}
+
+#[test]
+fn an_edit_answers_no_question_about_what_can_run() {
+    let Some(paper) = paper() else { return };
+
+    let folder = edited_setup("drift-runs", &paper);
+    let run = |arguments: &[&str]| with_secret(&folder, arguments);
+
+    // Only the text stays edited, and the server is as it should be.
+    let name = ".paper/settings.json:servers.tickets";
+
+    assert_eq!(run(&["apply", "--yes", "--overwrite", name]).0, 0);
+
+    let without = TEAM.replace("  mcp = [tickets]\n", "").replace("bugs", "typos");
+
+    fs::write(folder.0.join("main.keela"), without).unwrap();
+
+    let (code, result, _) = run(&["apply", "--yes"]);
+
+    assert_eq!(code, 0, "{result}");
+
+    assert!(
+        result.contains("for paper, but an edit that stays can still do what it did\n"),
+        "{result}"
+    );
+
+    assert!(!folder.0.join(".paper/settings.json").exists());
+
+    let with = TEAM.replace("bugs", "typos");
+
+    fs::write(folder.0.join("main.keela"), with).unwrap();
+
+    let (code, _, errors) = run(&["apply", "--yes"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("the setup has something that can run"), "{errors}");
+    assert!(!folder.0.join(".paper/settings.json").exists());
+
+    assert_eq!(run(&["apply", "--yes", "--allow"]).0, 0);
+
+    let (code, result, _) = run(&["plan"]);
+
+    assert_eq!(code, 0);
+    assert!(result.contains("Nothing to change. 1 thing was changed outside Keela"), "{result}");
+
+    // The part that was held up could bring it, too, so it is asked about once more.
+    let (_, result, _) = run(&["plan", "--overwrite", ".paper/reviewer.md"]);
+
+    assert!(result.contains("for paper, and can be there already\n"), "{result}");
+
+    let (_, result, _) = run(&["plan", "--overwrite", ".paper/reviewer.md", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&result).unwrap();
+
+    assert_eq!(json["planned"]["abilities"][0]["unsure"], true);
 }
 
 #[test]
