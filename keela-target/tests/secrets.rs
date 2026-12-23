@@ -67,6 +67,8 @@ fn is_suspect(field: &str, value: &Value) -> bool {
                 ("LEVEL", "1"),
                 ("NODE_ENV", "production"),
                 ("ADDRESS", "http://localhost:8080"),
+                ("REGION", "eu-central-1"),
+                ("MODEL", "a-model-4-mini"),
             ],
         ),
     ]);
@@ -102,7 +104,14 @@ fn a_text_that_looks_like_a_secret_is_found() {
         r#"{\"apiKey\": \"abc12345xyz\"}"#,
         "api_key = \"abc12345xyz\"",
         "run it with --token abc12345xyz",
-        "run it with --api-key correcthorse",
+        "run it with --api-key=correcthorse",
+        "DB_PASS=hunter22x",
+        "docker run -e PASS=hunter22x and --pass hunter22x",
+        "openai_key = \"abc12345xyz\"",
+        "curl -u me:hunter22x https://a.b",
+        "**Password:** hunter22x",
+        "The password:\n  hunter22x",
+        concat!("whs", "ec_abc12345xyz"),
         "run it with --key abc12345xyz",
         "password: correcthorsebattery",
         "SECRET_KEY=abc12345xyz",
@@ -117,6 +126,7 @@ fn a_text_that_looks_like_a_secret_is_found() {
     let words = |words: &[&str]| json!({ "list": words.iter().map(|word| json!({ "text": word })).collect::<Vec<_>>() });
 
     assert!(is_suspect("run", &words(&["server", "--token", "0123456789"])));
+    assert!(is_suspect("run", &words(&["server", "--api-key", "correcthorse"])));
     assert!(!is_suspect("run", &words(&["server", "--token", "$TOKEN", "--port", "8080"])));
 }
 
@@ -138,6 +148,15 @@ fn an_ordinary_text_is_no_secret() {
         "https://user:password@host.example",
         "The primary_key: 1234567890 is no secret, and a basic understanding helps.",
         "Tokens: 12345678 of them",
+        "Pass the --token argument, or use the --api-key parameter.",
+        "docker build --secret id=npmrc,src=.npmrc .",
+        "token: ask-the-user",
+        r#"{"password": "required"}"#,
+        "if (token===undefined) stop",
+        "SORT_KEY=created_at CACHE_KEY=deps-v2-linux",
+        "The basic utf8-encoded form, and a bypass: 12345678",
+        "postgres://postgres:postgres@localhost/a",
+        "It runs in eu-central-1 with a-model-4-mini.",
     ] {
         assert!(!is_suspect("instructions", &json!({ "text": text })), "{text}");
     }
@@ -211,4 +230,14 @@ fn what_is_missing_is_named_without_secrets() {
     assert_eq!(found[0].what, ".desk/a");
     assert!(!format!("{found:?}").contains("hunter22") && !found[1].what.contains("abc12345xyz"));
     assert_eq!(found[2], left(".desk/b", "it is no text"));
+}
+
+#[test]
+fn a_text_made_to_take_long_does_not() {
+    let start = std::time::Instant::now();
+
+    is_suspect("instructions", &json!({ "text": "token=".repeat(160_000) }));
+    is_suspect("instructions", &json!({ "text": "-".repeat(1_000_000) }));
+
+    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
 }

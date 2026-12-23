@@ -120,14 +120,15 @@ fn a_folder_with_too_much_in_it_is_left_out() {
 
     folder.write(".desk/a.md", b"text");
     folder.write(".desk/big/a/b", b"text");
+    folder.write(".desk/later/b.md", b"text");
 
-    for number in 0..10_000 {
+    for number in 0..5_000 {
         fs::create_dir(folder.0.join(format!("root/.desk/big/{number}"))).unwrap();
     }
 
     let found = folder.gather();
 
-    assert_eq!(paths(&found), [".desk/a.md"]);
+    assert_eq!(paths(&found), [".desk/a.md", ".desk/later/b.md"]);
     assert_eq!(left(&found), [".desk/big: there are too many files"]);
 }
 

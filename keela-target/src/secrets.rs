@@ -10,7 +10,10 @@ use crate::setup::{Block, Part, Value};
 const SCHEMES: [&str; 3] = ["Bearer ", "Basic ", "Token "];
 
 /// How keys of well-known services begin.
-const BEGINNINGS: [&str; 18] = [
+const BEGINNINGS: [&str; 21] = [
+    "ghr_",
+    "whsec_",
+    "dop_v1_",
     "sk-",
     "sk_",
     "rk_",
@@ -35,7 +38,8 @@ const BEGINNINGS: [&str; 18] = [
 const OPEN_ADDRESSES: [&str; 2] = ["hooks.slack.com/services/", "discord.com/api/webhooks/"];
 
 /// How names end whose value is rarely for everybody, without `_` and `-`.
-const TELLING: [&str; 13] = [
+const TELLING: [&str; 14] = [
+    "credentials",
     "token",
     "secret",
     "password",
@@ -51,6 +55,24 @@ const TELLING: [&str; 13] = [
     "encryptionkey",
 ];
 
+/// The same for short words, which need a `_` or `-` before them or nothing.
+const SHORT_TELLING: [&str; 2] = ["pass", "pwd"];
+
+/// Names of keys that open nothing.
+const OPEN_KEYS: [&str; 6] = ["public", "primary", "foreign", "cache", "sort", "partition"];
+
+/// What a description has in the place of a value.
+const DESCRIPTIONS: [&str; 8] = [
+    "required",
+    "optional",
+    "undefined",
+    "redacted",
+    "disabled",
+    "enabled",
+    "argument",
+    "parameter",
+];
+
 /// How code begins that reads a value from elsewhere.
 const LOOKUPS: [&str; 5] = ["process.env", "os.", "env.", "config.", "settings."];
 
@@ -59,6 +81,9 @@ const EXAMPLES: [&str; 5] = ["your", "example", "placeholder", "changeme", "xxxx
 
 /// Shorter than any key, but longer than most words.
 const SHORTEST: usize = 12;
+
+/// How much of a value is looked at. More would take long in a text that is made for that.
+const LONGEST: usize = 200;
 
 /// No shorter value is worth a question.
 const SHORTEST_NAMED: usize = 8;
@@ -326,7 +351,13 @@ impl Search<'_> {
                 // A key is often the word after its name, as in `--token abc`.
                 let words: Vec<_> = items.iter().filter_map(Value::as_text).collect();
 
-                if words.is_empty() || !self.text(&words.join(" "), place) {
+                let is_named = words.windows(2).any(|pair| {
+                    pair[0].starts_with('-') && is_telling(pair[0]) && is_value(pair[1], true)
+                });
+
+                if is_named {
+                    self.found.push(Suspect { place: place.to_owned(), why: NAMED });
+                } else if words.is_empty() || !self.text(&words.join(" "), place) {
                     items.iter().for_each(|item| self.value(item, place));
                 }
             }
@@ -410,7 +441,7 @@ fn is_private(name: &str, value: &str) -> bool {
         return is_suspect(value);
     }
 
-    value.contains(|c: char| c.is_ascii_digit() || c == ' ')
+    value.contains(' ') || is_random(value) || begins_like_a_key(value)
 }
 
 /// Whether a name has a value after it, in any of the ways that settings, commands, addresses, and
@@ -440,15 +471,24 @@ fn has_named_value(text: &str) -> bool {
 
 fn names_a_value(name: &str, before: Option<char>, after: &str) -> bool {
     let is_flag = name.starts_with("--");
-    let is_scheme = SCHEMES.iter().any(|scheme| scheme.trim_end().eq_ignore_ascii_case(name));
+
+    // A sentence has `basic`, and a header has `Basic`.
+    let is_scheme = SCHEMES.iter().any(|scheme| scheme.trim_end() == name) || name == "bearer";
 
     if is_scheme && after.starts_with(' ') {
         let value = value_in(after);
 
         // In a sentence, words follow these, and not digits.
-        if value.contains(|c: char| c.is_ascii_digit()) && is_value(value, false) {
+        if has_digit(value) && is_value(value, false) {
             return true;
         }
+    }
+
+    // The way of `curl`, which has both in one word.
+    if matches!(name, "-u" | "--user") {
+        return value_in(after).split_once(':').is_some_and(|(person, password)| {
+            person != password && has_digit(password) && is_value(password, true)
+        });
     }
 
     // `key` alone is a word like any other, but not in these places.
@@ -465,12 +505,13 @@ fn names_a_value(name: &str, before: Option<char>, after: &str) -> bool {
     let (value, is_set) = match spaced.strip_prefix(['=', ':']) {
         // `key := value` and `key => value` are two more ways.
         Some(rest) => (rest.trim_start_matches(['=', '>']), spaced.starts_with('=')),
-        None if is_flag && spaced.len() < unquoted.len() => (spaced, true),
+        // In a sentence, any word can follow the name of a flag.
+        None if is_flag && spaced.len() < unquoted.len() => (spaced, false),
         None => return false,
     };
 
     let is_quoted = value.trim_start().starts_with(['"', '\'', '\\']);
-    let is_close = is_set && (is_flag || !value.starts_with(' '));
+    let is_close = is_set && !value.starts_with(' ');
     let mut value = value_in(value);
 
     // `Authorization: Bearer abc` has one more word before the value.
@@ -480,15 +521,27 @@ fn names_a_value(name: &str, before: Option<char>, after: &str) -> bool {
         value = value_in(behind);
     }
 
-    let has_digit = value.contains(|c: char| c.is_ascii_digit());
+    is_value(value, is_quoted || is_close) && (!is_key || has_digit(value))
+}
 
-    is_value(value, is_quoted || is_close) && (!is_key || has_digit)
+fn has_digit(text: &str) -> bool {
+    text.contains(|c: char| c.is_ascii_digit())
 }
 
 /// The first word of a text, without what is around it.
 fn value_in(text: &str) -> &str {
-    let text = text.trim_start_matches([' ', '\t', '"', '\'', '\\']);
-    let end = text.find(|c| ends_a_word(c) || c == '&').unwrap_or(text.len());
+    let is_around = |c: char| matches!(c, ' ' | '\t' | '"' | '\'' | '\\' | '*');
+
+    let text = text.trim_start_matches(is_around);
+
+    // It can also be on the next line.
+    let text = text.strip_prefix('\n').unwrap_or(text).trim_start_matches(is_around);
+
+    let mut letters = text.char_indices().enumerate();
+
+    let end = letters
+        .find(|(count, (_, c))| *count >= LONGEST || ends_a_word(*c) || *c == '&')
+        .map_or(text.len(), |(_, (end, _))| end);
 
     // A call gives a value and is none.
     if text[end..].starts_with(['(', '[']) {
@@ -502,16 +555,26 @@ fn is_telling(name: &str) -> bool {
     let plain: String =
         name.chars().filter(|c| !matches!(c, '_' | '-')).map(|c| c.to_ascii_lowercase()).collect();
 
-    // Not `primary_key` or `cache_key`, which are no secrets.
-    let is_variable = name.ends_with("_KEY") && !name.contains("PUBLIC");
+    let lower = name.to_ascii_lowercase();
 
-    is_variable || TELLING.iter().any(|telling| plain.ends_with(telling))
+    let is_variable = lower
+        .strip_suffix("_key")
+        .is_some_and(|which| !OPEN_KEYS.iter().any(|open| which.ends_with(open)));
+
+    let is_short = SHORT_TELLING.iter().any(|short| {
+        lower.strip_suffix(short).is_some_and(|rest| rest.is_empty() || rest.ends_with(['_', '-']))
+    });
+
+    is_variable || is_short || TELLING.iter().any(|telling| plain.ends_with(telling))
 }
 
 /// Whether this could be the secret itself, and not where to find it. `is_exact` says that no
 /// sentence would have it there, so that also a word can be one.
 fn is_value(value: &str, is_exact: bool) -> bool {
     let is_letters = value.chars().all(|c| c.is_ascii_alphabetic());
+
+    let is_joined =
+        value.chars().all(|c| c.is_ascii_lowercase() || "-_".contains(c)) && !is_letters;
 
     let is_lookup = value.starts_with(['$', '%', '-', '*', '/', '~', '.'])
         || LOOKUPS.iter().any(|lookup| value.starts_with(lookup))
@@ -524,6 +587,8 @@ fn is_value(value: &str, is_exact: bool) -> bool {
 
     value.len() >= SHORTEST_NAMED
         && !is_lookup
+        && !is_joined
+        && !value.starts_with("id=")
         && !is_example(value)
         && (!is_letters || is_exact || value.len() >= LONG / 2)
 }
@@ -534,7 +599,9 @@ fn is_example(value: &str) -> bool {
     // `password` and `my-token` stand for one.
     let is_name = is_telling(&value) && !value.contains(|c: char| c.is_ascii_digit());
 
-    is_name || EXAMPLES.iter().any(|example| value.contains(example))
+    is_name
+        || DESCRIPTIONS.contains(&value.as_str())
+        || EXAMPLES.iter().any(|example| value.contains(example))
 }
 
 fn begins_like_a_key(word: &str) -> bool {
@@ -570,7 +637,13 @@ fn has_password(word: &str) -> bool {
 
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
 
-    host.rsplit_once('@').and_then(|(person, _)| person.split_once(':')).is_some_and(
-        |(_, password)| !password.is_empty() && !password.starts_with('$') && !is_example(password),
-    )
+    let person = host.rsplit_once('@').and_then(|(person, _)| person.split_once(':'));
+
+    // Databases on a machine of one's own often have the same word twice.
+    person.is_some_and(|(name, password)| {
+        !password.is_empty()
+            && password != name
+            && !password.starts_with('$')
+            && !is_example(password)
+    })
 }

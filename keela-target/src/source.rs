@@ -48,7 +48,9 @@ fn meaning(block: &Block) -> Block {
     fn of(value: &Value) -> Value {
         // An amount of 2.50 is one of 2.5.
         let short = |digits: &String| {
-            if digits.contains('.') {
+            if !digits.contains(|c: char| ('1'..='9').contains(&c)) {
+                "0".to_owned()
+            } else if digits.contains('.') {
                 digits.trim_end_matches('0').trim_end_matches('.').to_owned()
             } else {
                 digits.clone()
@@ -66,9 +68,15 @@ fn meaning(block: &Block) -> Block {
             Value::Block(block) => Value::Block(meaning(block)),
 
             Value::Map(entries) => {
-                Value::Map(entries.iter().map(|(key, value)| (key.clone(), of(value))).collect())
+                let mut entries: Vec<_> =
+                    entries.iter().map(|(key, value)| (key.clone(), of(value))).collect();
+
+                entries.sort_by(|(one, _), (other, _)| one.cmp(other));
+
+                Value::Map(entries)
             }
 
+            Value::Secret(parts) => joined(parts),
             value => value.clone(),
         }
     }
@@ -77,6 +85,25 @@ fn meaning(block: &Block) -> Block {
     let fields = fields.map(|field| Field { value: of(&field.value), ..field.clone() });
 
     Block { fields: fields.collect(), ..block.clone() }
+}
+
+/// A text with secrets in it, without the seams between its texts.
+fn joined(parts: &[Part]) -> Value {
+    let mut whole: Vec<Part> = Vec::with_capacity(parts.len());
+
+    for part in parts {
+        match (whole.last_mut(), part) {
+            (_, Part::Text(text)) if text.is_empty() => {}
+            (Some(Part::Text(before)), Part::Text(text)) => before.push_str(text),
+            _ => whole.push(part.clone()),
+        }
+    }
+
+    match whole.as_slice() {
+        [] => Value::Text(String::new()),
+        [Part::Text(text)] => Value::Text(text.clone()),
+        _ => Value::Secret(whole),
+    }
 }
 
 /// The kind and the name of a block. Large and small letters are one, as everywhere.

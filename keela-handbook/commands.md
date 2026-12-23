@@ -13,7 +13,7 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela build --system NAME` | Builds for another system |
 | `keela build --target NAME` | Builds everything in a setup for one target, whatever it is for |
 | `keela build --home` | Builds what a person has for all projects, instead of what one project has |
-| `keela export TARGET` | Writes the setup that a target has in this project [as Keela source](#an-export), into `TARGET.keela`, with `_` for each `-` |
+| `keela export TARGET` | Writes the setup that a target has in this project [as Keela source](#an-export), into `TARGET.keela` |
 | `keela export TARGET --home` | Writes what you have for all projects |
 | `keela export TARGET --output FILE` | Chooses the name of the file. One that is there already stays |
 | `keela export TARGET --reviewed` | Writes it although some text looks like a secret, because you looked at it |
@@ -141,7 +141,7 @@ Read it before you share it: only you know what is private in it.
   where, but never the text, and asks before it writes. Without a terminal, it writes nothing unless `--reviewed` is there.
   No search finds everything, so read the file before you share it.
 - **The source is checked before it is written.** It is formatted, passes `keela check`, and says the same as what the plugin found.
-- **No message quotes your files**, also not when the plugin makes a mistake.
+- **No message of Keela quotes your files.** What a plugin says about them is shown, unless it looks like a secret.
 
 ## Output
 

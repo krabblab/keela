@@ -1910,5 +1910,5 @@ fn an_export_of_nothing_says_what_it_could_not_read() {
     let (code, _, errors) = folder.run(&["export", "paper"]);
 
     assert_eq!(code, 3);
-    assert!(errors.contains(".paper: it is a link to a folder"), "{errors}");
+    assert!(errors.contains("place. Left out .paper: it is a link to a folder"), "{errors}");
 }

@@ -27,11 +27,7 @@ const MOST_REASONS: usize = 5;
 pub fn run(name: &str, is_home: bool, output: Option<PathBuf>, is_reviewed: bool) -> Report {
     let mut report = Report::new("export");
 
-    let output = output.unwrap_or_else(|| {
-        // A target can have a `-` in its name, and a file of Keela cannot.
-        PathBuf::from(format!("{}.keela", name.replace('-', "_")))
-    });
-
+    let output = output.unwrap_or_else(|| PathBuf::from(format!("{name}.keela")));
     let scope = if is_home { Scope::Home } else { Scope::Project };
 
     if let Err(why) = export(name, scope, &output, is_reviewed, &mut report) {
@@ -185,21 +181,23 @@ fn read(
 
     cover(&mut left, &Hidden::default());
 
-    let mut why = nothing("has nothing that a setup could say in");
+    let reasons: Vec<_> =
+        left.iter().take(MOST_REASONS).map(|Left { what, why }| format!("{what}: {why}")).collect();
 
-    for Left { what, why: reason } in left.iter().take(MOST_REASONS) {
-        why.push_str(&format!("\n{}: {}", printable(what), printable(reason)));
+    let why = nothing("has nothing that a setup could say in");
+
+    if reasons.is_empty() {
+        Err(why)
+    } else {
+        Err(format!("{why}. Left out {}", reasons.join(", ")))
     }
-
-    Err(why)
 }
 
 /// What went wrong with an answer, without the texts in it: they are from the files of a person.
 fn said(error: &PluginError) -> String {
     match error {
         PluginError::Unreadable(_) | PluginError::Wrong(_) => {
-            "its answer breaks a rule of the protocol. `keela target test` shows its author more"
-                .to_owned()
+            "its answer breaks a rule of the protocol. Tell its author".to_owned()
         }
 
         PluginError::Failed(why) | PluginError::Ended(why) if is_suspect(why) => {

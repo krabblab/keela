@@ -182,3 +182,16 @@ fn a_word_that_is_more_than_a_word_is_noticed() {
     assert!(!is_faithful(&before, &after));
     assert!(is_faithful(&with("read"), &with("read")));
 }
+
+#[test]
+fn a_setup_that_says_the_same_in_another_form_is_the_same() {
+    let before = blocks(json!([{ "kind": "mcp", "name": "m", "fields": [
+        { "name": "run", "value": { "list": [{ "text": "m" }] } },
+        { "name": "environment", "value": { "map": [
+            ["B", { "secret": [{ "secret": "B" }, { "text": "" }] }],
+            ["A", { "secret": [{ "secret": "X" }, { "text": "-" }, { "text": "-" }, { "secret": "Y" }] }]
+        ] } }
+    ] }]));
+
+    assert_same(&before);
+}

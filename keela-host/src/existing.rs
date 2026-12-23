@@ -21,8 +21,11 @@ const MOST_TOGETHER: u64 = 8_000_000;
 /// How far folders can be inside of each other.
 const DEEPEST: usize = 16;
 
+/// How much one folder can have. One with more must not keep the others from being read.
+const MOST_IN_FOLDER: usize = 5_000;
+
 /// How many files and folders are looked at, also those that are left out.
-const MOST_ENTRIES: usize = 10_000;
+const MOST_ENTRIES: usize = 50_000;
 
 /// How many files are named that are left out. After that, one line stands for the rest.
 const MOST_LEFT: usize = 50;
@@ -150,7 +153,7 @@ impl Gathered {
         };
 
         // One more than fits shows that there are too many.
-        let room = MOST_ENTRIES.saturating_sub(self.entries);
+        let room = MOST_ENTRIES.saturating_sub(self.entries).min(MOST_IN_FOLDER);
 
         let names = folder.read_dir(path).and_then(|entries| {
             entries
