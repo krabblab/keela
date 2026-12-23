@@ -136,7 +136,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `omitted` | Only for `check`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
 | `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, and the file it came `from` |
-| `replaced` | Only for `target add`: the same for the plugin that was there before |
+| `replaced` | Only for `target add`: the same for the other version that it took the place of |
 | `requirements` | Only for `target test`: each one with its `name`, whether it is `met`, and the `failure` |
 
 With `keela run`, this line comes last, after what the program printed.

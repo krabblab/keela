@@ -1610,3 +1610,20 @@ fn a_plugin_is_installed_and_replaced_only_after_a_yes() {
     assert!(replaced.contains(r#""replaced":{"name":"desk","title":"Desk","version":"1.2""#));
     assert!(folder.run(&["target", "list"]).1.starts_with("desk  Desk 1.3\n"));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_setup_without_a_home_hears_why_there_are_no_plugins() {
+    let setup = "pub agent a { targets = [desk], instructions = \"b\" }\n";
+    let folder = Folder::new("homeless-plugins", &[("main.keela", setup)]);
+
+    for arguments in [&["check"][..], &["check", "--target", "desk"]] {
+        let mut command = folder.command(arguments);
+
+        let output = command.env_remove("HOME").env_remove("XDG_DATA_HOME").output().unwrap();
+        let said = String::from_utf8(output.stderr).unwrap();
+
+        assert_eq!(output.status.code(), Some(3), "{said}");
+        assert!(said.contains("HOME"), "{said}");
+    }
+}

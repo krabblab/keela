@@ -171,7 +171,7 @@ impl Targets {
         for entry in fs::read_dir(&self.folder).map_err(|error| self.failed(error))? {
             let path = entry.map_err(|error| self.failed(error))?.path();
 
-            if path.extension().is_none_or(|ending| ending != RECORD) || !path.is_file() {
+            if path.extension().is_none_or(|ending| ending != RECORD) || path.is_dir() {
                 continue;
             }
 

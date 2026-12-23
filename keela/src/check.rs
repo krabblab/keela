@@ -22,7 +22,14 @@ pub fn run(file: &Path, target: Option<&str>) -> Report {
         Ok(target) => target,
 
         Err(why) => {
-            let why = report.doubt.take().unwrap_or(why);
+            // The damaged one is not always the one that is asked for.
+            let why = match report.doubt.take() {
+                Some(doubt) => {
+                    format!("{why}. One of the installed plugins cannot be used: {doubt}")
+                }
+
+                None => why,
+            };
 
             report.stop(why);
 
@@ -82,8 +89,10 @@ pub fn open(file: &Path, report: &mut Report) -> Option<Project> {
     match Project::open(file) {
         Ok(project) => {
             // Only a setup needs them. When it does, the mistakes show it.
-            let (installed, wrong) =
-                Targets::open().map_or((Vec::new(), None), |targets| targets.usable());
+            let (installed, wrong) = match Targets::open() {
+                Ok(targets) => targets.usable(),
+                Err(error) => (Vec::new(), Some(error)),
+            };
 
             report.doubt = wrong.map(|error| error.to_string());
 
