@@ -12,8 +12,12 @@ short enough to be read.
   same way.
 - **Files are opened from a folder that is allowed, and not by their whole path.** Links are followed first, and
   the place they lead to is checked. Then [cap-std](https://github.com/bytecodealliance/cap-std), which comes from
-  the makers of the engine, opens it from the folder without leaving it. When somebody exchanges a file for
+  the makers of the engine, opens it from the folder without leaving it. When something in the folder is exchanged for
   a link between the two steps, the program gets an error.
+- **A link that leads out is refused the same way whatever is there.** The answer would otherwise tell a program what
+  exists in places that nobody allowed.
+- **A file is written beside its place and then put there.** When the disk is full or the program is stopped, the
+  file before it is still whole. Only where the system does not allow this, the file is changed in its place.
 - **A refusal is a failure like any other.** The program can go on without the file, and its message names the
   permission that is missing.
 - **An answer is kept for the program, its folder, its list, and where the paths lead.** It does not depend on the rest
@@ -31,8 +35,8 @@ short enough to be read.
 
 ## Limits
 
-- **It protects from the program, not from other programs of the user.** Those can change its files, and the
-  answers that Keela keeps.
+- **It protects from the program, not from other programs of the user.** Those can change its files, exchange a folder
+  that is allowed for a link while the program runs, and change the answers that Keela keeps.
 - **A file with several names is one file.** When a second name of it stands in a folder that is allowed, it can be
   read there.
 - **A new version of Keela asks again,** because a permission could cover more than before.

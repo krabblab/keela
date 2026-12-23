@@ -581,7 +581,7 @@ fn a_program_uses_no_other_files() {
         ("files.write(\"reports/b.md/\", \"b\")", "cannot change `reports/b.md/`: it is a folder"),
         (
             "files.remove(\"reports/new/..\")",
-            "cannot change `reports/new/..`: this is no path of a file",
+            "cannot change `reports/new/..`: the permission is for what is in this folder",
         ),
         ("files.read(\"reports/a.md\")", "may not read `reports/a.md`"),
         ("files.read(\"notes/none.md\")", "cannot read `notes/none.md`: it is not there"),
@@ -693,7 +693,7 @@ fn a_link_does_not_lead_out_of_what_a_program_may_use() {
     assert!(lines[0].contains("/secret/key`, where `notes/key` leads"), "{text}");
     assert!(lines[1].contains("/secret/key`, where `notes/folder/key` leads"), "{text}");
     assert_eq!(lines[2], "a");
-    assert!(lines[3].contains("cannot change `notes/new`"), "{text}");
+    assert!(lines[3].contains("/secret/new`, where `notes/new` leads"), "{text}");
     assert!(lines[4].contains("may not change"), "{text}");
     assert!(lines[5].contains("may not change"), "{text}");
 
@@ -702,6 +702,120 @@ fn a_link_does_not_lead_out_of_what_a_program_may_use() {
     assert_eq!(folder.read("secret/key"), "k");
     assert_eq!(fs::read_dir(at("secret")).unwrap().count(), 1);
     assert!(at("notes/key").symlink_metadata().is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_does_not_tell_what_is_outside() {
+    use std::os::unix::fs::symlink;
+
+    let folder = Folder::new("tells", &[("notes/a.md", "a"), ("secret/key", "k")]);
+    let at = |path: &str| folder.0.join(path);
+
+    symlink("../secret", at("notes/out")).unwrap();
+    symlink("out", at("notes/further")).unwrap();
+    symlink("round", at("notes/round")).unwrap();
+
+    // By its whole path a link can come back in, and is then as good as any other.
+    symlink(at("notes/a.md"), at("notes/back")).unwrap();
+
+    let text = uses_files(
+        &folder,
+        "read = [\"notes\"]",
+        r#"
+  for end in ["key", "key/x", "none", "none/x"] {
+    for link in ["out", "further"] {
+      print(files.read("notes/{link}/{end}") else error { error.message })
+    }
+
+    print(files.read("notes/../secret/{end}") else error { error.message })
+  }
+
+  print(files.read("notes/none/../a.md")?)
+  print(files.read("notes/back")?)
+  print(files.read("notes/round") else error { error.message })"#,
+    );
+
+    let lines: Vec<_> = text.lines().collect();
+
+    assert_eq!(lines.len(), 15, "{text}");
+
+    for (answers, end) in lines[..12].chunks(3).zip(["key", "key/x", "none", "none/x"]) {
+        for (answer, link) in answers.iter().zip(["out", "further"]) {
+            let wanted = format!("/secret/{end}`, where `notes/{link}/{end}` leads. Add that to");
+
+            assert!(answer.starts_with("this program may not read `/"), "{text}");
+            assert!(answer.contains(&wanted), "{text}");
+        }
+
+        assert!(answers[2].contains("may not read `notes/../secret/"), "{text}");
+    }
+
+    assert_eq!(lines[12..14], ["a", "a"]);
+    assert!(lines[14].starts_with("cannot read `notes/round`"), "{text}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_write_that_fails_leaves_the_file_before_it() {
+    let source = format!(
+        "allow {{ write = [\"big\"] }}\n\nfn main() {{\n  files.write(\"big\", \"{}\") else error {{ print(error.message) }}\n}}\n",
+        "new".repeat(5000)
+    );
+
+    let before = "old".repeat(2000);
+    let folder = Folder::new("full", &[("main.keela", source.as_str()), ("big", &before)]);
+
+    // A limit for the size of files ends a write halfway, as a full disk does.
+    let ran = Command::new("sh")
+        .args([
+            "-c",
+            "trap '' XFSZ; ulimit -f 8; exec \"$0\" run --allow",
+            env!("CARGO_BIN_EXE_keela"),
+        ])
+        .current_dir(&folder.0)
+        .output()
+        .unwrap();
+
+    let text = String::from_utf8(ran.stdout).unwrap();
+
+    assert!(text.contains("cannot change `big`"), "{text}");
+    assert_eq!(folder.read("big"), before);
+    assert_eq!(fs::read_dir(&folder.0).unwrap().count(), 2, "nothing else stays");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_keeps_who_may_use_it() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let folder = Folder::new("modes", &[("run.sh", "old"), ("fixed", "old"), ("closed/a", "old")]);
+
+    let set = |path: &str, mode: u32| {
+        fs::set_permissions(folder.0.join(path), fs::Permissions::from_mode(mode)).unwrap();
+    };
+
+    set("run.sh", 0o750);
+    set("fixed", 0o440);
+    set("closed", 0o500);
+
+    let text = uses_files(
+        &folder,
+        "write = [\".\"]",
+        r#"
+  files.write("run.sh", "new")?
+  files.write("closed/a", "new")?
+  files.write("fixed", "new") else error { print(error.message) }"#,
+    );
+
+    set("closed", 0o700);
+
+    let mode = folder.0.join("run.sh").metadata().unwrap().permissions().mode();
+
+    assert_eq!(text, "cannot change `fixed`: the system does not let this user\n");
+    assert_eq!((folder.read("run.sh").as_str(), mode & 0o777), ("new", 0o750));
+    assert_eq!(folder.read("closed/a"), "new");
+    assert_eq!(folder.read("fixed"), "old");
 }
 
 #[cfg(unix)]
@@ -745,6 +859,19 @@ fn a_program_does_not_run_before_somebody_agrees() {
     assert_eq!((code, errors.as_str()), (3, ""));
     assert!(text.contains("\"complete\":false"), "{text}");
     assert!(text.contains("Nobody is here to agree"), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_name_cannot_change_what_is_asked() {
+    let source = "allow { read = [\"notes\"] }\n\nfn main() {}\n";
+    let folder = Folder::new("forges", &[("main.keela", source), ("q` and nothing, `z/a", "a")]);
+
+    std::os::unix::fs::symlink("q` and nothing, `z", folder.0.join("notes")).unwrap();
+
+    let (_, _, errors) = folder.run(&["run"]);
+
+    assert!(errors.contains("/q\u{fffd} and nothing, \u{fffd}z`."), "{errors}");
 }
 
 /// Runs a command in a terminal of its own, types something, and returns what the terminal shows.

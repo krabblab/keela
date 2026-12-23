@@ -50,11 +50,14 @@ pub fn ask(file: &Path, permissions: &Permissions) -> Result<(), String> {
 fn line(Asked { what, path, written, real }: &Asked, folder: &Path) -> String {
     let climbs = Path::new(path).components().any(|part| part == Component::ParentDir);
 
+    // One in its name would end the path early, and the rest would look like Keela's own words.
+    let shown = |real: &Path| real.display().to_string().replace('`', "\u{fffd}");
+
     match real {
-        Ok(real) if real == folder => format!("{what} everything in `{}`", real.display()),
+        Ok(real) if real == folder => format!("{what} everything in `{}`", shown(real)),
 
         Ok(real) if climbs || real != written => {
-            format!("{what} `{path}`, which is `{}`", real.display())
+            format!("{what} `{path}`, which is `{}`", shown(real))
         }
 
         Ok(_) => format!("{what} `{path}`"),

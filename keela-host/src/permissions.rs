@@ -8,6 +8,9 @@ use cap_std::ambient_authority;
 use cap_std::fs::Dir;
 use serde::{Deserialize, Serialize};
 
+/// As many as Linux follows before it calls them endless.
+const MOST_LINKS: usize = 40;
+
 /// What a program asks for, as it stands in its source. It gets nothing else.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Permissions {
@@ -60,8 +63,8 @@ pub(crate) struct Place {
 /// Why a program cannot use a path.
 #[derive(Debug)]
 pub(crate) enum Refusal {
-    /// It has no permission for the place, which is somewhere else than the path says when a link
-    /// leads there.
+    /// It has no permission for the place, or for the one that a link on the way names. Nothing says
+    /// whether anything is there.
     Forbidden(Option<PathBuf>),
     Failed(io::Error),
 }
@@ -89,7 +92,7 @@ impl Permissions {
 fn ask(what: &'static str, folder: &Path, path: &str) -> Asked {
     let written = plain(&folder.join(path));
 
-    Asked { what, path: path.to_owned(), real: real(&folder.join(path)), written }
+    Asked { what, path: path.to_owned(), real: real(&written), written }
 }
 
 /// The folder in which everything begins.
@@ -124,7 +127,7 @@ impl Reach {
     pub fn find(&self, access: Access, path: &str) -> Result<Place, Refusal> {
         let whole = self.whole(access, path)?;
 
-        self.place(access, real(&whole)?, &whole)
+        self.place(access, self.resolved(access, &whole)?, &whole)
     }
 
     /// Like [`find`](Self::find), except that a link at the end is what is meant, and not where it
@@ -136,7 +139,7 @@ impl Reach {
             return Err(Refusal::Failed(ErrorKind::InvalidInput.into()));
         };
 
-        self.place(access, real(above)?.join(name), &whole)
+        self.place(access, self.resolved(access, above)?.join(name), &whole)
     }
 
     /// Refuses a path that cannot be allowed before anything looks at it. Otherwise the answer would
@@ -151,15 +154,57 @@ impl Reach {
             Err(error) => return Err(Refusal::Failed(error.kind().into())),
         };
 
-        let whole = folder.join(path);
-        let written = plain(&whole);
+        // With its `..` left in, a path could ask about folders that it only passes.
+        let whole = plain(&folder.join(path));
 
-        let can_be_allowed = self.allowed(access).iter().any(|root| {
-            written.starts_with(&root.written)
-                || root.real.as_ref().is_ok_and(|real| written.starts_with(real))
-        });
+        if self.can_allow(access, &whole) { Ok(whole) } else { Err(Refusal::Forbidden(None)) }
+    }
 
-        if can_be_allowed { Ok(whole) } else { Err(Refusal::Forbidden(None)) }
+    /// Whether a path stands for something that is allowed, before its links are followed.
+    fn can_allow(&self, access: Access, path: &Path) -> bool {
+        self.allowed(access).iter().any(|root| {
+            path.starts_with(&root.written)
+                || root.real.as_ref().is_ok_and(|real| path.starts_with(real))
+        })
+    }
+
+    /// Follows the links of a path. One that leads out of what is allowed is refused in the same way
+    /// whatever is there, because the difference would tell a program what it may not see.
+    fn resolved(&self, access: Access, path: &Path) -> Result<PathBuf, Refusal> {
+        let found = real(path);
+        let roots = self.allowed(access).iter().filter_map(|root| root.real.as_ref().ok());
+
+        if found.as_ref().is_ok_and(|found| roots.into_iter().any(|root| found.starts_with(root))) {
+            return Ok(found?);
+        }
+
+        match self.way_out(access, path) {
+            Some(outside) => Err(Refusal::Forbidden(Some(outside))),
+            None => Ok(found?),
+        }
+    }
+
+    /// The first path that is not allowed when the links are followed one by one. Nothing outside of
+    /// what is allowed is looked at.
+    fn way_out(&self, access: Access, path: &Path) -> Option<PathBuf> {
+        let mut path = path.to_owned();
+
+        for step in 0..MOST_LINKS {
+            if !self.can_allow(access, &path) {
+                return (step > 0).then_some(path);
+            }
+
+            let (root, rest) = self.allowed(access).iter().find_map(|root| {
+                let real = root.real.as_ref().ok()?;
+                let rest = path.strip_prefix(&root.written).or_else(|_| path.strip_prefix(real));
+
+                Some((real, rest.ok()?))
+            })?;
+
+            path = after_link(root, rest)?;
+        }
+
+        None
     }
 
     fn allowed(&self, access: Access) -> &[Asked] {
@@ -169,8 +214,7 @@ impl Reach {
         }
     }
 
-    fn place(&self, access: Access, real: PathBuf, asked: &Path) -> Result<Place, Refusal> {
-        let written = plain(asked);
+    fn place(&self, access: Access, real: PathBuf, written: &Path) -> Result<Place, Refusal> {
         let allowed = self.allowed(access);
 
         let roots = allowed.iter().filter_map(|root| root.real.as_ref().ok());
@@ -181,7 +225,7 @@ impl Reach {
 
             return Err(match lost.and_then(|root| root.real.as_ref().err()) {
                 Some(error) => Refusal::Failed(error.kind().into()),
-                None => Refusal::Forbidden((real != written).then_some(real)),
+                None => Refusal::Forbidden(None),
             });
         };
 
@@ -201,7 +245,25 @@ impl Reach {
     }
 }
 
-/// Where a path leads, with all links and `..` on the way. Its end does not have to be there.
+/// The path that the first link below a folder makes of a way from there, if there is a link.
+fn after_link(folder: &Path, way: &Path) -> Option<PathBuf> {
+    let mut known = folder.to_owned();
+    let mut rest = way.components();
+
+    while let Some(part) = rest.next() {
+        let next = known.join(part);
+
+        if let Ok(target) = next.read_link() {
+            return Some(plain(&known.join(short(&target)).join(rest.as_path())));
+        }
+
+        known = next;
+    }
+
+    None
+}
+
+/// Where a path leads, with all links on the way. Its end does not have to be there.
 fn real(path: &Path) -> io::Result<PathBuf> {
     let mut known = path;
     let mut missing: Vec<OsString> = Vec::new();

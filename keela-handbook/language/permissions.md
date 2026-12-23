@@ -24,6 +24,7 @@ allow {
   everything in it. `~`, a backtick, and what begins with `//` or a backslash cannot be used.
 - **A link counts as the place it leads to.** A link in `notes` to a file somewhere else needs a permission for
   that other place.
+- **`..` goes back in the path itself,** before any link is followed.
 - **The folder itself stays.** A program that may change `reports` can remove what is in it, and not `reports`.
 - **They are found once,** before the program does anything. What it does later cannot make them mean another
   place.
@@ -48,7 +49,7 @@ allow {
 | Function | Gives |
 | --- | --- |
 | `files.read(path)` | The text of a file, as a `Result<String>` |
-| `files.write(path, text)` | A `Result`. It replaces the file, and makes the folders on the way |
+| `files.write(path, text)` | A `Result`. It replaces the file as a whole or not at all, and makes the folders on the way |
 | `files.list(folder)` | The names in a folder in the order of the alphabet, as a `Result<List<String>>`. The name of a folder ends with `/` |
 | `files.remove(path)` | A `Result`. It removes a file, a link, or a folder with nothing in it |
 
