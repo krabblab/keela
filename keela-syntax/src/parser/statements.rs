@@ -7,8 +7,8 @@ use crate::tree::{
 };
 
 impl Parser {
-    /// Reads the body that belongs to a condition, or to the list of a loop.
-    pub(super) fn body_after(&mut self, head: &Expression) -> Result<Body> {
+    /// Reads the body of a word, after its condition or list.
+    pub(super) fn body_after(&mut self, word: usize, head: &Expression) -> Result<Body> {
         let named = matches!(head.kind, ExpressionKind::Else(_, Fallback::Body(Some(_), _)));
 
         if named && !self.is(Symbol::OpenBrace) {
@@ -19,12 +19,21 @@ impl Parser {
             ));
         }
 
+        self.body_of(word)
+    }
+
+    /// Reads the body that belongs to the word at a place among the tokens.
+    pub(super) fn body_of(&mut self, word: usize) -> Result<Body> {
+        self.mark_body(word);
         self.body()
     }
 
-    pub(super) fn body(&mut self) -> Result<Body> {
+    pub(super) fn mark_body(&mut self, word: usize) {
+        self.marks.push((self.tokens[word].span.start, Mark::Word));
         self.mark(Mark::Body);
+    }
 
+    pub(super) fn body(&mut self) -> Result<Body> {
         let (statements, span) = self.braced(Self::statement)?;
 
         Ok(body_of(statements, span))
@@ -66,11 +75,13 @@ impl Parser {
             }
 
             TokenKind::Keyword(Keyword::While) => {
+                let word = self.at;
+
                 self.advance();
 
                 let condition = self.expression()?;
 
-                let body = self.body_after(&condition)?;
+                let body = self.body_after(word, &condition)?;
 
                 StatementKind::While(condition, body)
             }

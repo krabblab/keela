@@ -38,7 +38,9 @@ pub(crate) enum Mark {
     Angle,
     /// It closes a list, whose last entry may have a comma.
     EndsList,
-    /// It opens what a word such as `if` or `fn` does, and no value.
+    /// It is a word with a body that follows somewhere, such as `if`.
+    Word,
+    /// It opens the body of the last such word that has none yet.
     Body,
 }
 

@@ -179,6 +179,19 @@ fn a_body_closes_where_its_statement_began() {
       2
     }
 
+  if a and
+    match b {
+      1 => true
+      _ => false
+    } {
+    go()
+  }
+
+  x = load() else
+    y => {
+      go()
+    }
+
   return match a
     .b() {
     1 => 2

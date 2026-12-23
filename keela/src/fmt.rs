@@ -200,27 +200,28 @@ fn replace(file: &Path, text: &str) -> io::Result<()> {
         return fs::write(&file, text);
     }
 
-    match swap(&file, text, &old) {
-        // Writing over the old text needs room too, and would lose what is there.
-        Err(error) if is_full(&error) => Err(error),
+    // Its folder can refuse a new file, its owner can be one that nobody may give away, or its name
+    // too long for more. None of that keeps its text from being written.
+    let Ok((beside, new)) = prepare(&file, &old) else { return fs::write(&file, text) };
 
-        // Its folder takes no new file, its owner cannot be kept, or its name is too long for more.
-        Err(_) => fs::write(&file, text),
+    // The old text stays where it is unless the new one is safe on the disk.
+    if let Err(error) = fill(new, text) {
+        let _ = fs::remove_file(&beside);
 
-        Ok(()) => Ok(()),
+        return Err(error);
     }
+
+    if fs::rename(&beside, &file).is_err() {
+        let _ = fs::remove_file(&beside);
+
+        return fs::write(&file, text);
+    }
+
+    Ok(())
 }
 
-/// Whether there is no room for a text.
-fn is_full(error: &io::Error) -> bool {
-    matches!(
-        error.kind(),
-        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded | io::ErrorKind::FileTooLarge
-    )
-}
-
-/// Writes a new file beside the old one, and puts it in its place.
-fn swap(file: &Path, text: &str, old: &Metadata) -> io::Result<()> {
+/// Makes an empty file beside another one, with the same owner and permissions.
+fn prepare(file: &Path, old: &Metadata) -> io::Result<(PathBuf, File)> {
     let mut name = file.file_name().unwrap_or_default().to_owned();
 
     name.push(format!(".{}.new", std::process::id()));
@@ -228,15 +229,14 @@ fn swap(file: &Path, text: &str, old: &Metadata) -> io::Result<()> {
     let beside = file.with_file_name(name);
     let new = create(&beside)?;
 
-    let written = keep_owner(&new, old)
-        .and_then(|()| fill(new, text, old.permissions()))
-        .and_then(|()| fs::rename(&beside, file));
-
-    if written.is_err() {
+    if let Err(error) = keep_owner(&new, old).and_then(|()| new.set_permissions(old.permissions()))
+    {
         let _ = fs::remove_file(&beside);
+
+        return Err(error);
     }
 
-    written
+    Ok((beside, new))
 }
 
 /// Nobody else may read the new file before it has the permissions of the old one.
@@ -277,8 +277,7 @@ fn keep_owner(_: &File, _: &Metadata) -> io::Result<()> {
     Ok(())
 }
 
-fn fill(mut file: File, text: &str, permissions: fs::Permissions) -> io::Result<()> {
+fn fill(mut file: File, text: &str) -> io::Result<()> {
     file.write_all(text.as_bytes())?;
-    file.set_permissions(permissions)?;
     file.sync_all()
 }

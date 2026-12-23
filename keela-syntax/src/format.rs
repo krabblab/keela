@@ -75,6 +75,7 @@ struct Part {
     span: Span,
     joins: bool,
     ends_list: bool,
+    has_body: bool,
     begins_body: bool,
     /// The tokens around it, with only comments between.
     token_before: Option<usize>,
@@ -132,8 +133,8 @@ struct Open {
     inside: usize,
     /// How far the last line was indented that began in it, and not in something deeper.
     line: usize,
-    /// How far the line was indented with the last word that a body belongs to, such as `if`.
-    word: Option<usize>,
+    /// How far the line was indented with each word whose body is still to come, such as `if`.
+    words: Vec<usize>,
     holds: Holds,
 }
 
@@ -174,7 +175,13 @@ impl<'a> Formatter<'a> {
             text: source.text(),
             parts: parts(source, parsed),
             out: String::with_capacity(source.text().len()),
-            open: vec![Open { indent: 0, inside: 0, line: 0, word: None, holds: Holds::Entries }],
+            open: vec![Open {
+                indent: 0,
+                inside: 0,
+                line: 0,
+                words: Vec::new(),
+                holds: Holds::Entries,
+            }],
             texts: Vec::new(),
             token_end: 0,
             signs: false,
@@ -241,7 +248,13 @@ impl<'a> Formatter<'a> {
     }
 
     fn open(&mut self, indent: usize, holds: Holds) {
-        self.open.push(Open { indent, inside: indent + STEP, line: indent, word: None, holds });
+        self.open.push(Open {
+            indent,
+            inside: indent + STEP,
+            line: indent,
+            words: Vec::new(),
+            holds,
+        });
     }
 
     /// How many lines end between two parts.
@@ -354,10 +367,6 @@ impl<'a> Formatter<'a> {
             }
         } else {
             open.line = indent;
-
-            if goes_on.is_none() {
-                open.word = None;
-            }
         }
 
         self.out.extend(std::iter::repeat_n(' ', indent));
@@ -521,10 +530,10 @@ impl<'a> Formatter<'a> {
             self.open_bracket(at);
         } else if kind.closes() {
             self.open.pop();
-        } else if self.has_body(at) {
+        } else if self.parts[at].has_body {
             let open = self.innermost_mut();
 
-            open.word = Some(open.line);
+            open.words.push(open.line);
         }
 
         match kind {
@@ -536,15 +545,15 @@ impl<'a> Formatter<'a> {
     }
 
     fn open_bracket(&mut self, at: usize) {
-        let kind = &self.parts[at].kind;
-        let around = self.innermost();
+        let begins_body = self.parts[at].begins_body;
+        let around = self.innermost_mut();
 
         // A body belongs to its word, and what stands between them can take several lines.
-        let indent = match around.word {
-            Some(word) if self.parts[at].begins_body => word,
-            _ => around.line,
-        };
+        let word = if begins_body { around.words.pop() } else { None };
 
+        let indent = word.unwrap_or(around.line);
+
+        let kind = &self.parts[at].kind;
         let is_call = self.token_before(at).is_some_and(|before| self.ends_value(before));
 
         let holds = if kind.is(Symbol::OpenBrace) {
@@ -556,23 +565,6 @@ impl<'a> Formatter<'a> {
         };
 
         self.open(indent, holds);
-    }
-
-    /// Whether a body follows this word, after a condition or parameters.
-    fn has_body(&self, at: usize) -> bool {
-        let is_word = matches!(
-            self.parts[at].kind,
-            Kind::Token(TokenKind::Keyword(
-                Keyword::Fn
-                    | Keyword::If
-                    | Keyword::Else
-                    | Keyword::For
-                    | Keyword::While
-                    | Keyword::Match
-            ))
-        );
-
-        is_word && !self.names_field(at)
     }
 
     fn is_sign(&self, at: usize) -> bool {
@@ -734,6 +726,7 @@ fn parts(source: &Source, parsed: &Parsed) -> Vec<Part> {
         span,
         joins: false,
         ends_list: false,
+        has_body: false,
         begins_body: false,
         token_before: None,
         token_after: 0,
@@ -752,6 +745,7 @@ fn parts(source: &Source, parsed: &Parsed) -> Vec<Part> {
             match mark {
                 Mark::Joins => part.joins = true,
                 Mark::EndsList => part.ends_list = true,
+                Mark::Word => part.has_body = true,
                 Mark::Body => part.begins_body = true,
                 Mark::Angle if part.kind.is(Symbol::Less) => part.kind = Kind::OpenAngle,
 

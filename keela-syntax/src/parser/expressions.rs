@@ -1,5 +1,5 @@
 use super::statements::body_of;
-use super::{Failed, MAX_HEIGHT, Mark, Parser, Result};
+use super::{Failed, MAX_HEIGHT, Parser, Result};
 use crate::token::{Keyword, Symbol, TokenKind};
 
 use crate::tree::{
@@ -72,13 +72,14 @@ impl Parser {
                 return Ok(value);
             }
 
+            let word = parser.at - 1;
             let named = matches!(parser.token().kind, TokenKind::Name(_)) && parser.brace_follows();
 
             let fallback = if named {
                 let name = parser.name("the name of an error")?;
-                Fallback::Body(Some(name), parser.body()?)
+                Fallback::Body(Some(name), parser.body_of(word)?)
             } else if parser.is(Symbol::OpenBrace) {
-                Fallback::Body(None, parser.body()?)
+                Fallback::Body(None, parser.body_of(word)?)
             } else {
                 Fallback::Value(Box::new(parser.expression()?))
             };
@@ -444,7 +445,11 @@ impl Parser {
     fn condition(&mut self) -> Result<ExpressionKind> {
         let mut branches = Vec::new();
 
-        while self.eat_word(Keyword::If) {
+        while self.is_word(Keyword::If) {
+            let word = self.at;
+
+            self.advance();
+
             let condition = self.expression()?;
 
             if self.same_line() && self.is(Symbol::Equal) {
@@ -454,7 +459,7 @@ impl Parser {
                 return Err(self.report(error.with_help("Compare two values with `==`")));
             }
 
-            let body = self.body_after(&condition)?;
+            let body = self.body_after(word, &condition)?;
 
             branches.push((condition, body));
 
@@ -463,20 +468,24 @@ impl Parser {
             }
         }
 
+        let word = self.at - 1;
+
         if !self.is(Symbol::OpenBrace) {
             return Err(self
                 .expected_with_help("`{` or `if`", "Both sides of an `if` stand between braces"));
         }
 
-        Ok(ExpressionKind::If(branches, Some(self.body()?)))
+        Ok(ExpressionKind::If(branches, Some(self.body_of(word)?)))
     }
 
     fn choice(&mut self) -> Result<ExpressionKind> {
+        let word = self.at;
+
         self.advance();
 
         let value = self.expression()?;
 
-        self.mark(Mark::Body);
+        self.mark_body(word);
 
         let (arms, _) = self.braced(Self::arm)?;
 
@@ -595,6 +604,7 @@ impl Parser {
     }
 
     fn each(&mut self) -> Result<ExpressionKind> {
+        let word = self.at;
         let parallel = self.eat_word(Keyword::Parallel);
 
         if !self.eat_word(Keyword::For) {
@@ -609,7 +619,7 @@ impl Parser {
 
         let items = self.expression()?;
 
-        let body = self.body_after(&items)?;
+        let body = self.body_after(word, &items)?;
 
         Ok(ExpressionKind::For(Box::new(For { parallel, item, items, body })))
     }

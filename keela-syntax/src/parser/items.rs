@@ -121,6 +121,8 @@ impl Parser {
     }
 
     fn function(&mut self) -> Result<Function> {
+        let word = self.at;
+
         self.advance();
 
         let name = self.name("the name of a function")?;
@@ -130,7 +132,7 @@ impl Parser {
         let parameters = self.separated(Symbol::CloseParen, |parser| parser.slot("a parameter"))?;
         let returns = if self.eat(Symbol::Arrow) { Some(self.type_of()?) } else { None };
 
-        Ok(Function { name, parameters, returns, body: self.body()? })
+        Ok(Function { name, parameters, returns, body: self.body_of(word)? })
     }
 
     fn record(&mut self) -> Result<Record> {
