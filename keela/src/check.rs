@@ -28,6 +28,7 @@ pub fn run(file: &Path) -> Report {
         report.mistakes.push(Mistake::new(&place, source, problem.diagnostic));
     }
 
+    report.is_complete = project.is_read() && report.mistakes.len() < MAX_ERRORS;
     report.is_cut = report.mistakes.len() >= MAX_ERRORS;
 
     report.summary = match report.mistakes.len() {

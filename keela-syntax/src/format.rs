@@ -8,6 +8,7 @@ use std::fmt::Write;
 use std::hash::{DefaultHasher, Hasher};
 
 use crate::parser::{Mark, Parsed};
+use crate::source::MAX_SOURCE_BYTES;
 use crate::tree::File;
 use crate::{Diagnostic, Keyword, Source, Span, Symbol, Token, TokenKind, lex, parse};
 
@@ -18,6 +19,8 @@ const STEP: usize = 2;
 pub enum FormatError {
     /// It has mistakes, so nobody knows for sure what it means.
     Mistakes(Vec<Diagnostic>),
+    /// The result would be larger than a file can be.
+    TooLarge,
     /// The result would mean something else. That is a mistake of Keela.
     Changed,
 }
@@ -37,7 +40,7 @@ pub fn format(source: &Source) -> Result<String, FormatError> {
     let text = Formatter::new(source, &parsed).run();
 
     // It costs a second reading, and no file is worth less than that.
-    let again = Source::new(source.name(), text.as_str()).map_err(|_| FormatError::Changed)?;
+    let again = Source::new(source.name(), text.as_str()).map_err(|_| FormatError::TooLarge)?;
     let read = parse(&again);
 
     let same = read.errors.is_empty()
@@ -72,6 +75,7 @@ struct Part {
     span: Span,
     joins: bool,
     ends_list: bool,
+    begins_body: bool,
     /// The tokens around it, with only comments between.
     token_before: Option<usize>,
     token_after: usize,
@@ -181,7 +185,10 @@ impl<'a> Formatter<'a> {
         let mut last: Option<usize> = None;
 
         for at in 0..self.parts.len() {
-            if self.parts[at].kind == Kind::Token(TokenKind::End) {
+            // The caller refuses a result that is too large, so the rest is not needed.
+            let is_full = self.out.len() > MAX_SOURCE_BYTES;
+
+            if is_full || self.parts[at].kind == Kind::Token(TokenKind::End) {
                 break;
             }
 
@@ -254,7 +261,10 @@ impl<'a> Formatter<'a> {
         let next = &self.parts[self.token_after(at)];
 
         if self.innermost().holds == Holds::Entries {
-            return ends_line || next.kind.closes();
+            // Without it, a field with this name would go on with the value before.
+            let is_else = next.kind == Kind::Token(TokenKind::Keyword(Keyword::Else));
+
+            return !is_else && (ends_line || next.kind.closes());
         }
 
         !ends_line && next.ends_list
@@ -366,12 +376,12 @@ impl<'a> Formatter<'a> {
             return Some(GoesOn::Value);
         }
 
-        if *kind == Kind::Token(TokenKind::Keyword(Keyword::Else)) {
-            return (!before_kind.is(Symbol::CloseBrace)).then_some(GoesOn::Value);
-        }
-
         if before_kind.is(Symbol::Comma) {
             return None;
+        }
+
+        if *kind == Kind::Token(TokenKind::Keyword(Keyword::Else)) {
+            return (!before_kind.is(Symbol::CloseBrace)).then_some(GoesOn::Value);
         }
 
         if let Some(goes_on) = self.waits(before) {
@@ -531,7 +541,7 @@ impl<'a> Formatter<'a> {
 
         // A body belongs to its word, and what stands between them can take several lines.
         let indent = match around.word {
-            Some(word) if kind.is(Symbol::OpenBrace) => word,
+            Some(word) if self.parts[at].begins_body => word,
             _ => around.line,
         };
 
@@ -724,6 +734,7 @@ fn parts(source: &Source, parsed: &Parsed) -> Vec<Part> {
         span,
         joins: false,
         ends_list: false,
+        begins_body: false,
         token_before: None,
         token_after: 0,
         ends_line: false,
@@ -741,6 +752,7 @@ fn parts(source: &Source, parsed: &Parsed) -> Vec<Part> {
             match mark {
                 Mark::Joins => part.joins = true,
                 Mark::EndsList => part.ends_list = true,
+                Mark::Body => part.begins_body = true,
                 Mark::Angle if part.kind.is(Symbol::Less) => part.kind = Kind::OpenAngle,
 
                 Mark::Angle => {

@@ -1,5 +1,5 @@
 use super::statements::body_of;
-use super::{Failed, MAX_HEIGHT, Parser, Result};
+use super::{Failed, MAX_HEIGHT, Mark, Parser, Result};
 use crate::token::{Keyword, Symbol, TokenKind};
 
 use crate::tree::{
@@ -475,6 +475,9 @@ impl Parser {
         self.advance();
 
         let value = self.expression()?;
+
+        self.mark(Mark::Body);
+
         let (arms, _) = self.braced(Self::arm)?;
 
         Ok(ExpressionKind::Match(Box::new(value), arms))

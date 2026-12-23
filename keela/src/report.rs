@@ -30,6 +30,8 @@ pub struct Report {
     pub unformatted: bool,
     /// Whether a program or a file can have more mistakes than are shown.
     pub is_cut: bool,
+    /// Whether everything was looked at, so that nothing more can be wrong.
+    pub is_complete: bool,
     /// One sentence for people about how it went.
     pub summary: String,
 }
@@ -54,6 +56,7 @@ struct Json<'a> {
     version: u32,
     command: &'a str,
     ok: bool,
+    complete: bool,
     errors: Vec<JsonError<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     changed: Option<Vec<String>>,
@@ -105,6 +108,7 @@ impl Report {
             changed: Vec::new(),
             unformatted: false,
             is_cut: false,
+            is_complete: true,
             summary: String::new(),
         }
     }
@@ -165,7 +169,7 @@ impl Report {
         }
 
         if self.is_cut {
-            let _ = writeln!(text, "Only the first {MAX_ERRORS} of a program or file are shown.");
+            let _ = writeln!(text, "No more than {MAX_ERRORS} are shown for a program or file.");
         }
 
         if !self.summary.is_empty() {
@@ -215,6 +219,7 @@ impl Report {
             version: VERSION,
             command: self.command,
             ok: self.is_good(),
+            complete: self.is_complete && self.failures.is_empty(),
             errors: mistakes.chain(failures).collect(),
             changed: (self.command == "fmt").then_some(changed),
             keela: (self.command == "version").then_some(env!("CARGO_PKG_VERSION")),

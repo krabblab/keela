@@ -3,7 +3,7 @@ use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use keela_syntax::{Code, FormatError, MAX_ERRORS, Source, format};
+use keela_syntax::{Code, FormatError, MAX_ERRORS, MAX_SOURCE_BYTES, Source, format};
 use keela_types::{ProjectError, ReadError, read_file};
 
 use crate::report::{Mistake, Report, count};
@@ -150,10 +150,24 @@ fn laid_out(file: &Path, report: &mut Report) -> Option<String> {
 
         Err(FormatError::Mistakes(errors)) => {
             report.is_cut |= errors.len() >= MAX_ERRORS;
+            report.is_complete &= errors.len() < MAX_ERRORS;
 
             report
                 .mistakes
                 .extend(errors.into_iter().map(|error| Mistake::new(file, &source, error)));
+
+            None
+        }
+
+        Err(FormatError::TooLarge) => {
+            report.fail(
+                file,
+                Code::FileUnwritable,
+                format!(
+                    "{name} would be over {MAX_SOURCE_BYTES} bytes after formatting. Split it into \
+                     smaller files"
+                ),
+            );
 
             None
         }
@@ -186,6 +200,27 @@ fn replace(file: &Path, text: &str) -> io::Result<()> {
         return fs::write(&file, text);
     }
 
+    match swap(&file, text, &old) {
+        // Writing over the old text needs room too, and would lose what is there.
+        Err(error) if is_full(&error) => Err(error),
+
+        // Its folder takes no new file, its owner cannot be kept, or its name is too long for more.
+        Err(_) => fs::write(&file, text),
+
+        Ok(()) => Ok(()),
+    }
+}
+
+/// Whether there is no room for a text.
+fn is_full(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded | io::ErrorKind::FileTooLarge
+    )
+}
+
+/// Writes a new file beside the old one, and puts it in its place.
+fn swap(file: &Path, text: &str, old: &Metadata) -> io::Result<()> {
     let mut name = file.file_name().unwrap_or_default().to_owned();
 
     name.push(format!(".{}.new", std::process::id()));
@@ -193,14 +228,9 @@ fn replace(file: &Path, text: &str) -> io::Result<()> {
     let beside = file.with_file_name(name);
     let new = create(&beside)?;
 
-    if keep_owner(&new, &old).is_err() {
-        drop(new);
-        fs::remove_file(&beside)?;
-
-        return fs::write(&file, text);
-    }
-
-    let written = fill(new, text, old.permissions()).and_then(|()| fs::rename(&beside, &file));
+    let written = keep_owner(&new, old)
+        .and_then(|()| fill(new, text, old.permissions()))
+        .and_then(|()| fs::rename(&beside, file));
 
     if written.is_err() {
         let _ = fs::remove_file(&beside);

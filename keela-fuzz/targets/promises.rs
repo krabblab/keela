@@ -60,6 +60,7 @@ fn read(text: &str) {
     }
 
     match format(&source) {
+        Err(FormatError::TooLarge) => {}
         Err(FormatError::Changed) => panic!("formatting changes the meaning"),
         Err(FormatError::Mistakes(errors)) => assert!(!errors.is_empty()),
 

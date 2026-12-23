@@ -38,6 +38,8 @@ pub(crate) enum Mark {
     Angle,
     /// It closes a list, whose last entry may have a comma.
     EndsList,
+    /// It opens what a word such as `if` or `fn` does, and no value.
+    Body,
 }
 
 /// Reads a whole file and reports every mistake in it, not only the first one.

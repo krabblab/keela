@@ -1,4 +1,4 @@
-use super::{Parser, Result};
+use super::{Mark, Parser, Result};
 use crate::token::{Keyword, Symbol, TokenKind};
 use crate::{Code, Diagnostic};
 
@@ -23,6 +23,8 @@ impl Parser {
     }
 
     pub(super) fn body(&mut self) -> Result<Body> {
+        self.mark(Mark::Body);
+
         let (statements, span) = self.braced(Self::statement)?;
 
         Ok(body_of(statements, span))

@@ -40,6 +40,7 @@ command that was called in a wrong way prints plain text, to standard error.
   "version": 1,
   "command": "check",
   "ok": false,
+  "complete": true,
   "errors": [
     {
       "code": "K301",
@@ -59,6 +60,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `version` | The version of this format. It changes when a field goes away or gets another meaning, and not when one is added |
 | `command` | The command that ran |
 | `ok` | Whether the exit code is 0 |
+| `complete` | Whether everything was looked at. It is false when types were not checked yet, when a file could not be read or written, and when there can be more than the 100 mistakes |
 | `errors` | At most 100 mistakes for each program or file, with lines and columns that count characters from 1. `help` can be `null`, and so can `start` and `end` when the error is about a whole file |
 | `changed` | Only for `fmt`: the files it formatted, or would format with `--check` |
 | `keela` | Only for `version`: the version of Keela |
@@ -94,8 +96,8 @@ fn total(prices: List<Int>) -> Int {
 A file with a mistake is left as it is. In a folder, so are hidden folders and links. A link that is
 named itself is followed, and what it points to is formatted.
 
-A file is replaced at once and keeps its permissions and its owner. One with several names, or whose
-owner cannot be kept, is written in place instead.
+A file is replaced at once and keeps its permissions and its owner. One with several names is
+written in place instead, and so is one whose owner cannot be kept or whose folder takes no new file.
 
 ## Privacy
 

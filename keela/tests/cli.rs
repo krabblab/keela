@@ -155,7 +155,7 @@ fn json_keeps_its_shape() {
     let folder = Folder::new("json", &[("main.keela", "const a: String = 1\n")]);
 
     let expected = format!(
-        r#"{{"version":1,"command":"check","ok":false,"errors":[{{"code":"K301","message":"expected a String, found an Int","help":"Put it into a string, as in `\"{{...}}\"`","file":"main.keela","start":{{"line":1,"column":19}},"end":{{"line":1,"column":20}},"explanation":"{PAGE}#k301"}}]}}"#
+        r#"{{"version":1,"command":"check","ok":false,"complete":true,"errors":[{{"code":"K301","message":"expected a String, found an Int","help":"Put it into a string, as in `\"{{...}}\"`","file":"main.keela","start":{{"line":1,"column":19}},"end":{{"line":1,"column":20}},"explanation":"{PAGE}#k301"}}]}}"#
     );
 
     let raw = folder.command(&["check", "--json"]).output().unwrap();
@@ -163,19 +163,21 @@ fn json_keeps_its_shape() {
     assert_eq!(String::from_utf8(raw.stdout).unwrap(), expected + "\n");
 
     let expected = format!(
-        r#"{{"version":1,"command":"check","ok":false,"errors":[{{"code":"K001","message":"there is no file no.keela","help":null,"file":"no.keela","start":null,"end":null,"explanation":"{PAGE}#k001"}}]}}"#
+        r#"{{"version":1,"command":"check","ok":false,"complete":false,"errors":[{{"code":"K001","message":"there is no file no.keela","help":null,"file":"no.keela","start":null,"end":null,"explanation":"{PAGE}#k001"}}]}}"#
     );
 
     assert_eq!(folder.run(&["--json", "check", "no.keela"]), (3, expected + "\n", String::new()));
 
-    let expected = r#"{"version":1,"command":"fmt","ok":true,"errors":[],"changed":[]}"#;
+    let expected =
+        r#"{"version":1,"command":"fmt","ok":true,"complete":true,"errors":[],"changed":[]}"#;
 
     assert_eq!(folder.run(&["fmt", "--json"]), (0, format!("{expected}\n"), String::new()));
 
     let version = env!("CARGO_PKG_VERSION");
 
-    let expected =
-        format!(r#"{{"version":1,"command":"version","ok":true,"errors":[],"keela":"{version}"}}"#);
+    let expected = format!(
+        r#"{{"version":1,"command":"version","ok":true,"complete":true,"errors":[],"keela":"{version}"}}"#
+    );
 
     assert_eq!(folder.run(&["version", "--json"]), (0, expected + "\n", String::new()));
 }
@@ -232,7 +234,7 @@ fn check_says_what_it_did_not_look_at() {
     let (_, text, _) = folder.run(&["check", "many.keela"]);
 
     assert!(text.contains("\n100 mistakes."), "{text}");
-    assert!(text.ends_with("Only the first 100 of a program or file are shown.\n"), "{text}");
+    assert!(text.ends_with("No more than 100 are shown for a program or file.\n"), "{text}");
 }
 
 #[test]
@@ -251,6 +253,27 @@ fn fmt_says_nothing_about_files_it_could_not_look_for() {
 
     assert!(code == 3 && text.is_empty() && errors.contains("nofile.keela"), "{text}{errors}");
     assert_eq!(folder.run(&["fmt"]), (0, "No Keela files found.\n".into(), String::new()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_is_written_where_no_other_can_be_made() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let folder = Folder::new("closed", &[("in/main.keela", "const  a = 1\n")]);
+    let inside = folder.0.join("in");
+    let long = format!("{}.keela", "a".repeat(245));
+
+    fs::write(folder.0.join(&long), "const  a = 1\n").unwrap();
+    fs::set_permissions(&inside, fs::Permissions::from_mode(0o555)).unwrap();
+
+    let (code, _, errors) = folder.run(&["fmt"]);
+
+    fs::set_permissions(&inside, fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert!(code == 0 && errors.is_empty(), "{errors}");
+    assert_eq!(folder.read("in/main.keela"), "const a = 1\n");
+    assert_eq!(folder.read(&long), "const a = 1\n");
 }
 
 #[cfg(unix)]

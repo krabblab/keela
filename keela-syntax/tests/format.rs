@@ -13,7 +13,7 @@ fn laid_out(text: &str) -> String {
     match format(&source) {
         Ok(text) => text,
         Err(FormatError::Mistakes(errors)) => panic!("{}: {text}", errors[0].describe(&source)),
-        Err(FormatError::Changed) => panic!("this would mean something else: {text}"),
+        Err(error) => panic!("{error:?}: {text}"),
     }
 }
 
@@ -103,6 +103,11 @@ fn a_list_ends_its_last_line_with_a_comma_only_on_lines_of_its_own() {
         "const a = [\n  1,\n  2, // two\n]\nconst b = [1,\n  2]\nconst c = [\n]\n",
     );
 
+    // Without its comma, a field called `else` would belong to the value before.
+    let text = "allow {\n  a = 1,\n  else = 2\n}\n";
+
+    check(text, text);
+
     // Braces end their entries with the line.
     check("const a = {\n\"x\" = 1,\n\"y\" = 2,\n}\n", "const a = {\n  \"x\" = 1\n  \"y\" = 2\n}\n");
 }
@@ -160,6 +165,10 @@ fn a_body_closes_where_its_statement_began() {
   }
 
   x = a +
+    P {
+      y = 1
+    }
+  x = load() else
     P {
       y = 1
     }
@@ -258,6 +267,13 @@ fn line_ends_and_a_mark_at_the_start_are_made_plain() {
         "const a = \"\"\"\r\r\n  x\r\r\n  y\r\n  \"\"\"\n",
         "const a = \"\"\"\n  x\n  y\n  \"\"\"\n",
     );
+}
+
+#[test]
+fn a_file_that_would_grow_too_large_is_left_alone() {
+    let text = format!("const a = \"\"\"\n{}\"\"\"\n", "x\n".repeat(1_500_000));
+
+    assert_eq!(format(&Source::new("test.keela", text).unwrap()), Err(FormatError::TooLarge));
 }
 
 #[test]
@@ -429,6 +445,7 @@ fn no_program_changes_its_meaning() {
                 assert_eq!(laid_out(&once), once, "from {text}");
             }
 
+            Err(FormatError::TooLarge) => panic!("this became too large: {text}"),
             Err(FormatError::Changed) => panic!("this would mean something else: {text}"),
 
             Err(FormatError::Mistakes(_)) => {}
