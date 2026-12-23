@@ -538,14 +538,7 @@ impl<'p> Checker<'p> {
     /// What a block at the top of a file is. What stands in it is not checked yet.
     fn block_kind(&mut self, block: &tree::Block) -> Type {
         if block.kind.text == "allow" {
-            if let Some(Label::Name(name)) = &block.label {
-                self.report(
-                    Code::BlockName,
-                    name.span,
-                    "`allow` has no name",
-                    "Write `allow { ... }`",
-                );
-            }
+            self.allow(block);
 
             return Type::Nothing;
         }

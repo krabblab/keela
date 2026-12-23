@@ -14,6 +14,7 @@ mod messages;
 mod operators;
 mod outside;
 mod patterns;
+mod permissions;
 mod records;
 
 use std::collections::HashMap;
@@ -28,6 +29,7 @@ use crate::project::{Problem, Project};
 use crate::types::{Id, Kind, Signature, Type};
 
 pub use mentions::names_in;
+pub use permissions::Permissions;
 
 use bodies::{Frame, Local};
 use outside::{Outside, Part};
@@ -72,6 +74,7 @@ pub fn checked(project: &Project) -> Result<Checked<'_>, Vec<Problem>> {
         written: HashMap::new(),
         constants: Vec::new(),
         outside_uses: Outside::default(),
+        permissions: HashMap::new(),
     };
 
     for &file in &project.order {
@@ -93,6 +96,7 @@ pub fn checked(project: &Project) -> Result<Checked<'_>, Vec<Problem>> {
             types: checker.types,
             written: checker.written,
             constants: checker.constants,
+            permissions: checker.permissions.remove(&0).unwrap_or_default(),
         });
     }
 
@@ -179,6 +183,9 @@ struct Checker<'p> {
     constants: Vec<Id>,
 
     outside_uses: Outside,
+
+    /// What each file asks for in its `allow`.
+    permissions: HashMap<usize, Permissions>,
 }
 
 impl<'p> Checker<'p> {

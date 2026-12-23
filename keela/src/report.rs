@@ -145,7 +145,7 @@ impl Report {
     }
 
     /// 0 when all is well, 1 for mistakes in the source, and 3 when a file cannot be read or
-    /// written. 2 is for a command that was called wrongly.
+    /// written, or nobody agreed to what a program asks for. 2 is for a command that was called wrongly.
     pub fn exit_code(&self) -> ExitCode {
         match self {
             _ if !self.failures.is_empty() || self.stopped.is_some() => ExitCode::from(3),

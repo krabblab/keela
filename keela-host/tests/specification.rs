@@ -32,7 +32,7 @@ fn every_example_prints_what_it_says() {
     let mut wrong = Vec::new();
     let mut count = 0;
 
-    for chapter in ["types.md", "modules.md", "evaluation.md"] {
+    for chapter in ["types.md", "modules.md", "evaluation.md", "permissions.md"] {
         let fences = fences(&handbook().join(chapter));
         let mut around = HashMap::new();
         let mut section = String::new();
@@ -98,7 +98,9 @@ fn every_example_prints_what_it_says() {
 fn whatever_passes_the_check_becomes_a_program() {
     let mut count = 0;
 
-    for chapter in ["types.md", "statements.md", "expressions.md", "declarations.md"] {
+    for chapter in
+        ["types.md", "statements.md", "expressions.md", "declarations.md", "permissions.md"]
+    {
         let fences = fences(&handbook().join(chapter));
 
         for fence in fences.iter().filter(|fence| fence.info.starts_with("keela")) {

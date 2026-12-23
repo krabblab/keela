@@ -6,6 +6,7 @@ use keela_syntax::{Code, Span};
 use super::Checker;
 use super::bodies::{Frame, Gives, Role, Want, unwrapped};
 use super::messages::{a, samples, small_function};
+use crate::library::{function_of, functions_of};
 use crate::project::all;
 use crate::types::{Signature, Type};
 use crate::units::Unit;
@@ -156,8 +157,28 @@ impl Checker<'_> {
                 let is_file = matches!(&target.kind, ExpressionKind::Name(text)
                     if self.file_named(text).is_some());
 
+                if let ExpressionKind::Name(group) = &target.kind
+                    && !self.locals.contains_key(group)
+                    && self.meaning(group).is_none()
+                    && let Some(functions) = functions_of(group)
+                {
+                    return self.call_library(group, &functions, name, arguments, span);
+                }
+
                 if !is_file && !matches!(target.kind, ExpressionKind::TypeName(_)) {
                     let of = self.value(target, None);
+
+                    // A name of the program hides a group of the language behind it.
+                    if !has_method(&of, &name.text)
+                        && let ExpressionKind::Name(group) = &target.kind
+                        && function_of(group, &name.text).is_some()
+                        && !matches!(of, Type::Invalid | Type::Never | Type::Open)
+                    {
+                        self.report_hidden(group, name, &of);
+                        self.look_at(arguments);
+
+                        return Type::Invalid;
+                    }
 
                     return self.method(&of, name, arguments, span);
                 }
@@ -170,11 +191,29 @@ impl Checker<'_> {
             && !self.locals.contains_key(name)
             && self.meaning(name).is_none()
         {
-            self.report_unknown(
-                name,
-                function.span,
-                "Write it, as in `fn {}(...) { ... }`, or bring it with `use`",
-            );
+            // What the same thing is called elsewhere.
+            let familiar = match name.as_str() {
+                "read" | "read_file" | "open" => Some("files.read"),
+                "write" | "write_file" => Some("files.write"),
+                "list_dir" | "listdir" | "readdir" => Some("files.list"),
+                "remove" | "unlink" => Some("files.remove"),
+                _ => None,
+            };
+
+            match familiar {
+                Some(known) => self.report(
+                    Code::UnknownName,
+                    function.span,
+                    format!("there is no `{name}` here"),
+                    format!("Write `{known}(...)`"),
+                ),
+
+                None => self.report_unknown(
+                    name,
+                    function.span,
+                    "Write it, as in `fn {}(...) { ... }`, or bring it with `use`",
+                ),
+            }
 
             self.look_at(arguments);
 
@@ -205,6 +244,47 @@ impl Checker<'_> {
         self.arguments(&called(function), arguments, &signature, span);
 
         signature.returns.clone()
+    }
+
+    /// Calls something that reaches outside, such as `files.read(...)`.
+    fn call_library(
+        &mut self,
+        group: &str,
+        functions: &[&'static str],
+        name: &Name,
+        arguments: &[Expression],
+        span: Span,
+    ) -> Type {
+        let Some((whole, signature)) = function_of(group, &name.text) else {
+            let help = self
+                .suggest(&name.text, functions.iter().copied())
+                .unwrap_or_else(|| format!("It has {}", all(functions.iter().copied())));
+
+            self.report(
+                Code::NoFunction,
+                name.span,
+                format!("`{group}` has no function `{}`", name.text),
+                help,
+            );
+
+            self.look_at(arguments);
+
+            return Type::Invalid;
+        };
+
+        self.arguments(whole, arguments, &signature, span);
+        self.outside_uses.reach(whole, span);
+
+        signature.returns
+    }
+
+    fn report_hidden(&mut self, group: &str, name: &Name, of: &Type) {
+        self.report(
+            Code::NoFunction,
+            name.span,
+            format!("`{group}` is {} here, and it hides `{group}.{}`", a(of), name.text),
+            format!("Give the value another name than `{group}`"),
+        );
     }
 
     fn is_of_language(&self, name: &str) -> bool {

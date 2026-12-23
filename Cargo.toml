@@ -38,6 +38,9 @@ strip = true
 [workspace.dependencies]
 anstream = "1"
 anstyle = "1"
+# Opens files beneath a folder that a program may use, and never outside of it.
+cap-std = "4"
+cap-fs-ext = "4"
 clap = { version = "4", features = ["derive"] }
 keela-compiler = { path = "keela-compiler" }
 keela-host = { path = "keela-host" }

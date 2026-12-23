@@ -1,0 +1,354 @@
+//! What a program may do outside of itself, and the one place that decides it.
+
+use std::ffi::OsString;
+use std::io::{self, ErrorKind};
+use std::path::{Component, Path, PathBuf};
+
+use cap_std::ambient_authority;
+use cap_std::fs::Dir;
+use serde::{Deserialize, Serialize};
+
+/// As many as Linux follows before it calls them endless.
+const MOST_LINKS: usize = 40;
+
+/// What a program asks for, as it stands in its source. It gets nothing else.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Permissions {
+    /// Files, and folders with everything in them. A path begins where the program runs, unless it
+    /// is a whole one.
+    pub read: Vec<String>,
+    pub write: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Access {
+    Read,
+    Write,
+}
+
+/// A place that somebody asks for, with where it really is.
+#[derive(Debug)]
+pub struct Asked {
+    /// What the program can do there.
+    pub what: &'static str,
+    /// As it stands in the source.
+    pub path: String,
+    /// The whole path, and nothing else done to it.
+    pub written: PathBuf,
+    /// The same after all links, unless that cannot be found out.
+    pub real: io::Result<PathBuf>,
+}
+
+/// The permissions of a running program, with the places they stand for.
+#[derive(Debug)]
+pub(crate) struct Reach {
+    /// The folder in which the program runs, when there is one.
+    folder: io::Result<PathBuf>,
+    read: Vec<Asked>,
+    write: Vec<Asked>,
+}
+
+/// A file or folder that the program may use.
+#[derive(Debug)]
+pub(crate) struct Place {
+    /// An open folder above it. What is opened from there cannot leave it, even when somebody
+    /// exchanges a folder for a link in the meantime.
+    pub above: Dir,
+    /// The way from there.
+    pub path: PathBuf,
+    /// Whether a permission names exactly this, and not something around it.
+    pub is_named: bool,
+}
+
+/// Why a program cannot use a path.
+#[derive(Debug)]
+pub(crate) enum Refusal {
+    /// It has no permission for the place, or for the one that a link on the way names. Nothing says
+    /// whether anything is there.
+    Forbidden(Option<PathBuf>),
+    Failed(io::Error),
+}
+
+impl From<io::Error> for Refusal {
+    fn from(error: io::Error) -> Self {
+        Self::Failed(error)
+    }
+}
+
+impl Permissions {
+    pub fn is_empty(&self) -> bool {
+        self.read.is_empty() && self.write.is_empty()
+    }
+
+    /// Every place that the program asks for, seen from a folder.
+    pub fn asked(&self, folder: &Path) -> Vec<Asked> {
+        let read = self.read.iter().map(|path| ask("read", folder, path));
+        let write = self.write.iter().map(|path| ask("write and remove", folder, path));
+
+        read.chain(write).collect()
+    }
+}
+
+fn ask(what: &'static str, folder: &Path, path: &str) -> Asked {
+    let written = plain(&folder.join(path));
+
+    Asked { what, path: path.to_owned(), real: real(&written), written }
+}
+
+/// The folder in which everything begins.
+pub fn working_folder() -> io::Result<PathBuf> {
+    std::env::current_dir().and_then(|folder| folder.canonicalize()).map(|folder| short(&folder))
+}
+
+impl Reach {
+    /// Finds the places once, before the program does anything, so that nothing it does later can
+    /// make a permission mean another place.
+    pub fn new(permissions: &Permissions) -> Self {
+        // Such a program can also run in a folder that is not there any more.
+        if permissions.is_empty() {
+            return Self { folder: Ok(PathBuf::new()), read: Vec::new(), write: Vec::new() };
+        }
+
+        let folder = working_folder();
+
+        let places = |paths: &[String]| {
+            let folder = folder.as_ref().ok()?;
+
+            Some(paths.iter().map(|path| ask("", folder, path)).collect())
+        };
+
+        let read = places(&permissions.read).unwrap_or_default();
+        let write = places(&permissions.write).unwrap_or_default();
+
+        Self { folder, read, write }
+    }
+
+    /// Finds what a path leads to, with all links on the way.
+    pub fn find(&self, access: Access, path: &str) -> Result<Place, Refusal> {
+        let whole = self.whole(access, path)?;
+
+        self.place(access, self.resolved(access, &whole)?, &whole)
+    }
+
+    /// Like [`find`](Self::find), except that a link at the end is what is meant, and not where it
+    /// leads.
+    pub fn find_itself(&self, access: Access, path: &str) -> Result<Place, Refusal> {
+        let whole = self.whole(access, path)?;
+
+        let (Some(above), Some(name)) = (whole.parent(), whole.file_name()) else {
+            return Err(Refusal::Failed(ErrorKind::InvalidInput.into()));
+        };
+
+        self.place(access, self.resolved(access, above)?.join(name), &whole)
+    }
+
+    /// Refuses a path that cannot be allowed before anything looks at it. Otherwise the answer would
+    /// tell what is there, and on Windows, looking can already reach another machine.
+    fn whole(&self, access: Access, path: &str) -> Result<PathBuf, Refusal> {
+        if path.is_empty() {
+            return Err(Refusal::Failed(ErrorKind::InvalidInput.into()));
+        }
+
+        let folder = match &self.folder {
+            Ok(folder) => folder,
+            Err(error) => return Err(Refusal::Failed(error.kind().into())),
+        };
+
+        // With its `..` left in, a path could ask about folders that it only passes.
+        let whole = plain(&folder.join(path));
+
+        if self.can_allow(access, &whole) { Ok(whole) } else { Err(Refusal::Forbidden(None)) }
+    }
+
+    /// Whether a path stands for something that is allowed, before its links are followed.
+    fn can_allow(&self, access: Access, path: &Path) -> bool {
+        self.allowed(access).iter().any(|root| {
+            path.starts_with(&root.written)
+                || root.real.as_ref().is_ok_and(|real| path.starts_with(real))
+        })
+    }
+
+    /// Follows the links of a path. One that leads out of what is allowed is refused in the same way
+    /// whatever is there, because the difference would tell a program what it may not see.
+    fn resolved(&self, access: Access, path: &Path) -> Result<PathBuf, Refusal> {
+        let found = real(path);
+        let roots = self.allowed(access).iter().filter_map(|root| root.real.as_ref().ok());
+
+        if found.as_ref().is_ok_and(|found| roots.into_iter().any(|root| found.starts_with(root))) {
+            return Ok(found?);
+        }
+
+        match self.way_out(access, path) {
+            Some(outside) => Err(Refusal::Forbidden(Some(outside))),
+            None => Ok(found?),
+        }
+    }
+
+    /// The first path that is not allowed when the links are followed one by one. Nothing outside of
+    /// what is allowed is looked at.
+    fn way_out(&self, access: Access, path: &Path) -> Option<PathBuf> {
+        let mut path = path.to_owned();
+
+        for step in 0..MOST_LINKS {
+            if !self.can_allow(access, &path) {
+                return (step > 0).then_some(path);
+            }
+
+            let (root, rest) = self.allowed(access).iter().find_map(|root| {
+                let real = root.real.as_ref().ok()?;
+                let rest = path.strip_prefix(&root.written).or_else(|_| path.strip_prefix(real));
+
+                Some((real, rest.ok()?))
+            })?;
+
+            path = after_link(root, rest)?;
+        }
+
+        None
+    }
+
+    fn allowed(&self, access: Access) -> &[Asked] {
+        match access {
+            Access::Read => &self.read,
+            Access::Write => &self.write,
+        }
+    }
+
+    fn place(&self, access: Access, real: PathBuf, written: &Path) -> Result<Place, Refusal> {
+        let allowed = self.allowed(access);
+
+        let roots = allowed.iter().filter_map(|root| root.real.as_ref().ok());
+
+        let Some(root) = roots.into_iter().find(|root| real.starts_with(root)) else {
+            // The permission is there, and only its place was not when the program began.
+            let lost = allowed.iter().find(|root| written.starts_with(&root.written));
+
+            return Err(match lost.and_then(|root| root.real.as_ref().err()) {
+                Some(error) => Refusal::Failed(error.kind().into()),
+                None => Refusal::Forbidden(None),
+            });
+        };
+
+        // The place itself can be what is allowed, and then the folder around it is opened.
+        let is_named = real == *root;
+        let outer = if is_named { root.parent().unwrap_or(root) } else { root };
+
+        // What is allowed does not have to be there yet.
+        let existing = outer.ancestors().find(|folder| folder.is_dir()).unwrap_or(outer);
+        let path = real.strip_prefix(existing).unwrap_or(&real);
+
+        Ok(Place {
+            above: Dir::open_ambient_dir(existing, ambient_authority())?,
+            path: if path.as_os_str().is_empty() { PathBuf::from(".") } else { path.to_owned() },
+            is_named,
+        })
+    }
+}
+
+/// The path that the first link below a folder makes of a way from there, if there is a link.
+fn after_link(folder: &Path, way: &Path) -> Option<PathBuf> {
+    let mut known = folder.to_owned();
+    let mut rest = way.components();
+
+    while let Some(part) = rest.next() {
+        let next = known.join(part);
+
+        if let Ok(target) = next.read_link() {
+            return Some(plain(&known.join(short(&target)).join(rest.as_path())));
+        }
+
+        known = next;
+    }
+
+    None
+}
+
+/// Where a path leads, with all links on the way. Its end does not have to be there.
+fn real(path: &Path) -> io::Result<PathBuf> {
+    let mut known = path;
+    let mut missing: Vec<OsString> = Vec::new();
+
+    loop {
+        let error = match known.canonicalize() {
+            Ok(real) => {
+                let mut real = short(&real);
+
+                real.extend(missing.iter().rev());
+
+                return Ok(real);
+            }
+
+            Err(error) => error,
+        };
+
+        // A link to something that is not there would be followed by whatever writes to it.
+        let is_missing = error.kind() == ErrorKind::NotFound && known.symlink_metadata().is_err();
+
+        match (known.parent(), known.file_name()) {
+            (Some(parent), Some(name)) if is_missing => {
+                missing.push(name.to_owned());
+                known = parent;
+            }
+
+            _ => return Err(error),
+        }
+    }
+}
+
+/// A path without `.` and `..`, as if there were no links.
+fn plain(path: &Path) -> PathBuf {
+    let mut plain = PathBuf::new();
+
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+
+            Component::ParentDir => {
+                plain.pop();
+            }
+
+            part => plain.push(part),
+        }
+    }
+
+    plain
+}
+
+/// Windows writes a path whose links are resolved as `\\?\C:\...`, and people and programs do not.
+/// Written in two ways, one place would look like two.
+fn short(path: &Path) -> PathBuf {
+    let simple = path.to_str().and_then(|text| text.strip_prefix(r"\\?\"));
+
+    match simple {
+        Some(simple) if simple.as_bytes().get(1) == Some(&b':') => PathBuf::from(simple),
+        _ => path.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_has_one_way_to_be_written() {
+        assert_eq!(short(Path::new(r"\\?\C:\notes")), Path::new(r"C:\notes"));
+        assert_eq!(short(Path::new(r"\\?\UNC\there\notes")), Path::new(r"\\?\UNC\there\notes"));
+        assert_eq!(plain(Path::new("/a/./b/../../../c")), Path::new("/c"));
+    }
+
+    #[test]
+    fn a_path_that_cannot_be_allowed_is_not_looked_at() {
+        let permissions = Permissions { read: vec!["src".to_owned()], write: Vec::new() };
+        let reach = Reach::new(&permissions);
+
+        // All of these are there in some way, and nothing tells how.
+        for path in ["Cargo.toml", "Cargo.toml/inside", "src/../Cargo.toml", "/", "//there/notes"] {
+            let refusal = reach.find(Access::Read, path).unwrap_err();
+
+            assert!(matches!(refusal, Refusal::Forbidden(None)), "{path}: {refusal:?}");
+        }
+
+        assert!(reach.find(Access::Read, "src/lib.rs").is_ok());
+        assert!(matches!(reach.find(Access::Write, "src/lib.rs"), Err(Refusal::Forbidden(None))));
+    }
+}

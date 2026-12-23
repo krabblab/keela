@@ -3,11 +3,11 @@ use std::path::Path;
 use keela_compiler::{Compiled, compile};
 use keela_host::{Cache, Options, ProgramError, Usage, Why};
 
-use crate::check;
 use crate::report::Report;
+use crate::{agree, check};
 
 /// Compiles a program, and runs it unless it has a mistake.
-pub fn run(file: &Path, memory: usize) -> Report {
+pub fn run(file: &Path, memory: usize, is_allowed: bool) -> Report {
     let mut report = Report::new("run");
 
     let Some(project) = check::open(file, &mut report) else {
@@ -33,6 +33,12 @@ pub fn run(file: &Path, memory: usize) -> Report {
             return report;
         }
     };
+
+    if !is_allowed && let Err(why) = agree::ask(file, compiled.permissions()) {
+        report.stop(why);
+
+        return report;
+    }
 
     match start(&compiled, memory) {
         // Whoever read the output has seen enough.

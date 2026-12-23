@@ -184,8 +184,7 @@ keyword = "and" | "as" | "..." | "with"
 
 ```keela
 allow {
-  run = ["git"]
-  spend = 5.usd
+  read = ["notes"]
 }
 
 pub agent reviewer {

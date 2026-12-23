@@ -2,9 +2,15 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::permissions::Permissions;
+
 /// What the code of a program names by its number.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Image {
+    /// What the program may do outside of itself. It is a part of the program, so nothing that
+    /// starts it can add to it.
+    pub permissions: Permissions,
+
     pub literals: Vec<Literal>,
     pub records: Vec<Named>,
     pub enums: Vec<Named>,

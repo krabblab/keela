@@ -19,7 +19,7 @@ mod representation;
 mod units;
 mod write;
 
-use keela_host::{Image, Options, ProgramError, Stop, Usage, Why};
+use keela_host::{Image, Options, Permissions, ProgramError, Stop, Usage, Why};
 use keela_syntax::tree::ItemKind;
 use keela_syntax::{Code, Diagnostic, Span};
 use keela_types::{Checked, Id, Meaning, Problem};
@@ -91,6 +91,11 @@ impl Compiled {
     /// Everything that decides what the program does. Two programs with the same bytes are the same.
     pub fn bytes(&self) -> Vec<u8> {
         self.0.image.join(&self.0.wasm)
+    }
+
+    /// What the program asks for, and gets when somebody runs it.
+    pub fn permissions(&self) -> &Permissions {
+        &self.0.image.permissions
     }
 
     /// Compiles the program for this system.

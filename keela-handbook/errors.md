@@ -793,6 +793,26 @@ agnet reviewer { description = "Reviews code" }
 agent reviewer { description = "Reviews code" }
 ```
 
+### K603
+
+An `allow` holds something that is no permission, or one that is not written out. It lists paths word for word, so
+that everybody can see what a program may do before it runs. That is also why a file has one `allow`, with each
+permission in it once, and why `~` is not replaced by a folder. [Permissions](language/permissions.md) has all of them.
+
+```keela fails
+const folder = "notes"
+
+allow { read = [folder] }
+```
+
+```text
+3:17: a permission is written out, so that everybody can read it. Write the path itself, as in `"notes"`, or `"."` for this whole folder
+```
+
+```keela
+allow { read = ["notes"] }
+```
+
 ## Working Out Values
 
 What stands at the top of a file is worked out before anything runs, and `keela check` does so too.

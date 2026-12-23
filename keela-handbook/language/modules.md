@@ -1,7 +1,7 @@
 # Files And Projects
 
 A project is a folder of Keela files. The one that is run, checked, or applied is its main file, and the
-folder of that file is where every path begins.
+folder of that file is where every `use` begins.
 
 ## Using Another File
 

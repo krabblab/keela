@@ -23,3 +23,6 @@ keela-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 unicode-width.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { workspace = true, features = ["pty"] }

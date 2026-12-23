@@ -7,7 +7,7 @@ use keela_syntax::Source;
 use keela_syntax::tree::{self, Expression, File, Item};
 
 use crate::Project;
-use crate::check::{Known, Meaning, Record};
+use crate::check::{Known, Meaning, Permissions, Record};
 use crate::types::{Id, Signature, Type};
 
 /// A project without mistakes, with the types of everything in it.
@@ -22,6 +22,7 @@ pub struct Checked<'p> {
     pub(crate) types: HashMap<*const Expression, Type>,
     pub(crate) written: HashMap<*const tree::Type, Type>,
     pub(crate) constants: Vec<Id>,
+    pub(crate) permissions: Permissions,
 }
 
 impl<'p> Checked<'p> {
@@ -94,6 +95,11 @@ impl<'p> Checked<'p> {
     /// Every constant and every block with a name, each after the ones it needs.
     pub fn constants(&self) -> &[Id] {
         &self.constants
+    }
+
+    /// What the program asks for: only its main file can say so.
+    pub fn permissions(&self) -> &Permissions {
+        &self.permissions
     }
 
     fn record(&self, id: Id) -> Option<&Record> {
