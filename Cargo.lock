@@ -991,6 +991,7 @@ version = "0.1.0"
 dependencies = [
  "cap-fs-ext",
  "cap-std",
+ "getrandom 0.4.4",
  "keela-compiler",
  "keela-syntax",
  "keela-target",

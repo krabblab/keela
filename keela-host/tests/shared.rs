@@ -4,6 +4,7 @@ use keela_host::shared::{
     Edited, SharedError, add_item, entry, items, print, put_entry, put_section, remove_entry,
     remove_item, remove_section, section,
 };
+
 use keela_target::{Format, Value};
 use serde_json::{from_value, json};
 
@@ -72,6 +73,7 @@ fn what_is_added_can_go_away_without_a_trace() {
         );
 
         // Again changes nothing.
+
         assert_eq!(put(&with, format, "mcp.files"), Edited { text: with.clone(), made: 0 });
 
         let without = remove_entry(&with, format, &at, made).unwrap();
@@ -103,6 +105,7 @@ fn an_item_is_added_behind_the_others_and_goes_away_alone() {
         (Format::Toml, "a = 1\n"),
     ] {
         let at = key("hooks.stop");
+
         let before = items(text, format, &at, "s").unwrap();
         let Edited { text: with, made } = add_item(text, format, &at, &hook, &fill).unwrap();
         let after = items(&with, format, &at, "s").unwrap();
@@ -196,6 +199,7 @@ fn a_file_that_is_broken_or_different_is_not_changed() {
     }
 
     assert!(at("a = 1\nb = hunter22\n", Format::Toml).starts_with("line 2, column 5: "));
+
     assert!(!at("a = 1\nb = hunter22\n", Format::Toml).contains("hunter22"));
     assert_eq!(at("mcp = 1\n", Format::Toml), "`mcp` has a value where names have to be");
 
@@ -218,6 +222,7 @@ fn a_checksum_is_for_what_a_file_says_and_not_for_its_looks() {
         of(r#"{"a":{"x":1,"y":[true]}}"#),
         of("{ \"a\": { \"y\": [ true ], /**/ \"x\": 1 } }")
     );
+
     assert_ne!(of(r#"{"a":"1"}"#), of(r#"{"a":1}"#));
     assert_ne!(of(r#"{"a":["1","2"]}"#), of(r#"{"a":["12"]}"#));
     assert_ne!(of(r#"{"a":[]}"#), of(r#"{"a":{}}"#));
@@ -255,4 +260,63 @@ fn a_section_has_marks_and_everything_around_it_stays() {
         assert_eq!(put_section(&text, "a", "c"), Err(SharedError::Marks("a".to_owned())));
         assert_eq!(remove_section(&text, "a"), Err(SharedError::Marks("a".to_owned())));
     }
+}
+
+/// Files of people are broken in every way, and none of them may stop Keela or lose something.
+#[test]
+fn no_file_breaks_the_editor() {
+    let mut random: u64 = 7;
+
+    let mut next = |most: usize| {
+        random =
+            random.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+
+        (random >> 33) as usize % most
+    };
+
+    let pieces = [
+        "{", "}", "[", "]", ",", ":", "\"", "\\", "\n", "\r\n", "//", "/*", "#", "=", ".", " ",
+        "é", "0",
+    ];
+
+    let files = JSON.iter().map(|text| (Format::Json, *text));
+    let files: Vec<_> = files.chain(TOML.iter().map(|text| (Format::Toml, *text))).collect();
+    let at = key("mcp.files");
+    let print = |format| print(format, &server(), &fill, "s");
+    let mut taken = 0;
+
+    for _ in 0..20_000 {
+        let (format, text) = files[next(files.len())];
+        let mut letters: Vec<_> = text.chars().map(String::from).collect();
+
+        for _ in 0..=next(3) {
+            let place = next(letters.len() + 1);
+
+            if next(2) == 0 && place < letters.len() {
+                letters.remove(place);
+            } else {
+                letters.insert(place, pieces[next(pieces.len())].to_owned());
+            }
+        }
+
+        let text = letters.concat();
+        let Ok(found) = put_entry(&text, format, &at, &server(), &fill) else { continue };
+
+        taken += 1;
+
+        assert_eq!(entry(&found.text, format, &at, "s").unwrap(), Some(print(format)), "{text:?}");
+
+        let without = remove_entry(&found.text, format, &at, found.made).unwrap();
+        let of = |text: &str| text.split_whitespace().collect::<String>();
+
+        // The one that was there before is gone, too.
+        if entry(&text, format, &at, "s").unwrap().is_none() {
+            // A file without any value has an empty one now.
+            let is_same = of(&without) == of(&text) || of(&without) == format!("{}{{}}", of(&text));
+
+            assert!(is_same, "{text:?}\n{}\n{without}", found.text);
+        }
+    }
+
+    assert!(taken > 1_000, "{taken}");
 }

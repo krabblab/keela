@@ -222,6 +222,7 @@ pub fn section<'t>(text: &'t str, name: &str) -> Result<Option<&'t str>, SharedE
 /// Fails like [`section`].
 pub fn put_section(text: &str, name: &str, section: &str) -> Result<String, SharedError> {
     let line = if text.contains("\r\n") { "\r\n" } else { "\n" };
+
     let section = section.trim_end().replace("\r\n", "\n").replace('\n', line);
     let section = format!("{section}{line}");
 

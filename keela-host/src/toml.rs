@@ -52,6 +52,7 @@ pub(crate) fn put(
             }
 
             (Item::Value(old), Item::Value(new)) => *new.decor_mut() = old.decor().clone(),
+
             _ => {}
         }
 
@@ -365,6 +366,7 @@ fn written(document: &DocumentMut, before: &str) -> String {
     let end = old.iter().rev().zip(new.iter().rev()).take(most).take_while(is_same).count();
 
     let line = if is_windows(before) { "\r\n" } else { "\n" };
+
     let middle = new[start..new.len() - end].concat().replace('\n', line);
 
     [&old[..start].concat(), &middle, &old[old.len() - end..].concat()].map(String::as_str).concat()

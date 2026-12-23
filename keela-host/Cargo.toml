@@ -30,6 +30,7 @@ doc = false
 [dependencies]
 cap-fs-ext.workspace = true
 cap-std.workspace = true
+getrandom.workspace = true
 keela-target.workspace = true
 rust_decimal.workspace = true
 rustls.workspace = true

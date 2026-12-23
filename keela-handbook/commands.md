@@ -189,7 +189,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `stopped` | Only when something without a place in the source kept the command from its work: the reason |
 | `changed` | Only for `fmt`: the files it formatted, or would format with `--check` |
 | `built` | Only for `build`, once it worked: the `file`, its `system`, its size in `bytes`, and what it `allows`, in words for people |
-| `keela`, `language`, `protocol` | Only for `version`: the version of Keela, and the numbers of the language and of the [protocol for plugins](plugins.md) |
+| `keela`, `language`, `protocol`, `state` | Only for `version`: the version of Keela, and the numbers of the language, of the [protocol for plugins](plugins.md), and of the [record of what Keela owns](decisions/ownership.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |

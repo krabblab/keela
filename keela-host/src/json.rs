@@ -155,7 +155,14 @@ fn change(
     let Some(root) = parse(text)? else {
         let whole = format!("{}{}", style.laid_out(&around(key, value), ""), style.line);
 
-        return Ok(Edited { text: format!("{text}{whole}"), made: key.len().saturating_sub(1) });
+        // Nothing can stand behind a comment on its line.
+        let is_open = !matches!(text.chars().next_back(), None | Some('\n' | '\u{feff}'));
+        let gap = if is_open { style.line } else { "" };
+
+        return Ok(Edited {
+            text: format!("{text}{gap}{whole}"),
+            made: key.len().saturating_sub(1),
+        });
     };
 
     let mut node = &root;
@@ -214,8 +221,10 @@ fn insert(text: &str, node: &Node, parts: &[Part], part: &str, style: &Style) ->
     let part = style.laid_out(part, &inner);
 
     let comma = if last.comma.is_some() { "" } else { "," };
+
     let gap = if is_long { format!("{}{inner}", style.line) } else { " ".to_owned() };
-    let after = if last.comma.is_some() && is_long { "," } else { "" };
+
+    let after = if last.comma.is_some() { "," } else { "" };
 
     // A comment to the end of a line would swallow what comes behind it.
     let gap = if !is_long && text[last.span.end..close].contains('\n') {
@@ -292,6 +301,7 @@ fn tree(node: &Node, text: &str) -> Tree {
     match &node.kind {
         Kind::Text(text) => Tree::Text(text.clone()),
         Kind::Plain => Tree::Plain(text[node.span.clone()].to_owned()),
+
         Kind::Array(items) => {
             Tree::List(items.iter().map(|item| tree(&item.value, text)).collect())
         }
@@ -350,6 +360,7 @@ impl Style {
 /// Reads a whole file. One without anything in it has no value.
 fn parse(text: &str) -> Result<Option<Node>, SharedError> {
     let start = if text.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
+
     let mut parser = Parser { text, at: start };
 
     parser.skip()?;
