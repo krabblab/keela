@@ -1,3 +1,6 @@
+use std::io::{self, ErrorKind, Write};
+use std::process::ExitCode;
+
 use clap::{Parser, Subcommand};
 
 /// The language to define, script and share AI agents.
@@ -15,8 +18,25 @@ enum Command {
     Version,
 }
 
-fn main() {
+fn main() -> ExitCode {
     match Cli::parse().command {
-        Command::Version => println!("keela {}", env!("CARGO_PKG_VERSION")),
+        Command::Version => print_line(&format!("keela {}", env!("CARGO_PKG_VERSION"))),
+    }
+}
+
+/// Prints one line, without the panic that `println!` raises when the output is closed.
+fn print_line(text: &str) -> ExitCode {
+    match writeln!(io::stdout().lock(), "{text}") {
+        Ok(()) => ExitCode::SUCCESS,
+
+        // A reader that closed the pipe has all it wanted, as with `keela version | head -0`.
+        Err(error) if error.kind() == ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+
+        Err(error) => {
+            // Nothing more can be done when this fails too.
+            let _ = writeln!(io::stderr(), "keela: {error}");
+
+            ExitCode::FAILURE
+        }
     }
 }

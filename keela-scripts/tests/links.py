@@ -49,6 +49,12 @@ class LinkTests(unittest.TestCase):
             'b.md': '# B\n',
         }), ['a.md:3: missing gone.md', 'a.md:4: missing anchor b.md#nope'])
 
+    def test_links_with_a_title_are_checked(self):
+        self.assertEqual(self.check({
+            'a.md': '# A\n\n[b](b.md "Title") [gone](gone.md "Title") [one](gone.md \'One\')\n',
+            'b.md': '# B\n',
+        }), ['a.md:3: missing gone.md', 'a.md:3: missing gone.md'])
+
     def test_repeated_headings_get_numbered_anchors(self):
         self.assertEqual(self.check({
             'a.md': '# A\n\n## Notes\n\n## Notes\n\n[second](#notes-1) [third](#notes-2)\n',
