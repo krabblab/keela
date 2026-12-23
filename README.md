@@ -29,21 +29,28 @@ and each one is a plugin.
 
 ## A First Look
 
-This sketch shows the intended feel, not a final syntax:
+This is how Keela is written. It can be read already, and running it comes next:
 
-```text
-agent reviewer {
-  engine = claude_code
+```keela
+pub agent reviewer {
+  targets = [claude_code, codex]
   tools = [git, files.read]
   budget = 2.usd
 }
 
-fn main() -> Result {
-  let report = ask reviewer "Review this branch" as Report?
+record Report {
+  summary: String
+  risk: String = "low"
+}
+
+fn main(branch: String = "main") {
+  const report = ask reviewer "Review {branch}" as Report?
 
   print(report.summary)
 }
 ```
+
+The [language specification](keela-handbook/language/README.md) explains every part.
 
 ## How It Works
 
@@ -66,15 +73,16 @@ plan first. Keela hands work to agents and is never an agent itself.
 
 - [Roadmap](ROADMAP.md): the product and language contracts, and what each release delivers
 - [Design](DESIGN.md): the logo, colors, type, and brand rules
+- [Language](keela-handbook/language/README.md): the specification, with an example of every rule
 - [Handbook](keela-handbook/README.md): how Keela is built, and the decisions behind it
 - [Contributing](CONTRIBUTING.md): how changes are made
 - [Agent guidance](AGENTS.md): rules for coding agents working in this repository
 
 ## Development
 
-Keela is written in Rust. The workspace, checks, and continuous integration are in place, and
-the language comes next, starting with the prototype described in
-[v0.1](ROADMAP.md#v01--first-pinch). To build what is there:
+Keela is written in Rust. It reads source files and packs a program into one executable, and
+the parts between them come next, as planned in [v0.1](ROADMAP.md#v01--first-pinch). To build
+what is there:
 
 ```bash
 make build
