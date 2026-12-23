@@ -6,6 +6,8 @@ use keela_syntax::{Code, Span};
 use super::bodies::{Want, value_span};
 use super::messages::a;
 use super::{Checker, Known, Meaning};
+use crate::library::functions_of;
+use crate::project::all;
 use crate::types::{Id, Type};
 
 /// What to do with a call that returns nothing.
@@ -210,6 +212,19 @@ impl Checker<'_> {
                     span,
                     format!("`{name}` is a function of the language, and has to be called here"),
                     format!("Write `{name}(...)`"),
+                );
+
+                Type::Invalid
+            }
+
+            None if functions_of(name).is_some() => {
+                let functions = functions_of(name).into_iter().flatten();
+
+                self.report(
+                    Code::NotAValue,
+                    span,
+                    format!("`{name}` is no value, and only its functions can be used"),
+                    format!("It has {}", all(functions)),
                 );
 
                 Type::Invalid

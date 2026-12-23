@@ -72,6 +72,7 @@ pub fn checked(project: &Project) -> Result<Checked<'_>, Vec<Problem>> {
         written: HashMap::new(),
         constants: Vec::new(),
         outside_uses: Outside::default(),
+        permissions: HashMap::new(),
     };
 
     for &file in &project.order {
@@ -93,6 +94,7 @@ pub fn checked(project: &Project) -> Result<Checked<'_>, Vec<Problem>> {
             types: checker.types,
             written: checker.written,
             constants: checker.constants,
+            permissions: checker.permissions.remove(&0).unwrap_or_default(),
         });
     }
 
@@ -179,6 +181,9 @@ struct Checker<'p> {
     constants: Vec<Id>,
 
     outside_uses: Outside,
+
+    /// What each file asks for in its `allow`.
+    permissions: HashMap<usize, Permissions>,
 }
 
 impl<'p> Checker<'p> {

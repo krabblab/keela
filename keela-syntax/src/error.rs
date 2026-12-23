@@ -116,6 +116,8 @@ codes! {
     // Blocks.
     BlockName => "K601",
     BlockKind => "K602",
+    /// Something in `allow { ... }`.
+    Permission => "K603",
 
     // Working out values, before a program runs and while it does.
     Outside => "K701",
