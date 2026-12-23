@@ -126,20 +126,20 @@ pub fn plan(
         plan: Plan { owned: others.clone(), made: ownership.made().clone(), ..Plan::default() },
     };
 
-    let mut paths: BTreeMap<&str, (Vec<&Owned>, Vec<(&str, &Output)>)> = BTreeMap::new();
+    let mut paths: BTreeMap<&str, Sides<'_>> = BTreeMap::new();
 
     for owned in &mine {
-        paths.entry(owned.part.path()).or_default().0.push(owned);
+        paths.entry(owned.part.path()).or_default().mine.push(owned);
     }
 
     for wanted in request.wanted {
         for output in &wanted.outputs {
             planner.fill(output, &value_of);
-            paths.entry(output.path()).or_default().1.push((&wanted.target, output));
+            paths.entry(output.path()).or_default().wanted.push((&wanted.target, output));
         }
     }
 
-    for (path, (mine, wanted)) in paths {
+    for (path, Sides { mine, wanted }) in paths {
         if let Err(why) = planner.compare(path, &mine, &wanted, &others) {
             planner.plan.conflicts.push(Note { path: path.to_owned(), why });
         }
@@ -157,6 +157,15 @@ pub fn plan(
     }
 
     Ok(plan)
+}
+
+/// Both sides of one file.
+#[derive(Default)]
+struct Sides<'a> {
+    /// What this setup has there already.
+    mine: Vec<&'a Owned>,
+    /// What it needs there, with the target of each.
+    wanted: Vec<(&'a str, &'a Output)>,
 }
 
 struct Planner<'a> {
@@ -246,6 +255,7 @@ impl Planner<'_> {
 
                 Output::Section { text, .. } => self.part_of_text(&mut file, target, text, old)?,
                 Output::Entry { .. } => self.entry(&mut file, target, output, old)?,
+
                 Output::Item { .. } => {}
             }
         }
@@ -536,6 +546,7 @@ impl Planner<'_> {
     /// Takes away what the setup no longer has, when it is as Keela wrote it.
     fn remove(&mut self, file: &mut Working<'_>, owned: &Owned) -> Result<(), String> {
         let Some(text) = file.text.clone() else { return Ok(()) };
+
         let failed = |error: shared::SharedError| error.to_string();
 
         let found = match &owned.part {
@@ -614,6 +625,7 @@ impl Planner<'_> {
             match text {
                 Some(_) if made.is_empty() => file.text = None,
                 Some(text) => file.text = Some(text),
+
                 None => {}
             }
         }

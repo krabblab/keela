@@ -1730,6 +1730,7 @@ fn a_plan_shows_every_change_and_makes_none() {
     }
 
     assert!(!result.contains("tidy"), "a hook that is left out runs nothing: {result}");
+
     assert!(!folder.0.join(".paper").exists());
 
     // With a value, nothing of it is shown or kept.
@@ -1749,6 +1750,7 @@ fn a_plan_shows_every_change_and_makes_none() {
     assert!(!kept.contains("s3cret") && !json.to_string().contains("s3cret"), "{kept}");
 
     // Another plan takes its place, and nothing else does.
+
     assert_eq!(folder.run(&["plan", "--output", "team.plan"]).0, 0);
 
     let (code, _, errors) = folder.run(&["plan", "--output", "main.keela"]);

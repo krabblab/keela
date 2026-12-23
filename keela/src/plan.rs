@@ -6,10 +6,12 @@ use std::path::{Path, PathBuf};
 
 use anstyle::{AnsiColor, Style};
 use keela_compiler::Setup;
+
 use keela_host::{
     AbilityChange, Action, Change, Note, Ownership, Part, Plan, PlanRequest, Wanted, checksum,
     home, plan, print_text, printable, read_up_to, working_folder, write_whole,
 };
+
 use keela_target::{Description, Scope, abilities};
 use keela_types::Project;
 use serde::{Deserialize, Serialize};
@@ -213,6 +215,7 @@ fn compare(
 /// The checksum of every file of a project, with their names.
 fn sum_of(project: &Project) -> String {
     let sources = (0..project.files()).filter_map(|file| project.source(file));
+
     let sums =
         sources.map(|source| format!("{} {}\n", checksum(source.text().as_bytes()), source.name()));
 
@@ -351,7 +354,7 @@ pub fn text(Worked { plan, root, .. }: &Worked) -> String {
 
         let _ = writeln!(
             text,
-            "Missing the value of {}. Set each as an environment variable before you apply this.",
+            "Missing the value of {}. An environment variable with the same name has to have it.",
             names.join(", ")
         );
     }

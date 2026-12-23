@@ -313,6 +313,7 @@ fn only_one_target_changes_when_somebody_chose_it() {
 #[test]
 fn a_secret_without_a_value_is_named_and_never_compared() {
     let folder = Folder::new("missing");
+
     let server = |name: &str| {
         let text = server("files").to_string().replace("\"TOKEN\"}]", &format!("\"{name}\"}}]"));
 
@@ -416,6 +417,7 @@ fn a_file_that_can_no_longer_run_is_a_change() {
     use std::os::unix::fs::PermissionsExt;
 
     let folder = Folder::new("bit");
+
     let script = |is_executable: bool| {
         let output = json!({ "file": {
             "path": ".desk/a.sh", "text": "x", "is_executable": is_executable

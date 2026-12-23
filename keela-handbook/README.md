@@ -28,5 +28,6 @@ reopen it.
 | [How Keela Checks Types](decisions/types.md) | Types on functions and records, results that cannot get lost, and one meaning for each name |
 | [How Keela Holds Values](decisions/memory.md) | One way to run code, memory that frees itself by counting, and exact decimals |
 | [How Keela Gives Permissions](decisions/permissions.md) | One list in the main file, which the host enforces for each use |
+| [How Keela Plans A Change](decisions/plans.md) | One planner for `plan` and `apply`, and a saved plan that nobody has to trust |
 | [How Keela Remembers What It Owns](decisions/ownership.md) | A record in the user's folder with checksums, and changes to single entries of shared files |
 | [How Keela Talks To Targets](decisions/targets.md) | A program that runs once for each question, and proposes what only Keela writes |

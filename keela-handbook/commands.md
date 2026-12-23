@@ -17,6 +17,10 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela export TARGET --home` | Writes what you have for all projects |
 | `keela export TARGET --output FILE` | Chooses the name of the file. One that is there already stays |
 | `keela export TARGET --reviewed` | Writes it although some text looks like a secret, because you looked at it |
+| `keela plan [FILE]` | Shows what [a setup would change](#a-plan) for the agents in this folder, and changes nothing. Begins with `main.keela` unless it is given another file |
+| `keela plan --home` | Compares it with what you have for all projects |
+| `keela plan --target NAME` | Plans everything in the setup for one target, whatever it is for, and leaves the other targets alone |
+| `keela plan --output FILE` | Keeps the plan, to apply exactly that later. It takes the place of another plan, and of nothing else |
 | `keela explain [NAME]` | Shows what can stand in an agent and everything around it, such as `agent` or `agent.tools`, with what each field takes. Editors get the same with `--json` |
 | `keela check --target NAME` | Compares the whole setup with one target, also what is for others. Every target that the source names still needs its plugin. Nothing is applied |
 | `keela target add PROGRAM` | Installs a [target plugin](plugins.md#install-a-plugin), once you agree to trust it. `--sha256 HEX` takes only the file with this checksum, and `--allow` agrees without a question, also to replace another version |
@@ -117,7 +121,7 @@ Every command uses the same ones:
 | 0 | All is well |
 | 1 | The source has mistakes, a plugin misses a requirement of `target test`, `fmt --check` found a file that is not formatted, or a program ended with a failure |
 | 2 | The command was called in a wrong way |
-| 3 | A file could not be read or written, nobody agreed to what a program asks for or to trust a plugin, a plugin is missing or not what was installed, an export has a text that looks like a secret, its output had no place, or the runtime for `keela build` is not there, so the work is not complete |
+| 3 | A file could not be read or written, a plan has something in its way, nobody agreed to what a program asks for or to trust a plugin, a plugin is missing or not what was installed, an export has a text that looks like a secret, its output had no place, or the runtime for `keela build` is not there, so the work is not complete |
 
 ## An Export
 
@@ -142,6 +146,32 @@ Read it before you share it: only you know what is private in it.
   No search finds everything, so read the file before you share it.
 - **The source is checked before it is written.** It is formatted, passes `keela check`, and says the same as what the plugin found.
 - **No message of Keela quotes your files.** What a plugin says about them is shown, unless it looks like a secret.
+
+## A Plan
+
+`keela plan` compares a setup with what its targets have now:
+
+```text
+$ keela plan team.keela
+In /home/ada/shop
+  + add     .paper/reviewer.md  for paper
+  ~ change  .paper/settings.json, `servers.tickets`  for paper, gets `TICKETS_TOKEN`
+What it can do then
+  ~ change  server tickets: runs `tickets serve`  for paper, before: runs `tickets`
+1 to add, 1 to change, 0 to remove. Nothing is changed yet.
+```
+
+- **It changes nothing,** and asks no agent and no model. Only the plugins of the targets run.
+- **Read the second list first.** It has every hook, MCP server, permission, and option of a target that the setup adds or changes.
+  A command in it can do everything that you can.
+- **What you wrote stays.** Something of yours in the way is named, and then there is nothing to apply until you move it. The
+  same goes for what you changed after Keela wrote it. What is not in the way is left alone.
+- **A secret gets its value from the environment variable with its name.** The plan names each entry that gets one, and never
+  shows a value. Without one, it says which is missing.
+- **What a setup no longer has is removed,** when it is still as Keela wrote it.
+- **A link is not followed.** When a target's folder is one, Keela says so and stops.
+
+[How Keela plans](decisions/plans.md) has the reasons.
 
 ## Output
 
@@ -192,8 +222,9 @@ command that was called in a wrong way prints plain text, to standard error.
 | `keela`, `language`, `protocol`, `state` | Only for `version`: the version of Keela, and the numbers of the language, of the [protocol for plugins](plugins.md), and of the [record of what Keela owns](decisions/ownership.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
+| `planned` | Only for `plan`: the folder as `root`, the `changes` with their `action`, `target`, `path`, `section` or `key`, and the `secrets` that each gets, the `abilities` that are new, different, or gone, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
-| `omitted` | Only for `check` and `build`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
+| `omitted` | Only for `check`, `build`, and `plan`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
 | `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, and the file it came `from` |
 | `replaced` | Only for `target add`: the same for the other version that it took the place of |
 | `requirements` | Only for `target test`: each one with its `name`, whether it is `met`, and the `failure` |

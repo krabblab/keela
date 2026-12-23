@@ -9,7 +9,8 @@ and remove only what it wrote, and only while nobody else changed it. This recor
   with a checksum of each. Nothing else belongs to Keela, even when it looks the same.
 - **The record is in the user's folder for data,** closed to everybody else, and never in the project. So a project from
   somebody else cannot bring a record that claims files which Keela never wrote.
-- **It has checksums and no contents.** Each begins with a random salt of that record. A secret that is short could
+- **It has what each setup can run,** in the words of [a plan](plans.md), and only the names of secrets.
+- **It has checksums and no contents of files.** Each begins with a random salt of that record. A secret that is short could
   otherwise be found in a list of checksums.
 - **A checksum is for what an entry says.** Spaces, comments, and the order of names in a file can change, and the entry still
   belongs to Keela.
