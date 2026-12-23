@@ -2,6 +2,7 @@
 //!
 //! It names no agent or vendor: each one is described by its own plugin.
 
+mod abilities;
 mod answers;
 mod describe;
 mod names;
@@ -14,6 +15,7 @@ mod setup;
 mod source;
 mod verify;
 
+pub use abilities::{Ability, AbilityKind, abilities};
 pub use describe::{Description, Feature, OptionField, OptionType};
 
 pub use answers::{DEEPEST, FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};

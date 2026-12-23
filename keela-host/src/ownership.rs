@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use keela_target::{DEEPEST, Format, is_inside, is_name};
+use keela_target::{Ability, DEEPEST, Format, is_inside, is_name};
 use serde::{Deserialize, Serialize};
 
 use crate::folders;
@@ -81,6 +81,15 @@ pub struct Made {
     pub key: Vec<String>,
 }
 
+/// What a setup lets a target do, so that a plan can say what is new and what goes away.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Able {
+    pub target: String,
+    pub source: String,
+    pub ability: Ability,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Record {
@@ -91,6 +100,7 @@ struct Record {
     salt: String,
     owned: Vec<Owned>,
     made: BTreeSet<Made>,
+    able: Vec<Able>,
 }
 
 /// What Keela owns in one folder. No other Keela can change anything there until this is dropped.
@@ -167,6 +177,16 @@ impl Ownership {
         &self.record.made
     }
 
+    /// What the setups let their targets do.
+    pub fn able(&self) -> &[Able] {
+        &self.record.able
+    }
+
+    /// Whether all of this could be written down together.
+    pub(crate) fn is_possible(owned: &[Owned], made: &BTreeSet<Made>, able: &[Able]) -> bool {
+        is_together(owned) && is_around(owned, made) && is_of(owned, able)
+    }
+
     /// What every checksum here begins with.
     pub fn salt(&self) -> &str {
         &self.record.salt
@@ -181,6 +201,7 @@ impl Ownership {
         &mut self,
         owned: Vec<Owned>,
         made: BTreeSet<Made>,
+        able: Vec<Able>,
     ) -> Result<(), OwnershipError> {
         let failed = |error| OwnershipError::File { path: self.path.clone(), error };
 
@@ -190,6 +211,7 @@ impl Ownership {
             salt: self.record.salt.clone(),
             owned,
             made,
+            able,
         };
 
         // One that nobody could read again must not take the place of a good one.
@@ -305,6 +327,38 @@ fn is_together(owned: &[Owned]) -> bool {
         && entries.is_disjoint(&lists)
 }
 
+/// Whether everything that Keela made is there because of what is in it.
+fn is_around(owned: &[Owned], made: &BTreeSet<Made>) -> bool {
+    made.iter().all(|made| {
+        is_key(&made.key)
+            && owned.iter().any(|owned| {
+                let is_in = match &owned.part {
+                    Part::File { .. } => false,
+                    Part::Section { .. } => made.key.is_empty(),
+
+                    Part::Entry { key, .. } => {
+                        key.len() > made.key.len() && key.starts_with(&made.key)
+                    }
+
+                    Part::Item { key, .. } => key.starts_with(&made.key),
+                };
+
+                is_in && owned.part.path() == made.path
+            })
+    })
+}
+
+/// Whether everything that a setup lets a target do is there once, and has a part of that setup.
+fn is_of(owned: &[Owned], able: &[Able]) -> bool {
+    let setups: HashSet<_> = owned.iter().map(|one| (&one.target, &one.source)).collect();
+    let mut seen = HashSet::new();
+
+    able.iter().all(|Able { target, source, ability }| {
+        setups.contains(&(target, source))
+            && seen.insert((target, source, ability.kind, &ability.name))
+    })
+}
+
 impl Record {
     fn new(root: &str) -> io::Result<Self> {
         let mut salt = [0; SALT_BYTES];
@@ -317,6 +371,7 @@ impl Record {
             salt: checksum(&salt),
             owned: Vec::new(),
             made: BTreeSet::new(),
+            able: Vec::new(),
         })
     }
 
@@ -330,28 +385,10 @@ impl Record {
                 && owned.prints.iter().all(|print| is_checksum(print))
         };
 
-        // It is only there because of what is in it.
-        let is_around = |made: &Made| {
-            is_key(&made.key)
-                && self.owned.iter().any(|owned| {
-                    let is_in = match &owned.part {
-                        Part::File { .. } => false,
-                        Part::Section { .. } => made.key.is_empty(),
-
-                        Part::Entry { key, .. } => {
-                            key.len() > made.key.len() && key.starts_with(&made.key)
-                        }
-
-                        Part::Item { key, .. } => key.starts_with(&made.key),
-                    };
-
-                    is_in && owned.part.path() == made.path
-                })
-        };
-
         is_checksum(&self.salt)
             && self.owned.iter().all(is_owned)
-            && self.made.iter().all(is_around)
+            && is_around(&self.owned, &self.made)
+            && is_of(&self.owned, &self.able)
             && is_together(&self.owned)
     }
 }

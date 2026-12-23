@@ -24,6 +24,7 @@ mod numbers;
 mod operations;
 mod ownership;
 mod permissions;
+mod plan;
 mod plugins;
 mod process;
 mod program;
@@ -50,8 +51,11 @@ pub use folders::home;
 pub use generated::{Generated, GeneratedError, RECORD};
 pub use image::{BlockNote, FieldNote, Image, Literal, Mark, Named, Shape};
 pub use keela_target::is_hidden;
-pub use ownership::{Made, Owned, Ownership, OwnershipError, Part, STATE};
+pub use ownership::{Able, Made, Owned, Ownership, OwnershipError, Part, STATE};
 pub use permissions::{Asked, Permissions, real, working_folder};
+pub use plan::{
+    AbilityChange, Action, Change, FileChange, Note, Plan, Request as PlanRequest, Wanted, plan,
+};
 pub use plugins::{Plugin, PluginError};
 pub use program::{MEMORY, Options, ProgramError, Usage, config, execute, run, run_module};
 pub use rendered::{Rendered, render};
