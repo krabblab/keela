@@ -445,6 +445,12 @@ pub fn write_whole(path: &Path, bytes: &[u8], is_program: bool) -> io::Result<()
 
     let written = written.and_then(|()| fs::rename(&part, path));
 
+    // The new name has to be on the disk, too, where a system can promise that.
+    #[cfg(unix)]
+    if let Some(folder) = path.parent().filter(|_| written.is_ok()) {
+        let _ = File::open(folder).and_then(|folder| folder.sync_all());
+    }
+
     if written.is_err() {
         let _ = fs::remove_file(&part);
     }

@@ -159,6 +159,9 @@ impl Ownership {
             .map_err(|error| failed(&path, error))?
             .ok_or(OwnershipError::Busy)?;
 
+        // A Keela that was stopped while it wrote can leave a part behind, also one with secrets.
+        remove_parts(folder, &path);
+
         let record = match read_up_to(&path, MOST_BYTES) {
             Ok(Some(text)) => read(&text, name).map_err(|wrong| match wrong {
                 Wrong::Version(version) => OwnershipError::Version { path: path.clone(), version },
@@ -453,6 +456,21 @@ fn is_around(owned: &[Owned], made: &BTreeSet<Made>) -> bool {
     }
 
     made.iter().all(|made| around.contains(&(made.path.as_str(), made.key.as_slice())))
+}
+
+/// Removes the incomplete files of one record. Nobody writes one as long as its lock is held.
+fn remove_parts(folder: &Path, record: &Path) {
+    let name = record.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let files = fs::read_dir(folder).into_iter().flatten().flatten();
+
+    for file in files {
+        let file_name = file.file_name().to_string_lossy().into_owned();
+        let rest = file_name.strip_prefix(&name);
+
+        if rest.is_some_and(|rest| rest.starts_with('.') && rest.ends_with(".part")) {
+            let _ = fs::remove_file(file.path());
+        }
+    }
 }
 
 /// The salt for the record of a folder, from a random key that each user has once. So it is the same before

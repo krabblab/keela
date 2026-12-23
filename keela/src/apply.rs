@@ -6,7 +6,7 @@ use keela_host::{Action, apply, printable, read_up_to, working_folder};
 
 use crate::agree;
 use crate::plan::{self, Saved, Wish, Worked};
-use crate::report::Report;
+use crate::report::{Report, count};
 
 /// What somebody agreed to beforehand.
 pub struct Answers {
@@ -44,7 +44,7 @@ pub fn run(file: &Path, wish: Wish, saved: Option<&Path>, answers: &Answers) -> 
 pub fn remove(file: &Path, wish: &Wish, answers: &Answers) -> Report {
     let mut report = Report::new("remove");
 
-    match plan::work_out_removal(file, wish) {
+    match plan::work_out_removal(file, wish, &mut report) {
         Ok(worked) => finish(worked, None, answers, &mut report),
         Err(why) => report.stop(why),
     }
@@ -111,7 +111,9 @@ fn agree(worked: &mut Worked, is_saved: bool, answers: &Answers) -> Result<(), S
 
     let shown = format!("This can run or be reached from now on, with your rights:\n{able}");
 
-    match agree::change(&shown, "Allow all of it?") {
+    let question = format!("Allow {}?", count(able.lines().count(), "thing"));
+
+    match agree::change(&shown, &question) {
         Some(true) => Ok(()),
         Some(false) => Err("nothing was changed, because you did not allow it".to_owned()),
 

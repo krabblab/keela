@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use keela_host::{
-    ApplyError, Ownership, Plan, PlanRequest, Recovered, Wanted, apply, plan, recover,
+    ApplyError, Ownership, Plan, PlanRequest, Recovered, Wanted, apply, checksum, plan, recover,
 };
 
 use serde_json::{Value, json};
@@ -69,6 +69,21 @@ impl Folder {
 
     fn recover(&mut self) -> Result<Option<Recovered>, ApplyError> {
         recover(&self.folder.join("project"), &mut self.ownership)
+    }
+
+    /// The record of this folder, which does not have to be there yet.
+    fn record(&self) -> PathBuf {
+        let state = fs::read_dir(self.folder.join("state")).unwrap();
+        let mut files = state.map(|entry| entry.unwrap().path());
+
+        let lock = files.find(|path| path.file_stem().is_some_and(|name| name.len() == 64));
+
+        lock.unwrap().with_extension("json")
+    }
+
+    /// The checksum by which a copy knows its record.
+    fn printed(&self) -> String {
+        checksum(&fs::read(self.record()).unwrap())
     }
 
     /// The copies of files that are still there.
@@ -180,16 +195,19 @@ fn a_failure_in_the_middle_puts_everything_back() {
 }
 
 /// Makes the copy that a Keela leaves behind when its machine stops in the middle.
-fn interrupt(folder: &Folder, files: &Value) {
-    let state = fs::read_dir(folder.folder.join("state")).unwrap();
-    let lock = state.map(|entry| entry.unwrap().path());
-    let lock = lock.filter(|path| path.file_stem().is_some_and(|name| name.len() == 64));
-    let lock = lock.last().unwrap();
+fn interrupt(folder: &Folder, after: &str, files: &Value) {
+    let copy = json!({ "after": after, "files": files, "folders": ["d"] });
 
-    let copy = json!({ "after": "0".repeat(64), "files": files, "folders": ["d"] });
-
-    fs::write(lock.with_extension("copy"), copy.to_string()).unwrap();
+    fs::write(folder.record().with_extension("copy"), copy.to_string()).unwrap();
 }
+
+fn kept(path: &str, before: Option<&str>, after: Option<&str>) -> Value {
+    let state = |text: Option<&str>| json!({ "text": text, "mode": null });
+
+    json!({ "path": path, "before": state(before), "after": state(after) })
+}
+
+const NO_RECORD: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 #[test]
 fn an_interrupted_apply_is_found_and_undone() {
@@ -198,17 +216,19 @@ fn an_interrupted_apply_is_found_and_undone() {
     assert_eq!(folder.recover().unwrap(), None);
 
     let files = json!([
-        { "path": "a.md", "before": "Old.", "after": "New.", "mode": null },
-        { "path": "b.md", "before": "Old.", "after": null, "mode": null },
-        { "path": "c.md", "before": "Old.", "after": "New.", "mode": null },
-        { "path": "d/e.md", "before": null, "after": "New.", "mode": null },
+        kept("a.md", Some("Old."), Some("New.")),
+        kept("b.md", Some("Old."), None),
+        kept("c.md", Some("Old."), Some("New.")),
+        kept("d/e.md", None, Some("New.")),
     ]);
 
-    // The first two and the last one were done.
+    // The first two and the last one were done, and another one was being written.
     folder.write("a.md", "New.");
     folder.write("c.md", "Old.");
+    folder.write("c.md.keela-part", "s3cret");
     folder.write("d/e.md", "New.");
-    interrupt(&folder, &files);
+    folder.write("d/e.md.keela-part", "s3cret");
+    interrupt(&folder, NO_RECORD, &files);
 
     assert!(folder.ownership.is_interrupted());
 
@@ -224,12 +244,13 @@ fn an_interrupted_apply_is_found_and_undone() {
         assert_eq!(folder.read(path).unwrap(), "Old.");
     }
 
+    assert_eq!(folder.read("c.md.keela-part"), None, "it can have a secret");
     assert!(!folder.path("d").exists());
     assert_eq!(folder.copies(), [] as [PathBuf; 0]);
 
     // What somebody wrote since then stays, and so does the copy.
     folder.write("a.md", "Newer.");
-    interrupt(&folder, &files);
+    interrupt(&folder, NO_RECORD, &files);
 
     let error = folder.recover().unwrap_err().to_string();
 
@@ -238,8 +259,135 @@ fn an_interrupted_apply_is_found_and_undone() {
     assert_eq!(folder.copies().len(), 1);
 
     // A copy is only a file, and can lead nowhere else.
-    interrupt(&folder, &json!([{ "path": "../a", "before": "x", "after": null, "mode": null }]));
+    interrupt(&folder, NO_RECORD, &json!([kept("../a", Some("x"), None)]));
 
     assert!(folder.recover().unwrap_err().to_string().contains("damaged"));
     assert!(!folder.folder.join("a").exists());
+}
+
+#[test]
+fn an_apply_that_only_kept_its_copy_is_completed() {
+    let mut folder = Folder::new("complete");
+    let outputs = json!([file("a.md", "One."), file("b.md", "Two."), file("c.md", "Three.")]);
+    let plan = folder.plan(outputs);
+
+    folder.apply(plan).unwrap();
+
+    // The record says so already, and the disk lost two of the files. One of them is somebody's now.
+    fs::remove_file(folder.path("a.md")).unwrap();
+    folder.write("b.md", "Mine.");
+
+    let after = folder.printed();
+
+    interrupt(
+        &folder,
+        &after,
+        &json!([
+            kept("a.md", None, Some("One.")),
+            kept("b.md", None, Some("Two.")),
+            kept("c.md", None, Some("Three.")),
+        ]),
+    );
+
+    assert_eq!(folder.recover().unwrap(), Some(Recovered::Finished));
+    assert_eq!(folder.read("a.md").unwrap(), "One.");
+    assert_eq!(folder.read("b.md").unwrap(), "Mine.");
+    assert_eq!(folder.read("c.md").unwrap(), "Three.");
+    assert_eq!(folder.copies(), [] as [PathBuf; 0]);
+}
+
+#[test]
+fn an_incomplete_copy_does_not_stay() {
+    let folder = Folder::new("part");
+    let (state, project) = (folder.folder.join("other"), folder.folder.join("project"));
+
+    drop(Ownership::open_in(&state, &project).unwrap());
+
+    let name = folder.record().file_stem().unwrap().to_str().unwrap().to_owned();
+    let part = state.join(format!("{name}.123.part"));
+    let other = state.join(format!("{}.123.part", "f".repeat(64)));
+
+    fs::write(&part, "s3cret").unwrap();
+    fs::write(&other, "Of another folder.").unwrap();
+
+    let _again = Ownership::open_in(&state, &project).unwrap();
+
+    assert!(!part.exists());
+    assert!(other.exists(), "another Keela can be writing it now");
+}
+
+#[test]
+fn an_edit_during_the_apply_is_not_lost() {
+    let mut folder = Folder::new("race");
+
+    // Enough of them that the last one is far away when the first one is there.
+    let names: Vec<_> = (0..300).map(|number| format!("{number:03}.json")).collect();
+
+    for name in &names {
+        folder.write(name, "{}");
+    }
+
+    let plan = folder.plan(names.iter().map(|name| token(name)).collect());
+    let (first, last) = (folder.path(&names[0]), folder.path(&names[299]));
+
+    let somebody = std::thread::spawn(move || {
+        while fs::read_to_string(&first).unwrap() == "{}" {
+            std::hint::spin_loop();
+        }
+
+        fs::write(last, "{ \"mine\": 1 }").unwrap();
+    });
+
+    let error = folder.apply(plan).unwrap_err();
+
+    somebody.join().unwrap();
+
+    assert!(error.to_string().contains("somebody else changed it just now"), "{error}");
+    assert_eq!(folder.read(&names[0]).unwrap(), "{}");
+    assert_eq!(folder.read(&names[298]).unwrap(), "{}");
+    assert_eq!(folder.read(&names[299]).unwrap(), "{ \"mine\": 1 }");
+    assert_eq!(folder.copies(), [] as [PathBuf; 0]);
+}
+
+#[test]
+fn a_folder_goes_also_when_its_file_is_gone_already() {
+    let mut folder = Folder::new("empty");
+    let plan = folder.plan(json!([file("a/b/c.md", "One.")]));
+
+    folder.apply(plan).unwrap();
+    fs::remove_file(folder.path("a/b/c.md")).unwrap();
+
+    let plan = folder.plan(json!([]));
+
+    assert!(plan.files.is_empty());
+
+    folder.apply(plan).unwrap();
+
+    assert!(!folder.path("a").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_of_keela_is_closed_when_it_gets_a_secret() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut folder = Folder::new("closed");
+
+    let entry = |value: Value| {
+        json!([{ "entry": {
+            "path": "a.json", "format": "json", "key": ["token"], "value": value
+        } }])
+    };
+
+    let plan = folder.plan(entry(json!({ "text": "x" })));
+
+    folder.apply(plan).unwrap();
+
+    let plan = folder.plan(entry(json!({ "secret": [{ "secret": "TOKEN" }] })));
+
+    folder.apply(plan).unwrap();
+
+    let mode = fs::metadata(folder.path("a.json")).unwrap().permissions().mode();
+
+    assert_eq!(mode & 0o077, 0, "{mode:o}");
 }

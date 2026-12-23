@@ -8,8 +8,8 @@ use anstyle::{AnsiColor, Style};
 use keela_compiler::Setup;
 
 use keela_host::{
-    AbilityChange, Action, Change, Note, Ownership, Part, Plan, PlanRequest, Recovered, Wanted,
-    checksum, home, plan, print_text, printable, read_up_to, recover, working_folder, write_whole,
+    AbilityChange, Action, Change, Note, Ownership, Part, Plan, PlanRequest, Wanted, checksum,
+    home, plan, print_text, printable, read_up_to, real, recover, working_folder, write_whole,
 };
 
 use keela_target::{Description, Scope, abilities};
@@ -45,8 +45,6 @@ pub struct Worked {
     pub file: Option<PathBuf>,
     /// Nobody else can change anything as long as this is here.
     pub ownership: Ownership,
-    /// What became of an earlier change that ended in the middle.
-    pub recovered: Option<Recovered>,
     pub is_done: bool,
     /// Whether somebody saw it already, with a question below.
     pub is_shown: bool,
@@ -141,6 +139,9 @@ impl Worked {
 
 /// Works out a plan, or says in the report why there is none.
 pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked> {
+    // First, because an earlier change can be put back although the setup has mistakes.
+    let place = place_of(file, wish, report);
+
     let project = check::open(file, report)?;
     let checked = check::looked_at(file, &project, report)?;
     let chosen = check::chosen(wish.target.as_deref(), &project, report).ok()?;
@@ -148,7 +149,7 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
 
     report.omitted = omitted;
 
-    let worked = place_of(file, wish.is_home).and_then(|place| {
+    let worked = place.and_then(|place| {
         let targets = targets_of(file, &place, &project, &setup, chosen)?;
         let mut wanted = Vec::new();
         let mut plugins = BTreeMap::new();
@@ -175,8 +176,8 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
 }
 
 /// Works out how a setup goes away. Its file is not read, so it can be broken or gone.
-pub fn work_out_removal(file: &Path, wish: &Wish) -> Result<Worked, String> {
-    let place = place_of(file, wish.is_home)?;
+pub fn work_out_removal(file: &Path, wish: &Wish, report: &mut Report) -> Result<Worked, String> {
+    let place = place_of(file, wish, report)?;
 
     if place.is_here(wish.target.as_deref()) {
         return compare(place, wish, String::new(), BTreeMap::new(), &[]);
@@ -196,11 +197,12 @@ pub fn work_out_removal(file: &Path, wish: &Wish) -> Result<Worked, String> {
 /// Where a setup goes, with what Keela knows about that place.
 struct Placed {
     root: PathBuf,
-    /// The whole path of the setup, by which the record knows it.
+    /// The whole path of the setup without a link, by which the record knows it.
     source: String,
+    /// The path as somebody gave it, but from the root of the disk.
+    setup: String,
     section: String,
     ownership: Ownership,
-    recovered: Option<Recovered>,
 }
 
 impl Placed {
@@ -208,38 +210,57 @@ impl Placed {
         let is_of = |one: &str| target.is_none_or(|target| target == one);
         let mut owned = self.ownership.owned().iter();
 
-        owned.any(|owned| owned.source == self.source && is_of(&owned.target))
+        owned.any(|owned| {
+            let mut targets = owned.shared_with.iter().chain([&owned.target]);
+
+            owned.source == self.source && targets.any(|target| is_of(target))
+        })
     }
 }
 
-fn place_of(file: &Path, is_home: bool) -> Result<Placed, String> {
+fn place_of(file: &Path, wish: &Wish, report: &mut Report) -> Result<Placed, String> {
     let shown = printable(&file.display().to_string());
 
-    let root = if is_home {
+    let root = if wish.is_home {
         home().ok_or("nothing says where your home folder is. Set `HOME`")?
     } else {
         working_folder().map_err(|error| format!("cannot use this folder: {error}"))?
     };
 
     // The record knows a setup by its file, whichever way leads to it, also when it is gone.
-    let real = file.canonicalize().or_else(|_| {
-        let whole = std::path::absolute(file)?;
-        let name = whole.file_name().unwrap_or_default();
+    let whole = std::path::absolute(file);
+    let real = whole.as_ref().ok().and_then(|whole| real(whole).ok());
 
-        whole.parent().unwrap_or(&whole).canonicalize().map(|folder| folder.join(name))
-    });
+    let (Ok(whole), Some(real)) = (whole, real) else {
+        return Err(format!("cannot say where {shown} is"));
+    };
 
-    let real = real.map_err(|error| format!("cannot find {shown}: {error}"))?;
-    let source = real.to_str().ok_or_else(|| format!("{shown} has a path that is no text"))?;
+    let text = |path: &Path| {
+        let text = path.to_str().map(str::to_owned);
+
+        text.ok_or_else(|| format!("{shown} has a path that is no text"))
+    };
 
     let section = file.file_stem().and_then(|stem| stem.to_str());
     let section = section.ok_or_else(|| format!("{shown} has a name that is no text"))?;
 
+    let mut ownership = Ownership::open(&root).map_err(|error| error.to_string())?;
+
+    if wish.is_change {
+        report.recovered = recover(&root, &mut ownership).map_err(|error| error.to_string())?;
+    } else if ownership.is_interrupted() {
+        return Err(
+            "an earlier change ended in the middle. `keela apply` and `keela remove` put its \
+                    files back before they do anything else"
+                .to_owned(),
+        );
+    }
+
     Ok(Placed {
-        source: source.to_owned(),
+        source: text(&real)?,
+        setup: text(&whole)?,
         section: section.to_owned(),
-        ownership: Ownership::open(&root).map_err(|error| error.to_string())?,
-        recovered: None,
+        ownership,
         root,
     })
 }
@@ -284,19 +305,7 @@ fn compare(
     plugins: BTreeMap<String, String>,
     wanted: &[Wanted],
 ) -> Result<Worked, String> {
-    let Placed { root, source, section, mut ownership, mut recovered } = place;
-
-    if ownership.is_interrupted() {
-        if !wish.is_change {
-            return Err(
-                "an earlier change ended in the middle. `keela apply` puts its files back \
-                        before it does anything else"
-                    .to_owned(),
-            );
-        }
-
-        recovered = recover(&root, &mut ownership).map_err(|error| error.to_string())?;
-    }
+    let Placed { root, source, setup, section, ownership } = place;
 
     let request = PlanRequest {
         root: &root,
@@ -329,7 +338,7 @@ fn compare(
         plan: VERSION,
         keela: env!("CARGO_PKG_VERSION").to_owned(),
         root: root.display().to_string(),
-        setup: source,
+        setup,
         target: wish.target.clone(),
         home: wish.is_home,
         source: sum,
@@ -340,16 +349,7 @@ fn compare(
         missing: plan.missing.clone(),
     };
 
-    Ok(Worked {
-        plan,
-        root,
-        saved,
-        file: None,
-        ownership,
-        recovered,
-        is_done: false,
-        is_shown: false,
-    })
+    Ok(Worked { plan, root, saved, file: None, ownership, is_done: false, is_shown: false })
 }
 
 /// The checksum of every file of a project, with their names.
@@ -411,9 +411,52 @@ impl Line {
 
         let style = color.on_default();
         let Self { action, what, more } = self;
+        let (what, more) = (brief(what), brief(more));
 
         format!("  {style}{mark} {:<6}{style:#}  {what}{DIM}{more}{DIM:#}", word(*action))
     }
+}
+
+/// A text that cannot push the others away: it says how many blanks are in a row, and how much of it is
+/// left out. The plan as JSON has all of it.
+pub fn brief(text: &str) -> String {
+    const MOST_BLANKS: usize = 2;
+    const MOST: usize = 400;
+    const END: usize = 100;
+
+    // One of them is a letter of Braille without a dot.
+    let is_blank = |letter: char| letter.is_whitespace() || letter == '\u{2800}';
+    let mut short = String::new();
+    let mut rest = text;
+
+    while let Some(start) = rest.find(is_blank) {
+        let blanks = &rest[start..];
+        let end = blanks.find(|letter| !is_blank(letter)).unwrap_or(blanks.len());
+        let number = blanks[..end].chars().count();
+
+        short.push_str(&rest[..start]);
+
+        if number > MOST_BLANKS {
+            let _ = write!(short, " [{number} blanks] ");
+        } else {
+            short.push_str(&blanks[..end]);
+        }
+
+        rest = &blanks[end..];
+    }
+
+    short.push_str(rest);
+
+    let letters: Vec<char> = short.chars().collect();
+
+    if letters.len() <= MOST {
+        return short;
+    }
+
+    let start: String = letters[..MOST - END].iter().collect();
+    let end: String = letters[letters.len() - END..].iter().collect();
+
+    format!("{start} [{} more letters, see `--json`] {end}", letters.len() - MOST)
 }
 
 pub fn word(action: Action) -> &'static str {
@@ -474,19 +517,6 @@ pub fn place(part: &Part) -> String {
 pub fn text(worked: &Worked) -> String {
     let Worked { plan, root, .. } = worked;
     let mut text = String::new();
-
-    if let Some(recovered) = &worked.recovered {
-        let _ = writeln!(
-            text,
-            "{}",
-            match recovered {
-                Recovered::Finished =>
-                    "An earlier change had ended just before its end, and is complete.",
-                Recovered::Restored(_) =>
-                    "An earlier change had ended in the middle, so its files were put back first.",
-            }
-        );
-    }
 
     if worked.is_shown {
         return text;

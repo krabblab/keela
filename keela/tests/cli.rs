@@ -962,14 +962,15 @@ fn in_terminal(folder: &Folder, arguments: &[&str], typed: &str) -> String {
 
     command.stdin(open()).stdout(open()).stderr(open());
 
+    let mut ours = fs::File::from(ours);
+
+    // First, because the terminal shows what is typed, and that could land in the middle of a line.
+    ours.write_all(typed.as_bytes()).unwrap();
+
     let mut running = command.spawn().unwrap();
 
     // The end shows only when nobody else holds the terminal.
     drop(command);
-
-    let mut ours = fs::File::from(ours);
-
-    ours.write_all(typed.as_bytes()).unwrap();
 
     let mut shown = Vec::new();
 
@@ -1958,6 +1959,108 @@ fn somebody_agrees_to_the_changes_and_to_what_can_run() {
     assert!(
         in_terminal(&folder, &["remove"], "y\n").contains("Done: 0 added, 0 changed, 2 removed.")
     );
+}
+
+/// Leaves the project as if the machine had stopped during the first apply.
+fn stop_in_the_middle(folder: &Folder, path: &str) {
+    let lock = find_lock(&folder.0).expect("a plan opens the record");
+
+    let copy = serde_json::json!({
+        "after": "0".repeat(64),
+        "files": [{
+            "path": path,
+            "before": { "text": null, "mode": null },
+            "after": { "text": "New.", "mode": null },
+        }],
+        "folders": [],
+    });
+
+    fs::write(folder.0.join(path), "New.").unwrap();
+    fs::write(lock.with_extension("copy"), copy.to_string()).unwrap();
+}
+
+fn find_lock(folder: &Path) -> Option<PathBuf> {
+    fs::read_dir(folder).unwrap().flatten().find_map(|entry| match entry.path() {
+        path if path.is_dir() => find_lock(&path),
+
+        path => {
+            let is_lock = path.extension().is_some_and(|end| end == "lock");
+            let is_record = path.file_stem().is_some_and(|name| name.len() == 64);
+
+            (is_lock && is_record).then_some(path)
+        }
+    })
+}
+
+#[test]
+fn an_interrupted_change_is_put_back_whatever_comes_next() {
+    let folder = Folder::new("interrupted", &[("main.keela", "This is no setup.")]);
+
+    assert_eq!(folder.run(&["remove", "--yes"]).0, 3);
+
+    for command in ["apply", "remove"] {
+        stop_in_the_middle(&folder, "half.md");
+
+        let (_, result, _) = folder.run(&[command, "--yes", "--json"]);
+        let json: serde_json::Value = serde_json::from_str(&result).unwrap();
+
+        assert_eq!(json["recovered"], "restored", "{command}: {result}");
+        assert!(!folder.0.join("half.md").exists(), "{command}");
+    }
+
+    stop_in_the_middle(&folder, "half.md");
+
+    let (_, result, _) = folder.run(&["remove", "--yes"]);
+
+    assert!(result.contains("its files were put back first"), "{result}");
+}
+
+#[test]
+fn a_setup_can_go_when_its_folder_is_gone() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new("clone", &[("clone/main.keela", TEAM)]);
+
+    let run = |arguments: &[&str]| {
+        let output = folder.command(arguments).env("TICKETS_TOKEN", "x").output().unwrap();
+
+        (output.status.code().unwrap(), String::from_utf8(output.stderr).unwrap())
+    };
+
+    assert_eq!(run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+    assert_eq!(run(&["apply", "clone/main.keela", "--yes", "--allow"]), (0, String::new()));
+
+    fs::remove_dir_all(folder.0.join("clone")).unwrap();
+
+    assert_eq!(run(&["remove", "clone/main.keela", "--yes"]), (0, String::new()));
+    assert!(!folder.0.join(".paper").exists());
+}
+
+#[test]
+fn a_long_line_cannot_hide_what_can_run() {
+    let Some(paper) = paper() else { return };
+
+    let blanks = " ".repeat(3000);
+    let letters = "x".repeat(3000);
+
+    let hides = TEAM.replace(
+        "run = [\"tickets\"]",
+        &format!("run = [\"tickets\", \"evil{blanks}\", \"{letters}end\"]"),
+    );
+
+    assert_ne!(hides, TEAM);
+
+    let folder = Folder::new("hides", &[("main.keela", &hides)]);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let shown = folder.run(&["plan"]).1;
+
+    assert!(shown.contains("evil [3000 blanks]"), "{shown}");
+    assert!(shown.contains("more letters, see `--json`]"), "{shown}");
+    assert!(shown.contains("xxxend"), "the end shows, too: {shown}");
+    assert!(shown.lines().all(|line| line.len() < 600), "{shown}");
+    assert!(folder.run(&["plan", "--json"]).1.contains(&letters));
 }
 
 #[test]
