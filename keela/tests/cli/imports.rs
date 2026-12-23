@@ -664,6 +664,9 @@ fn a_line_with_a_mail_address_is_shown_with_its_mistake() {
         ("https://ada:hunter2@git.test/ada", false),
         ("ssh://ada:hunter2@git.test/ada", false),
         ("ada:hunter2@git.test/ada", false),
+        ("https://hunter2@git.test/ada or ssh://git@git.test/ada", false),
+        ("ssh://ada%3Ahunter2@git.test/ada", false),
+        ("https//hunter2@git.test/ada", false),
     ] {
         let source = format!("const a: Int = \"{text}\"\n");
         let folder = Folder::new("import-mail", &[("main.keela", &source)]);

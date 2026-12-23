@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use anstyle::Style;
 
@@ -37,6 +38,10 @@ const TAKE: Take = Take {
 const MOST_SHOWN: usize = 8;
 
 const MOST_NAME_BYTES: usize = 100;
+
+/// How long `fetch` goes on after one that cannot be had. Many servers that say nothing would keep it busy
+/// for hours.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// The files of a project with those of its repositories, as far as they are here. It never fetches any.
 pub struct Local {
@@ -352,12 +357,19 @@ pub fn fetch(file: &Path) -> Report {
 
     let mut wrong: Vec<String> = Vec::new();
 
+    let started = Instant::now();
+
     // One that cannot be had keeps none of the others away.
     match Fetcher::new(file) {
         Err(why) => wrong.push(why),
 
         Ok(fetching) => {
             for repository in &main.repositories {
+                if !wrong.is_empty() && started.elapsed() > PATIENCE {
+                    wrong.push("the others were not tried, because this took too long".to_owned());
+                    break;
+                }
+
                 match fetching.bring(repository) {
                     Ok(one) => imported.push(one),
 
