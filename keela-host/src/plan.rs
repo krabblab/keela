@@ -373,6 +373,13 @@ impl<'w> Planner<'w> {
             return Err("it leads out of the folder, so nothing goes there".to_owned());
         }
 
+        if let Some(name) = self.unclear_name(mine) {
+            return Err(format!(
+                "`{name}` is the name of more than one part there, so nobody can say which one to overwrite. \
+                 Change it back by hand, or take it out of the setup"
+            ));
+        }
+
         let others: Vec<_> = others.iter().filter(|other| other.part.path() == path).collect();
 
         let (text, is_executable) = match read_in(&self.folder, path)? {
@@ -402,6 +409,19 @@ impl<'w> Planner<'w> {
         for owned in &gone {
             if self.remove(&mut file, owned)? {
                 self.change(Action::Remove, &owned.target, &owned.part, BTreeSet::new());
+                continue;
+            }
+
+            let is_left = self.dropped.iter().any(|left| left.part == owned.part);
+            let is_over = |output: &Output| is_in_the_way(&owned.part, &self.part_of(output));
+
+            if is_left && wanted.iter().any(|(_, output)| is_over(output)) {
+                let name = owned.part.name();
+
+                return Err(format!(
+                    "somebody changed it, and the setup has something new for the same place. Move the edit \
+                     away, or add `--overwrite` with `{name}` to remove it"
+                ));
             }
         }
 
@@ -482,6 +502,27 @@ impl<'w> Planner<'w> {
         }
 
         Ok(())
+    }
+
+    /// A name that somebody wants to overwrite and that two parts have: a dot can also be in a key.
+    fn unclear_name(&self, mine: &[&Owned]) -> Option<String> {
+        let mut parts: BTreeMap<String, &Part> = BTreeMap::new();
+
+        for owned in mine {
+            let name = owned.part.name();
+
+            if !self.overwrite.contains(&name) {
+                continue;
+            }
+
+            if parts.get(&name).is_some_and(|part| **part != owned.part) {
+                return Some(name);
+            }
+
+            parts.insert(name, &owned.part);
+        }
+
+        None
     }
 
     /// Leaves each part with one target, and finds what cannot be there together.

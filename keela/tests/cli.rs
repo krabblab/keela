@@ -2098,6 +2098,13 @@ fn somebody_is_asked_about_each_edit() {
 
     fs::write(folder.0.join("main.keela"), text).unwrap();
 
+    // Whoever agreed to the plan before it was there agreed to no edit, so there is no question about one.
+    let shown = in_terminal(&folder, &["apply", "--yes", "--allow"], "y\ny\n");
+
+    assert!(shown.contains("2 things were changed outside Keela"), "{shown}");
+    assert!(!shown.contains("[y/N]"), "{shown}");
+    assert!(folder.read(".paper/reviewer.md").contains("typos"), "{shown}");
+
     let shown = in_terminal(&folder, &["apply"], "\n\nn\n");
 
     assert_eq!(shown.matches("Overwrite it? [y/N]").count(), 2, "{shown}");

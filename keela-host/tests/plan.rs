@@ -352,6 +352,110 @@ fn what_somebody_changed_stays_until_somebody_overwrites_it() {
 }
 
 #[test]
+fn nothing_new_goes_into_an_edit_that_leaves_the_setup() {
+    let folder = Folder::new("drift-over");
+    let path = ".desk/settings.json";
+    let note = json!({ "section": { "path": path, "text": "Hi." } });
+    let into_file = json!({ "section": { "path": ".desk/a.md", "text": "Hi." } });
+
+    for (old, next, name, edited) in [
+        (file("One."), into_file, ".desk/a.md", "Mine.".to_owned()),
+        (entry(&["a"], "1"), entry(&["a", "b"], "2"), "a", "{ \"a\": { \"x\": 1 } }".to_owned()),
+        (entry(&["a"], "1"), item(&["a", "b"], "2"), "a", "{ \"a\": { \"x\": 1 } }".to_owned()),
+        (entry(&["a"], "1"), note, "a", "{ \"a\": \"mine\" }".to_owned()),
+    ] {
+        let (place, name) = match name {
+            "a" => (path, format!("{path}:a")),
+            name => (name, name.to_owned()),
+        };
+
+        folder.apply(folder.plan(&[wanted(json!([old]))]));
+        folder.write(place, &edited);
+
+        let next = [wanted(json!([next]))];
+        let plan = folder.plan(&next);
+
+        assert_eq!((plan.conflicts.len(), plan.files.len()), (1, 0), "{next:?}");
+
+        // The conflict says it all, so the edit is not there once more.
+
+        assert_eq!((plan.drift.len(), plan.changes.len()), (0, 0));
+
+        let why = &plan.conflicts[0].why;
+
+        assert!(why.contains("somebody changed it, and the setup has something new"), "{why}");
+        assert!(why.contains(&format!("`--overwrite` with `{name}`")), "{why}");
+
+        folder.apply(folder.plan_over("/team.keela", &next, None, &[&name]));
+
+        assert_eq!(folder.plan(&next).unchanged, 1);
+
+        folder.apply(folder.plan(&[]));
+
+        assert_eq!(folder.read(place), None, "nothing of the edit is left");
+    }
+}
+
+#[test]
+fn a_file_with_something_in_the_way_is_not_an_edit_too() {
+    let folder = Folder::new("drift-conflict");
+
+    let path = ".desk/settings.json";
+
+    folder.apply(folder.plan(&[wanted(json!([file("One."), entry(&["a"], "1")]))]));
+    folder.write(".desk/a.md", "Mine.");
+    folder.write(path, "{ \"a\": \"mine\", \"b\": \"mine\" }");
+
+    let both = json!([file("One."), entry(&["a"], "1"), entry(&["b"], "2")]);
+    let plan = folder.plan(&[wanted(both)]);
+    let edits: Vec<_> = drifts(&plan).into_iter().map(|(name, ..)| name).collect();
+
+    assert_eq!(plan.conflicts.len(), 1);
+    assert_eq!(edits, [".desk/a.md"], "only the file without a conflict");
+}
+
+#[test]
+fn an_item_that_the_setup_has_by_now_is_no_edit_of_another() {
+    let folder = Folder::new("drift-coming");
+    let path = ".desk/settings.json";
+
+    folder.apply(folder.plan(&[wanted(json!([hook("a")]))]));
+    folder.write(path, "{ \"hooks\": { \"stop\": [\"b\"] } }");
+
+    let plan = folder.plan(&[wanted(json!([hook("a"), hook("b")]))]);
+
+    assert_eq!((plan.drift.len(), plan.notes.len()), (0, 1), "{:?}", plan.notes);
+    assert_eq!(changes(&plan), [(Action::Add, path)]);
+}
+
+#[test]
+fn a_name_that_means_two_edits_overwrites_none() {
+    let folder = Folder::new("drift-names");
+    let path = ".desk/settings.json";
+    let setup = [wanted(json!([entry(&["a.b", "c"], "1"), entry(&["a", "b.c"], "1")]))];
+
+    folder.apply(folder.plan(&setup));
+
+    let edited = folder.read(path).unwrap().replacen("\"1\"", "\"mine\"", 1);
+
+    folder.write(path, &edited);
+
+    assert_eq!(folder.plan(&setup).drift.len(), 1);
+
+    // It would take the second one as well, once somebody changes that, too.
+    let name = format!("{path}:a.b.c");
+    let plan = folder.plan_over("/team.keela", &setup, None, &[&name]);
+
+    assert_eq!(plan.files.len(), 0);
+
+    assert!(
+        plan.conflicts[0].why.contains(&format!("`{name}` is the name of more than one part")),
+        "{:?}",
+        plan.conflicts
+    );
+}
+
+#[test]
 fn an_edit_that_says_what_the_setup_has_by_now_is_no_drift() {
     let folder = Folder::new("caught-up");
 
@@ -507,6 +611,7 @@ fn a_place_that_got_a_secret_is_never_shown() {
 #[test]
 fn a_hook_that_somebody_changed_is_not_there_twice() {
     let folder = Folder::new("drift-item");
+
     let path = ".desk/settings.json";
     let setup = [wanted(json!([hook("a"), hook("b")]))];
 
