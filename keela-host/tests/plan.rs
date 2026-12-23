@@ -581,6 +581,24 @@ fn two_targets_can_share_a_part_and_not_a_place() {
 
     assert_eq!(plan.owned, folder.1.borrow().owned());
 
+    // Either of them brings back what is missing, whoever has it in the record.
+    fs::remove_file(folder.0.join("project/DESK.md")).unwrap();
+
+    let plan = folder.plan_of("/team.keela", &both[1..], Some("paper"));
+
+    assert_eq!(changes(&plan), [(Action::Add, "DESK.md")]);
+
+    folder.apply(plan);
+
+    assert!(
+        folder
+            .1
+            .borrow()
+            .owned()
+            .iter()
+            .all(|one| { one.target == "desk" && one.shared_with.contains("paper") })
+    );
+
     // What only the second one still needs stays, and is its own from now on.
     let plan = folder.plan(&both[1..]);
 
@@ -626,6 +644,42 @@ fn a_name_that_cannot_be_used_stops_the_plan() {
         let plan = folder.plan(&[wanted(json!([{ "file": { "path": path, "text": "One." } }]))]);
 
         assert!(plan.conflicts[0].why.contains("Keela wrote .desk/a.md for this setup"), "{path}");
+    }
+}
+
+#[test]
+fn the_same_value_in_another_order_is_shared_too() {
+    let folder = Folder::new("order");
+
+    let item = |names: [&str; 2]| {
+        let value = names.map(|name| json!([name, { "text": name }]));
+
+        json!([{ "item": {
+            "path": ".desk/settings.json", "format": "json", "key": ["m"], "value": { "map": value }
+        } }])
+    };
+
+    let both = [wanted(item(["a", "b"])), for_paper(item(["b", "a"]))];
+
+    folder.apply(folder.plan(&both));
+
+    assert!(folder.1.borrow().owned()[0].shared_with.contains("paper"));
+    assert!(folder.plan_of("/team.keela", &[], Some("desk")).files.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn one_target_cannot_make_a_shared_file_run_for_another() {
+    let folder = Folder::new("shared-bit");
+
+    let script = |is_executable: bool| json!([{ "file": { "path": "a.sh", "text": "x", "is_executable": is_executable } }]);
+
+    folder.apply(folder.plan(&[wanted(script(false)), for_paper(script(false))]));
+
+    for (target, setup) in [("desk", wanted(script(true))), ("paper", for_paper(script(true)))] {
+        let plan = folder.plan_of("/team.keela", &[setup], Some(target));
+
+        assert!(plan.conflicts[0].why.contains("Plan both together"), "{target}");
     }
 }
 
