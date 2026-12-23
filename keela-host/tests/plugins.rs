@@ -5,17 +5,11 @@ use std::time::{Duration, Instant};
 use keela_host::{Plugin, PluginError, examine};
 use keela_target::{Existing, Output, Scope, samples};
 
-/// The plugin of the example, which Cargo builds before the tests.
+/// The plugin of the example.
 fn paper(arguments: &[&str]) -> Plugin {
-    let mut folder = std::env::current_exe().unwrap();
+    let arguments = arguments.iter().map(ToString::to_string).collect();
 
-    // From `target/debug/deps/plugins-...` to `target/debug/examples`.
-    folder.pop();
-    folder.pop();
-
-    let program = folder.join("examples").join(format!("paper{}", std::env::consts::EXE_SUFFIX));
-
-    Plugin::new(program, arguments.iter().map(ToString::to_string).collect())
+    Plugin::new(env!("CARGO_BIN_EXE_keela-paper"), arguments)
 }
 
 fn broken(how: &str) -> Plugin {
