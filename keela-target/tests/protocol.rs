@@ -2,7 +2,7 @@
 
 use keela_target::{
     Answer, Answered, Asked, Description, Existing, Export, Output, Question, Scope, Target,
-    samples, serve, verify, without_one,
+    differences, samples, serve, verify,
 };
 
 use serde_json::{Value, from_str, from_value, json, to_value};
@@ -79,6 +79,9 @@ fn a_description_has_to_make_sense() {
         ("/features/1/field", json!("targets")),
         ("/features/3/of", json!("skill.deny")),
         ("/name", json!("instructions")),
+        ("/name", json!("match")),
+        ("/title", json!("a".repeat(201))),
+        ("/features/1/words/0", json!("")),
         ("/title", json!("a\u{202e}b")),
         ("/reads/0/path", json!("../")),
         ("/options/0/of", json!("robot")),
@@ -340,6 +343,29 @@ fn an_export_is_checked_like_a_setup() {
             json!([]),
         ),
         (json!([agent(json!([field("instructions", json!({ "decimal": "1e9" }))]))]), json!([])),
+        (
+            json!([agent(json!([field("targets", json!({ "list": [{ "text": "paper" }] }))]))]),
+            json!([]),
+        ),
+        (
+            json!([agent(json!([field(
+                "instructions",
+                json!({ "secret": [{ "secret": "KEY" }] })
+            )]))]),
+            json!([]),
+        ),
+        // The target has nothing for a description.
+        (json!([agent(json!([field("description", text())]))]), json!([])),
+        (
+            json!([agent(json!([field(
+                "deny",
+                json!({ "block": { "kind": "deny", "name": "", "fields": [
+                    field("read", json!({ "list": [] })),
+                    field("read", json!({ "list": [text()] })),
+                ] } })
+            )]))]),
+            json!([]),
+        ),
         (json!([]), json!([{ "what": "a\u{1b}", "why": "b" }])),
     ] {
         let export: Export = from_value(json!({ "blocks": blocks, "left": left })).unwrap();
@@ -364,13 +390,101 @@ fn many_entries_are_checked_quickly() {
 }
 
 #[test]
-fn each_thing_is_left_out_once() {
-    let target = description();
-    let [_, whole] = samples(&target);
-    let without: Vec<_> = without_one(&target).collect();
+fn each_thing_makes_a_difference_once() {
+    let hooks = |events: &[&str]| -> Description {
+        let feature = |of: &str, field: &str| json!({ "of": of, "field": field });
 
-    // `mcp.run` stays, because no server is without it.
+        from_value(json!({
+            "name": "desk", "title": "Desk", "version": "1", "options": [],
+            "features": [
+                feature("agent", "hooks"),
+                { "of": "hook", "field": "on", "words": events },
+                feature("hook", "run"),
+                feature("hook", "tools"),
+            ],
+            "places": [{ "scope": "home", "path": ".desk/" }],
+        }))
+        .unwrap()
+    };
 
-    assert_eq!(without.len(), target.features.len() + target.options.len() - 1);
-    assert!(without.iter().all(|(_, blocks)| *blocks != whole));
+    // The events of the second one are in the order of the handbook. The third has no other event that
+    // could choose tools.
+    for (target, skipped) in [
+        (description(), 0),
+        (hooks(&["start", "prompt", "before_tool", "after_tool"]), 0),
+        (hooks(&["start", "before_tool"]), 1),
+    ] {
+        let [_, whole] = samples(&target);
+        let all: Vec<_> = differences(&target).collect();
+
+        assert_eq!(all.len(), target.features.len() + target.options.len() - skipped);
+
+        for (name, blocks) in all {
+            assert_ne!(blocks, whole, "{name}");
+            assert_eq!(verify(&blocks, std::slice::from_ref(&target)).mistakes, [], "{name}");
+        }
+    }
+}
+
+/// Everything else is compared with these, so a broken plugin could make that take very long.
+#[test]
+fn a_description_has_a_size_that_somebody_could_have_written() {
+    let whole = to_value(description()).unwrap();
+
+    let many = |value: Value| Value::Array(vec![value; 201]);
+
+    for (path, value) in [
+        ("/features", many(whole["features"][0].clone())),
+        ("/options", many(whole["options"][0].clone())),
+        ("/places", many(whole["places"][0].clone())),
+        ("/reads", many(whole["reads"][0].clone())),
+        ("/features/1/words", many(json!("read"))),
+        ("/options/0/takes/choice", many(json!("red"))),
+    ] {
+        let mut changed = whole.clone();
+
+        *changed.pointer_mut(path).unwrap() = value;
+
+        let mistakes = from_value::<Description>(changed).unwrap().mistakes();
+
+        assert_eq!(mistakes.len(), 1);
+        assert!(mistakes[0].ends_with("and 200 is the most"), "{mistakes:?}");
+    }
+}
+
+/// A broken export must not fill the memory with errors that repeat its longest text.
+#[test]
+fn the_errors_of_an_export_stay_short() {
+    let long = "a".repeat(1_000_000);
+
+    let field = |name: &str, value: Value| json!({ "name": name, "value": value });
+    let cannot = json!({ "list": vec![json!({ "usd": "1" }); 10_000] });
+    let words: Vec<_> = (0..10_000).map(|index| json!({ "text": format!("w{index}") })).collect();
+
+    for (name, tools) in
+        [(long.as_str(), cannot.clone()), ("a", cannot), ("a", json!({ "list": words }))]
+    {
+        let block = json!({ "kind": "agent", "name": name, "fields": [field("tools", tools)] });
+        let export = from_value(json!({ "blocks": [block], "left": [] })).unwrap();
+        let mistakes = description().mistakes_in_export(&export);
+
+        assert!((1..=20).contains(&mistakes.len()), "{}", mistakes.len());
+        assert!(mistakes.concat().len() < 10_000);
+    }
+}
+
+#[test]
+fn an_export_can_have_everything_that_a_target_has() {
+    let desk: Description = from_str(include_str!("targets/desk.json")).unwrap();
+
+    let [_, mut blocks] = samples(&desk);
+
+    // A plugin does not say where its blocks go, and it finds values and not secrets.
+    for block in &mut blocks {
+        block.fields.retain(|field| field.name != "targets");
+    }
+
+    let export = Export { blocks, left: Vec::new() };
+
+    assert_eq!(desk.mistakes_in_export(&export), [""; 0]);
 }

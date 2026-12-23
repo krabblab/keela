@@ -33,7 +33,7 @@ fn a_plugin_describes_writes_and_exports() {
     let outputs = plugin.write(&description, Scope::Project, &blocks).unwrap();
     let paths: Vec<_> = outputs.iter().map(Output::path).collect();
 
-    assert_eq!(paths, [".paper/sample.md", ".paper/settings.json"]);
+    assert_eq!(paths, [".paper/sample-agent.md", ".paper/settings.json"]);
 
     // The secret stays a name on the whole way.
 
@@ -94,7 +94,7 @@ fn nothing_is_taken_that_leaves_the_places_of_the_target() {
     let [_, blocks] = samples(&description);
 
     for (how, wanted) in [
-        ("escape", "\".paper/../../sample.md\" is in no place of this target"),
+        ("escape", "\".paper/../../sample-agent.md\" is in no place of this target"),
         ("elsewhere", "\".bashrc\" is in no place of this target"),
     ] {
         let error = broken(how).write(&description, Scope::Home, &blocks).unwrap_err();

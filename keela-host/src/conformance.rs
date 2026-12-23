@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use keela_target::{Block, Description, Existing, PROTOCOL, Scope, samples, verify, without_one};
+use keela_target::{Block, Description, Existing, PROTOCOL, Scope, differences, samples, verify};
 
 use crate::plugins::{Plugin, PluginError};
 
@@ -113,7 +113,8 @@ fn writes(plugin: &Plugin, description: &Description) -> Result<(), String> {
     if has_written { Ok(()) } else { Err("it writes nothing".to_owned()) }
 }
 
-/// Leaves out one thing after another. When nothing changes, a setup with it would do less than it says.
+/// Leaves out or changes one thing after another. When the answer stays the same, a setup would do less
+/// than it says.
 fn uses(plugin: &Plugin, description: &Description) -> Result<(), String> {
     let [_, whole] = samples(description);
 
@@ -128,9 +129,9 @@ fn uses(plugin: &Plugin, description: &Description) -> Result<(), String> {
 
     let all = ask(&whole)?;
 
-    for (name, blocks) in without_one(description) {
+    for (name, blocks) in differences(description) {
         if ask(&blocks)? == all {
-            return Err(format!("`{name}` is in the description, and nothing changes without it"));
+            return Err(format!("`{name}` is in the description, and it makes no difference"));
         }
     }
 

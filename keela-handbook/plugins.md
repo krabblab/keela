@@ -65,13 +65,15 @@ get.
 
 | Field | Holds |
 | --- | --- |
-| `name` | What a setup calls the target: small letters, digits, and `_` |
+| `name` | What a setup calls the target: small letters, digits, and `_`, and no word of the language or name of a field |
 | `title` | What people call it |
 | `version` | The version of the plugin. The same one writes the same for the same setup |
 | `features` | The [fields](language/setups.md) that it has something for, and for some the only `words` it knows. A field that is not here is a mistake in a setup for this target, so list only what works |
-| `options` | Fields that only this target has. Each takes a `bool`, an `int`, a `text`, a `choice`, a `text_list`, or a `text_map` |
+| `options` | Fields that only this target has. Each takes a `bool`, an `int`, a `text`, a `choice`, a `text_list`, or a `text_map`, whose values can hold secrets |
 | `places` | The files and folders that a setup can change, in the folder of a `project` or in the `home` of a person. A folder ends with `/`. Keela writes nowhere else for it |
 | `reads` | What an export needs to see, in the same form. Keep it narrow: the folder of an agent often holds keys and old conversations too |
+
+Each list has at most 200 entries, and each title, version, word, and note is one line of at most 200 characters.
 
 ## Write
 
@@ -192,7 +194,13 @@ Keela has checked the blocks against the description before, so a plugin does no
 }
 ```
 
-`left` lists what no block can say, so that nobody takes a part of a setup for the whole.
+`left` lists what no block can say, so that nobody takes a part of a setup for the whole. Each entry has one line for
+what, and one for why. One block that breaks a rule makes the whole answer fail, so put what does not fit there:
+
+- A name has only plain letters, digits, `-`, and `_`. Two blocks of one kind have different names, also when only
+  large and small letters differ.
+- A block has only fields that the description lists. Leave out `targets`, which Keela adds.
+- A secret can only be a value in `environment`, `headers`, or an option of the target.
 
 ## When Something Is Wrong
 
@@ -227,7 +235,7 @@ and `failure` for each.
 | It refuses a version of the protocol that it does not know | It answers with `speaks` |
 | It answers what is no question with an error | It answers with `failed`, and does not crash |
 | It writes a setup that uses all it has | One setup with every feature and option becomes files in its places |
-| Everything it says it has changes something | Without a feature or an option, the answer is another one |
+| Everything it says it has changes something | Without a feature or an option, the answer is another one. What a block always has, such as `hook.run`, gets another value. For `words`, only the first ones are tried |
 | It writes the same for the same setup | Two answers are equal |
 | It exports what is there, also when it is broken | No files give nothing, and broken ones give an answer |
 | It writes no file itself | The folder is still empty |

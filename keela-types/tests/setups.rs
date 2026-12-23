@@ -69,4 +69,9 @@ fn targets_know_the_same_fields() {
 
     assert_eq!(here.len(), there.len());
     assert_eq!(names(permission_fields()), keela_target::PERMISSION_FIELDS);
+
+    // A setup names its targets, so none can have a name that means something else.
+    let keywords: Vec<_> = keela_syntax::Keyword::ALL.iter().map(|word| word.text()).collect();
+
+    assert_eq!(keywords, keela_target::KEYWORDS);
 }

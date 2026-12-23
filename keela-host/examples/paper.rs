@@ -178,10 +178,14 @@ fn broken(how: &str) -> io::Result<()> {
         "nonsense" => writeln!(answer, "hello"),
 
         "escape" => {
-            write!(answer, "{}", sound.replace(".paper/sample.md", ".paper/../../sample.md"))
+            write!(
+                answer,
+                "{}",
+                sound.replace(".paper/sample-agent.md", ".paper/../../sample-agent.md")
+            )
         }
 
-        "elsewhere" => write!(answer, "{}", sound.replace(".paper/sample.md", ".bashrc")),
+        "elsewhere" => write!(answer, "{}", sound.replace(".paper/sample-agent.md", ".bashrc")),
         "unknown" => write!(answer, "{}", sound.replace(r#"{"file":{"#, r#"{"file":{"mode":511,"#)),
 
         "random" => {

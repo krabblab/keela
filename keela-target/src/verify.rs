@@ -56,6 +56,19 @@ pub fn verify(blocks: &[Block], targets: &[Description]) -> Verified {
     verifier.found
 }
 
+/// Compares every block with one target, whether it names it or not, and stops at this many mistakes.
+pub(crate) fn verify_all_for(blocks: &[Block], target: &Description, most: usize) -> Vec<Finding> {
+    let mut verifier =
+        Verifier { targets: std::slice::from_ref(target), most: Some(most), ..Verifier::default() };
+
+    for block in blocks {
+        verifier.look(block);
+        verifier.compare(block, target);
+    }
+
+    verifier.found.mistakes
+}
+
 /// The targets that a block names. What is inside of it goes to the same ones.
 pub fn targets_of(block: &Block) -> Vec<&str> {
     block.words("targets").collect()
@@ -64,6 +77,7 @@ pub fn targets_of(block: &Block) -> Vec<&str> {
 #[derive(Default)]
 struct Verifier<'b> {
     targets: &'b [Description],
+    most: Option<usize>,
     /// The first block of each kind and name, in small letters, because some systems see one file.
     named: HashMap<(&'b str, String), &'b Block>,
     told: HashSet<(Place, String)>,
@@ -73,6 +87,10 @@ struct Verifier<'b> {
 
 impl<'b> Verifier<'b> {
     fn report(&mut self, place: Place, message: String, help: impl Into<String>) {
+        if self.most.is_some_and(|most| self.found.mistakes.len() >= most) {
+            return;
+        }
+
         if self.told.insert((place, message.clone())) {
             self.found.mistakes.push(Finding { place, message, help: help.into() });
         }
@@ -446,7 +464,7 @@ fn is_permission(kind: &str) -> bool {
 }
 
 /// Whether a block means nothing without this field.
-fn is_needed(kind: &str, field: &str) -> bool {
+pub(crate) fn is_needed(kind: &str, field: &str) -> bool {
     matches!(
         (kind, field),
         ("hook", "on" | "run") | ("mcp", "run" | "url") | ("skill", "description" | "instructions")

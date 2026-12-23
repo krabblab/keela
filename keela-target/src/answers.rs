@@ -6,7 +6,7 @@ use crate::describe::{Description, OptionType};
 use crate::names::{Together, is_hidden, is_inside, is_name, is_variable};
 use crate::protocol::{Export, Format, Location, Output, Scope};
 use crate::setup::{Block, Part, Value};
-use crate::verify::{PERMISSIONS, verify};
+use crate::verify::{PERMISSIONS, verify_all_for};
 
 /// The fields of each kind of block. The checker gives them their types.
 pub const FIELDS: [(&str, &[&str]); 5] = [
@@ -38,17 +38,55 @@ pub const PERMISSION_FIELDS: [&str; 4] = ["read", "write", "run", "connect"];
 /// How many mistakes are told. A broken plugin makes the same one again and again.
 const MOST_TOLD: usize = 20;
 
+/// How many places, features, options, or words a description can have. Real ones have a few dozen, and
+/// everything else is compared with them.
+const MOST_OF_EACH: usize = 200;
+
+/// How many characters a line can have that people read.
+const LONGEST_LINE: usize = 200;
+
+/// The words of the language, which no target can have for a name.
+pub const KEYWORDS: [&str; 27] = [
+    "and", "as", "ask", "break", "const", "continue", "else", "enum", "false", "fn", "for", "if",
+    "in", "match", "none", "not", "or", "parallel", "pub", "record", "return", "to", "true", "use",
+    "var", "while", "with",
+];
+
 impl Description {
     /// What is wrong with it, for whoever writes the plugin.
     pub fn mistakes(&self) -> Vec<String> {
         let mut found = Vec::new();
+
+        let words = self.features.iter().filter_map(|feature| feature.words.as_ref());
+
+        let choices = self.options.iter().filter_map(|option| match &option.takes {
+            OptionType::Choice(choices) => Some(choices),
+            _ => None,
+        });
+
+        for (what, count) in [
+            ("features", self.features.len()),
+            ("options", self.options.len()),
+            ("places", self.places.len()),
+            ("places to read", self.reads.len()),
+            ("words for one feature", words.clone().map(Vec::len).max().unwrap_or_default()),
+            ("choices for one option", choices.clone().map(Vec::len).max().unwrap_or_default()),
+        ] {
+            if count > MOST_OF_EACH {
+                return vec![format!("it has {count} {what}, and {MOST_OF_EACH} is the most")];
+            }
+        }
+
+        if !words.chain(choices).flatten().all(|word| is_line(word)) {
+            found.push("each word and each choice needs one short line".to_owned());
+        }
 
         if !is_word(&self.name) || is_taken(&self.name) {
             found.push(format!("the name {:?} is not free for a target", self.name));
         }
 
         if !is_line(&self.title) || !is_line(&self.version) {
-            found.push("the title and the version need one line each".to_owned());
+            found.push("the title and the version need one short line each".to_owned());
         }
 
         let mut seen = HashSet::new();
@@ -83,7 +121,7 @@ impl Description {
             }
 
             if !is_line(&option.note) {
-                found.push(format!("{what} needs a note of one line"));
+                found.push(format!("{what} needs a note of one short line"));
             }
 
             if matches!(&option.takes, OptionType::Choice(choices) if choices.is_empty()) {
@@ -198,6 +236,10 @@ impl Description {
         let mut found = Vec::new();
 
         for block in &export.blocks {
+            if found.len() >= MOST_TOLD {
+                break;
+            }
+
             if fields_of(&block.kind).is_none() || block.kind.contains('.') {
                 found.push(format!("{:?} is no kind of block", block.kind));
             } else {
@@ -207,13 +249,15 @@ impl Description {
 
         for left in &export.left {
             if !is_line(&left.what) || !is_line(&left.why) {
-                found.push("what is left out needs one line for what, and one for why".to_owned());
+                found.push(
+                    "what is left out needs one short line for what, and one for why".to_owned(),
+                );
             }
         }
 
         // What follows expects blocks that are at least well formed.
         if found.is_empty() {
-            let mistakes = verify(&export.blocks, std::slice::from_ref(self)).mistakes;
+            let mistakes = verify_all_for(&export.blocks, self, MOST_TOLD);
 
             found.extend(mistakes.into_iter().map(|mistake| mistake.message));
         }
@@ -222,13 +266,23 @@ impl Description {
         found
     }
 
+    /// Looks at the form of a block. Its types stay with the checker, which reads what becomes of it.
     fn look_into(&self, block: &Block, deeper: usize, found: &mut Vec<String>) {
-        let mut seen = HashSet::new();
+        let Block { kind, name, .. } = block;
 
         let Some(deeper) = deeper.checked_sub(1) else {
             found.push("blocks are too deep inside of each other".to_owned());
             return;
         };
+
+        // Every other error repeats the name.
+        if !is_name(name) {
+            found.push(format!("a block of the kind {kind:?} has a name that no block can have"));
+            return;
+        }
+
+        let known = fields_of(kind).unwrap_or_default();
+        let mut seen = HashSet::new();
 
         for field in &block.fields {
             if found.len() >= MOST_TOLD {
@@ -236,64 +290,71 @@ impl Description {
             }
 
             if !seen.insert(&field.name) {
-                found.push(format!("{:?} is there twice in {:?}", field.name, block.name));
+                found.push(format!("{:?} is there twice in {name:?}", field.name));
             }
 
-            let is_permission = PERMISSIONS.iter().any(|(name, _)| *name == field.name);
-
-            let known: Vec<_> = if field.name == self.name {
-                self.options_of(&block.kind).map(|option| option.name.as_str()).collect()
-            } else if is_permission {
-                fields_of(&format!("{}.{}", block.kind, field.name)).unwrap_or_default().to_vec()
-            } else {
-                Vec::new()
-            };
-
-            match &field.value {
+            let is_sound = match &field.value {
                 Value::Block(inner) => {
-                    let is_sound = inner.kind == field.name
-                        && inner.name.is_empty()
-                        && inner.fields.iter().all(|field| {
-                            known.contains(&field.name.as_str()) && is_plain(&field.value, deeper)
-                        });
-
-                    if !is_sound {
-                        found
-                            .push(format!("{:?} in {:?} is no such block", field.name, block.name));
-                    }
+                    inner.kind == field.name && self.is_part_of(kind, inner, deeper)
                 }
 
-                _ if fields_of(&block.kind).is_none_or(|known| !known.contains(&&*field.name)) => {
-                    found.push(format!("{:?} has no field {:?}", block.kind, field.name));
+                _ if field.name == "targets" || !known.contains(&&*field.name) => {
+                    found.push(format!("{:?} cannot be in {name:?}", field.name));
+                    continue;
                 }
 
                 Value::List(items) => {
-                    for item in items {
-                        match item {
-                            Value::Block(inner) if inner.kind == kind_in(&field.name) => {
-                                self.look_into(inner, deeper, found);
-                            }
+                    let (blocks, others): (Vec<_>, Vec<_>) =
+                        items.iter().partition(|item| matches!(item, Value::Block(_)));
 
-                            item if is_plain(item, deeper) => {}
-
-                            _ => found.push(format!(
-                                "{:?} in {:?} has a value that does not belong there",
-                                field.name, block.name
-                            )),
+                    for inner in blocks.iter().filter_map(|item| item.as_block()) {
+                        if found.len() >= MOST_TOLD {
+                            return;
                         }
+
+                        self.look_into(inner, deeper, found);
                     }
+
+                    let is_kind = |item: &&Value| {
+                        item.as_block().is_some_and(|inner| inner.kind == kind_in(&field.name))
+                    };
+
+                    blocks.iter().all(is_kind)
+                        && others.iter().all(|item| is_plain(item, deeper) && !has_secret(item))
                 }
 
-                value if measured(value).is_some_and(is_decimal) => {}
+                // Only a server gets secrets.
+                Value::Map(_) if matches!(&*field.name, "environment" | "headers") => {
+                    is_plain(&field.value, deeper)
+                }
 
-                value if is_plain(value, deeper) => {}
+                value if measured(value).is_some_and(is_decimal) => true,
+                value => is_plain(value, deeper) && !has_secret(value),
+            };
 
-                _ => found.push(format!(
-                    "{:?} in {:?} has a value that does not belong there",
-                    field.name, block.name
-                )),
+            if !is_sound {
+                found
+                    .push(format!("{:?} in {name:?} has a value that cannot be there", field.name));
             }
         }
+    }
+
+    /// Whether a block without a name fits into another one: a permission, or what is only for this target.
+    fn is_part_of(&self, kind: &str, inner: &Block, deeper: usize) -> bool {
+        let known: Vec<_> = if inner.kind == self.name {
+            self.options_of(kind).map(|option| option.name.as_str()).collect()
+        } else {
+            fields_of(&format!("{kind}.{}", inner.kind)).unwrap_or_default().to_vec()
+        };
+
+        let mut seen = HashSet::new();
+
+        inner.name.is_empty()
+            && inner.fields.iter().all(|field| {
+                known.contains(&&*field.name)
+                    && seen.insert(&field.name)
+                    && is_plain(&field.value, deeper)
+            })
     }
 }
 
@@ -421,6 +482,15 @@ fn is_decimal(digits: &str) -> bool {
     is_number(whole) && is_number(part) && (whole == "0" || !whole.starts_with('0'))
 }
 
+fn has_secret(value: &Value) -> bool {
+    match value {
+        Value::Secret(_) => true,
+        Value::List(items) => items.iter().any(has_secret),
+        Value::Map(entries) => entries.iter().any(|(_, value)| has_secret(value)),
+        _ => false,
+    }
+}
+
 /// The digits of a value that only blocks have, and no file.
 fn measured(value: &Value) -> Option<&str> {
     match value {
@@ -448,10 +518,11 @@ fn is_word(name: &str) -> bool {
 
 /// Whether something else in a block has this name already.
 fn is_taken(name: &str) -> bool {
-    FIELDS.iter().any(|(kind, fields)| *kind == name || fields.contains(&name))
+    KEYWORDS.contains(&name)
+        || FIELDS.iter().any(|(kind, fields)| *kind == name || fields.contains(&name))
         || PERMISSIONS.iter().any(|(permission, _)| *permission == name)
 }
 
 fn is_line(text: &str) -> bool {
-    !text.trim().is_empty() && !text.contains(is_hidden)
+    !text.trim().is_empty() && !text.contains(is_hidden) && text.chars().nth(LONGEST_LINE).is_none()
 }

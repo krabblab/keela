@@ -1,67 +1,129 @@
 //! Setups that use everything a target says it has, to try a plugin with.
 
-use crate::describe::{Description, OptionType};
+use crate::describe::{Description, Feature, OptionType};
 use crate::setup::{Block, Field, Part, Place, Value};
-use crate::verify::PERMISSIONS;
+use crate::verify::{PERMISSIONS, is_needed};
 
 /// One setup with nothing in it, and one with every field and option of the target.
 pub fn samples(target: &Description) -> [Vec<Block>; 2] {
-    let targets = Value::List(vec![text(&target.name)]);
-
     let whole = |kind: &str| {
-        let mut block = sample(target, kind, "sample");
+        let mut block = sample(target, kind, &format!("sample-{kind}"));
 
-        block.fields.insert(0, field("targets", targets.clone()));
+        block.fields.insert(0, field("targets", Value::List(vec![text(&target.name)])));
         block
     };
 
     let has = |kind: &str| target.features.iter().any(|feature| feature.of == kind);
-    let kinds = ["setup", "agent", "skill", "mcp"].into_iter().filter(|kind| has(kind));
+
+    // Only these name their targets. Everything else gets there inside of them.
+    let kinds = ["setup", "agent"].into_iter().filter(|kind| has(kind));
 
     [Vec::new(), kinds.map(whole).collect()]
 }
 
-/// The whole sample again and again, each time without one feature or option, whose name comes with it.
-/// What a block always has stays.
-pub fn without_one(target: &Description) -> impl Iterator<Item = (String, Vec<Block>)> {
-    let features = target.features.iter().enumerate().filter_map(|(index, feature)| {
-        let name = format!("{}.{}", feature.of, feature.field);
+/// The whole sample again and again, with one difference each, whose name comes with it: a feature or an
+/// option is missing, or has another value when no block is without it.
+pub fn differences(target: &Description) -> impl Iterator<Item = (String, Vec<Block>)> {
+    let [_, whole] = samples(target);
 
-        let is_needed = matches!(
-            name.as_str(),
-            "skill.description"
-                | "skill.instructions"
-                | "hook.on"
-                | "hook.run"
-                | "mcp.run"
-                | "mcp.url"
-        );
+    let features = target.features.iter().enumerate().filter_map(move |(index, feature)| {
+        let Feature { of, field, .. } = feature;
 
-        let mut less = target.clone();
+        let blocks = if is_needed(of, field) {
+            let other = other_event(target);
 
-        less.features.remove(index);
-        (!is_needed).then_some((name, less))
+            if field == "on" && other.is_none() {
+                return None;
+            }
+
+            let mut blocks = whole.clone();
+
+            for block in &mut blocks {
+                change(block, of, field, other.unwrap_or_default());
+            }
+
+            blocks
+        } else {
+            let mut less = target.clone();
+
+            less.features.remove(index);
+
+            let [_, blocks] = samples(&less);
+
+            blocks
+        };
+
+        Some((format!("{of}.{field}"), blocks))
     });
 
     let options = target.options.iter().enumerate().map(|(index, option)| {
         let mut less = target.clone();
 
         less.options.remove(index);
-        (format!("{}.{}.{}", option.of, target.name, option.name), less)
-    });
 
-    features.chain(options).map(|(name, less)| {
         let [_, blocks] = samples(&less);
 
-        (name, blocks)
-    })
+        (format!("{}.{}.{}", option.of, target.name, option.name), blocks)
+    });
+
+    features.chain(options)
+}
+
+/// Gives a field another value in every block of a kind.
+fn change(block: &mut Block, kind: &str, name: &str, event: &str) {
+    let is_kind = block.kind == kind;
+
+    for field in &mut block.fields {
+        match &mut field.value {
+            Value::Text(text) if is_kind && field.name == name => {
+                if name == "on" {
+                    event.clone_into(text);
+                } else {
+                    text.push_str("/other");
+                }
+            }
+
+            Value::List(items) if is_kind && field.name == name => items.push(text("--other")),
+
+            Value::List(items) => {
+                for item in items {
+                    if let Value::Block(inner) = item {
+                        change(inner, kind, name, event);
+                    }
+                }
+            }
+
+            _ => {}
+        }
+    }
+}
+
+/// The events of the target. The ones around a tool come first, because only they can choose tools.
+fn events(target: &Description) -> Vec<&str> {
+    let words = target.feature("hook", "on").and_then(|feature| feature.words.as_deref());
+
+    let mut events: Vec<_> = match words {
+        Some(words) => words.iter().map(String::as_str).collect(),
+        None => vec!["after_tool", "before_tool"],
+    };
+
+    events.sort_by_key(|event| !event.ends_with("_tool"));
+    events
+}
+
+/// Another event that takes the same fields.
+fn other_event(target: &Description) -> Option<&str> {
+    let events = events(target);
+    let is_free = target.feature("hook", "tools").is_none();
+
+    events.get(1).copied().filter(|event| is_free || event.ends_with("_tool"))
 }
 
 fn sample(target: &Description, kind: &str, name: &str) -> Block {
     let mut fields = Vec::new();
 
     for feature in target.features.iter().filter(|feature| feature.of == kind) {
-        if let Some(value) = value(target, kind, &feature.field, feature.words.as_deref()) {
+        if let Some(value) = value(target, (kind, name), &feature.field, feature.words.as_deref()) {
             fields.push(field(&feature.field, value));
         }
     }
@@ -73,7 +135,7 @@ fn sample(target: &Description, kind: &str, name: &str) -> Block {
             .features
             .iter()
             .filter(|feature| feature.of == of)
-            .map(|feature| field(&feature.field, Value::List(vec![text("sample")])))
+            .map(|feature| field(&feature.field, Value::List(vec![text(name)])))
             .collect();
 
         if !inner.is_empty() {
@@ -93,13 +155,22 @@ fn sample(target: &Description, kind: &str, name: &str) -> Block {
     block(kind, name, fields)
 }
 
-fn value(target: &Description, kind: &str, name: &str, words: Option<&[String]>) -> Option<Value> {
-    let listed = |kind: &str| Value::List(vec![Value::Block(sample(target, kind, "inner"))]);
+/// A value for a field. It has the name of its block in it, because a plugin may write equal things
+/// only once.
+fn value(
+    target: &Description,
+    (kind, of): (&str, &str),
+    name: &str,
+    words: Option<&[String]>,
+) -> Option<Value> {
+    let listed =
+        |kind: &str| Value::List(vec![Value::Block(sample(target, kind, &format!("{of}-{kind}")))]);
+
     let has = |field: &str| target.feature("mcp", field).is_some();
     let word = |usual: &str| text(words.and_then(<[String]>::first).map_or(usual, String::as_str));
 
-    let events = target.feature("hook", "on").and_then(|feature| feature.words.as_deref());
-    let event = events.and_then(<[String]>::first).map_or("after_tool", String::as_str);
+    let events = events(target);
+    let event = events.first().copied().unwrap_or("after_tool");
 
     Some(match (kind, name) {
         // Only a hook around a tool can choose one.
@@ -112,8 +183,8 @@ fn value(target: &Description, kind: &str, name: &str, words: Option<&[String]>)
         ("agent" | "setup", "mcp") => {
             let mut servers = Vec::new();
 
-            for (name, field, others) in
-                [("inner", "run", ["url", "headers"]), ("remote", "url", ["run", "environment"])]
+            for (place, field, others) in
+                [("here", "run", ["url", "headers"]), ("elsewhere", "url", ["run", "environment"])]
             {
                 if has(field) {
                     let mut less = target.clone();
@@ -122,7 +193,7 @@ fn value(target: &Description, kind: &str, name: &str, words: Option<&[String]>)
                         feature.of != "mcp" || !others.contains(&feature.field.as_str())
                     });
 
-                    servers.push(Value::Block(sample(&less, "mcp", name)));
+                    servers.push(Value::Block(sample(&less, "mcp", &format!("{of}-{place}"))));
                 }
             }
 
@@ -137,20 +208,20 @@ fn value(target: &Description, kind: &str, name: &str, words: Option<&[String]>)
 
             less.features.retain(|feature| (&*feature.of, &*feature.field) != ("agent", "agents"));
 
-            Value::List(vec![Value::Block(sample(&less, "agent", "helper"))])
+            Value::List(vec![Value::Block(sample(&less, "agent", &format!("{of}-helper")))])
         }
 
         ("setup", "agents") => listed("agent"),
 
         // A server is in one place. By itself it is one that starts here, where the target can do that.
         ("mcp", "url" | "headers") if has("run") => return None,
-        ("mcp", "url") => text("https://example.com/mcp"),
+        ("mcp", "url") => text(&format!("https://example.com/{of}")),
         ("mcp", "headers") => secrets("Authorization", "SAMPLE_KEY"),
-        ("mcp", "run") => Value::List(vec![text("sample-server"), text("--quiet")]),
+        ("mcp", "run") => Value::List(vec![text("sample-server"), text(of)]),
         ("mcp", "environment") => secrets("SAMPLE_TOKEN", "SAMPLE_TOKEN"),
         ("hook", "on") => text(event),
         ("skill", "files") => Value::Map(vec![("notes/more.md".to_owned(), text("More."))]),
-        _ => text("Sample \"text\" with {braces}, \\ and\na second line."),
+        _ => text(&format!("The \"{name}\" of {of} with {{braces}}, \\ and\na second line.")),
     })
 }
 
@@ -161,7 +232,7 @@ fn option_value(takes: &OptionType) -> Value {
         OptionType::Text => text("sample"),
         OptionType::Choice(choices) => text(choices.first().map_or("", String::as_str)),
         OptionType::TextList => Value::List(vec![text("sample")]),
-        OptionType::TextMap => secrets("SAMPLE_OPTION", "SAMPLE_OPTION"),
+        OptionType::TextMap => Value::Map(vec![("sample".to_owned(), text("sample"))]),
     }
 }
 
