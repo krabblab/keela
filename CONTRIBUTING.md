@@ -42,8 +42,10 @@ It needs `cargo install cargo-fuzz --version 0.13.2 --locked`. Move an input tha
 then on.
 
 `make spacing` adds the blank lines the spacing check asks for, and `make help` lists the rest.
-CI runs the checks on Linux, and the tests and builds on Linux, macOS, and Windows, on x86_64
-and aarch64.
+In a pull request, CI checks, tests, and builds on Linux, on x86_64 and aarch64. macOS and Windows
+follow on `main` after each merge, so a pull request never waits for their runners. For a change
+that depends on the platform, start the Main workflow on its branch: a manual run covers all six
+targets. When `main` fails on one of them, fix that before merging more.
 
 ## Branches
 
