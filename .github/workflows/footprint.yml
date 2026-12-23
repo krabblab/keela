@@ -35,32 +35,7 @@ jobs:
             runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
 
-          # Built on Intel, because a program must run where it is measured.
-          - name: macOS x86_64
-            os: macos
-            arch: x86_64
-            runner: macos-15-intel
-            target: x86_64-apple-darwin
-
-          - name: macOS aarch64
-            os: macos
-            arch: aarch64
-            runner: macos-15
-            target: aarch64-apple-darwin
-
-          - name: Windows x86_64
-            os: windows
-            arch: x86_64
-            runner: windows-2025
-            target: x86_64-pc-windows-msvc
-
-          - name: Windows aarch64
-            os: windows
-            arch: aarch64
-            runner: windows-11-arm
-            target: aarch64-pc-windows-msvc
-
-    steps:
+    steps: &steps
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -87,3 +62,43 @@ jobs:
         run: |
           python=$(command -v python || command -v python3)
           "$python" -B keela-scripts/footprint.py
+
+  # These runners can keep a pull request waiting for hours, so they run after each merge, and
+  # for any branch through a manual run of Main.
+  platforms:
+    name: Keela (${{ matrix.target }})
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        include:
+          # Built on Intel, because a program must run where it is measured.
+          - name: macOS x86_64
+            os: macos
+            arch: x86_64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+
+          - name: macOS aarch64
+            os: macos
+            arch: aarch64
+            runner: macos-15
+            target: aarch64-apple-darwin
+
+          - name: Windows x86_64
+            os: windows
+            arch: x86_64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+
+          - name: Windows aarch64
+            os: windows
+            arch: aarch64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+
+    steps: *steps
