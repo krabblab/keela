@@ -198,6 +198,7 @@ impl Checker<'_> {
                 "list_dir" | "listdir" | "readdir" => Some("files.list"),
                 "remove" | "unlink" => Some("files.remove"),
                 "run" | "exec" | "system" | "shell" | "spawn" => Some("commands.run"),
+                "fetch" | "curl" | "request" | "download" => Some("http.get"),
                 _ => None,
             };
 

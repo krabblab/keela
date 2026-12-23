@@ -62,6 +62,8 @@ pub enum Kind {
 pub enum Answer {
     /// A command that ended.
     Finished,
+    /// A host that was asked something.
+    Reply,
 }
 
 /// What a function takes and gives.
@@ -100,23 +102,30 @@ impl Answer {
     pub fn type_name(self) -> &'static str {
         match self {
             Self::Finished => "Finished",
+            Self::Reply => "Reply",
         }
     }
 
     /// Its fields, in the order in which the runtime keeps them.
-    pub fn fields(self) -> &'static [(&'static str, Type)] {
+    pub fn fields(self) -> Vec<(&'static str, Type)> {
         match self {
             Self::Finished => {
-                &[("status", Type::Int), ("output", Type::Text), ("errors", Type::Text)]
+                vec![("status", Type::Int), ("output", Type::Text), ("errors", Type::Text)]
             }
+
+            Self::Reply => vec![
+                ("status", Type::Int),
+                ("headers", Type::map(Type::Text)),
+                ("body", Type::Text),
+            ],
         }
     }
 
     /// The place and the type of a field.
     pub fn field(self, name: &str) -> Option<(usize, Type)> {
-        let index = self.fields().iter().position(|(known, _)| *known == name)?;
+        let mut fields = self.fields().into_iter().enumerate();
 
-        Some((index, self.fields()[index].1.clone()))
+        fields.find(|(_, (known, _))| *known == name).map(|(index, (_, of))| (index, of))
     }
 }
 

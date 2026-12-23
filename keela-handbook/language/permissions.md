@@ -10,6 +10,7 @@ allow {
   read = ["notes", "team.md"]
   write = ["reports"]
   run = ["git"]
+  connect = ["api.example.com"]
 }
 ```
 
@@ -18,6 +19,8 @@ allow {
 | `read` | Read these files, and everything in these folders |
 | `write` | Write and remove these files, and everything in these folders. It does not include `read` |
 | `run` | Run these commands, with whatever it gives to them |
+| `connect` | Ask these hosts over HTTP, and send them whatever it wants |
+| `connect_unverified` | The same, without checking that a host is who it says |
 
 - **Only the main file asks.** An `allow` in a file that it uses gives nothing, so a program shows all it can do
   in one place.
@@ -30,7 +33,9 @@ allow {
 - **A command is a name or a path.** A name is looked for in the folders of `PATH`, and never in the folder where
   the program runs. A path is one with a `/` in it, such as `"./tools/build"`. What the command gets does not
   belong here.
-- **They are found once,** before the program does anything. What it does later cannot make them mean another
+- **A host is written out,** without `https://`, which is what is used. Another port than the usual one stands behind it,
+  as in `"nas.local:5001"`, and is another place. `"http://localhost:3000"` is one without encryption. There is no `*`.
+- **Paths and commands are found once,** before the program does anything. What it does later cannot make them mean another
   place.
 
 A command runs with everything that you can do. It can read files that are not in the list, and use the network.
@@ -141,3 +146,47 @@ fn main() -> Result {
 
 A failure names the command and never its arguments, because they can hold something secret. It does hold the last
 line that the command wrote about its errors.
+
+## HTTP
+
+| Function | Gives |
+| --- | --- |
+| `http.get(address, headers, limit)` | The body of the answer, as a `Result<String>`. It fails when the status is no success |
+| `http.post(address, body, headers, limit)` | The same, after sending a body |
+| `http.send(method, address, body, headers, limit)` | A `Result<Reply>` with the `status`, the `headers`, and the `body`, whatever the status is |
+
+The headers are a map of strings, and the limit is a duration, which is 1 minute when nothing else is said. Both can be
+left out, and so can the body of `http.send`. An empty body is none.
+
+```keela
+allow {
+  connect = ["api.example.com"]
+}
+
+fn main() -> Result {
+  const issues = http.get("https://api.example.com/issues", { "Accept" = "application/json" })?
+  const made = http.send("POST", "https://api.example.com/issues", "\{\}", {}, 10.seconds)?
+
+  print("{issues.length()} {made.status} {made.headers.get("location") else "nowhere"}")
+}
+```
+
+- **The method** is `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, or `OPTIONS`. `GET` and `HEAD` send no body.
+- **A redirect is followed when its host is in the list too,** up to 10 times. Another host gets none of the headers that
+  the program set, except `Accept`, `Accept-Language`, `Content-Type`, and `User-Agent`. Like in a browser, a `POST`
+  becomes a `GET`, unless the status is 307 or 308.
+- **Keela writes some headers itself,** such as `Host` and `Content-Length`. The names in a `Reply` have small letters, and
+  a header that came several times has its values between commas.
+- **The limit is for all of it,** from looking up the host to the last byte, with every redirect.
+- **An answer is text in UTF-8,** and at most 10 MB.
+- **Nothing is sent twice.** A request that fails is not tried again, because it can have arrived.
+- **A proxy is used** for all requests when the environment has one in `ALL_PROXY`, `HTTPS_PROXY`, or `HTTP_PROXY`. The
+  first of them counts, except for the hosts in `NO_PROXY`. It sees which hosts a program asks, and everything that is not
+  encrypted.
+
+The certificate of a host has to be signed by somebody that browsers trust. The list of them comes with Keela, so
+certificates that were added to a computer do not count. `connect_unverified` is for a machine of your own that signs
+its certificate itself. Whoever is between you and that machine can then read and change everything.
+
+A failure names the host and nothing else of the address, and never a header or a body, because each of them can hold
+something secret.

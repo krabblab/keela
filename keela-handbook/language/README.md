@@ -12,7 +12,7 @@ example in it runs as a test: one that must fail shows the exact error.
 | [Types](types.md) | What a value can be, failures, and what is refused | Works |
 | [Files And Projects](modules.md) | How files use each other | Works |
 | [Evaluation](evaluation.md) | What a program does when it runs | Works, except for `ask` |
-| [Permissions](permissions.md) | What a program may do outside of itself, and how it uses files and commands | Works for files and commands |
+| [Permissions](permissions.md) | What a program may do outside of itself, and how it uses files, commands, and HTTP | Works |
 
 `keela check` finds the mistakes that these chapters describe, `keela fmt` lays out a file, and
 `keela run` runs a program. `ask` always gives a failure until the part of the runtime that it needs is there. The examples on declarations, statements, and expressions show how something is

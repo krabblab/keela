@@ -1,5 +1,5 @@
-# Keela sends nothing on its own. The host will be the one place that opens connections, for programs
-# whose owner allowed it, and will say so where it does.
+# Keela sends nothing on its own. `keela-host/src/requests.rs` is the one place that opens
+# connections, for programs whose owner allowed it.
 disallowed-types = [
     { path = "std::net::TcpListener", reason = "Keela opens no connections on its own" },
     { path = "std::net::TcpStream", reason = "Keela opens no connections on its own" },

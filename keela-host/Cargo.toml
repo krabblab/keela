@@ -22,16 +22,20 @@ path = "src/main.rs"
 cap-fs-ext.workspace = true
 cap-std.workspace = true
 rust_decimal.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
+ureq.workspace = true
 wasmtime.workspace = true
 
 [dev-dependencies]
 keela-compiler.workspace = true
 keela-syntax.workspace = true
 keela-types.workspace = true
+rcgen.workspace = true
+rustls = { workspace = true, features = ["aws_lc_rs"] }
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

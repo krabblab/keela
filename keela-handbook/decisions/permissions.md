@@ -19,6 +19,12 @@ short enough to be read.
 - **A command is allowed by its name, and not with its arguments.** Rules for arguments look safe and are not: too many
   commands run others when they are told to. The question says what a command can do instead.
 - **A command runs in a group of its own,** or in a job on Windows, so that everything it started ends with it.
+- **A host is allowed as a whole.** What stands behind it in an address is up to the other side, so a rule about paths would
+  promise more than it holds. No `*` either: whoever can add a host to a domain could then receive what a program sends.
+- **Every redirect is asked again,** by the same rule as the first address. Keela follows them itself for that reason.
+- **Leaving out the check of a certificate is a permission.** It stands in the list that a user agrees to, and not in a
+  call where nobody looks.
+- **The trusted certificates come with Keela.** A program then works the same on every machine, also in an empty container.
 - **An answer is kept for the program, its folder, its list, and where the paths lead.** It does not depend on the rest
   of the source, because changing the source cannot give it more than the list.
 
@@ -43,5 +49,6 @@ short enough to be read.
 ## What Would Reopen This
 
 - Each supported system has a way to keep a command within the list, which needs no rights and no setup.
+- People need hosts whose certificates only their company signs, and `connect_unverified` is no answer to that.
 - Real programs need so many paths that nobody reads the list.
 - A program has to choose a path that only its user knows, such as one that is given to it when it starts.

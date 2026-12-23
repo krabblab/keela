@@ -5,8 +5,10 @@
 
 use std::fmt;
 use std::ops::Neg;
+use std::time::{Duration, Instant};
 
 use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
 
 use crate::decimal;
 use crate::numbers::{decimal_in, hold_number};
@@ -53,6 +55,16 @@ impl Measure {
 }
 
 impl Amount {
+    /// When a duration that begins now is over, unless there is nothing of it.
+    pub fn until(self) -> Option<Instant> {
+        let seconds = self.value.to_f64().filter(|seconds| *seconds > 0.0)?;
+        let time = Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX);
+        let now = Instant::now();
+
+        // Nobody waits for centuries, and more has no place in the clock.
+        Some(now.checked_add(time).unwrap_or(now + Duration::from_secs(1 << 32)))
+    }
+
     pub fn times(self, number: Decimal) -> Outcome<Self> {
         let value = decimal::multiply_to(self.value, number, DIGITS);
 

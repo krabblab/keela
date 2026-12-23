@@ -16,8 +16,8 @@ How the command line of Keela behaves, for people and for the tools that call it
 
 ## Permissions
 
-A program that uses files or commands lists them in its [`allow`](language/permissions.md). Before it runs for the first
-time, `keela run` shows the list and asks:
+A program that uses files, commands, or other hosts lists them in its [`allow`](language/permissions.md). Before it runs
+for the first time, `keela run` shows the list and asks:
 
 ```text
 main.keela wants to

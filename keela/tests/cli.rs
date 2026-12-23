@@ -759,6 +759,29 @@ fn somebody_who_agrees_to_a_command_knows_what_it_can_do() {
     assert!(errors.starts_with("main.keela wants to run `git`"), "{errors}");
 }
 
+#[test]
+fn somebody_who_agrees_to_a_host_sees_how_it_is_reached() {
+    let source = "allow {
+  connect = [\"api.example.com\", \"http://localhost:3000\"]
+  connect_unverified = [\"nas.local\"]
+}
+
+fn main() {}
+";
+
+    let folder = Folder::new("asks-to-connect", &[("main.keela", source)]);
+    let (code, _, errors) = folder.run(&["run"]);
+
+    assert_eq!(code, 3);
+
+    assert!(
+        errors.starts_with(
+            "main.keela wants to connect to `api.example.com`, connect without encryption to `http://localhost:3000`, connect without checking who answers to `nas.local`. "
+        ),
+        "{errors}"
+    );
+}
+
 const ASKS: &str = "allow {
   read = [\"notes\"]
   write = [\"notes\", \"..\"]

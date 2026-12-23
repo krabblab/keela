@@ -45,7 +45,7 @@ allow everything { spend = 1 }
 agent { description = "x" }
 =>
 1:7: `allow` has no name. Write `allow { ... }`
-1:20: there is no permission `spend`. A program can ask for `read`, `write` and `run`
+1:20: there is no permission `spend`. A program can ask for `read`, `write`, `run`, `connect` and `connect_unverified`
 2:1: this agent has no name. Write it as in `agent reviewer { ... }`
 ---
 fn main() -> Int { return 1 }
@@ -618,7 +618,7 @@ allow { }
 5:11: `write` takes a list of paths. Write it as in `write = ["notes"]`
 6:3: there is no permission `wriet`. Did you mean `write`?
 7:3: `read` is there already. Put both lists into one
-8:3: there is no permission `codex`. A program can ask for `read`, `write` and `run`
+8:3: there is no permission `codex`. A program can ask for `read`, `write`, `run`, `connect` and `connect_unverified`
 11:1: this file has an `allow` already. Put everything into one, so that it shows at a glance
 ---
 allow {
@@ -632,6 +632,69 @@ allow {
 allow name { read = ["notes"] }
 =>
 1:7: `allow` has no name. Write `allow { ... }`
+---
+allow { connect = "api.example.com", connect_unverified = [5] }
+=>
+1:19: `connect` takes a list of hosts. Write it as in `connect = ["api.example.com"]`
+1:60: a permission is written out, so that everybody can read it. Write the host itself, as in `"nas.local"`
+---
+allow {
+  connect = [
+    "https://api.example.com/v1",
+    "http://localhost:3000/v1",
+    "*.example.com",
+    "api.example.com/v1",
+    "API.example.com",
+    "me@example.com",
+    "api.example.com:443",
+    "http://localhost:80",
+    "localhost:080",
+    "localhost:",
+    "localhost:99999",
+    "[::1]:8080",
+    "[::g]",
+    "localhost:8080",
+    "http://localhost:443",
+    "a..b",
+    "`x`",
+  ]
+  connect_unverified = ["nas.local:5001", "http://nas.local"]
+}
+=>
+3:5: a host stands here without `https://`, which is what is used anyway. Write `"api.example.com"`
+4:5: a permission is for a whole host, and not for a part of it. Write `"http://localhost:3000"`
+5:5: each host is written out here, without `*`. List the ones that the program needs
+6:5: a permission is for a whole host, and not for a part of it. Write `"api.example.com"`
+7:5: this is no host. Write its name in small letters, with a port when it needs one, as in `"api.example.com"` or `"localhost:8080"`
+8:5: this is no host. Write its name in small letters, with a port when it needs one, as in `"api.example.com"` or `"localhost:8080"`
+9:5: this port is the usual one, so it is left out. Write `"api.example.com"`
+10:5: this port is the usual one, so it is left out. Write `"http://localhost"`
+11:5: this is no host. Write its name in small letters, with a port when it needs one, as in `"api.example.com"` or `"localhost:8080"`
+12:5: this is no host. Write its name in small letters, with a port when it needs one, as in `"api.example.com"` or `"localhost:8080"`
+13:5: this is no host. Write its name in small letters, with a port when it needs one, as in `"api.example.com"` or `"localhost:8080"`
+15:5: this is no host. Write its name in small letters, with a port when it needs one, as in `"api.example.com"` or `"localhost:8080"`
+18:5: this is no host. Write its name in small letters, with a port when it needs one, as in `"api.example.com"` or `"localhost:8080"`
+19:5: this is no host. Write its name in small letters, with a port when it needs one, as in `"api.example.com"` or `"localhost:8080"`
+21:43: without encryption there is nothing to check here. Move `"http://nas.local"` to `connect`
+---
+fn f(name: String) -> Result {
+  http.get("https://{name}", ["a"])?
+  http.post("https://a.example")?
+  http.put("https://a.example")?
+  fetch("https://a.example")
+  const reply = http.send("GET", "https://a.example")?
+  print(reply.code)
+  print(reply.headers.get("etag") else "")
+}
+
+const a = http.get("https://a.example") else ""
+=>
+2:30: expected a Map<String, String>, found a List<String>. Change one of the two
+3:3: `http.post` takes 2 to 4 values, and this gives 1. Write it as in `http.post("...", "...", { ... }, 1.minutes)`
+4:8: `http` has no function `put`. It has `get`, `post` and `send`
+5:3: there is no `fetch` here. Write `http.get(...)`
+7:15: a Reply has no field `code`. It has `status`, `headers` and `body`
+11:11: `http.get` reaches outside, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
 ---
 allow { run = "git" }
 =>

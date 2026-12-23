@@ -336,7 +336,25 @@ fn set(host: &mut Host<'_>, entries: &Tree, key: Text, value: Value) -> Outcome<
 }
 
 fn hold_map(host: &mut Host<'_>, entries: Tree, depth: u32) -> Outcome<Ref> {
+    let map = map_node(host, entries, depth)?;
+
+    hold(host, map)
+}
+
+fn map_node(host: &mut Host<'_>, entries: Tree, depth: u32) -> Outcome<Value> {
     let charge = reserve(host, size_of::<Node<Tree>>())?;
 
-    hold(host, Value::Map(Node::new(entries, depth, charge)))
+    Ok(Value::Map(Node::new(entries, depth, charge)))
+}
+
+/// A map of these entries.
+pub(crate) fn map(host: &mut Host<'_>, entries: Vec<(Text, Value)>) -> Outcome<Value> {
+    let depth = depth_over(entries.iter().map(|(_, value)| value))?;
+    let mut tree = Tree::default();
+
+    for (key, value) in entries {
+        tree = set(host, &tree, key, value)?;
+    }
+
+    map_node(host, tree, depth)
 }

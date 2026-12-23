@@ -6,7 +6,6 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use rust_decimal::Decimal;
-use rust_decimal::prelude::ToPrimitive;
 use wasmtime::Linker;
 
 use crate::amounts::{Amount, Measure};
@@ -15,7 +14,11 @@ use crate::memory::Charge;
 use crate::operations::MODULE;
 use crate::permissions::Refusal;
 use crate::process::{Event, Running, Stream};
-use crate::state::{Host, Outcome, Ref, State, record, reserve, take, text, text_in, wrong};
+
+use crate::state::{
+    FINISHED, Host, Outcome, Ref, State, record, reserve, take, text, text_in, wrong,
+};
+
 use crate::stop::{Stop, Why, printable};
 use crate::value::Value;
 
@@ -30,8 +33,8 @@ const MOST_BYTES: usize = 10_000_000;
 /// can hold on to it, and got away from its group.
 const REST: Duration = Duration::from_secs(1);
 
-/// How often a command that runs looks whether another round stopped the program.
-const LOOK: Duration = Duration::from_millis(50);
+/// How often something that waits looks whether another round stopped the program.
+pub(crate) const LOOK: Duration = Duration::from_millis(50);
 
 /// How many characters of what a command said stand in a message.
 const MOST_SAID: usize = 300;
@@ -168,19 +171,16 @@ impl Finished {
             Value::Text(text(host, self.errors)?),
         ];
 
-        record(host, ANSWER, fields)
+        record(host, FINISHED, fields)
     }
 }
-
-/// No record of the program has this number.
-const ANSWER: u32 = u32::MAX;
 
 /// Runs a command to its end. What was given to it stays out of every message, because it can hold
 /// something secret.
 fn run(host: &mut Host<'_>, call: &Call) -> Attempt<Finished> {
     let Call { command, arguments, limit, .. } = call;
 
-    let Some(time) = limit.value.to_f64().filter(|seconds| *seconds > 0.0) else {
+    let Some(mut until) = limit.until() else {
         return Ok(Err(format!("cannot run `{command}` within {limit}. It needs some time")));
     };
 
@@ -202,11 +202,6 @@ fn run(host: &mut Host<'_>, call: &Call) -> Attempt<Finished> {
         Ok(running) => running,
         Err(refusal) => return Ok(Err(message_for(&refusal, command))),
     };
-
-    // Nobody waits for centuries, and more has no place in the clock.
-    let time = Duration::try_from_secs_f64(time).unwrap_or(Duration::MAX);
-    let start = Instant::now();
-    let mut until = start.checked_add(time).unwrap_or(start + Duration::from_secs(1 << 32));
 
     let mut kept = (Pieces::default(), Pieces::default());
     let mut open = 2;
@@ -283,16 +278,16 @@ fn ended_by(_: &ExitStatus) -> Option<i32> {
     None
 }
 
-/// What came out of a command so far.
+/// What arrived from outside so far.
 #[derive(Default)]
-struct Pieces {
+pub(crate) struct Pieces {
     pieces: Vec<Vec<u8>>,
     charges: Vec<Charge>,
     length: usize,
 }
 
 impl Pieces {
-    fn add(&mut self, host: &mut Host<'_>, piece: Vec<u8>) -> Outcome<()> {
+    pub fn add(&mut self, host: &mut Host<'_>, piece: Vec<u8>) -> Outcome<()> {
         // Many short ones would take much more than they say.
         let piece = piece.into_boxed_slice().into_vec();
 
@@ -303,7 +298,7 @@ impl Pieces {
         Ok(())
     }
 
-    fn whole(self, host: &mut Host<'_>) -> Outcome<Vec<u8>> {
+    pub fn whole(self, host: &mut Host<'_>) -> Outcome<Vec<u8>> {
         let _charge = reserve(host, self.length)?;
 
         Ok(self.pieces.concat())
