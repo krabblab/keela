@@ -353,8 +353,11 @@ impl<'p> Program<'p> {
             let asked = self.checked.permissions();
 
             // Working out constants reaches nothing outside, so what they get has none of these.
-            self.image.permissions =
-                Permissions { read: asked.read.clone(), write: asked.write.clone() };
+            self.image.permissions = Permissions {
+                read: asked.read.clone(),
+                write: asked.write.clone(),
+                run: asked.run.clone(),
+            };
 
             exports.export("main", ExportKind::Func, self.unit(Unit::Main(main)));
         } else {

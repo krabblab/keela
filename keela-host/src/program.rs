@@ -158,6 +158,10 @@ fn start(
 
     operations::add_to(&mut linker)?;
 
+    if !image.permissions.run.is_empty() {
+        crate::group::watch();
+    }
+
     let meter = Arc::new(Meter::new(options.memory));
 
     let literals = image.literals.iter().map(|literal| made(literal, &meter));

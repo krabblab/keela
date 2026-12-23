@@ -16,7 +16,7 @@ use crate::value::Value;
 const FIRST_BYTES: usize = 8 * 1024;
 
 /// What became of an attempt: a value, or why there is none.
-type Attempt<T> = Outcome<Result<T, String>>;
+pub(crate) type Attempt<T> = Outcome<Result<T, String>>;
 
 pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
     linker.func_wrap(MODULE, "files_read", |mut host: Host<'_>, path: Ref, place: Ref| {
@@ -93,7 +93,11 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
 }
 
 /// Gives a program its result.
-fn finish(host: &mut Host<'_>, attempt: Result<Value, String>, place: Ref) -> Outcome<Ref> {
+pub(crate) fn finish(
+    host: &mut Host<'_>,
+    attempt: Result<Value, String>,
+    place: Ref,
+) -> Outcome<Ref> {
     let result = match attempt {
         Ok(value) => Value::Ok(wrap(host, value)?),
 
@@ -271,7 +275,7 @@ fn message_for(refusal: &Refusal, access: Access, path: &str) -> String {
 }
 
 /// What went wrong, in the same words on every system where that is possible.
-fn cause(error: &io::Error) -> String {
+pub(crate) fn cause(error: &io::Error) -> String {
     let known = match error.kind() {
         ErrorKind::NotFound => "it is not there",
         ErrorKind::PermissionDenied => "the system does not let this user",

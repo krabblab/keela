@@ -52,6 +52,12 @@ impl<'p> Writer<'_, 'p> {
             && let Some(operation) = Operation::of_value(group, &name.text)
         {
             self.arguments(given, &signature);
+
+            // The runtime knows what to do without the others.
+            for _ in given.len()..signature.parameters.len() {
+                self.literal(Literal::None, span);
+            }
+
             self.place(span);
             self.operate(operation, span);
 

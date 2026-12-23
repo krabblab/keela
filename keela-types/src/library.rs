@@ -3,17 +3,26 @@
 //! They are grouped under a word that is no keyword: a program that uses `files` for something of
 //! its own keeps that meaning.
 
-use crate::types::{Signature, Type};
+use crate::types::{Answer, Signature, Type};
+use crate::units::Measure;
 
-/// How a function is called, what it takes, and what its result holds when it worked.
-type Function = (&'static str, &'static [Type], fn() -> Type);
+/// How a function is called, how many values it needs, what it takes, and what its result holds
+/// when it worked.
+type Function = (&'static str, usize, fn() -> Vec<Type>, fn() -> Type);
 
-const FUNCTIONS: [Function; 4] = [
-    ("files.read", &[Type::Text], || Type::Text),
-    ("files.write", &[Type::Text, Type::Text], || Type::Nothing),
-    ("files.list", &[Type::Text], || Type::list(Type::Text)),
-    ("files.remove", &[Type::Text], || Type::Nothing),
+const FUNCTIONS: [Function; 6] = [
+    ("files.read", 1, || vec![Type::Text], || Type::Text),
+    ("files.write", 2, || vec![Type::Text, Type::Text], || Type::Nothing),
+    ("files.list", 1, || vec![Type::Text], || Type::list(Type::Text)),
+    ("files.remove", 1, || vec![Type::Text], || Type::Nothing),
+    ("commands.run", 1, command, || Type::Text),
+    ("commands.attempt", 1, command, || Type::Answer(Answer::Finished)),
 ];
+
+/// The command, what is given to it, and how long it may take.
+fn command() -> Vec<Type> {
+    vec![Type::Text, Type::list(Type::Text), Type::Amount(Measure::Duration)]
+}
 
 /// The names of the functions behind a word, or nothing when it is an ordinary one.
 pub(crate) fn functions_of(group: &str) -> Option<Vec<&'static str>> {
@@ -25,14 +34,11 @@ pub(crate) fn functions_of(group: &str) -> Option<Vec<&'static str>> {
 
 /// How a function is called in the source, and what it takes and gives.
 pub fn function_of(group: &str, name: &str) -> Option<(&'static str, Signature)> {
-    let (whole, takes, gives) =
+    let (whole, needed, takes, gives) =
         FUNCTIONS.iter().find(|(whole, ..)| whole.split_once('.') == Some((group, name)))?;
 
-    let signature = Signature {
-        parameters: takes.to_vec(),
-        needed: takes.len(),
-        returns: Type::result(gives()),
-    };
+    let signature =
+        Signature { parameters: takes(), needed: *needed, returns: Type::result(gives()) };
 
     Some((whole, signature))
 }

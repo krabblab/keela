@@ -33,6 +33,8 @@ pub enum Type {
     Any,
     /// Why something failed.
     Error,
+    /// What came back from outside, with fields of its own.
+    Answer(Answer),
 
     List(Rc<Type>),
     /// Its keys are strings.
@@ -53,6 +55,13 @@ pub enum Kind {
     Skill,
     Hook,
     Mcp,
+}
+
+/// What the outside can answer with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    /// A command that ended.
+    Finished,
 }
 
 /// What a function takes and gives.
@@ -84,6 +93,30 @@ impl Kind {
             Self::Hook => "Hook",
             Self::Mcp => "Mcp",
         }
+    }
+}
+
+impl Answer {
+    pub fn type_name(self) -> &'static str {
+        match self {
+            Self::Finished => "Finished",
+        }
+    }
+
+    /// Its fields, in the order in which the runtime keeps them.
+    pub fn fields(self) -> &'static [(&'static str, Type)] {
+        match self {
+            Self::Finished => {
+                &[("status", Type::Int), ("output", Type::Text), ("errors", Type::Text)]
+            }
+        }
+    }
+
+    /// The place and the type of a field.
+    pub fn field(self, name: &str) -> Option<(usize, Type)> {
+        let index = self.fields().iter().position(|(known, _)| *known == name)?;
+
+        Some((index, self.fields()[index].1.clone()))
     }
 }
 
@@ -215,6 +248,7 @@ impl fmt::Display for Type {
             Self::Text => ("String", None),
             Self::Any => ("Any", None),
             Self::Error => ("Error", None),
+            Self::Answer(answer) => (answer.type_name(), None),
             Self::Record(_, name) | Self::Enum(_, name) => (name.as_ref(), None),
             Self::Block(kind) => (kind.type_name(), None),
             Self::Function(_) => ("a function", None),

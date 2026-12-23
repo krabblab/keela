@@ -263,6 +263,7 @@ impl<'p> Writer<'_, 'p> {
 
         let (index, of) = match of {
             Type::Error => (usize::from(name.text == "place"), Type::Text),
+            Type::Answer(answer) => answer.field(&name.text).unwrap_or((0, Type::Invalid)),
 
             Type::Record(id, _) => {
                 let index = checked.field(id, &name.text).unwrap_or_default();

@@ -9,6 +9,7 @@ and whoever runs it agrees to.
 allow {
   read = ["notes", "team.md"]
   write = ["reports"]
+  run = ["git"]
 }
 ```
 
@@ -16,6 +17,7 @@ allow {
 | --- | --- |
 | `read` | Read these files, and everything in these folders |
 | `write` | Write and remove these files, and everything in these folders. It does not include `read` |
+| `run` | Run these commands, with whatever it gives to them |
 
 - **Only the main file asks.** An `allow` in a file that it uses gives nothing, so a program shows all it can do
   in one place.
@@ -25,8 +27,14 @@ allow {
 - **A link counts as the place it leads to.** A link in `notes` to a file somewhere else needs a permission for
   that other place.
 - **The folder itself stays.** A program that may change `reports` can remove what is in it, and not `reports`.
+- **A command is a name or a path.** A name is looked for in the folders of `PATH`, and never in the folder where
+  the program runs. A path is one with a `/` in it, such as `"./tools/build"`. What the command gets does not
+  belong here.
 - **They are found once,** before the program does anything. What it does later cannot make them mean another
   place.
+
+A command runs with everything that you can do. It can read files that are not in the list, and use the network.
+So allow a few that you know, and be careful with one that runs others, such as `sh`, `env`, or `python`.
 
 `keela run` shows the list and asks before the first run, as [Commands](../commands.md#permissions) describes.
 A program that was built carries its list with it, and nobody can add to it from the outside.
@@ -95,3 +103,38 @@ const team = files.read("team.md") else ""
 ```text
 1:14: `files.read` reaches outside, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
 ```
+
+## Commands
+
+| Function | Gives |
+| --- | --- |
+| `commands.run(command, arguments, limit)` | What the command printed, as a `Result<String>`. It fails when the command says that it did not work |
+| `commands.attempt(command, arguments, limit)` | A `Result<Finished>` with the `status`, the `output`, and the `errors`, whatever the status is |
+
+Only the command has to be there. The arguments are a list of strings, and the limit is a duration, which is
+10 minutes when nothing else is said.
+
+```keela
+allow {
+  run = ["git"]
+}
+
+fn main() -> Result {
+  const branch = commands.run("git", ["branch", "--show-current"])?
+  const changes = commands.attempt("git", ["diff", "--quiet"], 30.seconds)?
+
+  print("{branch.trim()} has {if changes.status == 0 { "no changes" } else { "changes" }}")
+}
+```
+
+- **There is no shell.** Each argument reaches the command as it is, so spaces, `*`, and `;` mean nothing special.
+- **There is no input.** A command that asks a question gets no answer, instead of waiting for one.
+- **It runs in the folder where the program runs,** with the same environment.
+- **It ends with the program.** At its limit, or when somebody ends the program, a command and what it started
+  are asked to end, and are stopped 2 seconds later. Windows stops them at once. What a command leaves behind when it ends is
+  stopped too. One that moves itself into a group of its own on Linux or macOS gets away from this.
+- **Its output is text in UTF-8,** and at most 10 MB. The same goes for what it says about errors, where other bytes are
+  replaced.
+
+A failure names the command and never its arguments, because they can hold something secret. It does hold the last
+line that the command wrote about its errors.

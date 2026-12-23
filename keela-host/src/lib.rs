@@ -6,14 +6,17 @@
 mod amounts;
 mod cache;
 mod collections;
+mod commands;
 mod decimal;
 mod executable;
 mod files;
+mod group;
 mod image;
 mod memory;
 mod numbers;
 mod operations;
 mod permissions;
+mod process;
 mod program;
 mod rounds;
 mod state;
