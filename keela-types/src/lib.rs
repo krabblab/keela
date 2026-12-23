@@ -8,6 +8,7 @@ mod checked;
 mod graph;
 mod project;
 mod types;
+mod units;
 
 pub use check::{Meaning, check, checked, names_in};
 pub use checked::Checked;
@@ -18,3 +19,4 @@ pub use project::{
 };
 
 pub use types::{Id, Kind, Signature, Type};
+pub use units::{Measure, UNITS, Unit, calculated};

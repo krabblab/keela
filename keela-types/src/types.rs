@@ -3,6 +3,8 @@
 use std::fmt;
 use std::rc::Rc;
 
+use crate::units::Measure;
+
 /// Where a record or an enum is declared: the file, and its place in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Id {
@@ -24,6 +26,8 @@ pub enum Type {
     Bool,
     Int,
     Decimal,
+    /// A number with a unit, such as a duration or a sum of money.
+    Amount(Measure),
     Text,
     /// Anything. It has no use until `as` has checked what it is.
     Any,
@@ -207,6 +211,7 @@ impl fmt::Display for Type {
             Self::Bool => ("Bool", None),
             Self::Int => ("Int", None),
             Self::Decimal => ("Decimal", None),
+            Self::Amount(measure) => (measure.type_name(), None),
             Self::Text => ("String", None),
             Self::Any => ("Any", None),
             Self::Error => ("Error", None),

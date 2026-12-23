@@ -8,6 +8,7 @@ use super::bodies::{Frame, Gives, Role, Want, unwrapped};
 use super::messages::{a, samples, small_function};
 use crate::project::all;
 use crate::types::{Signature, Type};
+use crate::units::Unit;
 
 /// What a value can do.
 enum Method {
@@ -440,6 +441,15 @@ impl Checker<'_> {
             Type::Result(_) => "It can be a failure. Pass it on with `?` first".to_owned(),
             Type::Any => "Check what it is first, with `as`".to_owned(),
             Type::Record(..) => format!("Write a function, and call it as `{text}(...)`"),
+
+            Type::Int | Type::Decimal if Unit::named(text).is_some() => {
+                format!("Units have no parentheses. Write `.{text}`")
+            }
+
+            Type::Amount(amount) => {
+                format!("Make it a number first, as in `(... / 1.{})`", amount.usual_unit())
+            }
+
             _ => self.methods_help(of, text),
         };
 

@@ -14,7 +14,7 @@ Functions, records, and empty values name their types. Everywhere else the value
 | `Decimal` | A number with a fraction |
 | `Bool` | `true` or `false` |
 
-Their names, and `some`, `ok`, and `failed`, belong to the language. Nothing else can have them.
+The names of all types, and `some`, `ok`, and `failed`, belong to the language. Nothing else can have them.
 
 | Call | Takes | Gives |
 | --- | --- | --- |
@@ -76,9 +76,92 @@ const both = 1 < "2"
 3:18: this compares numbers, and here is a String. Read a number from it with `.int()` or `.decimal()`
 ```
 
+## Amounts
+
+A number with a unit is an amount. Durations, tokens, and each currency have a type of their own, so a
+budget cannot be confused with a timeout, and a price keeps its currency.
+
+| Type | Units | Shown as |
+| --- | --- | --- |
+| `Duration` | `milliseconds` `seconds` `minutes` `hours` `days` | `90 seconds` |
+| `Tokens` | `tokens` | `200000 tokens` |
+| `Usd` | `usd` | `2.50 USD` |
+| `Eur` | `eur` | `2.50 EUR` |
+| `Gbp` | `gbp` | `2.50 GBP` |
+
+A unit follows any `Int` or `Decimal`, also one that a name holds. Tokens are counted, so they take only an
+`Int`. A day has 24 hours. Amounts are as exact as a `Decimal`, which they are calculated with.
+
+| Calculation | Gives |
+| --- | --- |
+| Two amounts of one type with `+`, `-`, or `%` | An amount of that type |
+| An amount with `*` and a number, or `/` by one | An amount of that type |
+| Two amounts of one type with `/` | A `Decimal`: how many times the second fits |
+| Two amounts of one type compared | A `Bool` |
+
+Only an `Int` multiplies or divides `Tokens`, and dividing them leaves out the rest.
+
+```keela statements
+const patience = 1.5.minutes
+const rounds = 3
+const total = patience * rounds + 30.seconds
+const minutes = total / 1.minutes
+
+const budget: Usd = 5.usd
+const each = budget / 4
+const fine = each < 2.usd
+```
+
+An amount becomes a plain number when it is divided by one unit, and another currency when that number
+gets another unit. Keela knows no rates, so the program says which one it uses.
+
+```keela statements
+const price = 2.50.usd
+const rate = 0.92
+const here = (price / 1.usd * rate).eur
+```
+
+```keela statements rejected
+const mixed = 5.usd + 10.minutes
+const money = 5.usd + 5.eur
+const plain = 10.minutes + 5
+const square = 2.hours * 2.hours
+const half = 1_000.tokens * 0.5
+const timeout: Duration = 30
+const wrong = 10.minuts
+const short = 10.min
+```
+
+```text
+1:23: this adds a Usd and a Duration. Use two amounts of one kind
+2:23: this adds a Usd and a Eur. Change one into the other first, as in `(price / 1.eur * rate).usd`
+3:28: this adds a Duration and an Int. Give it a unit, as in `5.minutes`
+4:26: this multiplies a Duration and a Duration. Multiply an amount by a number
+5:29: this multiplies Tokens and a Decimal. Tokens are counted, so use an Int
+6:27: expected a Duration, found an Int. Give it a unit, as in `30.minutes`
+7:18: there is no unit `minuts`. Did you mean `minutes`?
+8:18: there is no unit `min`. Write `minutes`
+```
+
+Data from outside holds plain numbers, and nothing in it says which unit they are in. So `as` reads a
+number, and the program gives it the unit.
+
+```keela rejected
+record Report { took: Duration }
+
+fn main() {
+  const data: Any = 5
+  const report = data as Report?
+}
+```
+
+```text
+5:26: a Report cannot be read from data. Ask for strings, numbers, enums, and records of them
+```
+
 ## Values In Text
 
-A string can hold strings, numbers, a `Bool`, values of an enum, and errors.
+A string can hold strings, numbers, amounts, a `Bool`, values of an enum, and errors.
 
 ```keela statements
 const rounds = 3

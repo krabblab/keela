@@ -414,7 +414,13 @@ impl Checker<'_> {
 pub(super) fn is_shown(of: &Type) -> bool {
     let known = matches!(
         of,
-        Type::Text | Type::Int | Type::Decimal | Type::Bool | Type::Error | Type::Enum(..)
+        Type::Text
+            | Type::Int
+            | Type::Decimal
+            | Type::Amount(_)
+            | Type::Bool
+            | Type::Error
+            | Type::Enum(..)
     );
 
     known || matches!(of, Type::Invalid | Type::Never | Type::Open)

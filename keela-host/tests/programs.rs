@@ -340,6 +340,81 @@ fn a_decimal_is_exact_or_the_program_ends() {
 }
 
 #[test]
+fn amounts_are_exact_and_show_their_unit() {
+    let good = [
+        ("90.seconds", "90 seconds"),
+        ("1.5.minutes", "90 seconds"),
+        ("60.seconds", "1 minute"),
+        ("36.hours", "36 hours"),
+        ("48.hours", "2 days"),
+        ("0.25.seconds", "250 milliseconds"),
+        ("0.0001.milliseconds", "0.0000001 seconds"),
+        ("0.days", "0 seconds"),
+        ("10.minutes - 11.minutes", "-1 minute"),
+        ("-(2.hours)", "-2 hours"),
+        ("7.minutes % 2.minutes", "1 minute"),
+        ("90.minutes / 1.hours", "1.5"),
+        ("3 * 20.minutes", "1 hour"),
+        ("5.usd", "5.00 USD"),
+        ("0.1.usd + 0.2.usd", "0.30 USD"),
+        ("0.0125.usd * 3", "0.0375 USD"),
+        ("10.eur / 4.0", "2.50 EUR"),
+        ("(2.5.usd / 1.usd * 0.8).gbp", "2.00 GBP"),
+        ("1_000.tokens / 3", "333 tokens"),
+        ("-(1_000.tokens) / 3", "-333 tokens"),
+        ("1.tokens", "1 token"),
+        ("50.tokens / 200.tokens", "0.25"),
+        ("60.seconds == 1.minutes", "true"),
+        ("5.usd != 5.00.usd", "false"),
+        ("59.seconds < 1.minutes and 1.hours >= 60.minutes", "true"),
+        ("[1.minutes, 2.minutes].contains(120.seconds)", "true"),
+        ("[1.usd, 2.usd].fold(0.usd, (sum, cost) => sum + cost)", "3.00 USD"),
+    ];
+
+    for (calculation, wanted) in good {
+        let ran = run_main(&format!("fn main() {{ print(\"{{{calculation}}}\") }}"));
+
+        assert_eq!(ran.text, format!("{wanted}\n"), "{calculation}");
+    }
+
+    let bad = [
+        ("5.usd / 0", "divides by zero"),
+        ("5.usd / 0.usd", "divides by zero"),
+        ("5.usd % 0.usd", "divides by zero"),
+        ("1000000000000000.0.usd * 1000000000000000.0", "more than 28 digits"),
+        ("999999999999999999999999999.0.days", "more than 28 digits"),
+    ];
+
+    for (calculation, wanted) in bad {
+        let ran = run_main(&format!("fn main() {{ print(\"{{{calculation}}}\") }}"));
+
+        assert!(ran.text.contains(wanted), "{calculation}: {}", ran.text);
+    }
+}
+
+#[test]
+fn an_amount_stays_one_wherever_it_goes() {
+    let ran = run_main(
+        "record Limits { time: Duration = 10.minutes, money: Usd }
+        const usual = Limits { money = 5.usd }
+        fn share(limits: Limits, parts: Int = 2) -> Usd { return limits.money / parts }
+        fn main() {
+          const count = 3
+          const data: Any = count.minutes
+          const costs = parallel for part in [1, 2] { part.usd }
+          print(\"{usual.time} {share(usual)} {share(usual, 4)} {costs.last() else 0.usd}\")
+          print(\"{(usual with { time = count.hours }).time}\")
+          data as Int else error { print(error.message) }
+        }",
+    );
+
+    assert_eq!(
+        ran.text,
+        "10 minutes 2.50 USD 1.25 USD 2.00 USD\n3 hours\nthis is a Duration, and an Int was expected\n"
+    );
+}
+
+#[test]
 fn a_return_in_a_small_function_leaves_only_that() {
     let ran = run_main(
         "fn count() -> String {

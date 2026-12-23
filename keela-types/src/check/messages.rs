@@ -6,7 +6,9 @@ use keela_syntax::tree::{Expression, ExpressionKind};
 use super::Checker;
 use super::bodies::unwrapped;
 use super::expressions::is_shown;
+use super::operators::with_unit;
 use crate::types::Type;
+use crate::units::Measure;
 
 impl Checker<'_> {
     pub(super) fn report_misfit(&mut self, expression: &Expression, of: &Type, expected: &Type) {
@@ -21,6 +23,16 @@ impl Checker<'_> {
 
             (Type::Decimal, Type::Int) => {
                 "Write a whole number, or leave out its fraction with `.round()`".to_owned()
+            }
+
+            (Type::Int | Type::Decimal, Type::Amount(amount)) => with_unit(expression, *amount),
+
+            (Type::Amount(amount), Type::Int) => {
+                format!("Count its units, as in `(... / 1.{}).round()`", amount.usual_unit())
+            }
+
+            (Type::Amount(amount), Type::Decimal) => {
+                format!("Divide it by one unit, as in `... / 1.{}`", amount.usual_unit())
             }
 
             (Type::Result(inner), _) if *expected == Type::Any || inner.fits(expected) => {
@@ -113,6 +125,8 @@ pub(super) fn a(of: &Type) -> String {
         Type::Nothing | Type::Function(_) => name,
         // As in "a User" and "a Unit".
         _ if name.starts_with("Us") || name.starts_with("Uni") => format!("a {name}"),
+        Type::Amount(Measure::Tokens) => "Tokens".to_owned(),
+        Type::Amount(_) => format!("a {name}"),
         _ if name.starts_with(['A', 'E', 'I', 'O', 'U']) => format!("an {name}"),
         _ => format!("a {name}"),
     }
@@ -146,6 +160,11 @@ pub(super) fn samples(types: &[Type]) -> String {
         Type::Text => "\"...\"",
         Type::Int => "1",
         Type::Decimal => "1.0",
+        Type::Amount(Measure::Duration) => "1.minutes",
+        Type::Amount(Measure::Tokens) => "1.tokens",
+        Type::Amount(Measure::Usd) => "1.usd",
+        Type::Amount(Measure::Eur) => "1.eur",
+        Type::Amount(Measure::Gbp) => "1.gbp",
         Type::Bool => "true",
         Type::List(_) => "[...]",
         Type::Map(_) => "{ ... }",

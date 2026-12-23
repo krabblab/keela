@@ -143,7 +143,7 @@ const issues = 1_000
 const share = 0.25
 ```
 
-A unit follows after a dot, like a field.
+A unit follows after a dot, like a field. [Amounts](types.md#amounts) are what that makes.
 
 ```keela
 const budget = 2.50.usd

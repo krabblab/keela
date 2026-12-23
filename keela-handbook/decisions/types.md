@@ -30,6 +30,11 @@ The [chapter on types](../language/types.md) holds the rules. These are the choi
   file. It costs a rename now and then, and no reader has to work out which one is meant.
 - **`Int` and `Decimal` never mix by themselves.** The conversion is short, and it shows where a
   fraction gets lost.
+- **Each unit is a type, and each currency too.** One type for all money would find two currencies only
+  when the program runs. The currencies are those that agents and their users pay in today, and another one is
+  a line in a table. There is no rate and no rounding to cents, because a call to a model costs less than one.
+- **A unit is written like a field.** `5.usd` needs no new grammar, and works for a number in a variable too.
+  Dividing by one unit is the way back, so there is one conversion to learn.
 - **`Any` accepts everything and gives nothing.** Data from outside has to pass `as` before it can be
   used, so the one hole in the checks has a mark in the source.
 - **What runs at the same time cannot change what is around it, or leave.** `parallel for` gives a list

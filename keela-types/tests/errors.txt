@@ -533,3 +533,46 @@ agent "{shown("c")}" { description = "Reviews" }
 11:24: `shown` uses `print`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
 12:30: `asked` uses `ask`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
 15:9: `shown` uses `print`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
+---
+fn f(d: Decimal, n: Int, u: Usd, t: Tokens, o: Option<Usd>) {
+  const a = 2.5.tokens
+  const b = 10 / u
+  const c = n < u
+  const e = u - d
+  const g = t / 0.5
+  const h = u % 2
+  const i: Int = t
+  const j = n.usd + nope
+  const k = 5.parsecs
+  const l = u == t
+  const m = 5.usd()
+  const p = u * nope
+  const q = u.minutes
+  const r = "{u}{o}"
+  const s = u.round()
+}
+fn g(t: Timeout, m: Money, d: Duration) { g(1) }
+record Duration { a: Int }
+const w = Usd
+=>
+2:17: tokens are counted, and this is a Decimal. Write a whole number, or leave out its fraction with `.round()`
+3:13: this divides an Int and a Usd. Only an amount can be divided by an amount
+4:13: this compares an Int and a Usd. Give it a unit, as in `(...).usd`
+5:17: this subtracts a Usd and a Decimal. Give it a unit, as in `(...).usd`
+6:9: `g` is taken already, on line 18. Choose another name
+6:17: this divides Tokens and a Decimal. Tokens are counted, so use an Int
+7:17: this divides a Usd and an Int. Give it a unit, as in `2.usd`
+8:18: expected an Int, found Tokens. Count its units, as in `(... / 1.tokens).round()`
+9:21: there is no `nope` here. Give it a value with `const nope = ...`, or bring it with `use`
+10:15: there is no unit `parsecs`. The units are `milliseconds`, `seconds`, `minutes`, `hours`, `days`, `tokens` and 3 more
+11:18: this is Tokens, and it is compared with a Usd. Compare two values of one type
+12:15: an Int has no function `usd`. Units have no parentheses. Write `.usd`
+13:17: there is no `nope` here. Give it a value with `const nope = ...`, or bring it with `use`
+14:15: a Usd has no field `minutes`. It has a unit already
+15:18: an Option<Usd> cannot stand in a text. Say what to show when it is missing: `else "nothing"`
+16:15: a Usd has no function `round`. Make it a number first, as in `(... / 1.usd)`
+18:9: there is no type `Timeout`. Write `Duration`
+18:21: there is no type `Money`. Write `Usd`
+18:43: `g` takes 3 values, and this gives 1. Write it as in `g(..., ..., 1.minutes)`
+19:8: `Duration` is a type of the language. Choose another name
+20:11: `Usd` is a type of the language and not a value. Write a number with its unit, as in `5.usd`

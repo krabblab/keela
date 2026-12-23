@@ -473,7 +473,8 @@ const right = name
 
 ### K309
 
-Only numbers can be calculated with, and an Int and a Decimal do not mix. Strings are put together
+Only numbers and amounts can be calculated with. An Int and a Decimal do not mix, and neither do amounts
+of two kinds, such as money and time. Strings are put together
 with braces, as in `"{a}{b}"`, and lists with `.concat(...)`.
 
 ```keela fails
