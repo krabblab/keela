@@ -170,9 +170,7 @@ impl Description {
                     }
                 }
 
-                Output::Entry { key: names, value, .. }
-
-                | Output::Item { key: names, value, .. } => {
+                Output::Entry { key: at, value, .. } | Output::Item { key: at, value, .. } => {
                     let Some(key) = key else {
                         found.push(format!("an entry of {path:?} has a key that cannot be used"));
                         continue;
@@ -182,11 +180,11 @@ impl Description {
                         && !items.insert((path, key, serde_json::to_string(value).ok()));
 
                     if keys.is_shared(path, key) || is_repeated {
-                        found.push(format!("{names:?} in {path:?} is written more than once"));
+                        found.push(format!("{at:?} in {path:?} is written more than once"));
                     }
 
                     if !is_plain(value, DEEPEST) {
-                        found.push(format!("{names:?} in {path:?} has a value that no file has"));
+                        found.push(format!("{at:?} in {path:?} has a value that no file has"));
                     }
                 }
             }
@@ -286,13 +284,7 @@ impl Description {
                     }
                 }
 
-                Value::Duration(digits)
-                | Value::Tokens(digits)
-                | Value::Usd(digits)
-                | Value::Eur(digits)
-                | Value::Gbp(digits)
-
-                    if is_decimal(digits) => {}
+                value if measured(value).is_some_and(is_decimal) => {}
 
                 value if is_plain(value, deeper) => {}
 
@@ -427,6 +419,15 @@ fn is_decimal(digits: &str) -> bool {
     let is_number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
 
     is_number(whole) && is_number(part) && (whole == "0" || !whole.starts_with('0'))
+}
+
+/// The digits of a value that only blocks have, and no file.
+fn measured(value: &Value) -> Option<&str> {
+    match value {
+        Value::Duration(digits) | Value::Tokens(digits) => Some(digits),
+        Value::Usd(digits) | Value::Eur(digits) | Value::Gbp(digits) => Some(digits),
+        _ => None,
+    }
 }
 
 fn is_part(part: &Part) -> bool {
