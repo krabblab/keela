@@ -6,18 +6,31 @@ use crate::rendered::write_json;
 use crate::targets::checksum;
 use crate::{json, toml};
 
+/// Why a file cannot be changed. Whoever shows it says which file it is.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum SharedError {
-    #[error("line {line}, column {column}: {what}")]
+    #[error("line {line}, column {column}: {what}. Correct it, and try again")]
     Broken { line: usize, column: usize, what: String },
-    #[error("{} has a value where names have to be", shown(.0))]
+    #[error("{} has a value where names have to be, so nothing can be added there. Change it, and try again", shown(.0))]
     NoTable(String),
-    #[error("{} is no list", shown(.0))]
+    #[error("{} is no list, so nothing can be added to it. Change it, and try again", shown(.0))]
     NoList(String),
     #[error(
         "the marks of Keela for `{0}` are not complete, or there twice. Put them back, or remove them"
     )]
     Marks(String),
+    #[error("{} cannot be changed without changing something else in the file. Write what is around it in another way, and try again", shown(.0))]
+    Entangled(String),
+}
+
+impl SharedError {
+    pub(crate) fn broken(text: &str, place: usize, what: &str) -> Self {
+        let before = &text[..place];
+        let line = before.matches('\n').count() + 1;
+        let column = before.rsplit('\n').next().unwrap_or_default().chars().count() + 1;
+
+        Self::Broken { line, column, what: what.to_owned() }
+    }
 }
 
 fn shown(key: &str) -> String {
@@ -28,11 +41,12 @@ fn shown(key: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Edited {
     pub text: String,
-    /// How much around the change is new, too, so that it can go away together with it.
-    pub made: usize,
+    /// The keys of the tables and lists around it that are new, too, from the outside in.
+    pub made: Vec<Vec<String>>,
 }
 
 /// A value, without how it is written.
+#[derive(Clone)]
 pub(crate) enum Tree {
     Map(Vec<(String, Self)>),
     List(Vec<Self>),
@@ -49,6 +63,50 @@ impl Tree {
 
         self.write(&mut text);
         checksum(text.as_bytes())
+    }
+
+    fn at(&self, key: &[String]) -> Result<Option<&Self>, SharedError> {
+        let mut here = self;
+
+        for (depth, name) in key.iter().enumerate() {
+            let Self::Map(entries) = here else {
+                return Err(SharedError::NoTable(key[..depth].join(".")));
+            };
+
+            match entries.iter().find(|(other, _)| other == name) {
+                Some((_, value)) => here = value,
+                None => return Ok(None),
+            }
+        }
+
+        Ok(Some(here))
+    }
+
+    /// Everything else than what is at a key. What is empty on the way there does not count, because it
+    /// comes and goes with it.
+    fn without(mut self, key: &[String]) -> Self {
+        fn clear(here: &mut Tree, key: &[String]) {
+            let (Some((name, rest)), Tree::Map(entries)) = (key.split_first(), here) else {
+                return;
+            };
+
+            entries.retain_mut(|(other, value)| {
+                if other != name {
+                    return true;
+                }
+
+                clear(value, rest);
+
+                !rest.is_empty() && !matches!(value, Tree::Map(entries) if entries.is_empty())
+            });
+        }
+
+        clear(&mut self, key);
+        self
+    }
+
+    fn is_same(&self, other: &Self) -> bool {
+        self.print("") == other.print("")
     }
 
     fn write(&self, text: &mut String) {
@@ -81,12 +139,25 @@ impl Tree {
     }
 }
 
+fn tree(text: &str, format: Format) -> Result<Tree, SharedError> {
+    match format {
+        Format::Json => json::tree(text),
+        Format::Toml => toml::tree(text),
+    }
+}
+
+fn whole(format: Format, value: &Value, fill: &impl Fn(&str) -> String) -> Tree {
+    match format {
+        Format::Toml => toml::whole(value, fill),
+
+        // Keela wrote it itself, so it can be read.
+        Format::Json => json::tree(&json_of(value, fill)).unwrap_or(Tree::List(Vec::new())),
+    }
+}
+
 /// The checksum that a value will have in a file.
 pub fn print(format: Format, value: &Value, fill: &impl Fn(&str) -> String, salt: &str) -> String {
-    match format {
-        Format::Json => json::whole(&json_of(value, fill)).print(salt),
-        Format::Toml => toml::whole(value, fill).print(salt),
-    }
+    whole(format, value, fill).print(salt)
 }
 
 /// The checksum of the entry at a key, when there is one.
@@ -100,7 +171,7 @@ pub fn entry(
     key: &[String],
     salt: &str,
 ) -> Result<Option<String>, SharedError> {
-    Ok(find(text, format, key)?.map(|found| found.print(salt)))
+    Ok(tree(text, format)?.at(key)?.map(|found| found.print(salt)))
 }
 
 /// The checksums of the items in the list at a key.
@@ -114,25 +185,22 @@ pub fn items(
     key: &[String],
     salt: &str,
 ) -> Result<Vec<String>, SharedError> {
-    match find(text, format, key)? {
+    list(&tree(text, format)?, key, salt)
+}
+
+fn list(tree: &Tree, key: &[String], salt: &str) -> Result<Vec<String>, SharedError> {
+    match tree.at(key)? {
         None => Ok(Vec::new()),
         Some(Tree::List(items)) => Ok(items.iter().map(|item| item.print(salt)).collect()),
         Some(_) => Err(SharedError::NoList(key.join("."))),
     }
 }
 
-fn find(text: &str, format: Format, key: &[String]) -> Result<Option<Tree>, SharedError> {
-    match format {
-        Format::Json => json::find(text, key),
-        Format::Toml => toml::find(text, key),
-    }
-}
-
-/// Puts a value at a key, in the place of what is there.
+/// Puts a value at a key, in the place of what is there. A value that is there already changes nothing.
 ///
 /// # Errors
 ///
-/// Fails like [`entry`].
+/// Fails like [`entry`], and when something else in the file would change with it.
 pub fn put_entry(
     text: &str,
     format: Format,
@@ -140,17 +208,33 @@ pub fn put_entry(
     value: &Value,
     fill: &impl Fn(&str) -> String,
 ) -> Result<Edited, SharedError> {
-    match format {
-        Format::Json => json::put(text, key, &json_of(value, fill)),
-        Format::Toml => toml::put(text, key, value, fill),
+    let before = tree(text, format)?;
+
+    let wanted = whole(format, value, fill);
+
+    if before.at(key)?.is_some_and(|found| found.is_same(&wanted)) {
+        return Ok(Edited { text: text.to_owned(), made: Vec::new() });
     }
+
+    let ways = match format {
+        Format::Json => vec![json::put(text, key, &json_of(value, fill))?],
+        Format::Toml => toml::put(text, key, value, fill)?,
+    };
+
+    let made = missing(&before, key, key.len());
+
+    let text = first(ways, format, &before, key, |after| {
+        after.at(key).is_ok_and(|found| found.is_some_and(|found| found.is_same(&wanted)))
+    })?;
+
+    Ok(Edited { text, made })
 }
 
 /// Adds an item behind the others in the list at a key.
 ///
 /// # Errors
 ///
-/// Fails like [`items`].
+/// Fails like [`items`] and [`put_entry`].
 pub fn add_item(
     text: &str,
     format: Format,
@@ -158,45 +242,122 @@ pub fn add_item(
     value: &Value,
     fill: &impl Fn(&str) -> String,
 ) -> Result<Edited, SharedError> {
-    match format {
-        Format::Json => json::add(text, key, &json_of(value, fill)),
-        Format::Toml => toml::add(text, key, value, fill),
-    }
+    let before = tree(text, format)?;
+    let mut wanted = list(&before, key, "")?;
+
+    wanted.push(whole(format, value, fill).print(""));
+
+    let ways = match format {
+        Format::Json => vec![json::add(text, key, &json_of(value, fill))?],
+        Format::Toml => toml::add(text, key, value, fill)?,
+    };
+
+    // The list is around it, too.
+    let made = missing(&before, key, key.len() + 1);
+
+    let text = first(ways, format, &before, key, |after| {
+        list(after, key, "").is_ok_and(|found| found == wanted)
+    })?;
+
+    Ok(Edited { text, made })
 }
 
-/// Takes away the entry at a key, and up to `made` of what is around it once that is empty.
+/// Takes away the entry at a key. What was around it stays.
 ///
 /// # Errors
 ///
-/// Fails like [`entry`].
-pub fn remove_entry(
-    text: &str,
-    format: Format,
-    key: &[String],
-    made: usize,
-) -> Result<String, SharedError> {
-    match format {
-        Format::Json => json::remove(text, key, made),
-        Format::Toml => toml::remove(text, key, made),
+/// Fails like [`put_entry`].
+pub fn remove_entry(text: &str, format: Format, key: &[String]) -> Result<String, SharedError> {
+    let before = tree(text, format)?;
+
+    if before.at(key)?.is_none() {
+        return Ok(text.to_owned());
     }
+
+    let way = match format {
+        Format::Json => json::remove(text, key)?,
+        Format::Toml => toml::remove(text, key)?,
+    };
+
+    first(vec![way], format, &before, key, |after| !matches!(after.at(key), Ok(Some(_))))
 }
 
-/// Takes one item out of the list at a key, and up to `made` of what is around it once that is empty.
+/// Takes one item out of the list at a key. The list stays, also when it is empty then.
 ///
 /// # Errors
 ///
-/// Fails like [`items`].
+/// Fails like [`items`] and [`put_entry`].
 pub fn remove_item(
     text: &str,
     format: Format,
     key: &[String],
     index: usize,
-    made: usize,
 ) -> Result<String, SharedError> {
-    match format {
-        Format::Json => json::take(text, key, index, made),
-        Format::Toml => toml::take(text, key, index, made),
+    let before = tree(text, format)?;
+    let mut wanted = list(&before, key, "")?;
+
+    if index >= wanted.len() {
+        return Ok(text.to_owned());
     }
+
+    wanted.remove(index);
+
+    let way = match format {
+        Format::Json => json::take(text, key, index)?,
+        Format::Toml => toml::take(text, key, index)?,
+    };
+
+    first(vec![way], format, &before, key, |after| {
+        list(after, key, "").is_ok_and(|found| found == wanted)
+    })
+}
+
+/// Takes away the table or list at a key when nothing is in it, also no comment. Without a key, it says
+/// whether the whole file is empty like that, and gives an empty text.
+///
+/// # Errors
+///
+/// Fails like [`remove_entry`].
+pub fn remove_empty(
+    text: &str,
+    format: Format,
+    key: &[String],
+) -> Result<Option<String>, SharedError> {
+    let is_bare = match format {
+        Format::Json => json::is_bare(text, key),
+        Format::Toml => toml::is_bare(text, key),
+    };
+
+    match is_bare? {
+        false => Ok(None),
+        true if key.is_empty() => Ok(Some(String::new())),
+        true => remove_entry(text, format, key).map(Some),
+    }
+}
+
+/// The keys around a place that are not there yet.
+fn missing(tree: &Tree, key: &[String], most: usize) -> Vec<Vec<String>> {
+    let is_missing = |depth: &usize| !matches!(tree.at(&key[..*depth]), Ok(Some(_)));
+
+    (1..most).filter(is_missing).map(|depth| key[..depth].to_vec()).collect()
+}
+
+/// The first text that is right: it says what it should at the key, and the same as before elsewhere.
+/// Whatever is wrong in here, nobody loses something in a file by it.
+fn first(
+    ways: Vec<String>,
+    format: Format,
+    before: &Tree,
+    key: &[String],
+    is_right: impl Fn(&Tree) -> bool,
+) -> Result<String, SharedError> {
+    let rest = before.clone().without(key);
+
+    let is_good = |text: &String| {
+        tree(text, format).is_ok_and(|after| is_right(&after) && after.without(key).is_same(&rest))
+    };
+
+    ways.into_iter().find(is_good).ok_or_else(|| SharedError::Entangled(key.join(".")))
 }
 
 fn json_of(value: &Value, fill: &impl Fn(&str) -> String) -> String {
@@ -304,8 +465,13 @@ fn marked(text: &str, name: &str) -> Result<Option<Marked>, SharedError> {
     }
 }
 
-/// The checksum of a text, such as a whole file or a section.
+/// The checksum of a whole file.
 pub fn print_text(text: &str, salt: &str) -> String {
     // Git can change how lines end.
     checksum(format!("{salt}{}", text.replace("\r\n", "\n")).as_bytes())
+}
+
+/// The checksum of a section, which ends with one line end in a file.
+pub fn print_section(text: &str, salt: &str) -> String {
+    print_text(&format!("{}\n", text.trim_end()), salt)
 }

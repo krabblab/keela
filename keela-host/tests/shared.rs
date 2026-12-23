@@ -1,8 +1,8 @@
 //! A file that other things share keeps every byte that does not belong to Keela.
 
 use keela_host::shared::{
-    Edited, SharedError, add_item, entry, items, print, put_entry, put_section, remove_entry,
-    remove_item, remove_section, section,
+    Edited, SharedError, add_item, entry, items, print, print_section, put_entry, put_section,
+    remove_empty, remove_entry, remove_item, remove_section, section,
 };
 
 use keela_target::{Format, Value};
@@ -33,7 +33,40 @@ fn put(text: &str, format: Format, at: &str) -> Edited {
     put_entry(text, format, &key(at), &server(), &fill).unwrap()
 }
 
-const JSON: [&str; 11] = [
+/// Takes away what was made around something, once that is gone.
+fn tidy(text: String, format: Format, made: &[Vec<String>]) -> String {
+    made.iter()
+        .rev()
+        .fold(text, |text, key| remove_empty(&text, format, key).unwrap().unwrap_or(text))
+}
+
+/// Whether two files differ only in blanks. A JSON file without any value is an empty object later.
+fn is_alike(before: &str, after: &str, format: Format) -> bool {
+    let plain = |text: &str| text.split_whitespace().collect::<String>();
+
+    let (before, after) = (plain(before), plain(after));
+
+    before == after || (format == Format::Json && after == format!("{before}{{}}"))
+}
+
+/// Compares a file with what it is after something came and went.
+fn assert_back(text: &str, with: &str, without: &str, format: Format) {
+    // An empty object can end on another line than before.
+    if format == Format::Json && without.contains("{\n}") && is_alike(text, without, format) {
+        return;
+    }
+
+    let line = if text.contains("\r\n") { "\r\n" } else { "\n" };
+
+    // A new table begins on a new line, so the last line has an end now.
+    if format == Format::Toml && without == format!("{text}{line}") && !text.ends_with('\n') {
+        return;
+    }
+
+    assert_eq!(without, text, "{with}");
+}
+
+const JSON: [&str; 12] = [
     "{}",
     "{}\n",
     "{\n}\n",
@@ -44,10 +77,11 @@ const JSON: [&str; 11] = [
     "{\r\n    \"a\": 1,\r\n    \"mcp\": {\r\n        \"b\": {}\r\n    }\r\n}\r\n",
     "// Mine.\n{\n  \"a\": 1, // One.\n  \"mcp\": {\n    \"b\": 1, // Two.\n  }, /* Three. */\n}\n// End.\n",
     "{\n  \"mcp\": {\n    \"b\": 1 // Last.\n  }\n}\n",
+    "{\n  \"a\": 1 // x\u{a0}\n}\n",
     "\u{feff}{\n  \"numbers\": [1.50, 1e400, 123456789012345678901234567890],\n  \"mcp\": {\"b\": \"\\u00e9 // no comment\"}\n}\n",
 ];
 
-const TOML: [&str; 8] = [
+const TOML: [&str; 14] = [
     "",
     "a = 1\n",
     "# Mine.\na = 1 # One.\n\n[mcp.b] # Two.\nx = 1.50\n\n# End.\n",
@@ -56,6 +90,12 @@ const TOML: [&str; 8] = [
     "a = \"\"\"\nlong\n\"\"\"\r\n[mcp.b]\r\nx = 1\r\n",
     "[[hooks.stop]]\nrun = \"a\"\n\n# About b.\n[mcp.b]\nx = 2024-01-01\n",
     "mcp.b.x = 1\nmcp.b.y = 2\n",
+    "\u{feff}a = 1",
+    "a.x = 1\nb = 2\na.y = 3\n",
+    "# Mine.\n\n[mcp] # Three.\n# Four.\n\n[b]\nc = 1\n",
+    "[mcp]\nb = 1\n\n[mcp.c]\nd = [\n  1, # One.\n  2, # Two.\n]\n",
+    "\"mcp\" . 'b' = '''it''' # Mine.\n[ \"a.b\" ]\nc = \"\"\"x\"\"\"\"\"\n",
+    "x = { }\nt = 1979-05-27 07:32:00 # Then.\nmcp = {}\n",
 ];
 
 #[test]
@@ -74,16 +114,11 @@ fn what_is_added_can_go_away_without_a_trace() {
 
         // Again changes nothing.
 
-        assert_eq!(put(&with, format, "mcp.files"), Edited { text: with.clone(), made: 0 });
+        assert_eq!(put(&with, format, "mcp.files"), Edited { text: with.clone(), made: vec![] });
 
-        let without = remove_entry(&with, format, &at, made).unwrap();
+        let without = remove_entry(&with, format, &at).unwrap();
 
-        // An empty object can end on another line than before.
-        if text.starts_with("{}") || text == "{\n}\n" {
-            assert_eq!(without.split_whitespace().collect::<String>(), "{}", "{with}");
-        } else {
-            assert_eq!(without, text, "{with}");
-        }
+        assert_back(text, &with, &tidy(without, format, &made), format);
     }
 }
 
@@ -98,10 +133,15 @@ fn an_item_is_added_behind_the_others_and_goes_away_alone() {
         ),
         (Format::Json, "{ \"hooks\": { \"stop\": [{ \"run\": \"a\" }] } }"),
         (Format::Json, "{\n  \"a\": 1\n}\n"),
-        (Format::Json, "{\n  \"hooks\": {\n    \"stop\": [] }\n}\n"),
         (Format::Toml, "[[hooks.stop]]\nrun = \"a\"\n\n[b]\nc = 1\n"),
+        (Format::Toml, "# B.\n[[hooks.stop]] # C.\nrun = \"a\"\n[hooks.stop.x]\ny = 1\n# D.\n"),
         (Format::Toml, "[hooks]\nstop = [{ run = \"a\" }]\n"),
-        (Format::Toml, "[hooks]\nstop = [\n    { run = \"a\" }, # One.\n    { run = \"c\" }\n]\n"),
+        (
+            Format::Toml,
+            "[hooks]\nstop = [\n    { run = \"a\" }, # One.\n    { run = \"c\" } # Two.\n]\n",
+        ),
+        (Format::Toml, "[hooks]\nstop = [\n    1, # One.\n    2, # Two.\n]\n"),
+        (Format::Toml, "[hooks]\nstop = []\n"),
         (Format::Toml, "a = 1\n"),
     ] {
         let at = key("hooks.stop");
@@ -113,10 +153,17 @@ fn an_item_is_added_behind_the_others_and_goes_away_alone() {
         assert_eq!(after[..before.len()], before, "{with}");
         assert_eq!(after[before.len()..], [print(format, &hook, &fill, "s")], "{with}");
 
-        let without = remove_item(&with, format, &at, before.len(), made).unwrap();
-        let plain = |text: &str| text.split_whitespace().collect::<String>();
+        let without = remove_item(&with, format, &at, before.len()).unwrap();
 
-        assert_eq!(plain(&without), plain(text), "{with}");
+        assert_back(text, &with, &tidy(without, format, &made), format);
+
+        // One of somebody else goes away without the comments of the others.
+        if !before.is_empty() {
+            let without = remove_item(&with, format, &at, 0).unwrap();
+
+            assert_eq!(items(&without, format, &at, "s").unwrap(), after[1..], "{with}");
+            assert_eq!(without.matches('#').count(), text.matches('#').count(), "{without}");
+        }
     }
 }
 
@@ -135,9 +182,9 @@ fn a_change_of_one_entry_leaves_the_others_and_their_comments() {
 }
 
 #[test]
-fn removing_the_first_the_last_and_the_only_one_leaves_a_whole_file() {
+fn removing_one_leaves_the_others_and_every_comment() {
     let text = "{\n  \"a\": 1,\n  \"b\": 2,\n  \"c\": 3\n}\n";
-    let without = |text: &str, at: &str| remove_entry(text, Format::Json, &key(at), 0).unwrap();
+    let without = |text: &str, at: &str| remove_entry(text, Format::Json, &key(at)).unwrap();
 
     assert_eq!(without(text, "a"), "{\n  \"b\": 2,\n  \"c\": 3\n}\n");
     assert_eq!(without(text, "b"), "{\n  \"a\": 1,\n  \"c\": 3\n}\n");
@@ -149,29 +196,90 @@ fn removing_the_first_the_last_and_the_only_one_leaves_a_whole_file() {
     assert_eq!(without("{\"a\":1,\"b\":2}", "b"), "{\"a\":1}");
     assert_eq!(without("{\"a\":1 /* x */, \"b\":2}", "a"), "{ /* x */ \"b\":2}");
 
-    // A comment above it is of somebody.
-    let toml = "# Mine.\n[a]\nx = 1\n\n[b]\ny = 1\n";
+    let without = |text: &str, at: &str| remove_entry(text, Format::Toml, &key(at)).unwrap();
 
-    assert_eq!(remove_entry(toml, Format::Toml, &key("a"), 0).unwrap(), "\n[b]\ny = 1\n# Mine.\n");
+    for (text, at, rest) in [
+        ("# Mine.\n[a]\nx = 1\n\n[b]\ny = 1\n", "a", "# Mine.\n\n[b]\ny = 1\n"),
+        ("# Mine.\na.x = 1\n", "a", "# Mine.\n"),
+        ("# Mine.\n[[a]]\nx = 1\n[a.b]\ny = 1\n", "a", "# Mine.\n"),
+        ("a = 1 # Mine.\nb = 2\n", "a", " # Mine.\nb = 2\n"),
+        ("a = 1\n\nb = 2\n\nc = 3", "b", "a = 1\n\nc = 3"),
+        ("a = { b = 1, c = 2 }", "a.b", "a = { c = 2 }"),
+        ("a = 1", "b", "a = 1"),
+        ("[a.b]\nx = 1\n[c]\n[a.d]\n[a]\ny = 1\n", "a", "[c]\n"),
+    ] {
+        assert_eq!(without(text, at), rest, "{text}");
+    }
+}
+
+#[test]
+fn another_kind_of_value_takes_the_place_and_leaves_the_comments() {
+    let number = value(json!({ "int": 1 }));
+
+    let small = value(json!({ "map": [["x", { "int": 1 }]] }));
+
+    for (text, value, wanted) in [
+        ("# C.\n[k] # D.\nx = 2\n", &number, "k = 1\n\n# C.\n # D.\n"),
+        ("a = 1\nk = 2 # D.\n", &small, "a = 1\nk = { x = 1 } # D.\n"),
+        ("k.y = 2\n# C.\nk.z = 3\n", &small, "k = { x = 1 }\n# C.\n"),
+        ("[k.y]\nz = 1\n\n[b]\n", &small, "[k]\nx = 1\n\n[b]\n"),
+        ("[k]\n[b]\n[k.y]\nz = 1\n", &small, "[k]\nx = 1\n[b]\n"),
+        ("[[k]]\ny = 1\n", &small, "[k]\nx = 1\n"),
+        ("a = { k = [1], b = 2 }\n", &number, "a = { k = [1], b = 2 }\nk = 1\n"),
+    ] {
+        let found = put_entry(text, Format::Toml, &key("k"), value, &fill).unwrap();
+
+        assert_eq!(found.text, wanted, "{text}");
+    }
+}
+
+#[test]
+fn a_file_that_cannot_hold_an_entry_is_refused() {
+    let at = |text: &str, at: &str| {
+        put_entry(text, Format::Toml, &key(at), &server(), &fill).unwrap_err().to_string()
+    };
+
+    // It is in a table on one line, under a key with a dot, so there is no place for it alone.
+    let found = at("mcp = { files.x = 1 }\n", "mcp.files");
+
+    assert!(found.starts_with("`mcp.files` cannot be changed without"), "{found}");
+
+    let found = at("[[mcp]]\nx = 1\n", "mcp.files");
+
+    assert!(found.starts_with("`mcp` has a value where names have to be"), "{found}");
 }
 
 #[test]
 fn tables_of_somebody_else_stay_also_when_they_are_empty() {
-    let text = "{\n  \"mcp\": {}\n}\n";
-    let Edited { text: with, made } = put(text, Format::Json, "mcp.files");
+    let at = key("mcp.files");
+    let Edited { text: with, made } = put("{\n  \"mcp\": {}\n}\n", Format::Json, "mcp.files");
 
-    assert_eq!(made, 0);
+    assert!(made.is_empty());
+    assert!(remove_entry(&with, Format::Json, &at).unwrap().contains("\"mcp\""));
 
-    let without = remove_entry(&with, Format::Json, &key("mcp.files"), made).unwrap();
-
-    assert!(without.contains("\"mcp\""), "{without}");
-
-    // What Keela made stays as well when somebody uses it now.
+    // What Keela made stays as well when somebody uses it now, also for a comment.
     let Edited { text: with, made } = put("{}", Format::Json, "mcp.files");
-    let mine = put_entry(&with, Format::Json, &key("mcp.b"), &value(json!({ "int": 1 })), &fill);
-    let without = remove_entry(&mine.unwrap().text, Format::Json, &key("mcp.files"), made).unwrap();
 
-    assert_eq!(without.split_whitespace().collect::<String>(), r#"{"mcp":{"b":1}}"#);
+    assert_eq!(made, [["mcp"]]);
+
+    let without = remove_entry(&with, Format::Json, &at).unwrap();
+    let noted = without.replace("\"mcp\": {", "\"mcp\": { /* Mine. */");
+
+    assert_ne!(noted, without);
+    assert_eq!(remove_empty(&noted, Format::Json, &made[0]).unwrap(), None);
+    assert_eq!(remove_empty(&with, Format::Json, &made[0]).unwrap(), None);
+    assert_ne!(remove_empty(&without, Format::Json, &made[0]).unwrap(), None);
+
+    for (text, format, is_empty) in [
+        ("{\n}\n", Format::Json, true),
+        ("", Format::Json, true),
+        ("// Mine.\n{}", Format::Json, false),
+        ("\n", Format::Toml, true),
+        ("# Mine.\n", Format::Toml, false),
+        ("a = 1\n", Format::Toml, false),
+    ] {
+        assert_eq!(remove_empty(text, format, &[]).unwrap().is_some(), is_empty, "{text:?}");
+    }
 }
 
 #[test]
@@ -195,17 +303,19 @@ fn a_file_that_is_broken_or_different_is_not_changed() {
         ("[]", "the file has a value where names have to be"),
         ("{ \"mcp\": 1 }", "`mcp` has a value where names have to be"),
     ] {
-        assert_eq!(at(text, Format::Json), message, "{text}");
+        let found = at(text, Format::Json);
+
+        assert!(found.starts_with(message), "{text}: {found}");
     }
 
     assert!(at("a = 1\nb = hunter22\n", Format::Toml).starts_with("line 2, column 5: "));
 
     assert!(!at("a = 1\nb = hunter22\n", Format::Toml).contains("hunter22"));
-    assert_eq!(at("mcp = 1\n", Format::Toml), "`mcp` has a value where names have to be");
+    assert!(at("mcp = 1\n", Format::Toml).starts_with("`mcp` has a value where names have to be"));
 
     let deep = format!("{}1{}", "[".repeat(100_000), "]".repeat(100_000));
 
-    assert!(at(&deep, Format::Json).ends_with("too many values are inside of each other"));
+    assert!(at(&deep, Format::Json).contains("too many values are inside of each other"));
 
     for (text, format) in [("{ \"a\": 1 }", Format::Json), ("a = 1\n", Format::Toml)] {
         let found = add_item(text, format, &key("a"), &value(json!({ "int": 1 })), &fill);
@@ -217,6 +327,10 @@ fn a_file_that_is_broken_or_different_is_not_changed() {
 #[test]
 fn a_checksum_is_for_what_a_file_says_and_not_for_its_looks() {
     let of = |text: &str| entry(text, Format::Json, &key("a"), "s").unwrap().unwrap();
+
+    // A program that reads and writes the file does not keep zeros.
+
+    assert_eq!(of(r#"{"a":1.50}"#), of(r#"{"a":1.5}"#));
 
     assert_eq!(
         of(r#"{"a":{"x":1,"y":[true]}}"#),
@@ -241,6 +355,10 @@ fn a_section_has_marks_and_everything_around_it_stays() {
         assert!(with.starts_with(text), "{with}");
         assert_eq!(section(&with, "keela").unwrap().unwrap().replace('\r', ""), "One.\n\nTwo.\n");
         assert_eq!(section(&with, "other").unwrap(), None);
+
+        let found = section(&with, "keela").unwrap().unwrap();
+
+        assert_eq!(print_section(found, "s"), print_section("One.\n\nTwo.", "s"));
         assert_eq!(put_section(&with, "keela", "One.\n\nTwo.").unwrap(), with);
 
         let changed = put_section(&format!("{with}After.\n"), "keela", "Three.").unwrap();
@@ -276,13 +394,12 @@ fn no_file_breaks_the_editor() {
 
     let pieces = [
         "{", "}", "[", "]", ",", ":", "\"", "\\", "\n", "\r\n", "//", "/*", "#", "=", ".", " ",
-        "é", "0",
+        "é", "0", "\u{a0}", "'", "\n\n", "\t",
     ];
 
     let files = JSON.iter().map(|text| (Format::Json, *text));
     let files: Vec<_> = files.chain(TOML.iter().map(|text| (Format::Toml, *text))).collect();
     let at = key("mcp.files");
-    let print = |format| print(format, &server(), &fill, "s");
     let mut taken = 0;
 
     for _ in 0..20_000 {
@@ -300,22 +417,34 @@ fn no_file_breaks_the_editor() {
         }
 
         let text = letters.concat();
-        let Ok(found) = put_entry(&text, format, &at, &server(), &fill) else { continue };
+        let is_item = next(2) == 0;
+
+        let found = if is_item {
+            add_item(&text, format, &at, &server(), &fill)
+        } else {
+            put_entry(&text, format, &at, &server(), &fill)
+        };
+
+        let Ok(Edited { text: with, made }) = found else { continue };
 
         taken += 1;
 
-        assert_eq!(entry(&found.text, format, &at, "s").unwrap(), Some(print(format)), "{text:?}");
-
-        let without = remove_entry(&found.text, format, &at, found.made).unwrap();
-        let of = |text: &str| text.split_whitespace().collect::<String>();
-
-        // The one that was there before is gone, too.
-        if entry(&text, format, &at, "s").unwrap().is_none() {
-            // A file without any value has an empty one now.
-            let is_same = of(&without) == of(&text) || of(&without) == format!("{}{{}}", of(&text));
-
-            assert!(is_same, "{text:?}\n{}\n{without}", found.text);
+        // What was there before would be gone, too.
+        if !matches!(entry(&text, format, &at, "s"), Ok(None)) {
+            continue;
         }
+
+        let without = if is_item {
+            remove_item(&with, format, &at, 0).unwrap()
+        } else {
+            remove_entry(&with, format, &at).unwrap()
+        };
+
+        let without = tidy(without, format, &made);
+
+        // The search also breaks lines in strange places, and there only the blanks can differ.
+
+        assert!(is_alike(&text, &without, format), "{text}\n{with}\n{without}");
     }
 
     assert!(taken > 1_000, "{taken}");

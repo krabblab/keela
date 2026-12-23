@@ -3,13 +3,13 @@
 //! The record is in the folder of the user and not in a project. So nobody gets one with a project of
 //! somebody else, which could claim files that Keela never wrote.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use keela_target::{Format, is_inside, is_name};
+use keela_target::{DEEPEST, Format, is_inside, is_name};
 use serde::{Deserialize, Serialize};
 
 use crate::folders;
@@ -20,9 +20,6 @@ pub const STATE: u32 = 1;
 
 /// Far more than a setup has, so a broken record cannot fill the memory.
 const MOST_BYTES: u64 = 16_000_000;
-
-/// The same as for the entries that a plugin may propose, with room for a long name each.
-const MOST_NAMES: usize = 32;
 
 const MOST_WAITING: Duration = Duration::from_secs(10);
 
@@ -67,11 +64,21 @@ pub enum Part {
     /// A whole file.
     File { path: String },
     /// The text between the marks of Keela for a name.
-    Section { path: String, name: String, is_new: bool },
-    /// The value at a key. `made` tells how much around it is of Keela, and `is_new` whether the file is.
-    Entry { path: String, format: Format, key: Vec<String>, made: usize, is_new: bool },
+    Section { path: String, name: String },
+    /// The value at a key.
+    Entry { path: String, format: Format, key: Vec<String> },
     /// An item of the list at a key.
-    Item { path: String, format: Format, key: Vec<String>, made: usize, is_new: bool },
+    Item { path: String, format: Format, key: Vec<String> },
+}
+
+/// A table, a list, or a file that was not there before Keela needed it. It goes away with the last
+/// thing in it. When somebody else puts something there, it is theirs from then on.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Made {
+    pub path: String,
+    /// Empty for the whole file.
+    pub key: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -83,6 +90,7 @@ struct Record {
     /// Makes the checksums of two people different, so that nobody finds a short secret in a list.
     salt: String,
     owned: Vec<Owned>,
+    made: BTreeSet<Made>,
 }
 
 /// What Keela owns in one folder. No other Keela can change anything there until this is dropped.
@@ -121,7 +129,9 @@ impl Ownership {
         folders::make_private(folder).map_err(|error| failed(folder, error))?;
 
         if !folders::is_private(folder) {
-            let error = io::Error::other("others can write there. Close it for them");
+            let error = io::Error::other(
+                "it has to belong to you, and nobody else may open it. Close it with `chmod 700`",
+            );
 
             return Err(failed(folder, error));
         }
@@ -152,6 +162,11 @@ impl Ownership {
         &self.record.owned
     }
 
+    /// What Keela made around them.
+    pub fn made(&self) -> &BTreeSet<Made> {
+        &self.record.made
+    }
+
     /// What every checksum here begins with.
     pub fn salt(&self) -> &str {
         &self.record.salt
@@ -162,36 +177,46 @@ impl Ownership {
     /// # Errors
     ///
     /// Fails when it cannot be written. What was there before is then still there.
-    pub fn remember(&mut self, owned: Vec<Owned>) -> Result<(), OwnershipError> {
+    pub fn remember(
+        &mut self,
+        owned: Vec<Owned>,
+        made: BTreeSet<Made>,
+    ) -> Result<(), OwnershipError> {
         let failed = |error| OwnershipError::File { path: self.path.clone(), error };
 
-        if owned.is_empty() {
+        let record = Record {
+            version: STATE,
+            root: self.record.root.clone(),
+            salt: self.record.salt.clone(),
+            owned,
+            made,
+        };
+
+        // One that nobody could read again must not take the place of a good one.
+        if !record.is_sound() {
+            return Err(failed(io::Error::other("this Keela made a mistake in what it owns")));
+        }
+
+        if record.owned.is_empty() {
             match fs::remove_file(&self.path) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(failed(error)),
 
                 _ => {}
             }
         } else {
-            let record = Record {
-                version: STATE,
-                root: self.record.root.clone(),
-                salt: self.record.salt.clone(),
-                owned: owned.clone(),
-            };
-
-            // One that nobody could read again must not take the place of a good one.
-            if !record.is_sound() {
-                return Err(failed(io::Error::other("this Keela made a mistake in what it owns")));
-            }
-
             let mut text =
                 serde_json::to_vec_pretty(&record).map_err(|error| failed(error.into()))?;
 
             text.push(b'\n');
+
+            if text.len() as u64 > MOST_BYTES {
+                return Err(failed(io::Error::other("it would be too large. Use smaller setups")));
+            }
+
             write_whole(&self.path, &text, false).map_err(failed)?;
         }
 
-        self.record.owned = owned;
+        self.record = record;
 
         Ok(())
     }
@@ -208,37 +233,76 @@ impl Part {
     }
 
     fn is_sound(&self) -> bool {
-        let is_key = |key: &[String], most: usize, made: usize| {
-            !key.is_empty() && key.len() <= MOST_NAMES && made <= most
-        };
-
         is_inside(self.path())
             && match self {
                 Self::File { .. } => true,
                 Self::Section { name, .. } => is_name(name),
-
-                Self::Entry { key, made, .. } => {
-                    is_key(key, key.len() - usize::from(!key.is_empty()), *made)
-                }
-
-                // The list is around an item, too.
-                Self::Item { key, made, .. } => is_key(key, key.len(), *made),
+                Self::Entry { key, .. } | Self::Item { key, .. } => !key.is_empty() && is_key(key),
             }
     }
+}
 
-    /// What nothing else can have at the same time. Large and small letters can be one file.
-    fn place(&self) -> Option<(String, &[String])> {
-        match self {
-            Self::File { path } => Some((path.to_ascii_lowercase(), &[])),
+fn is_key(key: &[String]) -> bool {
+    let is_name = |name: &String| !name.is_empty() && !name.contains(char::is_control);
 
-            Self::Section { path, name, .. } => {
-                Some((format!("{}#{name}", path.to_ascii_lowercase()), &[]))
+    key.len() <= DEEPEST && key.iter().all(is_name)
+}
+
+/// How a file is changed. Each has only one way.
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum Way {
+    Section,
+    Shared(Format),
+}
+
+/// Whether nothing in a record is in the way of something else in it.
+fn is_together(owned: &[Owned]) -> bool {
+    let mut files = BTreeSet::new();
+    let mut ways = HashMap::new();
+    let mut sections = HashSet::new();
+    let mut entries = HashSet::new();
+    let mut lists = HashSet::new();
+
+    let is_apart = owned.iter().all(|owned| {
+        // Large and small letters can be one file.
+        let path = owned.part.path().to_ascii_lowercase();
+
+        let (way, is_new) = match &owned.part {
+            Part::File { .. } => return files.insert(path),
+            Part::Section { name, .. } => (Way::Section, sections.insert((path.clone(), name))),
+
+            Part::Entry { format, key, .. } => {
+                (Way::Shared(*format), entries.insert((path.clone(), key.as_slice())))
             }
 
-            Self::Entry { path, key, .. } => Some((path.to_ascii_lowercase(), key)),
-            Self::Item { .. } => None,
-        }
-    }
+            Part::Item { format, key, .. } => {
+                lists.insert((path.clone(), key.as_slice()));
+
+                (Way::Shared(*format), true)
+            }
+        };
+
+        is_new && *ways.entry(path).or_insert(way) == way
+    });
+
+    let is_file = |path: &str| files.contains(path) || ways.contains_key(path);
+
+    let is_below = |path: &String| path.match_indices('/').any(|(end, _)| is_file(&path[..end]));
+
+    // One entry inside of another, or inside of a list, would change with it.
+    let is_within = |(path, key): &(String, &[String])| {
+        (1..key.len()).any(|end| {
+            let above = (path.clone(), &key[..end]);
+
+            entries.contains(&above) || lists.contains(&above)
+        })
+    };
+
+    is_apart
+        && !files.iter().any(|path| ways.contains_key(path))
+        && !files.iter().chain(ways.keys()).any(is_below)
+        && !entries.iter().chain(&lists).any(is_within)
+        && entries.is_disjoint(&lists)
 }
 
 impl Record {
@@ -247,32 +311,48 @@ impl Record {
 
         getrandom::fill(&mut salt).map_err(io::Error::other)?;
 
-        Ok(Self { version: STATE, root: root.to_owned(), salt: checksum(&salt), owned: Vec::new() })
+        Ok(Self {
+            version: STATE,
+            root: root.to_owned(),
+            salt: checksum(&salt),
+            owned: Vec::new(),
+            made: BTreeSet::new(),
+        })
     }
 
     /// Whether everything in it could have been written by this Keela.
     fn is_sound(&self) -> bool {
-        let mut places = BTreeSet::new();
-        let mut files = BTreeSet::new();
-        let mut shared = BTreeSet::new();
+        let is_owned = |owned: &Owned| {
+            owned.part.is_sound()
+                && is_name(&owned.target)
+                && !owned.source.is_empty()
+                && matches!(owned.prints.len(), 1 | 2)
+                && owned.prints.iter().all(|print| is_checksum(print))
+        };
+
+        // It is only there because of what is in it.
+        let is_around = |made: &Made| {
+            is_key(&made.key)
+                && self.owned.iter().any(|owned| {
+                    let is_in = match &owned.part {
+                        Part::File { .. } => false,
+                        Part::Section { .. } => made.key.is_empty(),
+
+                        Part::Entry { key, .. } => {
+                            key.len() > made.key.len() && key.starts_with(&made.key)
+                        }
+
+                        Part::Item { key, .. } => key.starts_with(&made.key),
+                    };
+
+                    is_in && owned.part.path() == made.path
+                })
+        };
 
         is_checksum(&self.salt)
-            && self.owned.iter().all(|owned| {
-                let path = owned.part.path().to_ascii_lowercase();
-
-                match owned.part {
-                    Part::File { .. } => files.insert(path),
-                    _ => shared.insert(path),
-                };
-
-                owned.part.is_sound()
-                    && is_name(&owned.target)
-                    && !owned.source.is_empty()
-                    && matches!(owned.prints.len(), 1 | 2)
-                    && owned.prints.iter().all(|print| is_checksum(print))
-                    && owned.part.place().is_none_or(|place| places.insert(place))
-            })
-            && files.is_disjoint(&shared)
+            && self.owned.iter().all(is_owned)
+            && self.made.iter().all(is_around)
+            && is_together(&self.owned)
     }
 }
 

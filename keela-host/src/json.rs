@@ -2,144 +2,79 @@
 //!
 //! Agents also read files with comments and with a comma after the last entry, so those are fine here.
 
-use std::ops::Range;
+use crate::layout::{BLANKS, Kind, Node, Part, Style, at, insert, without};
+use crate::shared::{SharedError, Tree};
 
-use crate::shared::{Edited, SharedError, Tree};
+/// More than what a plugin may propose, and far from the end of the stack.
+const DEEPEST: usize = 128;
 
-/// Deeper than any configuration, and far from the end of the stack.
-const DEEPEST: usize = 64;
-
-struct Node {
-    span: Range<usize>,
-    kind: Kind,
-}
-
-enum Kind {
-    Object(Vec<Part>),
-    Array(Vec<Part>),
-    Text(String),
-    /// A number, `true`, `false`, or `null`, which stands in the text as it is.
-    Plain,
-}
-
-/// An entry of an object, or an item of a list.
-struct Part {
-    /// Empty for an item.
-    key: String,
-    /// From the key to the end of the value.
-    span: Range<usize>,
-    value: Node,
-    /// Where the comma behind it is.
-    comma: Option<usize>,
-}
-
-/// Finds what stands at a key.
-pub(crate) fn find(text: &str, key: &[String]) -> Result<Option<Tree>, SharedError> {
-    let Some(root) = parse(text)? else { return Ok(None) };
-
-    Ok(at(&root, key)?.map(|node| tree(node, text)))
-}
-
-/// A value that Keela wrote itself.
-pub(crate) fn whole(text: &str) -> Tree {
-    match parse(text) {
-        Ok(Some(root)) => tree(&root, text),
-        _ => Tree::Plain(text.to_owned()),
-    }
+/// Reads the whole file. One without any value is an empty object.
+pub(crate) fn tree(text: &str) -> Result<Tree, SharedError> {
+    Ok(parse(text)?.map_or_else(|| Tree::Map(Vec::new()), |root| tree_of(&root, text)))
 }
 
 /// Puts a value at a key, which is written in JSON with two spaces for each step.
-pub(crate) fn put(text: &str, key: &[String], value: &str) -> Result<Edited, SharedError> {
+pub(crate) fn put(text: &str, key: &[String], value: &str) -> Result<String, SharedError> {
     change(text, key, value, |text, node, style| {
         let mut text = text.to_owned();
+        let value = style.laid_out(value, &style.indent(&text, node.span.start));
 
-        text.replace_range(
-            node.span.clone(),
-            &style.laid_out(value, &style.indent(&text, node.span.start)),
-        );
+        text.replace_range(node.span.clone(), &value);
 
         Ok(text)
     })
 }
 
 /// Adds an item at the end of the list at a key.
-pub(crate) fn add(text: &str, key: &[String], value: &str) -> Result<Edited, SharedError> {
+pub(crate) fn add(text: &str, key: &[String], value: &str) -> Result<String, SharedError> {
     let list = format!("[\n  {}\n]", value.replace('\n', "\n  "));
-    let mut is_there = false;
 
-    let edited = change(text, key, &list, |text, node, style| {
-        is_there = true;
-
-        match &node.kind {
-            Kind::Array(items) => Ok(insert(text, node, items, value, style)),
-            _ => Err(SharedError::NoList(key.join("."))),
-        }
-    })?;
-
-    // The list is around it, too.
-    Ok(Edited { made: edited.made + usize::from(!is_there), ..edited })
+    change(text, key, &list, |text, node, style| match &node.kind {
+        Kind::Array(items) => Ok(insert(text, node, items, value, style)),
+        _ => Err(SharedError::NoList(key.join("."))),
+    })
 }
 
-/// Takes away the entry at a key, and up to `made` of what is around it once that is empty.
-pub(crate) fn remove(text: &str, key: &[String], made: usize) -> Result<String, SharedError> {
-    let Some((last, above)) = key.split_last() else {
+/// Takes away the entry at a key.
+pub(crate) fn remove(text: &str, key: &[String]) -> Result<String, SharedError> {
+    let (Some((last, above)), Some(root)) = (key.split_last(), parse(text)?) else {
         return Ok(text.to_owned());
     };
 
-    let Some(root) = parse(text)? else { return Ok(text.to_owned()) };
-
-    let text = match at(&root, above)? {
-        Some(Node { kind: Kind::Object(entries), .. }) => {
-            match entries.iter().position(|entry| entry.key == *last) {
-                Some(index) => without(text, entries, index),
-                None => return Ok(text.to_owned()),
-            }
-        }
-
-        _ => return Ok(text.to_owned()),
+    let Some(Node { kind: Kind::Object(entries), .. }) = at(&root, above)? else {
+        return Ok(text.to_owned());
     };
 
-    tidy(text, above, made)
+    let index = entries.iter().position(|entry| entry.key == *last);
+
+    Ok(index.map_or_else(|| text.to_owned(), |index| without(text, entries, index)))
 }
 
-/// Takes one item out of the list at a key, and up to `made` of what is around it once that is empty.
-pub(crate) fn take(
-    text: &str,
-    key: &[String],
-    index: usize,
-    made: usize,
-) -> Result<String, SharedError> {
+/// Takes one item out of the list at a key.
+pub(crate) fn take(text: &str, key: &[String], index: usize) -> Result<String, SharedError> {
     let Some(root) = parse(text)? else { return Ok(text.to_owned()) };
 
     match at(&root, key)? {
         Some(Node { kind: Kind::Array(items), .. }) if index < items.len() => {
-            tidy(without(text, items, index), key, made)
+            Ok(without(text, items, index))
         }
 
         _ => Ok(text.to_owned()),
     }
 }
 
-/// Removes what Keela made around an entry when nothing is in it any more.
-fn tidy(text: String, key: &[String], made: usize) -> Result<String, SharedError> {
-    if made == 0 || key.is_empty() {
-        return Ok(text);
-    }
+/// Whether the object or list at a key has nothing in it, also no comment.
+pub(crate) fn is_bare(text: &str, key: &[String]) -> Result<bool, SharedError> {
+    let Some(root) = parse(text)? else { return Ok(key.is_empty() && is_blank(text)) };
 
-    let is_empty = match parse(&text)? {
-        Some(root) => at(&root, key)?.is_some_and(|node| match &node.kind {
-            Kind::Object(parts) | Kind::Array(parts) => {
-                // A comment in it is of somebody.
-                parts.is_empty() && text[node.span.start + 1..node.span.end - 1].trim().is_empty()
-            }
+    let around = [&text[..root.span.start], &text[root.span.end..]];
+    let is_alone = !key.is_empty() || around.into_iter().all(is_blank);
 
-            _ => false,
-        }),
+    Ok(is_alone && at(&root, key)?.is_some_and(|node| node.is_bare(text)))
+}
 
-        None => false,
-    };
-
-    if is_empty { remove(&text, key, made - 1) } else { Ok(text) }
+fn is_blank(text: &str) -> bool {
+    text.trim_start_matches('\u{feff}').trim_matches(BLANKS).is_empty()
 }
 
 /// Goes to a key as far as it is there. `found` changes what stands there, or the rest is made around
@@ -149,7 +84,7 @@ fn change(
     key: &[String],
     value: &str,
     found: impl FnOnce(&str, &Node, &Style) -> Result<String, SharedError>,
-) -> Result<Edited, SharedError> {
+) -> Result<String, SharedError> {
     let style = Style::of(text);
 
     let Some(root) = parse(text)? else {
@@ -159,10 +94,7 @@ fn change(
         let is_open = !matches!(text.chars().next_back(), None | Some('\n' | '\u{feff}'));
         let gap = if is_open { style.line } else { "" };
 
-        return Ok(Edited {
-            text: format!("{text}{gap}{whole}"),
-            made: key.len().saturating_sub(1),
-        });
+        return Ok(format!("{text}{gap}{whole}"));
     };
 
     let mut node = &root;
@@ -178,15 +110,12 @@ fn change(
             None => {
                 let entry = format!("{}: {}", quoted(name), around(&key[depth + 1..], value));
 
-                return Ok(Edited {
-                    text: insert(text, node, entries, &entry, &style),
-                    made: key.len() - depth - 1,
-                });
+                return Ok(insert(text, node, entries, &entry, &style));
             }
         }
     }
 
-    Ok(Edited { text: found(text, node, &style)?, made: 0 })
+    found(text, node, &style)
 }
 
 /// Objects that lead to a value.
@@ -200,160 +129,27 @@ fn quoted(text: &str) -> String {
     serde_json::Value::from(text).to_string()
 }
 
-/// Adds a part behind the last one.
-fn insert(text: &str, node: &Node, parts: &[Part], part: &str, style: &Style) -> String {
-    let close = node.span.end - 1;
-    let inside = &text[node.span.start + 1..close];
-    let end = node.span.start + 1 + inside.trim_end().len();
-
-    let Some(last) = parts.last() else {
-        let outer = style.indent(text, node.span.start);
-        let inner = format!("{outer}{}", style.step);
-        let part = style.laid_out(part, &inner);
-        let line = style.line;
-
-        return format!("{}{line}{inner}{part}{line}{outer}{}", &text[..end], &text[close..]);
-    };
-
-    // Each on a line of its own, or all of them in one.
-    let is_long = text[node.span.start..last.span.start].contains('\n');
-    let inner = style.indent(text, last.span.start);
-    let part = style.laid_out(part, &inner);
-
-    let comma = if last.comma.is_some() { "" } else { "," };
-
-    let gap = if is_long { format!("{}{inner}", style.line) } else { " ".to_owned() };
-
-    let after = if last.comma.is_some() { "," } else { "" };
-
-    // A comment to the end of a line would swallow what comes behind it.
-    let gap = if !is_long && text[last.span.end..close].contains('\n') {
-        format!("{}{inner}", style.line)
-    } else {
-        gap
-    };
-
-    let (value, rest) = (&text[..last.span.end], &text[last.span.end..end]);
-
-    format!("{value}{comma}{rest}{gap}{part}{after}{}", &text[end..])
-}
-
-/// The text without one part, its comma, and its line when nothing else is on it.
-fn without(text: &str, parts: &[Part], index: usize) -> String {
-    let part = &parts[index];
-    let is_blank = |c: char| c == ' ' || c == '\t';
-
-    let (mut start, mut end) = (part.span.start, part.span.end);
-    let mut before = text[..start].to_owned();
-
-    match part.comma {
-        // A comment can stand before the comma, and stays.
-        Some(comma) if text[end..comma].trim().is_empty() => end = comma + 1,
-        Some(comma) => return without_far_comma(text, start, end, comma),
-
-        // Without this one, the comma before it would lead nowhere.
-        None => {
-            if let Some(comma) = index.checked_sub(1).and_then(|before| parts[before].comma) {
-                before.remove(comma);
-                start -= 1;
-            }
-        }
-    }
-
-    let after = &text[end..];
-    let line = before.trim_end_matches(is_blank);
-    let rest = after.trim_start_matches(is_blank);
-
-    let is_alone = line.is_empty() || line.ends_with('\n');
-
-    if is_alone && let Some(rest) = rest.strip_prefix("\r\n").or_else(|| rest.strip_prefix('\n')) {
-        return format!("{line}{rest}");
-    }
-
-    debug_assert!(before.len() == start);
-
-    // On one line, the space before the next one is enough.
-    if part.comma.is_some() { format!("{before}{rest}") } else { format!("{line}{after}") }
-}
-
-fn without_far_comma(text: &str, start: usize, end: usize, comma: usize) -> String {
-    format!("{}{}{}", &text[..start], &text[end..comma], &text[comma + 1..])
-}
-
-fn at<'n>(root: &'n Node, key: &[String]) -> Result<Option<&'n Node>, SharedError> {
-    let mut node = root;
-
-    for (depth, name) in key.iter().enumerate() {
-        let Kind::Object(entries) = &node.kind else {
-            return Err(SharedError::NoTable(key[..depth].join(".")));
-        };
-
-        match entries.iter().find(|entry| entry.key == *name) {
-            Some(entry) => node = &entry.value,
-            None => return Ok(None),
-        }
-    }
-
-    Ok(Some(node))
-}
-
-fn tree(node: &Node, text: &str) -> Tree {
+fn tree_of(node: &Node, text: &str) -> Tree {
     match &node.kind {
         Kind::Text(text) => Tree::Text(text.clone()),
-        Kind::Plain => Tree::Plain(text[node.span.clone()].to_owned()),
+        Kind::Plain => Tree::Plain(short(&text[node.span.clone()]).to_owned()),
 
         Kind::Array(items) => {
-            Tree::List(items.iter().map(|item| tree(&item.value, text)).collect())
+            Tree::List(items.iter().map(|item| tree_of(&item.value, text)).collect())
         }
 
         Kind::Object(entries) => Tree::Map(
-            entries.iter().map(|entry| (entry.key.clone(), tree(&entry.value, text))).collect(),
+            entries.iter().map(|entry| (entry.key.clone(), tree_of(&entry.value, text))).collect(),
         ),
     }
 }
 
-/// How a file is laid out.
-struct Style {
-    line: &'static str,
-    step: String,
-}
-
-impl Style {
-    fn of(text: &str) -> Self {
-        let line = if text.contains("\r\n") { "\r\n" } else { "\n" };
-
-        let step = text.lines().find_map(|line| {
-            let blank = &line[..line.len() - line.trim_start_matches([' ', '\t']).len()];
-
-            (!blank.is_empty() && line[blank.len()..].starts_with('"')).then(|| blank.to_owned())
-        });
-
-        Self { line, step: step.filter(|step| step.len() <= 8).unwrap_or_else(|| "  ".to_owned()) }
-    }
-
-    /// What the line of a place begins with.
-    fn indent(&self, text: &str, place: usize) -> String {
-        let start = text[..place].rfind('\n').map_or(0, |end| end + 1);
-
-        text[start..].chars().take_while(|c| matches!(c, ' ' | '\t')).collect()
-    }
-
-    /// A value as this file would have it. No line of it begins inside of a text.
-    fn laid_out(&self, value: &str, indent: &str) -> String {
-        let mut lines = value.split('\n');
-        let mut whole = lines.next().unwrap_or_default().to_owned();
-
-        for line in lines {
-            let rest = line.trim_start_matches(' ');
-            let steps = (line.len() - rest.len()) / 2;
-
-            whole.push_str(self.line);
-            whole.push_str(indent);
-            whole.push_str(&self.step.repeat(steps));
-            whole.push_str(rest);
-        }
-
-        whole
+/// Programs that write JSON do not keep the zeros at the end of 1.50.
+fn short(number: &str) -> &str {
+    if number.contains('.') && !number.contains(['e', 'E']) {
+        number.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        number
     }
 }
 
@@ -417,18 +213,14 @@ impl Parser<'_> {
     }
 
     fn wrong(&self, what: &'static str) -> SharedError {
-        let before = &self.text[..self.at];
-        let line = before.matches('\n').count() + 1;
-        let column = before.rsplit('\n').next().unwrap_or_default().chars().count() + 1;
-
-        SharedError::Broken { line, column, what: what.to_owned() }
+        SharedError::broken(self.text, self.at, what)
     }
 
     /// Goes behind spaces and comments.
     fn skip(&mut self) -> Result<(), SharedError> {
         loop {
             let rest = self.rest();
-            let blank = rest.len() - rest.trim_start_matches([' ', '\t', '\r', '\n']).len();
+            let blank = rest.len() - rest.trim_start_matches(BLANKS).len();
 
             self.at += blank;
 

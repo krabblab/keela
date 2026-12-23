@@ -450,8 +450,8 @@ impl<'o> Keys<'o> {
     }
 }
 
-/// How many lists and maps can be inside of each other.
-const DEEPEST: usize = 50;
+/// How many lists and maps can be inside of each other, and how many names a key can have.
+pub const DEEPEST: usize = 50;
 
 /// Stands between the names of a key while it is compared.
 const BETWEEN: char = '\u{1}';
@@ -463,7 +463,9 @@ fn joined_key(output: &Output) -> Option<String> {
 
     let is_name = |name: &String| !name.is_empty() && !name.contains(char::is_control);
 
-    (!key.is_empty() && key.iter().all(is_name)).then(|| key.join(&BETWEEN.to_string()))
+    let is_key = !key.is_empty() && key.len() <= DEEPEST && key.iter().all(is_name);
+
+    is_key.then(|| key.join(&BETWEEN.to_string()))
 }
 
 /// Whether a value of an entry can stand in a file.
