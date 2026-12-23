@@ -9,7 +9,7 @@ to be safe.
   something from it. Both forms are there already: a block about the file itself, like `allow`, and a path that begins with a name. So the
   language gets no new word, and the commit stands in one place, however many lines use it.
 - **Only a whole commit ID is a pin.** Branches and tags move. `keela import add` and `update` look one up, show both, and write the ID.
-- **Fetching is a command of its own.** `check`, `plan`, `apply`, `build`, and `run` never reach the network. They name
+- **Fetching is a command of its own.** `check`, `plan`, `apply`, `build`, and `run` never fetch anything. They name
   `keela import fetch` when something is missing. So looking at a project cannot tell anybody that somebody looks.
 - **The checksum is about what Keela uses:** the names and bytes of the files that a `use` can name. It stands in `keela.lock`, in the
   project. Git's own ID is a SHA-1, for which people can make two contents.

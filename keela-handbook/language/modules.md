@@ -138,7 +138,7 @@ pub const team = [reviewer]
   source could read them. Both fields are strings without values in them.
 - **`revision` is the whole ID of a commit.** A branch or a tag can mean another commit tomorrow. `keela import`
   finds the ID and writes it here.
-- **Nothing is fetched on the way.** Only [`keela import`](../commands.md#an-import) reaches the network. Every other command works
+- **Nothing is fetched on the way.** Only [`keela import`](../commands.md#an-import) gets a repository. Every other command works
   with what it brought, after comparing it with the checksum in `keela.lock`.
 - **An imported file is checked and worked out like any other,** without files, network, environment, clock, or models.
   Nothing of it goes to a target until your main file offers it with `pub`. An `allow` in it gives nothing.

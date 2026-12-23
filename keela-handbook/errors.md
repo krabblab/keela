@@ -349,7 +349,7 @@ const level = Level.low
 ### K210
 
 A repository that an `import` names is not here, or is not what `keela.lock` says. Only `keela import fetch` gets it, because no other
-command reaches the network. When what comes has another checksum than before, find out why before you use it.
+command fetches anything. When what comes has another checksum than before, find out why before you use it.
 
 ```keela fails
 import ada {

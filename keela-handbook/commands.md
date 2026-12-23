@@ -189,7 +189,7 @@ pub const team = [reviewer]
   `sha256sum team/reviewer.keela team/style.keela | sha256sum`.
 - **Other files are left out,** and those that end in `.keela` are named: links, other repositories inside of it, files in Git LFS, names that no
   `use` can have, and what is no text.
-- **Every other command works offline.** It compares what is here with `keela.lock` each time. When something is missing, it says which
+- **Every other command works with what is here.** It compares what is here with `keela.lock` each time. When something is missing, it says which
   command gets it. After you get a project from somebody else, that is `keela import fetch`.
 - **Nothing from the repository runs,** no hook and no filter. Git gets fixed settings, and yours do not count.
 - **It asks nobody for a password.** For a private repository, use its address with `ssh://` and a key that your agent has. Keela refuses an address

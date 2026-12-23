@@ -278,8 +278,8 @@ Examples:
 
     /// Bring in setups from other Git repositories.
     ///
-    /// Only this reaches the network. Everything else works with what it brought, and compares that with
-    /// the checksum in `keela.lock` each time. Nothing from a repository runs.
+    /// No other command fetches anything. They work with what this brought, and compare it with the
+    /// checksum in `keela.lock` each time. Nothing from a repository runs here.
     Import {
         #[command(subcommand)]
         command: ImportCommand,

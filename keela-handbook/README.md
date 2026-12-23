@@ -28,7 +28,7 @@ reopen it.
 | [How Keela Checks Types](decisions/types.md) | Types on functions and records, results that cannot get lost, and one meaning for each name |
 | [How Keela Holds Values](decisions/memory.md) | One way to run code, memory that frees itself by counting, and exact decimals |
 | [How Keela Gives Permissions](decisions/permissions.md) | One list in the main file, which the host enforces for each use |
-| [How Keela Imports A Repository](decisions/imports.md) | One commit and its checksum, one command that reaches the network, and nothing that is checked out |
+| [How Keela Imports A Repository](decisions/imports.md) | One commit and its checksum, one command that fetches, and nothing that is checked out |
 | [How Keela Plans A Change](decisions/plans.md) | One planner for `plan` and `apply`, and a saved plan that nobody has to trust |
 | [How Keela Changes Files](decisions/applies.md) | All of a plan or nothing, with a copy until it is complete, and two questions |
 | [How Keela Remembers What It Owns](decisions/ownership.md) | A record in the user's folder with checksums, and changes to single entries of shared files |
