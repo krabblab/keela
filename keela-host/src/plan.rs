@@ -247,50 +247,63 @@ impl<'w> Planner<'w> {
             };
 
             let mut wanted = request.wanted.iter().flat_map(|wanted| &wanted.outputs);
+            let is_wanted =
+                wanted.any(|output| self.is_same(&one, output) && self.can_share(output));
 
-            if one.target != only {
+            // Whoever has it, this target needs it, so it has to be there and right.
+            if is_wanted {
+                mine.push(one);
+            } else if one.target != only {
                 one.shared_with.remove(only);
                 others.push(one);
-            } else if one.shared_with.is_empty() || wanted.any(|output| self.is_same(&one, output))
-            {
-                mine.push(one);
             } else if let Some(next) = one.shared_with.pop_first() {
                 one.target = next;
                 others.push(one);
+            } else {
+                mine.push(one);
             }
         }
 
         (mine, others)
     }
 
-    /// Writes down who else needs a part, from this plan and from before when it is not about them.
-    fn share(&mut self, mine: &[Owned]) {
-        let mut sharing: Vec<(usize, String)> = Vec::new();
+    /// Whether a file has the rights that this needs. They are not in the checksum of a file, and
+    /// changing them would change them for everybody.
+    fn can_share(&self, output: &Output) -> bool {
+        match output {
+            Output::File { path, is_executable, .. } if cfg!(unix) => {
+                let found = self.read(path).ok().flatten();
 
-        for (index, owned) in self.plan.owned.iter().enumerate() {
-            if owned.source != self.source {
-                continue;
+                found.is_none_or(|(_, found)| found == *is_executable)
             }
 
-            let now = self.shared.iter().filter(|(output, _)| self.is_same(owned, output));
-            let now = now.map(|(_, target)| (*target).to_owned());
+            _ => true,
+        }
+    }
 
-            let before = mine.iter().filter(|old| {
-                self.is_only && old.part == owned.part && !old.prints.is_disjoint(&owned.prints)
+    /// Writes down who else needs a part. When only one target changes, the others keep theirs.
+    fn share(&mut self, mine: &[Owned]) {
+        let mut owned = std::mem::take(&mut self.plan.owned);
+
+        for one in owned.iter_mut().filter(|one| one.source == self.source) {
+            let old = mine.iter().find(|old| {
+                self.is_only && old.part == one.part && !old.prints.is_disjoint(&one.prints)
             });
 
-            let before = before.flat_map(|old| old.shared_with.iter().cloned());
+            if let Some(old) = old {
+                let now = std::mem::replace(&mut one.target, old.target.clone());
 
-            sharing.extend(now.chain(before).map(|target| (index, target)));
-        }
-
-        for (index, target) in sharing {
-            let owned = &mut self.plan.owned[index];
-
-            if owned.target != target {
-                owned.shared_with.insert(target);
+                one.shared_with.extend(old.shared_with.iter().cloned().chain([now]));
             }
+
+            let now = self.shared.iter().filter(|(output, _)| self.is_same(one, output));
+            let now: Vec<_> = now.map(|(_, target)| (*target).to_owned()).collect();
+
+            one.shared_with.extend(now);
+            one.shared_with.remove(&one.target);
         }
+
+        self.plan.owned = owned;
     }
 
     fn fill(&mut self, output: &Output, value_of: &impl Fn(&str) -> Option<String>) {
@@ -327,7 +340,7 @@ impl<'w> Planner<'w> {
             None => (None, false),
         };
 
-        let wanted = self.settle(path, wanted, &others, is_executable)?;
+        let wanted = self.settle(path, wanted, &others)?;
 
         let before = text.clone();
         let was_executable = is_executable;
@@ -437,28 +450,14 @@ impl<'w> Planner<'w> {
         path: &str,
         wanted: &[(&'w str, &'w Output)],
         others: &[&Owned],
-        can_run: bool,
     ) -> Result<Vec<(&'w str, &'w Output)>, String> {
-        let is_right = |output: &Output| match output {
-            Output::File { is_executable, .. } => *is_executable == can_run || cfg!(not(unix)),
-            _ => true,
-        };
-
         let mut settled: Vec<(&str, &Output)> = Vec::new();
 
         for (target, output) in wanted {
-            let same = settled.iter().find(|(_, other)| other == output).map(|(target, _)| *target);
+            let same = settled.iter().find(|(_, other)| self.is_equal(other, output));
 
-            let same = same.or_else(|| {
-                let same = others.iter().find(|other| {
-                    other.source == self.source && is_right(output) && self.is_same(other, output)
-                });
-
-                same.map(|other| other.target.as_str())
-            });
-
-            if let Some(other) = same {
-                if other != *target {
+            if let Some((other, _)) = same {
+                if other != target {
                     self.shared.push((*output, *target));
                     self.note(path, &format!("`{other}` and `{target}` share a part of it"));
                 }
@@ -522,16 +521,26 @@ impl<'w> Planner<'w> {
 
     /// Whether something is what Keela wrote already.
     fn is_same(&self, owned: &Owned, output: &Output) -> bool {
-        let print = match output {
+        owned.part == self.part_of(output) && owned.prints.contains(&self.print_of(output))
+    }
+
+    /// Whether two targets need the same, however their plugins write it.
+    fn is_equal(&self, one: &Output, other: &Output) -> bool {
+        one == other
+            || matches!(one, Output::Entry { .. } | Output::Item { .. })
+                && self.part_of(one) == self.part_of(other)
+                && self.print_of(one) == self.print_of(other)
+    }
+
+    fn print_of(&self, output: &Output) -> String {
+        match output {
             Output::File { text, .. } => shared::print_text(text, self.salt),
             Output::Section { text, .. } => shared::print_section(text, self.salt),
 
             Output::Entry { format, value, .. } | Output::Item { format, value, .. } => {
                 shared::print(*format, value, &|name| self.value_of(name), self.salt)
             }
-        };
-
-        owned.part == self.part_of(output) && owned.prints.contains(&print)
+        }
     }
 
     /// Whether something that Keela wrote is where this has to go.
