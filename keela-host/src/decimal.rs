@@ -16,7 +16,13 @@ const MOST: i32 = 28;
 const END: i128 = 10_i128.pow(MOST as u32);
 
 pub(crate) fn parse(text: &str) -> Option<Decimal> {
-    let value = Decimal::from_str_exact(text).ok()?;
+    // The library counts zeros at the end as digits, and Keela itself writes `1.0`.
+    let short = match text.split_once('.') {
+        Some(_) => text.trim_end_matches('0').trim_end_matches('.'),
+        None => text,
+    };
+
+    let value = Decimal::from_str_exact(short).ok()?;
 
     exact(value.mantissa(), scale(value))
 }
@@ -35,7 +41,14 @@ pub(crate) fn multiply(a: Decimal, b: Decimal) -> Option<Decimal> {
     let (mut x, mut y) = (a.mantissa(), b.mantissa());
     let mut scale = scale(a) + scale(b);
 
-    // A two in one and a five in the other are a zero at the end.
+    for number in [&mut x, &mut y] {
+        while scale > 0 && *number % 10 == 0 {
+            *number /= 10;
+            scale -= 1;
+        }
+    }
+
+    // A two in one and a five in the other are a zero at the end too.
     while scale > 0 {
         if x % 2 == 0 && y % 5 == 0 {
             (x, y) = (x / 2, y / 5);
@@ -80,9 +93,22 @@ pub(crate) fn divide(a: Decimal, b: Decimal) -> Option<Decimal> {
 
 /// What is left of a division by something that is not zero, with the sign of the first number.
 pub(crate) fn remainder(a: Decimal, b: Decimal) -> Option<Decimal> {
-    let rest = a.checked_rem(b)?;
+    let common = scale(a).max(scale(b));
 
-    exact(rest.mantissa(), scale(rest))
+    // One that is too long to be lined up is larger than the first number, which then is the rest.
+    let Some(under) = ten_to(common - scale(b)).and_then(|ten| b.mantissa().checked_mul(ten))
+    else {
+        return Some(a);
+    };
+
+    let mut rest = a.mantissa() % under;
+
+    // The digits come down one by one, because all of them together may not fit.
+    for _ in scale(a)..common {
+        rest = rest * 10 % under;
+    }
+
+    exact(rest, common)
 }
 
 /// A Decimal of these digits, without zeros at its end.
@@ -124,7 +150,7 @@ mod tests {
     fn a_result_is_exact_or_there_is_none() {
         let none = "too many digits";
 
-        let cases: [(Calculation, &str, &str, &str); 17] = [
+        let cases: [(Calculation, &str, &str, &str); 24] = [
             (add, "0.1", "0.2", "0.3"),
             (add, "0.5", "-0.5", "0"),
             (add, "8.87749642626621", "51429193507954312.3791", none),
@@ -137,19 +163,73 @@ mod tests {
             (multiply, "0.0000000000000000000000000001", "10000", "0.000000000000000000000001"),
             (multiply, "123456789012345678901234567", "100", none),
             (multiply, "-1.5", "0", "0"),
+            (multiply, "100000000000000000000", "1.2345678901234567893", "123456789012345678930"),
+            (multiply, "1.2345678901234567893", "20000000000", "24691357802.469135786"),
             (divide, "1", "8", "0.125"),
             (divide, "1", "3", "0.3333333333333333333333333333"),
             (divide, "200", "-3", "-66.66666666666666666666666667"),
             (divide, "0.0000000000000000000000000001", "1000", none),
             (divide, "9999999999999999999999999999", "0.1", none),
+            (remainder, "-7.5", "2", "-1.5"),
+            (remainder, "7.5", "-2", "1.5"),
+            (remainder, "99999999999999999994", "372.52902984619140625", "366.52902984619140625"),
+            (remainder, "9999999999999999999999999999", "0.0000000000000000000000000003", "0"),
+            (
+                remainder,
+                "0.0000000000000000000000000001",
+                "9999999999999999999999999999",
+                "0.0000000000000000000000000001",
+            ),
         ];
 
         for (calculate, a, b, wanted) in cases {
             assert_eq!(shown(calculate(number(a), number(b))), wanted, "{a} and {b}");
         }
 
-        assert_eq!(shown(remainder(number("-7.5"), number("2"))), "-1.5");
         assert_eq!(parse("79228162514264337593543950335"), None);
+        assert_eq!(parse("9999999999999999999999999999.0"), parse("9999999999999999999999999999"));
+        assert_eq!(shown(parse("1.50000000000000000000000000000000")), "1.5");
+        assert_eq!(shown(parse("-0.0")), "0");
+    }
+
+    /// What is left and what was taken away make the first number again, whatever its size.
+    #[test]
+    fn a_remainder_is_what_a_division_leaves() {
+        let mut state = 11_u128;
+
+        let mut next = || {
+            state = state.wrapping_mul(0x2360_ED05_1FC6_5DA4_4385_DF64_9FCC_F645).wrapping_add(1);
+
+            (state >> 64).cast_signed()
+        };
+
+        for _ in 0..20_000 {
+            let mut one = || {
+                let length = u32::try_from(next() % 28).unwrap() + 1;
+                let digits = (next() << 40 | next()) % 10_i128.pow(length);
+
+                exact(digits, i32::try_from(next() % 10).unwrap()).unwrap()
+            };
+
+            let (a, b) = (one(), one());
+
+            if b.is_zero() {
+                continue;
+            }
+
+            let line_up = |value: Decimal| value.mantissa().checked_mul(ten_to(9 - scale(value))?);
+
+            // Those that do not fit are what the calculation has to do digit by digit.
+            let (Some(x), Some(y)) = (line_up(a), line_up(b)) else {
+                let rest = remainder(a, b).unwrap();
+
+                assert!(rest < b, "{a} % {b} = {rest}");
+
+                continue;
+            };
+
+            assert_eq!(remainder(a, b), exact(x % y, 9), "{a} % {b}");
+        }
     }
 
     /// Compares with fractions of small whole numbers, which are always exact.

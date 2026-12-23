@@ -135,7 +135,7 @@ const same = pair() == pair()";
         let took = start.elapsed();
 
         assert!(found.contains(wanted), "{source}\nsays: {found}");
-        assert!(took < Duration::from_secs(60), "{source}\ntook {took:?}");
+        assert!(took < Duration::from_secs(30), "{source}\ntook {took:?}");
     }
 }
 
@@ -165,6 +165,65 @@ fn source_that_becomes_very_much_code_is_refused() {
     let source = format!("fn many(n: Int) -> Int {{\n{texts}return 1\n}}\nconst a = many(1)");
 
     assert!(worked_out(&source).contains("this needs more code than fits"));
+
+    // It would keep an eye on every variable at each loop too, whatever its type.
+    let source = format!("{}const a = loops(1)", many_loops("loops", 1_500));
+
+    assert!(worked_out(&source).contains("this needs more code than fits"));
+}
+
+/// A function in which so many variables live across as many loops.
+fn many_loops(name: &str, count: usize) -> String {
+    let mut variables = String::new();
+    let mut loops = String::new();
+    let mut uses = String::new();
+
+    for number in 0..count {
+        let _ = writeln!(variables, "var v{number} = n");
+        let _ = writeln!(loops, "while v{number} > 9 {{ v{number} = 0 }}");
+        let _ = writeln!(uses, "sum = sum % 9 + v{number} % 9");
+    }
+
+    format!("fn {name}(n: Int) -> Int {{\n{variables}{loops}var sum = 0\n{uses}return sum\n}}\n")
+}
+
+#[test]
+fn many_functions_together_are_refused_when_strangers_wrote_them() {
+    let one = many_loops("one", 400);
+
+    assert_eq!(worked_out(&format!("{one}const a = one(1)")), "");
+
+    let mut source = String::new();
+
+    for number in 0..5 {
+        source += &many_loops(&format!("f{number}"), 400);
+
+        let _ = writeln!(source, "const a{number} = f{number}(1)");
+    }
+
+    assert!(worked_out(&source).contains("this needs more code than fits"));
+
+    // Whoever runs a program chose to.
+    let ran = run_main(&format!("{source}fn main() {{ print(\"{{a0}}\") }}"));
+
+    assert_eq!(ran.text, "4\n");
+}
+
+#[test]
+fn a_long_script_runs() {
+    let mut source = "fn name(n: Int) -> String { return \"{n}\" }\nfn main() {\n".to_owned();
+
+    for number in 0..800 {
+        let _ = writeln!(source, "const text{number} = name({number})");
+    }
+
+    for number in 0..800 {
+        let _ = writeln!(source, "print(\"{{text{number}}} {{text{}}}\")", 799 - number);
+    }
+
+    source += "}";
+
+    assert!(run_main(&source).text.ends_with("799 0\n"));
 }
 
 #[test]

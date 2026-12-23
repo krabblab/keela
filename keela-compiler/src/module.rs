@@ -28,6 +28,10 @@ const MAX_PROGRAM_BYTES: usize = 64_000_000;
 /// seconds.
 const MAX_CHECKED_BYTES: usize = 2_000_000;
 
+/// How much all its functions can ask of the engine for their variables then. This much takes about
+/// two seconds and 600 MB.
+const MAX_CHECKED_STRAIN: usize = 3_000_000;
+
 /// A function of the program that comes out.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Unit {
@@ -337,8 +341,13 @@ impl<'p> Program<'p> {
     /// a `main`, it compiles every constant.
     pub fn finish(mut self, main: Option<Id>) -> Result<Output, TooLarge> {
         let mut exports = ExportSection::new();
-        let mut size = 0;
-        let most = if main.is_some() { MAX_PROGRAM_BYTES } else { MAX_CHECKED_BYTES };
+        let (mut size, mut strain) = (0, 0);
+
+        let (most, most_strain) = if main.is_some() {
+            (MAX_PROGRAM_BYTES, usize::MAX)
+        } else {
+            (MAX_CHECKED_BYTES, MAX_CHECKED_STRAIN)
+        };
 
         if let Some(main) = main {
             exports.export("main", ExportKind::Func, self.unit(Unit::Main(main)));
@@ -367,8 +376,9 @@ impl<'p> Program<'p> {
             let (file, span) = function.first_place();
 
             size += function.size();
+            strain += function.strain();
 
-            if function.is_full() || size > most {
+            if function.is_full() || size > most || strain > most_strain {
                 return Err(TooLarge(file, span));
             }
 

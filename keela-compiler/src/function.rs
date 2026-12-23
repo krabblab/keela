@@ -10,9 +10,12 @@ const MAX_BYTES: usize = 200_000;
 /// How many variables a function can have at the same time. The engine takes 50,000.
 const MAX_VARIABLES: usize = 49_000;
 
-/// How many references a function can have at its calls, all of them together. The engine writes down
-/// for each call which ones are in use, and takes much memory to find out.
-const MAX_KEPT: usize = 2_000_000;
+/// How much a function can ask of the engine to keep its variables apart. At each call it writes down
+/// the references in use, and at each loop all variables, so the work grows with their product.
+const MAX_STRAIN: usize = 8_000_000;
+
+/// How much more a variable at a loop costs than a reference at a call, in time and in memory.
+const LOOP_STRAIN: usize = 7;
 
 /// A file and a place in it, or nothing for code that nobody wrote.
 pub(crate) type Place = Option<(usize, Span)>;
@@ -30,9 +33,11 @@ pub(crate) struct Function {
     /// The locals that nobody needs any more, which the next variable of their type takes.
     free: Vec<(u32, ValType)>,
 
-    /// How many references are in use now, and how many were at all calls together.
+    /// How many references are in use now.
     references: usize,
-    kept: usize,
+
+    /// What the variables cost until now.
+    strain: usize,
 
     depth: u32,
 
@@ -48,7 +53,7 @@ impl Function {
             locals: Vec::new(),
             free: Vec::new(),
             references: 0,
-            kept: 0,
+            strain: 0,
             depth: 0,
             marks: vec![(0, None)],
         }
@@ -56,7 +61,7 @@ impl Function {
 
     pub fn emit(&mut self, instruction: &Instruction<'_>) {
         if matches!(instruction, Instruction::Call(_) | Instruction::CallIndirect { .. }) {
-            self.kept += self.references;
+            self.strain += self.references;
         }
 
         instruction.encode(&mut self.code);
@@ -109,6 +114,7 @@ impl Function {
 
     /// Opens a loop, which a branch to its label begins again.
     pub fn repeat(&mut self) -> Label {
+        self.strain += LOOP_STRAIN * (self.locals.len() - self.free.len());
         self.open(&Instruction::Loop(BlockType::Empty))
     }
 
@@ -138,12 +144,16 @@ impl Function {
 
     /// Whether the function is larger than one can be.
     pub fn is_full(&self) -> bool {
-        self.code.len() > MAX_BYTES || self.locals.len() > MAX_VARIABLES || self.kept > MAX_KEPT
+        self.code.len() > MAX_BYTES || self.locals.len() > MAX_VARIABLES || self.strain > MAX_STRAIN
     }
 
     /// The bytes of the code, without what stands before it.
     pub fn size(&self) -> usize {
         self.code.len()
+    }
+
+    pub fn strain(&self) -> usize {
+        self.strain
     }
 
     pub fn first_place(&self) -> (usize, Span) {

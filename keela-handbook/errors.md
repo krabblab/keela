@@ -148,8 +148,9 @@ fn main() {
 
 ### K108
 
-Code is nested too deeply or is too long to read safely, or a function takes too many values. Give a
-part of it its own name, or put the values into a record.
+Code is nested too deeply or is too long to read safely, or a function takes too many values or keeps
+too many of them across its loops and calls. Give a part of it its own name, or put the values into a
+record.
 
 It has no example, because one would fill this page.
 
@@ -865,6 +866,10 @@ const total = count()
 This needs too much memory, puts too many values inside of each other, or lets too many functions wait
 for each other. `keela run --memory` gives a program more, and a loop needs less than a function that
 calls itself.
+
+A program stops a little before its limit, with less than a sixtieth of it left, because it would look
+for unused values nearly all the time from there. In a `parallel for`, each round can only find its own
+unused values, so a round that calculates for long can keep memory that another one needs.
 
 ```keela fails
 fn last(number: Int) -> Int { return last(number + 1) }
