@@ -5,7 +5,7 @@ use std::rc::Rc;
 use keela_host::Literal;
 use keela_syntax::Span;
 use keela_syntax::tree::{Body, Expression, ExpressionKind, LambdaBody, Name};
-use keela_types::{Id, Signature, Type, library};
+use keela_types::{Id, Signature, Type, function_of};
 use wasm_encoder::{Instruction, ValType};
 
 use super::failures::unwrapped;
@@ -48,7 +48,7 @@ impl<'p> Writer<'_, 'p> {
             && let ExpressionKind::Name(group) = &target.kind
             && !self.variables.contains_key(group.as_str())
             && self.program.checked.meaning(self.file, group).is_none()
-            && let Some((_, signature)) = library(group, &name.text)
+            && let Some((_, signature)) = function_of(group, &name.text)
             && let Some(operation) = Operation::of_value(group, &name.text)
         {
             self.arguments(given, &signature);

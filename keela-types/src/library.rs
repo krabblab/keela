@@ -5,73 +5,34 @@
 
 use crate::types::{Signature, Type};
 
-/// A word with functions behind it.
-struct Group {
-    name: &'static str,
-    functions: &'static [Function],
-}
+/// How a function is called, what it takes, and what its result holds when it worked.
+type Function = (&'static str, &'static [Type], fn() -> Type);
 
-struct Function {
-    /// How it is called, as in `files.read`.
-    whole: &'static str,
-    name: &'static str,
-    takes: &'static [Type],
-    /// What the result holds when it worked.
-    gives: Gives,
-}
-
-#[derive(Clone, Copy)]
-enum Gives {
-    Nothing,
-    Text,
-    Texts,
-}
-
-const GROUPS: [Group; 1] = [Group {
-    name: "files",
-    functions: &[
-        Function { whole: "files.read", name: "read", takes: &[Type::Text], gives: Gives::Text },
-        Function {
-            whole: "files.write",
-            name: "write",
-            takes: &[Type::Text, Type::Text],
-            gives: Gives::Nothing,
-        },
-        Function { whole: "files.list", name: "list", takes: &[Type::Text], gives: Gives::Texts },
-        Function {
-            whole: "files.remove",
-            name: "remove",
-            takes: &[Type::Text],
-            gives: Gives::Nothing,
-        },
-    ],
-}];
+const FUNCTIONS: [Function; 4] = [
+    ("files.read", &[Type::Text], || Type::Text),
+    ("files.write", &[Type::Text, Type::Text], || Type::Nothing),
+    ("files.list", &[Type::Text], || Type::list(Type::Text)),
+    ("files.remove", &[Type::Text], || Type::Nothing),
+];
 
 /// The names of the functions behind a word, or nothing when it is an ordinary one.
-pub(crate) fn functions_of(
-    group: &str,
-) -> Option<impl ExactSizeIterator<Item = &'static str> + Clone> {
-    let group = GROUPS.iter().find(|known| known.name == group)?;
+pub(crate) fn functions_of(group: &str) -> Option<Vec<&'static str>> {
+    let split = FUNCTIONS.iter().filter_map(|(whole, ..)| whole.split_once('.'));
+    let names: Vec<_> = split.filter(|(word, _)| *word == group).map(|(_, name)| name).collect();
 
-    Some(group.functions.iter().map(|function| function.name))
+    (!names.is_empty()).then_some(names)
 }
 
 /// How a function is called in the source, and what it takes and gives.
-pub fn library(group: &str, name: &str) -> Option<(&'static str, Signature)> {
-    let group = GROUPS.iter().find(|known| known.name == group)?;
-    let function = group.functions.iter().find(|function| function.name == name)?;
-
-    let inside = match function.gives {
-        Gives::Nothing => Type::Nothing,
-        Gives::Text => Type::Text,
-        Gives::Texts => Type::list(Type::Text),
-    };
+pub fn function_of(group: &str, name: &str) -> Option<(&'static str, Signature)> {
+    let (whole, takes, gives) =
+        FUNCTIONS.iter().find(|(whole, ..)| whole.split_once('.') == Some((group, name)))?;
 
     let signature = Signature {
-        parameters: function.takes.to_vec(),
-        needed: function.takes.len(),
-        returns: Type::result(inside),
+        parameters: takes.to_vec(),
+        needed: takes.len(),
+        returns: Type::result(gives()),
     };
 
-    Some((function.whole, signature))
+    Some((whole, signature))
 }

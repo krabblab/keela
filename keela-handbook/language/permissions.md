@@ -21,9 +21,10 @@ allow {
   in one place.
 - **Paths are written out.** They are strings without values in them, so reading the source is enough to know
   them. A path begins in the folder where the program runs, unless it is a whole one. `"."` is that folder with
-  everything in it.
+  everything in it. `~`, a backtick, and what begins with `//` or a backslash cannot be used.
 - **A link counts as the place it leads to.** A link in `notes` to a file somewhere else needs a permission for
   that other place.
+- **The folder itself stays.** A program that may change `reports` can remove what is in it, and not `reports`.
 - **They are found once,** before the program does anything. What it does later cannot make them mean another
   place.
 

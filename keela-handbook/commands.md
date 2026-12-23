@@ -26,9 +26,13 @@ main.keela wants to
 Allow this? [y/N]
 ```
 
-The answer is kept for this file, in this folder, with this list. When one of them changes, or Keela
-itself is updated, it asks again. Without a terminal nobody can answer, so the program does not run unless
-`--allow` is there.
+A yes is kept for this file, in this folder, with this list, and for the places its paths lead to. When one
+of them changes, or Keela itself is updated, it asks again. A path that leads somewhere else than it says is
+shown with that place.
+
+After a no, the program does not run, the exit code is 3, and the next run asks again. The question goes to
+standard error, also with `--json`. When standard input or standard error is no terminal, nobody can answer, so
+the program does not run unless `--allow` is there. With `--json`, `stopped` says so.
 
 ## Exit Codes
 

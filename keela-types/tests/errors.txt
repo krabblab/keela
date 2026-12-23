@@ -621,6 +621,14 @@ allow { }
 8:3: there is no permission `codex`. A program can ask for `read` and `write`
 11:1: this file has an `allow` already. Put everything into one, so that it shows at a glance
 ---
+allow {
+  read = ["//there/notes", "\\\\there", "a`b", "/ok"]
+}
+=>
+2:11: a path cannot begin with `//` or a backslash. Give the folder of another machine a letter or a place here first
+2:28: a path cannot begin with `//` or a backslash. Give the folder of another machine a letter or a place here first
+2:41: a path here cannot have a backtick. Give the file another name, or allow the folder it is in
+---
 allow name { read = ["notes"] }
 =>
 1:7: `allow` has no name. Write `allow { ... }`

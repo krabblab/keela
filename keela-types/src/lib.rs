@@ -13,7 +13,7 @@ mod units;
 
 pub use check::{Meaning, Permissions, check, checked, names_in};
 pub use checked::Checked;
-pub use library::library;
+pub use library::function_of;
 
 pub use project::{
     Files, Folder, MAX_FILES, MAX_PROJECT_BYTES, Problem, Project, ProjectError, ReadError,

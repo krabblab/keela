@@ -6,7 +6,7 @@ use keela_syntax::{Code, Span};
 use super::Checker;
 use super::bodies::{Frame, Gives, Role, Want, unwrapped};
 use super::messages::{a, samples, small_function};
-use crate::library::{functions_of, library};
+use crate::library::{function_of, functions_of};
 use crate::project::all;
 use crate::types::{Signature, Type};
 use crate::units::Unit;
@@ -162,7 +162,7 @@ impl Checker<'_> {
                     && self.meaning(group).is_none()
                     && let Some(functions) = functions_of(group)
                 {
-                    return self.library(group, functions, name, arguments, span);
+                    return self.call_library(group, &functions, name, arguments, span);
                 }
 
                 if !is_file && !matches!(target.kind, ExpressionKind::TypeName(_)) {
@@ -171,7 +171,7 @@ impl Checker<'_> {
                     // A name of the program hides a group of the language behind it.
                     if !has_method(&of, &name.text)
                         && let ExpressionKind::Name(group) = &target.kind
-                        && library(group, &name.text).is_some()
+                        && function_of(group, &name.text).is_some()
                         && !matches!(of, Type::Invalid | Type::Never | Type::Open)
                     {
                         self.report_hidden(group, name, &of);
@@ -247,18 +247,18 @@ impl Checker<'_> {
     }
 
     /// Calls something that reaches outside, such as `files.read(...)`.
-    fn library(
+    fn call_library(
         &mut self,
         group: &str,
-        functions: impl ExactSizeIterator<Item = &'static str> + Clone,
+        functions: &[&'static str],
         name: &Name,
         arguments: &[Expression],
         span: Span,
     ) -> Type {
-        let Some((whole, signature)) = library(group, &name.text) else {
+        let Some((whole, signature)) = function_of(group, &name.text) else {
             let help = self
-                .suggest(&name.text, functions.clone())
-                .unwrap_or_else(|| format!("It has {}", all(functions)));
+                .suggest(&name.text, functions.iter().copied())
+                .unwrap_or_else(|| format!("It has {}", all(functions.iter().copied())));
 
             self.report(
                 Code::NoFunction,

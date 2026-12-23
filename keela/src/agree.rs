@@ -1,9 +1,9 @@
 //! Asks the user before a program may do something outside of itself.
 
 use std::io::{self, IsTerminal, Write};
-use std::path::Path;
+use std::path::{Component, Path};
 
-use keela_host::{Cache, Permissions, printable};
+use keela_host::{Asked, Cache, Permissions, printable, working_folder};
 
 /// Makes sure that the user agreed to what a program asks for, or says why it cannot run.
 pub fn ask(file: &Path, permissions: &Permissions) -> Result<(), String> {
@@ -12,11 +12,15 @@ pub fn ask(file: &Path, permissions: &Permissions) -> Result<(), String> {
     }
 
     let name = printable(&file.display().to_string());
-    let lines: Vec<_> = permissions.lines().iter().map(|line| printable(line)).collect();
 
-    let what = agreement(file, permissions).map_err(|error| {
-        format!("cannot find out where {name} is: {error}. Run it with `--allow` to agree anyway")
-    })?;
+    let lost = |error: io::Error| {
+        format!("cannot find {name} or this folder any more, to ask what it may do: {error}")
+    };
+
+    let folder = working_folder().map_err(lost)?;
+    let asked = permissions.asked(&folder);
+    let lines: Vec<_> = asked.iter().map(|asked| printable(&line(asked, &folder))).collect();
+    let what = agreement(&file.canonicalize().map_err(lost)?, &folder, &asked);
 
     let cache = Cache::open();
 
@@ -42,12 +46,36 @@ pub fn ask(file: &Path, permissions: &Permissions) -> Result<(), String> {
     Ok(())
 }
 
-/// Everything an answer is about: the program, the folder its paths begin in, and where they lead.
-fn agreement(file: &Path, permissions: &Permissions) -> io::Result<Vec<u8>> {
-    let folder = std::env::current_dir()?.canonicalize()?;
-    let about = (file.canonicalize()?, folder, permissions, permissions.lines());
+/// One place for people, which also says where it is when the path alone does not.
+fn line(Asked { what, path, written, real }: &Asked, folder: &Path) -> String {
+    let climbs = Path::new(path).components().any(|part| part == Component::ParentDir);
 
-    Ok(serde_json::to_vec(&about)?)
+    match real {
+        Ok(real) if real == folder => format!("{what} everything in `{}`", real.display()),
+
+        Ok(real) if climbs || real != written => {
+            format!("{what} `{path}`, which is `{}`", real.display())
+        }
+
+        Ok(_) => format!("{what} `{path}`"),
+        Err(_) => format!("{what} `{path}`, which cannot be found"),
+    }
+}
+
+/// Everything an answer is about: the program, the folder its paths begin in, what they allow, and
+/// where they lead. It holds the bytes of each path, because two can look the same.
+fn agreement(file: &Path, folder: &Path, asked: &[Asked]) -> Vec<u8> {
+    let bytes = |path: &Path| path.as_os_str().as_encoded_bytes().to_vec();
+    let mut parts = vec![bytes(file), bytes(folder)];
+
+    for Asked { what, path, real, .. } in asked {
+        parts.push(what.as_bytes().to_vec());
+        parts.push(path.as_bytes().to_vec());
+        parts.push(real.as_ref().map(|real| bytes(real)).unwrap_or_default());
+    }
+
+    // The length before each part keeps two different rows of parts from looking the same.
+    parts.iter().flat_map(|part| [&part.len().to_le_bytes()[..], part].concat()).collect()
 }
 
 fn is_yes(name: &str, lines: &[String]) -> io::Result<bool> {
@@ -64,7 +92,10 @@ fn is_yes(name: &str, lines: &[String]) -> io::Result<bool> {
 
     let mut answer = String::new();
 
-    io::stdin().read_line(&mut answer)?;
+    // The end of the input leaves the cursor behind the question.
+    if io::stdin().read_line(&mut answer)? == 0 {
+        writeln!(out)?;
+    }
 
     Ok(matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"))
 }

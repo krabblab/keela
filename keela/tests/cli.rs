@@ -569,22 +569,38 @@ fn a_program_uses_no_other_files() {
     let tries = [
         ("files.read(\"notes2/b.md\")", "may not read `notes2/b.md`. Add it to `read = [...]`"),
         ("files.read(\"notes/../team.md.old\")", "may not read `notes/../team.md.old`"),
-        ("files.read(\"/etc/hostname\")", "may not read `/etc/hostname`"),
+        ("files.read(\"/none/of/this\")", "may not read `/none/of/this`"),
+        ("files.read(\"team.md.old/inside\")", "may not read `team.md.old/inside`"),
+        ("files.read(\"//none.example/a\")", "may not read `//none.example/a`"),
+        ("files.read(\"\")", "cannot read ``: this is no path of a file"),
         ("files.list(\".\")", "may not read `.`"),
         ("files.write(\"notes/a.md\", \"b\")", "may not change `notes/a.md`. Add it to `write"),
         ("files.write(\"../out.md\", \"b\")", "may not change `../out.md`"),
         ("files.remove(\"notes/a.md\")", "may not change `notes/a.md`"),
-        ("files.remove(\"notes/..\")", "this is no path of a file"),
+        ("files.remove(\"notes/..\")", "may not change `notes/..`"),
+        ("files.write(\"reports/b.md/\", \"b\")", "cannot change `reports/b.md/`: it is a folder"),
+        (
+            "files.remove(\"reports/new/..\")",
+            "cannot change `reports/new/..`: this is no path of a file",
+        ),
         ("files.read(\"reports/a.md\")", "may not read `reports/a.md`"),
         ("files.read(\"notes/none.md\")", "cannot read `notes/none.md`: it is not there"),
-        ("files.read(\"notes\")", "cannot read `notes`: it is a folder"),
+        (
+            "files.read(\"notes\")",
+            "cannot read `notes`: it is a folder. `files.list` gives its names",
+        ),
+        (
+            "files.list(\"team.md\")",
+            "cannot read `team.md`: it is a file. Read it with `files.read`",
+        ),
         ("files.read(\"notes/bytes\")", "cannot read `notes/bytes`: it is not text"),
         ("files.write(\"reports\", \"b\")", "cannot change `reports`: it is a folder"),
-        ("files.remove(\"reports\")", "cannot change `reports`: the folder is not empty"),
+        ("files.remove(\"reports\")", "and not for the folder itself"),
+        ("files.remove(\"reports/full\")", "cannot change `reports/full`: the folder is not empty"),
     ];
 
-    fs::create_dir(folder.0.join("reports")).unwrap();
-    fs::write(folder.0.join("reports/a.md"), "a").unwrap();
+    fs::create_dir_all(folder.0.join("reports/full")).unwrap();
+    fs::write(folder.0.join("reports/full/a.md"), "a").unwrap();
 
     for (code, wanted) in tries {
         let main = format!("  {code} else error {{ print(error.message) }}");
@@ -596,6 +612,50 @@ fn a_program_uses_no_other_files() {
     }
 
     assert_eq!(folder.read("notes/a.md"), "a");
+}
+
+#[test]
+fn a_program_does_not_remove_the_folder_it_may_use() {
+    let folder = Folder::new("whole-folder", &[]);
+    let inside = folder.0.join("inside");
+
+    fs::create_dir(&inside).unwrap();
+
+    let source = r#"allow { write = ["."] }
+
+fn main() {
+  for path in [".", "./"] {
+    files.remove(path) else error { print(error.message) }
+  }
+}
+"#;
+
+    fs::write(folder.0.join("main.keela"), source).unwrap();
+
+    let ran = folder.command(&["run", "--allow", "../main.keela"]).current_dir(&inside).output();
+    let text = String::from_utf8(ran.unwrap().stdout).unwrap();
+
+    assert_eq!(text.matches("and not for the folder itself").count(), 2, "{text}");
+    assert!(inside.is_dir());
+}
+
+#[test]
+fn only_the_main_file_asks() {
+    let folder = Folder::new(
+        "asks-elsewhere",
+        &[
+            ("main.keela", "use team.note\n\nfn main() { print(note()) }\n"),
+            (
+                "team.keela",
+                "allow { read = [\"team.keela\"] }\n\npub fn note() -> String {\n  return files.read(\"team.keela\") else error { error.message }\n}\n",
+            ),
+        ],
+    );
+
+    let (code, text, errors) = folder.run(&["run"]);
+
+    assert_eq!((code, errors.as_str()), (0, ""));
+    assert!(text.contains("may not read `team.keela`"), "{text}");
 }
 
 #[cfg(unix)]
@@ -680,7 +740,11 @@ fn a_program_does_not_run_before_somebody_agrees() {
 
     // That was for one time.
 
-    assert_eq!(folder.run(&["run"]).0, 3);
+    let (code, text, errors) = folder.run(&["run", "--json"]);
+
+    assert_eq!((code, errors.as_str()), (3, ""));
+    assert!(text.contains("\"complete\":false"), "{text}");
+    assert!(text.contains("Nobody is here to agree"), "{text}");
 }
 
 /// Runs a command in a terminal of its own, types something, and returns what the terminal shows.
@@ -734,6 +798,11 @@ fn an_answer_counts_until_something_changes() {
     assert!(refused.contains("did not run, because you did not agree"), "{refused}");
     assert!(!refused.contains("it ran"), "{refused}");
 
+    // The end of the input is a no as well.
+    let ended = run("\x04");
+
+    assert!(ended.contains("[y/N] \n"), "{ended:?}");
+
     let agreed = run("y\n");
 
     assert!(agreed.contains("Allow this?") && agreed.contains("it ran"), "{agreed}");
@@ -748,7 +817,20 @@ fn an_answer_counts_until_something_changes() {
 
     assert!(folder.run(&["run"]).2.contains("/elsewhere`"));
 
+    // Neither do two names that look the same when they are shown.
     fs::remove_file(folder.0.join("notes")).unwrap();
+
+    for name in [b"\xff", b"\xfe"] {
+        let target: &std::ffi::OsStr = std::os::unix::ffi::OsStrExt::from_bytes(name);
+
+        fs::create_dir(folder.0.join(target)).unwrap();
+        std::os::unix::fs::symlink(target, folder.0.join("notes")).unwrap();
+
+        assert!(run("y\n").contains("Allow this?"));
+
+        fs::remove_file(folder.0.join("notes")).unwrap();
+    }
+
     fs::write(folder.0.join("main.keela"), ASKS.replace("[\"notes\"]", "[\"plans\"]")).unwrap();
 
     assert_eq!(folder.run(&["run"]).0, 3);

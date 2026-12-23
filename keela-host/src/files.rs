@@ -8,7 +8,7 @@ use wasmtime::Linker;
 
 use crate::memory::Charge;
 use crate::operations::MODULE;
-use crate::permissions::{Access, Place, Refusal, shown_path};
+use crate::permissions::{Access, Place, Refusal};
 use crate::state::{Host, Outcome, Ref, State, failed, hold, list, reserve, text, text_in, wrap};
 use crate::value::Value;
 
@@ -37,8 +37,18 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
         |mut host: Host<'_>, path: Ref, content: Ref, place: Ref| {
             let (path, content) = (text_in(&host, path)?, text_in(&host, content)?);
             let found = host.data().shared.reach.find(Access::Write, &path.of);
+
+            // With a slash at its end, a path means a folder.
+            let found = match found {
+                Ok(_) if path.of.ends_with('/') => {
+                    Err(Refusal::Failed(ErrorKind::IsADirectory.into()))
+                }
+
+                found => found,
+            };
+
             let written = found.and_then(|found| write(&found, content.of.as_bytes()));
-            let written = written.map_err(|refusal| said(&refusal, Access::Write, &path.of));
+            let written = written.map_err(|refusal| message_for(&refusal, Access::Write, &path.of));
 
             finish(&mut host, written.map(|()| Value::Nothing), place)
         },
@@ -47,10 +57,14 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
     linker.func_wrap(MODULE, "files_list", |mut host: Host<'_>, path: Ref, place: Ref| {
         let path = text_in(&host, path)?;
         let found = host.data().shared.reach.find(Access::Read, &path.of);
-        let names = found.and_then(|found| names(&found));
+
+        let names = match found {
+            Ok(found) => names(&mut host, &found)?,
+            Err(refusal) => Err(refusal),
+        };
 
         let listed = match names {
-            Err(refusal) => Err(said(&refusal, Access::Read, &path.of)),
+            Err(refusal) => Err(message_for(&refusal, Access::Read, &path.of)),
 
             Ok(names) => {
                 let mut items = Vec::with_capacity(names.len());
@@ -70,7 +84,7 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
         let path = text_in(&host, path)?;
         let found = host.data().shared.reach.find_itself(Access::Write, &path.of);
         let removed = found.and_then(|found| remove(&found));
-        let removed = removed.map_err(|refusal| said(&refusal, Access::Write, &path.of));
+        let removed = removed.map_err(|refusal| message_for(&refusal, Access::Write, &path.of));
 
         finish(&mut host, removed.map(|()| Value::Nothing), place)
     })?;
@@ -95,7 +109,7 @@ fn finish(host: &mut Host<'_>, attempt: Result<Value, String>, place: Ref) -> Ou
 }
 
 fn read(host: &mut Host<'_>, path: &str) -> Attempt<String> {
-    let said = |refusal: Refusal| said(&refusal, Access::Read, path);
+    let failed = |refusal: Refusal| message_for(&refusal, Access::Read, path);
 
     let opened = host.data().shared.reach.find(Access::Read, path).and_then(|place| {
         let found = ordinary(place.above.symlink_metadata(&place.path)?)?;
@@ -106,7 +120,7 @@ fn read(host: &mut Host<'_>, path: &str) -> Attempt<String> {
 
     let (mut file, length) = match opened {
         Ok(opened) => opened,
-        Err(refusal) => return Ok(Err(said(refusal))),
+        Err(refusal) => return Ok(Err(failed(refusal))),
     };
 
     // One more byte than the file has shows its end without asking for more room.
@@ -124,7 +138,7 @@ fn read(host: &mut Host<'_>, path: &str) -> Attempt<String> {
             // It is longer than it said, as one that is being written.
             Ok(_) => room = bytes.len(),
 
-            Err(error) => return Ok(Err(said(error.into()))),
+            Err(error) => return Ok(Err(failed(error.into()))),
         }
     }
 
@@ -172,28 +186,54 @@ fn ordinary(found: Metadata) -> io::Result<Metadata> {
 }
 
 /// The names in a folder in the order of the alphabet, where that of a folder ends with `/`.
-fn names(place: &Place) -> Result<Vec<String>, Refusal> {
+fn names(host: &mut Host<'_>, place: &Place) -> Outcome<Result<Vec<String>, Refusal>> {
+    let open = || {
+        if place.above.metadata(&place.path)?.is_dir() {
+            place.above.read_dir(&place.path)
+        } else {
+            Err(io::Error::other("it is a file. Read it with `files.read`"))
+        }
+    };
+
+    let entries = match open() {
+        Ok(entries) => entries,
+        Err(error) => return Ok(Err(error.into())),
+    };
+
+    let mut charges: Vec<Charge> = Vec::new();
     let mut names = Vec::new();
 
-    for entry in place.above.read_dir(&place.path)? {
-        let entry = entry?;
-        let mut name = entry.file_name().to_string_lossy().into_owned();
+    for entry in entries {
+        let name = entry.and_then(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
 
-        if entry.file_type()?.is_dir() {
-            name.push('/');
+            Ok(if entry.file_type()?.is_dir() { name + "/" } else { name })
+        });
+
+        match name {
+            Ok(name) => {
+                charges.push(reserve(host, name.len() + size_of::<(String, Charge)>())?);
+                names.push(name);
+            }
+
+            Err(error) => return Ok(Err(error.into())),
         }
-
-        names.push(name);
     }
 
     names.sort_unstable();
 
-    Ok(names)
+    Ok(Ok(names))
 }
 
 /// Removes a file, a link, or a folder with nothing in it.
 fn remove(place: &Place) -> Result<(), Refusal> {
     let found = place.above.symlink_metadata(&place.path)?;
+
+    if found.is_dir() && place.is_named {
+        let why = "the permission is for what is in this folder, and not for the folder itself";
+
+        return Err(io::Error::other(why).into());
+    }
 
     if found.is_dir() {
         place.above.remove_dir(&place.path)?;
@@ -204,7 +244,7 @@ fn remove(place: &Place) -> Result<(), Refusal> {
     Ok(())
 }
 
-fn said(refusal: &Refusal, access: Access, path: &str) -> String {
+fn message_for(refusal: &Refusal, access: Access, path: &str) -> String {
     let (verb, permission) = match access {
         Access::Read => ("read", "read"),
         Access::Write => ("change", "write"),
@@ -217,8 +257,14 @@ fn said(refusal: &Refusal, access: Access, path: &str) -> String {
 
         Refusal::Forbidden(Some(real)) => format!(
             "this program may not {verb} `{}`, where `{path}` leads. Add that to `{permission} = [...]` in the `allow` of its main file",
-            shown_path(real)
+            real.display()
         ),
+
+        Refusal::Failed(error)
+            if access == Access::Read && error.kind() == ErrorKind::IsADirectory =>
+        {
+            format!("cannot read `{path}`: it is a folder. `files.list` gives its names")
+        }
 
         Refusal::Failed(error) => format!("cannot {verb} `{path}`: {}", cause(error)),
     }

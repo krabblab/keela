@@ -127,6 +127,31 @@ impl Checker<'_> {
             return None;
         }
 
+        // Looking at one of these on Windows reaches another machine or a device, which happens
+        // before anybody agreed to anything.
+        if text.starts_with("//") || text.starts_with("/\\") || text.starts_with('\\') {
+            self.report(
+                Code::Permission,
+                item.span,
+                "a path cannot begin with `//` or a backslash",
+                "Give the folder of another machine a letter or a place here first",
+            );
+
+            return None;
+        }
+
+        // The question to the user puts each path between two of them.
+        if text.contains('`') {
+            self.report(
+                Code::Permission,
+                item.span,
+                "a path here cannot have a backtick",
+                "Give the file another name, or allow the folder it is in",
+            );
+
+            return None;
+        }
+
         Some(text.clone())
     }
 

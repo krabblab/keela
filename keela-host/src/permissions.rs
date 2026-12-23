@@ -23,13 +23,26 @@ pub(crate) enum Access {
     Write,
 }
 
+/// A place that somebody asks for, with where it really is.
+#[derive(Debug)]
+pub struct Asked {
+    /// What the program can do there.
+    pub what: &'static str,
+    /// As it stands in the source.
+    pub path: String,
+    /// The whole path, and nothing else done to it.
+    pub written: PathBuf,
+    /// The same after all links, unless that cannot be found out.
+    pub real: io::Result<PathBuf>,
+}
+
 /// The permissions of a running program, with the places they stand for.
 #[derive(Debug)]
 pub(crate) struct Reach {
     /// The folder in which the program runs, when there is one.
     folder: io::Result<PathBuf>,
-    read: Vec<PathBuf>,
-    write: Vec<PathBuf>,
+    read: Vec<Asked>,
+    write: Vec<Asked>,
 }
 
 /// A file or folder that the program may use.
@@ -40,6 +53,8 @@ pub(crate) struct Place {
     pub above: Dir,
     /// The way from there.
     pub path: PathBuf,
+    /// Whether a permission names exactly this, and not something around it.
+    pub is_named: bool,
 }
 
 /// Why a program cannot use a path.
@@ -62,32 +77,24 @@ impl Permissions {
         self.read.is_empty() && self.write.is_empty()
     }
 
-    /// What the program may do, one line for each path, as in ``read `notes` ``.
-    pub fn lines(&self) -> Vec<String> {
-        let folder = std::env::current_dir().and_then(|folder| folder.canonicalize()).ok();
+    /// Every place that the program asks for, seen from a folder.
+    pub fn asked(&self, folder: &Path) -> Vec<Asked> {
+        let read = self.read.iter().map(|path| ask("read", folder, path));
+        let write = self.write.iter().map(|path| ask("write and remove", folder, path));
 
-        let shown = |path: &String| {
-            let whole = folder.as_ref().map(|folder| folder.join(path));
-            let real = whole.as_ref().and_then(|whole| real(whole).ok());
-
-            let climbs = Path::new(path).components().any(|part| part == Component::ParentDir);
-            let is_plain = !climbs && whole.map(|whole| plain(&whole)) == real;
-
-            // Whoever agrees has to know where a link leads.
-            match real {
-                Some(real) if !is_plain => format!("`{path}`, which is `{}`", shown_path(&real)),
-                Some(_) if path == "." => "everything in this folder".to_owned(),
-                Some(_) => format!("`{path}`"),
-                None => format!("`{path}`, which cannot be found"),
-            }
-        };
-
-        [("read", &self.read), ("write and remove", &self.write)]
-            .into_iter()
-            .flat_map(|(what, paths)| paths.iter().map(move |path| (what, path)))
-            .map(|(what, path)| format!("{what} {}", shown(path)))
-            .collect()
+        read.chain(write).collect()
     }
+}
+
+fn ask(what: &'static str, folder: &Path, path: &str) -> Asked {
+    let written = plain(&folder.join(path));
+
+    Asked { what, path: path.to_owned(), real: real(&folder.join(path)), written }
+}
+
+/// The folder in which everything begins.
+pub fn working_folder() -> io::Result<PathBuf> {
+    std::env::current_dir().and_then(|folder| folder.canonicalize()).map(|folder| short(&folder))
 }
 
 impl Reach {
@@ -99,12 +106,12 @@ impl Reach {
             return Self { folder: Ok(PathBuf::new()), read: Vec::new(), write: Vec::new() };
         }
 
-        let folder = std::env::current_dir().and_then(|folder| folder.canonicalize());
+        let folder = working_folder();
 
         let places = |paths: &[String]| {
             let folder = folder.as_ref().ok()?;
 
-            Some(paths.iter().filter_map(|path| real(&folder.join(path)).ok()).collect())
+            Some(paths.iter().map(|path| ask("", folder, path)).collect())
         };
 
         let read = places(&permissions.read).unwrap_or_default();
@@ -132,19 +139,30 @@ impl Reach {
         self.place(access, real(above)?.join(name), &whole)
     }
 
+    /// Refuses a path that cannot be allowed before anything looks at it. Otherwise the answer would
+    /// tell what is there, and on Windows, looking can already reach another machine.
     fn whole(&self, access: Access, path: &str) -> Result<PathBuf, Refusal> {
-        // Without any permission, there is nothing to find out about the path.
-        if self.allowed(access).is_empty() {
-            return Err(Refusal::Forbidden(None));
+        if path.is_empty() {
+            return Err(Refusal::Failed(ErrorKind::InvalidInput.into()));
         }
 
-        match &self.folder {
-            Ok(folder) => Ok(folder.join(path)),
-            Err(error) => Err(Refusal::Failed(error.kind().into())),
-        }
+        let folder = match &self.folder {
+            Ok(folder) => folder,
+            Err(error) => return Err(Refusal::Failed(error.kind().into())),
+        };
+
+        let whole = folder.join(path);
+        let written = plain(&whole);
+
+        let can_be_allowed = self.allowed(access).iter().any(|root| {
+            written.starts_with(&root.written)
+                || root.real.as_ref().is_ok_and(|real| written.starts_with(real))
+        });
+
+        if can_be_allowed { Ok(whole) } else { Err(Refusal::Forbidden(None)) }
     }
 
-    fn allowed(&self, access: Access) -> &[PathBuf] {
+    fn allowed(&self, access: Access) -> &[Asked] {
         match access {
             Access::Read => &self.read,
             Access::Write => &self.write,
@@ -152,12 +170,24 @@ impl Reach {
     }
 
     fn place(&self, access: Access, real: PathBuf, asked: &Path) -> Result<Place, Refusal> {
-        let Some(root) = self.allowed(access).iter().find(|root| real.starts_with(root)) else {
-            return Err(Refusal::Forbidden((real != plain(asked)).then_some(real)));
+        let written = plain(asked);
+        let allowed = self.allowed(access);
+
+        let roots = allowed.iter().filter_map(|root| root.real.as_ref().ok());
+
+        let Some(root) = roots.into_iter().find(|root| real.starts_with(root)) else {
+            // The permission is there, and only its place was not when the program began.
+            let lost = allowed.iter().find(|root| written.starts_with(&root.written));
+
+            return Err(match lost.and_then(|root| root.real.as_ref().err()) {
+                Some(error) => Refusal::Failed(error.kind().into()),
+                None => Refusal::Forbidden((real != written).then_some(real)),
+            });
         };
 
         // The place itself can be what is allowed, and then the folder around it is opened.
-        let outer = if real == *root { root.parent().unwrap_or(root) } else { root };
+        let is_named = real == *root;
+        let outer = if is_named { root.parent().unwrap_or(root) } else { root };
 
         // What is allowed does not have to be there yet.
         let existing = outer.ancestors().find(|folder| folder.is_dir()).unwrap_or(outer);
@@ -166,6 +196,7 @@ impl Reach {
         Ok(Place {
             above: Dir::open_ambient_dir(existing, ambient_authority())?,
             path: if path.as_os_str().is_empty() { PathBuf::from(".") } else { path.to_owned() },
+            is_named,
         })
     }
 }
@@ -177,7 +208,9 @@ fn real(path: &Path) -> io::Result<PathBuf> {
 
     loop {
         let error = match known.canonicalize() {
-            Ok(mut real) => {
+            Ok(real) => {
+                let mut real = short(&real);
+
                 real.extend(missing.iter().rev());
 
                 return Ok(real);
@@ -219,9 +252,41 @@ fn plain(path: &Path) -> PathBuf {
     plain
 }
 
-/// A path for people. Windows puts `\\?\` before one whose links are resolved.
-pub(crate) fn shown_path(path: &Path) -> String {
-    let path = path.display().to_string();
+/// Windows writes a path whose links are resolved as `\\?\C:\...`, and people and programs do not.
+/// Written in two ways, one place would look like two.
+fn short(path: &Path) -> PathBuf {
+    let simple = path.to_str().and_then(|text| text.strip_prefix(r"\\?\"));
 
-    path.strip_prefix(r"\\?\").map_or(path.clone(), str::to_owned)
+    match simple {
+        Some(simple) if simple.as_bytes().get(1) == Some(&b':') => PathBuf::from(simple),
+        _ => path.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_has_one_way_to_be_written() {
+        assert_eq!(short(Path::new(r"\\?\C:\notes")), Path::new(r"C:\notes"));
+        assert_eq!(short(Path::new(r"\\?\UNC\there\notes")), Path::new(r"\\?\UNC\there\notes"));
+        assert_eq!(plain(Path::new("/a/./b/../../../c")), Path::new("/c"));
+    }
+
+    #[test]
+    fn a_path_that_cannot_be_allowed_is_not_looked_at() {
+        let permissions = Permissions { read: vec!["src".to_owned()], write: Vec::new() };
+        let reach = Reach::new(&permissions);
+
+        // All of these are there in some way, and nothing tells how.
+        for path in ["Cargo.toml", "Cargo.toml/inside", "src/../Cargo.toml", "/", "//there/notes"] {
+            let refusal = reach.find(Access::Read, path).unwrap_err();
+
+            assert!(matches!(refusal, Refusal::Forbidden(None)), "{path}: {refusal:?}");
+        }
+
+        assert!(reach.find(Access::Read, "src/lib.rs").is_ok());
+        assert!(matches!(reach.find(Access::Write, "src/lib.rs"), Err(Refusal::Forbidden(None))));
+    }
 }

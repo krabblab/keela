@@ -95,7 +95,8 @@ impl Cache {
         self.path(what).with_extension(AGREED).is_file()
     }
 
-    /// Keeps that the user agreed. When that fails, they are asked again the next time.
+    /// Keeps that the user agreed. When that fails, they are asked again the next time. Answers stay,
+    /// because each is only an empty file, and losing one asks somebody again.
     pub fn agree(&self, what: &[u8]) {
         let _ = fs::write(self.path(what).with_extension(AGREED), []);
     }
@@ -189,6 +190,25 @@ mod tests {
         let native = wasmtime::Module::new(&engine, module).unwrap().serialize().unwrap();
 
         crate::Image::default().join(&native)
+    }
+
+    #[test]
+    fn an_answer_is_only_for_what_was_asked() {
+        let folder = temporary("agreed");
+        let cache = Cache::in_folder(&folder).unwrap();
+
+        assert!(!cache.is_agreed(b"this"));
+
+        cache.agree(b"this");
+
+        assert!(cache.is_agreed(b"this"));
+        assert!(!cache.is_agreed(b"that"));
+
+        // It is no program.
+
+        assert!(cache.run(b"this", Options::default).is_none());
+
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

@@ -222,7 +222,7 @@ impl Checker<'_> {
                     Code::NotAValue,
                     span,
                     format!("`{name}` is no value, and only its functions can be used"),
-                    format!("It has {}", all(functions)),
+                    format!("It has {}", all(functions.into_iter())),
                 );
 
                 Type::Invalid

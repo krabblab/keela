@@ -796,7 +796,8 @@ agent reviewer { description = "Reviews code" }
 ### K603
 
 An `allow` holds something that is no permission, or one that is not written out. It lists paths word for word, so
-that everybody can see what a program may do before it runs. [Permissions](language/permissions.md) has all of them.
+that everybody can see what a program may do before it runs. That is also why a file has one `allow`, with each
+permission in it once, and why `~` is not replaced by a folder. [Permissions](language/permissions.md) has all of them.
 
 ```keela fails
 const folder = "notes"

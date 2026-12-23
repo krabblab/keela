@@ -26,6 +26,6 @@ pub use amounts::Measure;
 pub use cache::Cache;
 pub use executable::{ExecutableError, MAX_PROGRAM_BYTES, pack, unpack};
 pub use image::{Image, Literal, Mark, Named, Shape};
-pub use permissions::Permissions;
+pub use permissions::{Asked, Permissions, working_folder};
 pub use program::{MEMORY, Options, ProgramError, Usage, config, execute, run, run_module};
 pub use stop::{Stop, Why, is_hidden, printable};
