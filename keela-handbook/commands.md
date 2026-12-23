@@ -201,12 +201,18 @@ Nothing to change. 2 things were changed outside Keela, and stay as they are.
 - **`-` is what is there, and `+` what the setup has.** To keep an edit for good, move it into the setup. Then it is no drift any more.
 - **Only its name overwrites an edit,** as in `--overwrite .paper/reviewer.md`, or your yes when `keela apply` or `keela remove` asks about it
   in a terminal. `--yes` does neither: it leaves the edit alone and does the rest, with exit code 0. A name that no edit has is a mistake, and
-  nothing is changed.
+  nothing is changed. So is one that means two parts, as `a.b.c` does when a key has a dot in it.
+- **Nothing new goes into an edit.** When the setup no longer has a part that somebody changed, and has something new for the same place,
+  the plan stops there. Move the edit away, or overwrite it.
+- **What an edit holds up is asked about again.** When the setup has something else for a part that stays, Keela cannot say whether the
+  hooks, servers, and permissions that are new since then are there. The next change for that target shows each of them as one that
+  `can be there already`, and needs your yes or `--allow` again. What goes away or changes says that an edit `can still do what it did`.
 - **A saved plan keeps your choice.** When the file is different by then, the plan is not right any more.
-- **A value is only shown where the setup has one that is no secret.** Everything else is `[not shown]`, also a line that looks
-  like it has a secret. No search finds everything, so look before you share a plan.
-- **A difference is short.** It has at most 40 lines of 200 letters, and says how much is left out. What would steer a terminal shows as
-  its number, such as `\u{1b}`.
+- **A value is only shown where the setup has one that is no secret.** Everything else is `[not shown]`, also where Keela wrote a secret
+  before, what follows a name such as `password` or `--token`, and a line that looks like it has a secret. No search finds everything,
+  so look before you share a plan.
+- **A difference is short.** It has at most 40 lines of 200 letters, and says how much is left out. What would steer a terminal or cannot
+  be seen shows as its number, such as `\u{1b}`, and a row of more than 8 blanks says how many they are.
 - **An item of a list has no name.** When one is not there as Keela wrote it, and the list has another that Keela does not know,
   that can be the same one with an edit. Then Keela adds nothing, so a hook does not run twice. With `--overwrite`, it adds its own beside it.
 - **What you deleted comes back,** and the plan shows it as something to add.
@@ -280,7 +286,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `keela`, `language`, `protocol`, `state` | Only for `version`: the version of Keela, and the numbers of the language, of the [protocol for plugins](plugins.md), and of the [record of what Keela owns](decisions/ownership.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
-| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, the `changes` with their `action`, `target`, `path`, `section` or `key`, and the `secrets` that each gets, the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
+| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, the `changes` with their `action`, `target`, `path`, `section` or `key`, and the `secrets` that each gets, the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
 | `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
 | `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, and the file it came `from` |

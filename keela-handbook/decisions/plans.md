@@ -13,10 +13,15 @@ Nobody should find out after an apply what a setup did. `keela plan` shows every
 - **An edit is a change of its own, and stays.** The plan shows it with a difference, and does the rest. Keela remembers what it wrote
   there, so the next plan says the same. What the setup no longer has belongs to that person then, and Keela forgets it.
 - **Only a name overwrites an edit.** `--yes` agrees to what a plan does, and there the edit stays. So no script loses one that nobody saw.
-- **What an edit holds up is asked about again.** As long as an old part stays, the record keeps what it could do, and not what the new
-  one can. So nothing new runs later without the question.
+- **What an edit holds up is asked about again.** Only a plugin knows which part brings a server or a permission. So when somebody agrees
+  to one while an old part stays, the record marks it, and it can come with every later change. The question then comes again, and the
+  mark goes once no old part stays. So nothing new runs later without the question, and a plan without a change asks nothing.
+- **A plan does not promise what an edit can break.** When something goes away or is different while an edit stays, it says that the edit
+  can still do what it did.
+- **Nothing new goes into an edit that the setup no longer has.** That would change it without its name, so it is a conflict.
 - **A difference compares the file with the setup,** because the record has no contents. It shows a value of an entry only in a place
-  where the setup has one that is no secret, and covers lines of a text that look like one.
+  where the setup has one that is no secret, and where Keela [never wrote one](ownership.md). It covers lines of a text that look like
+  one, and takes every value behind a name such as `password` for one. Nobody loses something when it covers too much.
 - **What is old goes first.** In each file, Keela removes its old parts, then what it made around them, and only then adds what is
   new. So nothing that Keela wrote is in its own way, whatever kind of part it becomes.
 - **Two targets can share a part** when both need exactly the same. The record names both, and the part stays until neither needs
@@ -49,6 +54,7 @@ random key in the user's folder. So whoever gets the plan cannot try short secre
 - **Stopping at an edit.** Then one changed line keeps every other change from an agent, and people would delete the edit to go on.
 - **One flag for all edits.** Whoever puts it into a script loses the next edit without seeing it.
 - **Keeping what Keela wrote, to show just the edit.** Secrets would then be in a second place.
+- **Asking only about what the held part brings.** That needs plugins to say it, and a wrong answer would let something run unseen.
 
 ## What Would Reopen This
 
