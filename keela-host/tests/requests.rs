@@ -379,7 +379,7 @@ fn the_limit_also_ends_a_body_that_a_host_takes_slowly() {
     let start = Instant::now();
 
     let text = run_main(&format!(
-        "allow {{ connect = [\"http://localhost:{port}\"] }}\n\nfn main() {{\n  var body = \"0123456789\"\n\n  for round in 1..20 {{\n    body = \"{{body}}{{body}}\"\n  }}\n\n  print(http.post(\"http://localhost:{port}/\", body, {{}}, 1.seconds) else error {{ error.message }})\n}}\n"
+        "allow {{ connect = [\"http://localhost:{port}\"] }}\n\nfn main() {{\n  var body = \"0123456789\"\n\n  for round in 1 to 19 {{\n    body = \"{{body}}{{body}}\"\n  }}\n\n  print(http.post(\"http://localhost:{port}/\", body, {{}}, 1.seconds) else error {{ error.message }})\n}}\n"
     ))
     .text;
 
