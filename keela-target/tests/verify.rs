@@ -1,0 +1,301 @@
+//! What is wrong with a setup, and what a target leaves out of it.
+
+use keela_target::{Block, Description, Verified, targets_of, verify};
+use serde_json::{Value, from_value, json};
+
+fn targets() -> Vec<Description> {
+    let desk = include_str!("targets/desk.json");
+    let phone = include_str!("targets/phone.json");
+
+    [desk, phone].map(|target| serde_json::from_str(target).unwrap()).to_vec()
+}
+
+fn texts(texts: &[&str]) -> Value {
+    json!({ "list": texts.iter().map(|text| json!({ "text": text })).collect::<Vec<_>>() })
+}
+
+fn text(text: &str) -> Value {
+    json!({ "text": text })
+}
+
+/// A block with fields, of which those that begin with `?` are optional.
+fn block(kind: &str, name: &str, fields: &[(&str, Value)]) -> Value {
+    let fields = fields.iter().map(|(name, value)| {
+        let plain = name.trim_start_matches('?');
+
+        json!({ "name": plain, "value": value, "is_optional": plain != *name })
+    });
+
+    json!({ "kind": kind, "name": name, "fields": fields.collect::<Vec<_>>() })
+}
+
+fn inside(block: Value) -> Value {
+    json!({ "block": block })
+}
+
+fn list(blocks: &[Value]) -> Value {
+    json!({ "list": blocks.iter().cloned().map(inside).collect::<Vec<_>>() })
+}
+
+fn verified(blocks: &[Value]) -> Verified {
+    let blocks: Vec<Block> =
+        blocks.iter().map(|block| from_value(block.clone()).unwrap()).collect();
+
+    verify(&blocks, &targets())
+}
+
+fn messages(blocks: &[Value]) -> Vec<String> {
+    verified(blocks).mistakes.into_iter().map(|mistake| mistake.message).collect()
+}
+
+fn hook(fields: &[(&str, Value)]) -> Value {
+    let mut all = vec![("on", text("finish")), ("run", text("true"))];
+
+    all.retain(|(name, _)| !fields.iter().any(|(given, _)| given.trim_start_matches('?') == *name));
+    all.extend(fields.iter().cloned());
+
+    block("hook", "h", &all)
+}
+
+fn skill(files: &[&str]) -> Value {
+    let files: Vec<_> = files.iter().map(|path| json!([path, { "text": "" }])).collect();
+
+    block(
+        "skill",
+        "s",
+        &[
+            ("description", text("d")),
+            ("instructions", text("i")),
+            ("files", json!({ "map": files })),
+        ],
+    )
+}
+
+fn server(fields: &[(&str, Value)]) -> Vec<String> {
+    messages(&[block("mcp", "m", fields)])
+}
+
+#[test]
+fn a_setup_that_works_has_no_mistakes() {
+    let setup = block(
+        "setup",
+        "mine",
+        &[
+            ("targets", texts(&["desk"])),
+            ("tools", texts(&["read"])),
+            ("hooks", list(&[hook(&[("on", text("after_tool")), ("tools", texts(&["edit"]))])])),
+            ("skills", list(&[skill(&["scripts/check.sh", ".hidden", "with space.md"])])),
+            ("deny", inside(block("deny", "", &[("read", texts(&[".env"]))]))),
+        ],
+    );
+
+    let parsed: Block = from_value(setup.clone()).unwrap();
+
+    assert_eq!(targets_of(&parsed), ["desk"]);
+    assert_eq!(verified(&[setup]), Verified::default());
+}
+
+#[test]
+fn a_name_has_to_work_as_a_file_everywhere() {
+    for name in ["", "a b", "-a", "a/b", "nul", "COM1", "lpt9", "\u{e9}", &"a".repeat(65)] {
+        assert_eq!(messages(&[block("agent", name, &[])]).len(), 1, "{name:?}");
+    }
+
+    for name in ["a", "Reviewer-2", "com10", "console", &"a".repeat(64)] {
+        assert_eq!(messages(&[block("agent", name, &[])]), [""; 0], "{name:?}");
+    }
+}
+
+#[test]
+fn two_blocks_share_a_name_only_when_they_are_the_same() {
+    let plain = block("agent", "a", &[("model", text("m"))]);
+    let other = block("agent", "A", &[("model", text("n"))]);
+    let skill = block("skill", "a", &[("description", text("d")), ("instructions", text("i"))]);
+
+    assert_eq!(messages(&[plain.clone(), plain.clone(), skill]), [""; 0]);
+    assert_eq!(messages(&[plain, other]), ["there is another agent with the name `a`"]);
+}
+
+#[test]
+fn a_file_of_a_skill_stays_in_its_folder() {
+    for path in [
+        "/a",
+        "../a",
+        "a/..",
+        "a//b",
+        "a/",
+        "",
+        "a\\b",
+        "c:a",
+        "con .txt",
+        "conin$",
+        "Lpt1.txt",
+        "a.",
+        " a",
+        "a\nb",
+        "\u{e9}",
+        "a\u{202e}b",
+    ] {
+        assert_eq!(
+            messages(&[skill(&[path])]),
+            [format!("{path:?} is no file inside of the skill")]
+        );
+    }
+
+    for paths in [["A", "a"], ["x", "x/y"], ["X", "x/y/z"]] {
+        let found = messages(&[skill(&[paths[0], "x-b", "x.a", paths[1]])]);
+
+        assert!(found[0].ends_with("cannot both be there"), "{found:?}");
+    }
+}
+
+#[test]
+fn a_server_is_in_one_place_and_gets_what_fits_there() {
+    let run = ("run", texts(&["a"]));
+
+    let url = ("url", text("https://a.example/mcp"));
+    let map = |key: &str, value: Value| json!({ "map": [[key, value]] });
+
+    assert_eq!(server(&[]), ["nothing says where the server `m` is"]);
+
+    assert_eq!(
+        server(&[run.clone(), url.clone()]),
+        ["the server `m` has both a command and an address"]
+    );
+
+    assert_eq!(server(&[("run", texts(&[" "]))]), ["this runs nothing"]);
+    assert_eq!(server(&[("run", texts(&[]))]), ["this runs nothing"]);
+
+    for address in ["", "a.example", "javascript:x", "https://", "https:///a", "https://a b"] {
+        assert_eq!(server(&[("url", text(address))]), ["this is no address of a server"]);
+    }
+
+    assert_eq!(
+        server(&[run.clone(), ("headers", map("A", text("1")))]),
+        ["a server that starts here gets no headers"]
+    );
+
+    assert_eq!(
+        server(&[url.clone(), ("environment", map("A", text("1")))]),
+        ["a server elsewhere gets no environment"]
+    );
+
+    assert_eq!(server(&[run, ("environment", map("1A", text("")))]), ["\"1A\" is no name here"]);
+
+    assert_eq!(
+        server(&[url.clone(), ("headers", map("A:", text("")))]),
+        ["\"A:\" is no name here"]
+    );
+
+    let secret = |text: &str| json!({ "secret": [{ "text": text }, { "secret": "KEY" }] });
+
+    assert_eq!(
+        server(&[url.clone(), ("headers", map("A", secret("a\r\nB: ")))]),
+        ["the value of \"A\" has more than one line"]
+    );
+
+    assert_eq!(
+        server(&[url.clone(), ("headers", map("Authorization", secret("Bearer ")))]),
+        [""; 0]
+    );
+
+    let twice = json!({ "map": [["A", { "text": "1" }], ["a", { "text": "2" }]] });
+
+    assert_eq!(server(&[url, ("headers", twice)]), ["the header \"a\" is there twice"]);
+}
+
+#[test]
+fn a_hook_chooses_tools_only_when_one_is_used() {
+    let tools = ("tools", texts(&["edit"]));
+
+    assert_eq!(messages(&[hook(&[("on", text("before_tool")), tools.clone()])]), [""; 0]);
+
+    assert_eq!(
+        messages(&[hook(&[tools])]),
+        ["this hook does not run because of a tool, so it cannot choose one"]
+    );
+
+    assert_eq!(messages(&[hook(&[("run", text(" "))])]), ["this runs nothing"]);
+}
+
+#[test]
+fn an_option_takes_only_what_its_target_knows() {
+    let agent = |color: &str| {
+        block("agent", "a", &[("desk", inside(block("desk", "", &[("color", text(color))])))])
+    };
+
+    assert_eq!(messages(&[agent("red")]), [""; 0]);
+
+    let found = verified(&[agent("pink")]).mistakes;
+
+    assert_eq!(found[0].message, "`color` cannot be \"pink\"");
+    assert_eq!(found[0].help, "Write \"red\", \"green\" or \"blue\"");
+}
+
+#[test]
+fn what_a_target_lacks_is_a_mistake_or_an_omission() {
+    let agent = |tools: &str, hooks: &str| {
+        block(
+            "agent",
+            "a",
+            &[
+                ("targets", texts(&["desk", "phone"])),
+                (tools, texts(&["read", "edit"])),
+                (hooks, list(&[hook(&[])])),
+            ],
+        )
+    };
+
+    assert_eq!(
+        messages(&[agent("tools", "hooks")]),
+        [
+            "Phone has nothing like `edit` in `tools` for this agent",
+            "Phone has nothing like `hooks` for this agent",
+        ]
+    );
+
+    let found = verified(&[agent("?tools", "?hooks")]);
+
+    let omitted: Vec<_> =
+        found.omitted.iter().map(|omission| (&*omission.target, &*omission.what)).collect();
+
+    assert_eq!(found.mistakes, []);
+
+    assert_eq!(
+        omitted,
+        [("phone", "`edit` in `tools` of the agent `a`"), ("phone", "`hooks` of the agent `a`")]
+    );
+}
+
+/// More would be possible without one of them, and nobody would see it.
+#[test]
+fn a_limit_is_never_left_out() {
+    let on_phone = ("targets", texts(&["phone"]));
+    let deny = inside(block("deny", "", &[("?read", texts(&[".env"]))]));
+
+    let found = verified(&[
+        block("setup", "mine", &[on_phone.clone(), ("?tools", texts(&["read"]))]),
+        block("agent", "a", &[on_phone, ("deny", deny)]),
+    ]);
+
+    let messages: Vec<_> = found.mistakes.iter().map(|mistake| &*mistake.message).collect();
+
+    assert_eq!(found.omitted, []);
+
+    assert_eq!(
+        messages,
+        ["Phone cannot hold this setup to `tools`", "Phone cannot hold this agent to `deny.read`"]
+    );
+}
+
+#[test]
+fn what_is_inside_goes_to_the_same_targets() {
+    let around = |inner: &[&str]| {
+        let inner = block("agent", "a", &[("targets", texts(inner))]);
+
+        block("setup", "mine", &[("targets", texts(&["desk"])), ("agents", list(&[inner]))])
+    };
+
+    assert_eq!(messages(&[around(&["phone", "desk"])]), [""; 0]);
+    assert_eq!(messages(&[around(&["phone"])]), ["the agent `a` is not for Desk, but `mine` is"]);
+}
