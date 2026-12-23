@@ -322,7 +322,7 @@ impl<'w> Planner<'w> {
     ) -> Result<(), String> {
         let others: Vec<_> = others.iter().filter(|other| other.part.path() == path).collect();
 
-        let (text, is_executable) = match self.read(path)? {
+        let (text, is_executable) = match read_in(&self.folder, path)? {
             Some((text, is_executable)) => (Some(text), is_executable),
             None => (None, false),
         };
@@ -870,49 +870,6 @@ impl<'w> Planner<'w> {
         });
     }
 
-    /// Reads a file that is in the folder itself, and not somewhere a link leads.
-    fn read(&self, path: &str) -> Result<Option<(String, bool)>, String> {
-        let failed = |error: io::Error| format!("it cannot be read: {error}");
-        let ends = path.match_indices('/').map(|(end, _)| end).chain([path.len()]);
-
-        for end in ends {
-            let here = &path[..end];
-
-            let found = match self.folder.symlink_metadata(here) {
-                Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-                found => found.map_err(failed)?,
-            };
-
-            if found.is_symlink() {
-                return Err(format!(
-                    "{here} is a link, and Keela writes through none. Put the real thing there"
-                ));
-            }
-
-            if end < path.len() && !found.is_dir() {
-                return Err(format!("{here} is a file, and has to be a folder"));
-            }
-
-            if end == path.len() && !found.is_file() {
-                return Err("it is no file. Move it away".to_owned());
-            }
-        }
-
-        let file = self.folder.open(path).map_err(failed)?;
-        let is_executable = is_executable(&file.metadata().map_err(failed)?);
-        let mut bytes = Vec::new();
-
-        file.take(MOST_BYTES + 1).read_to_end(&mut bytes).map_err(failed)?;
-
-        if bytes.len() as u64 > MOST_BYTES {
-            return Err("it has more than 16 MB. Move something out of it".to_owned());
-        }
-
-        let text = String::from_utf8(bytes).map_err(|_| "it is no text in UTF-8".to_owned())?;
-
-        Ok(Some((text, is_executable)))
-    }
-
     fn value_of(&self, name: &str) -> String {
         self.secrets.get(name).cloned().flatten().unwrap_or_default()
     }
@@ -1107,6 +1064,49 @@ fn clean<'k>(
     }
 
     Ok(())
+}
+
+/// Reads a file that is in the folder itself, and not somewhere a link leads.
+pub(crate) fn read_in(folder: &Dir, path: &str) -> Result<Option<(String, bool)>, String> {
+    let failed = |error: io::Error| format!("it cannot be read: {error}");
+    let ends = path.match_indices('/').map(|(end, _)| end).chain([path.len()]);
+
+    for end in ends {
+        let here = &path[..end];
+
+        let found = match folder.symlink_metadata(here) {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            found => found.map_err(failed)?,
+        };
+
+        if found.is_symlink() {
+            return Err(format!(
+                "{here} is a link, and Keela writes through none. Put the real thing there"
+            ));
+        }
+
+        if end < path.len() && !found.is_dir() {
+            return Err(format!("{here} is a file, and has to be a folder"));
+        }
+
+        if end == path.len() && !found.is_file() {
+            return Err("it is no file. Move it away".to_owned());
+        }
+    }
+
+    let file = folder.open(path).map_err(failed)?;
+    let is_executable = is_executable(&file.metadata().map_err(failed)?);
+    let mut bytes = Vec::new();
+
+    file.take(MOST_BYTES + 1).read_to_end(&mut bytes).map_err(failed)?;
+
+    if bytes.len() as u64 > MOST_BYTES {
+        return Err("it has more than 16 MB. Move something out of it".to_owned());
+    }
+
+    let text = String::from_utf8(bytes).map_err(|_| "it is no text in UTF-8".to_owned())?;
+
+    Ok(Some((text, is_executable)))
 }
 
 /// A part for people, without its path.

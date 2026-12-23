@@ -12,6 +12,7 @@ use std::time::Duration;
 use keela_target::{Ability, DEEPEST, Format, is_inside, is_name};
 use serde::{Deserialize, Serialize};
 
+use crate::apply::Copy;
 use crate::folders;
 use crate::targets::{checksum, is_checksum, read_up_to, write_whole};
 
@@ -20,6 +21,9 @@ pub const STATE: u32 = 1;
 
 /// Far more than a setup has, so a broken record cannot fill the memory.
 const MOST_BYTES: u64 = 16_000_000;
+
+/// A change can have several large files, each before and after.
+const MOST_COPY_BYTES: u64 = 256_000_000;
 
 const MOST_WAITING: Duration = Duration::from_secs(10);
 
@@ -104,6 +108,8 @@ struct Record {
     owned: Vec<Owned>,
     made: BTreeSet<Made>,
     able: Vec<Able>,
+    /// The folders that Keela made for its files. Each goes away when it is empty and not needed.
+    folders: BTreeSet<String>,
 }
 
 /// What Keela owns in one folder. No other Keela can change anything there until this is dropped.
@@ -209,7 +215,22 @@ impl Ownership {
         made: BTreeSet<Made>,
         able: Vec<Able>,
     ) -> Result<(), OwnershipError> {
-        let failed = |error| OwnershipError::File { path: self.path.clone(), error };
+        let next = self.next(owned, made, able, &[])?;
+
+        self.commit(next)
+    }
+
+    /// The record as it will be. `folders` are the ones that have to be made for it.
+    pub(crate) fn next(
+        &self,
+        owned: Vec<Owned>,
+        made: BTreeSet<Made>,
+        able: Vec<Able>,
+        folders: &[String],
+    ) -> Result<Next, OwnershipError> {
+        let is_needed = |folder: &&String| owned.iter().any(|one| is_in(one.part.path(), folder));
+        let folders =
+            self.record.folders.iter().chain(folders).filter(is_needed).cloned().collect();
 
         let record = Record {
             version: STATE,
@@ -218,35 +239,113 @@ impl Ownership {
             owned,
             made,
             able,
+            folders,
         };
 
         // One that nobody could read again must not take the place of a good one.
-        if !record.is_sound() {
-            return Err(failed(io::Error::other("this Keela made a mistake in what it owns")));
+        if record.is_sound() {
+            Ok(Next(record))
+        } else {
+            Err(self.failed(io::Error::other("this Keela made a mistake in what it owns")))
         }
+    }
 
+    /// The folders that Keela made and that it needs no more, from the outside in.
+    pub(crate) fn unneeded(&self, next: &Next) -> Vec<String> {
+        self.record.folders.difference(&next.0.folders).cloned().collect()
+    }
+
+    pub(crate) fn commit(&mut self, Next(record): Next) -> Result<(), OwnershipError> {
         if record.owned.is_empty() {
             match fs::remove_file(&self.path) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(failed(error)),
+                Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                    return Err(self.failed(error));
+                }
 
                 _ => {}
             }
         } else {
-            let mut text =
-                serde_json::to_vec_pretty(&record).map_err(|error| failed(error.into()))?;
-
-            text.push(b'\n');
+            let text = record.text().map_err(|error| self.failed(error))?;
 
             if text.len() as u64 > MOST_BYTES {
-                return Err(failed(io::Error::other("it would be too large. Use smaller setups")));
+                let error = io::Error::other("it would be too large. Use smaller setups");
+
+                return Err(self.failed(error));
             }
 
-            write_whole(&self.path, &text, false).map_err(failed)?;
+            write_whole(&self.path, &text, false).map_err(|error| self.failed(error))?;
         }
 
         self.record = record;
 
         Ok(())
+    }
+
+    /// The checksum of the record as it is.
+    pub(crate) fn print(&self) -> Result<String, OwnershipError> {
+        self.record.text().map(|text| checksum(&text)).map_err(|error| self.failed(error))
+    }
+
+    /// The files that a change began with, when it did not come to its end.
+    pub(crate) fn copy(&self) -> Result<Option<Copy>, OwnershipError> {
+        let path = self.copy_path();
+        let failed = |error| OwnershipError::File { path: path.clone(), error };
+
+        let text = match read_up_to(&path, MOST_COPY_BYTES) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            text => text.map_err(failed)?.unwrap_or_default(),
+        };
+
+        let copy: Option<Copy> = serde_json::from_slice(&text).ok();
+
+        match copy.filter(Copy::is_sound) {
+            Some(copy) => Ok(Some(copy)),
+
+            None => Err(failed(io::Error::other(
+                "it has the files from before an interrupted change, and is damaged. Look at your files, \
+                 and then delete it",
+            ))),
+        }
+    }
+
+    /// Whether a change did not come to its end.
+    pub fn is_interrupted(&self) -> bool {
+        self.copy_path().exists()
+    }
+
+    pub(crate) fn copy_path(&self) -> PathBuf {
+        self.path.with_extension("copy")
+    }
+
+    pub(crate) fn keep(&self, copy: &Copy) -> Result<(), OwnershipError> {
+        let text = serde_json::to_vec(copy).map_err(|error| self.failed(error.into()))?;
+
+        if text.len() as u64 > MOST_COPY_BYTES {
+            return Err(self.failed(io::Error::other("the files are too large to keep a copy")));
+        }
+
+        write_whole(&self.copy_path(), &text, false).map_err(|error| self.failed(error))
+    }
+
+    pub(crate) fn forget_copy(&self) -> Result<(), OwnershipError> {
+        fs::remove_file(self.copy_path())
+            .map_err(|error| OwnershipError::File { path: self.copy_path(), error })
+    }
+
+    fn failed(&self, error: io::Error) -> OwnershipError {
+        OwnershipError::File { path: self.path.clone(), error }
+    }
+}
+
+/// A record that is not written down yet.
+pub(crate) struct Next(Record);
+
+impl Next {
+    /// The checksum that the record will have.
+    pub(crate) fn print(&self) -> Result<String, OwnershipError> {
+        let failed = |error| OwnershipError::File { path: PathBuf::from("the record"), error };
+
+        self.0.text().map(|text| checksum(&text)).map_err(failed)
     }
 }
 
@@ -268,6 +367,11 @@ impl Part {
                 Self::Entry { key, .. } | Self::Item { key, .. } => !key.is_empty() && is_key(key),
             }
     }
+}
+
+/// Whether a path leads into a folder.
+fn is_in(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
 }
 
 fn is_key(key: &[String]) -> bool {
@@ -410,7 +514,16 @@ impl Record {
             owned: Vec::new(),
             made: BTreeSet::new(),
             able: Vec::new(),
+            folders: BTreeSet::new(),
         }
+    }
+
+    fn text(&self) -> io::Result<Vec<u8>> {
+        let mut text = serde_json::to_vec_pretty(self)?;
+
+        text.push(b'\n');
+
+        Ok(text)
     }
 
     /// Whether everything in it could have been written by this Keela.
@@ -425,7 +538,13 @@ impl Record {
                 && owned.prints.iter().all(|print| is_checksum(print))
         };
 
+        // One that is not around a part could be a folder of somebody else.
+        let is_folder = |folder: &String| {
+            is_inside(folder) && self.owned.iter().any(|one| is_in(one.part.path(), folder))
+        };
+
         is_checksum(&self.salt)
+            && self.folders.iter().all(is_folder)
             && self.owned.iter().all(is_owned)
             && is_around(&self.owned, &self.made)
             && is_of(&self.owned, &self.able)
