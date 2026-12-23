@@ -1,0 +1,202 @@
+# Installs Keela from a release, after checking what it downloaded against its checksum.
+$ErrorActionPreference = 'Stop'
+
+# Windows PowerShell draws a progress bar that takes longer than the download itself.
+$ProgressPreference = 'SilentlyContinue'
+
+function Show-Usage {
+    @(
+        'Usage: install.ps1'
+        'Install Keela from a release, or replace an installed one.'
+        ''
+        'Environment:'
+        '  KEELA_VERSION       Another version than the latest, such as 0.1.0'
+        '  KEELA_PREFIX        Where its bin folder is, instead of %LOCALAPPDATA%\Keela'
+        '  KEELA_RELEASE_BASE  Another address of the release files, https:// or file://'
+        '  KEELA_KEEP_PATH     Set to 1 to leave your PATH as it is'
+    ) | Write-Output
+}
+
+function Stop-Install([string] $Message) {
+    [Console]::Error.WriteLine("[ERROR] $Message")
+
+    # Without a file it runs in the terminal of whoever pasted it, which an exit would close.
+    if ($PSCommandPath) { exit 2 }
+
+    throw 'Keela was not installed.'
+}
+
+function Write-Install([string] $Message) {
+    Write-Output "[INFO] $Message"
+}
+
+function Get-Processor {
+    # An emulated or 32-bit PowerShell sees its own processor in the second one.
+    $names = @($env:PROCESSOR_ARCHITEW6432, $env:PROCESSOR_ARCHITECTURE)
+
+    try {
+        $names += [string][System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+    } catch {
+        # An old .NET does not know it, and the variables are enough.
+    }
+
+    if ($names -contains 'ARM64') { return 'aarch64' }
+    if ($names -contains 'AMD64' -or $names -contains 'X64') { return 'x86_64' }
+
+    Stop-Install 'Keela has no build for this processor. It runs on x64 and ARM64.'
+}
+
+function Test-Version([string] $Version) {
+    if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?\z') {
+        Stop-Install "'$Version' is no version of Keela. Use one such as 0.1.0."
+    }
+}
+
+function Get-ReleaseFile([string] $Name) {
+    $target = Join-Path $folder $Name
+
+    if ($base.StartsWith('file://')) {
+        Copy-Item -LiteralPath ([Uri]"$base/$Name").LocalPath $target
+    } else {
+        Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 "$base/$Name" -OutFile $target
+    }
+}
+
+# Nobody loses another program that has the same name.
+function Test-Installed([string] $Keela) {
+    if (-not (Test-Path -LiteralPath $Keela)) { return }
+
+    $answer = try { [string](& $Keela version) } catch { '' }
+
+    if ($answer -notmatch '^keela [0-9]') {
+        Stop-Install "$Keela is there already, and it is not Keela. Choose another KEELA_PREFIX."
+    }
+}
+
+function Install-Program([string] $Name) {
+    $target = Join-Path $bin $Name
+    $new = Join-Path $bin ".$Name.$PID.new"
+
+    Copy-Item -LiteralPath (Join-Path $unpacked $Name) $new
+
+    try {
+        Move-Item -Force -LiteralPath $new $target
+    } catch {
+        Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath $new
+        Stop-Install "Cannot replace $target. Close every program that uses it, then try again."
+    }
+}
+
+function Add-ToPath {
+    if ($env:KEELA_KEEP_PATH) { return }
+
+    # The raw value keeps parts such as %USERPROFILE%\bin as they are.
+    $settings = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+
+    try {
+        $path = [string]$settings.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+
+        if (($path -split ';') -notcontains $bin) {
+            $parts = @($path, $bin) | Where-Object { $_ }
+            $settings.SetValue('Path', ($parts -join ';'), 'ExpandString')
+
+            # Changing any variable through .NET tells Windows to read all of them again.
+            [Environment]::SetEnvironmentVariable('KEELA_PATH_REFRESH', '1', 'User')
+            [Environment]::SetEnvironmentVariable('KEELA_PATH_REFRESH', $null, 'User')
+            Write-Install "Added $bin to your PATH. New terminals find Keela there."
+        }
+    } finally {
+        $settings.Close()
+    }
+
+    if (($env:Path -split ';') -notcontains $bin) { $env:Path = "$env:Path;$bin" }
+}
+
+if ($args.Count -eq 1 -and $args[0] -in '--help', '-h') {
+    Show-Usage
+    exit 0
+}
+
+if ($args.Count -gt 0) {
+    Show-Usage
+    exit 2
+}
+
+$system = "windows-$(Get-Processor)"
+$prefix = if ($env:KEELA_PREFIX) { $env:KEELA_PREFIX } else { Join-Path $env:LOCALAPPDATA 'Keela' }
+$bin = Join-Path $prefix 'bin'
+$releases = 'https://github.com/krabblab/keela/releases'
+
+# The copy in a release names that release here.
+$stamp = ''
+$version = if ($env:KEELA_VERSION) { $env:KEELA_VERSION -replace '^v', '' } else { $stamp }
+
+if ($version) { Test-Version $version }
+
+$base = if ($env:KEELA_RELEASE_BASE) {
+    $env:KEELA_RELEASE_BASE.TrimEnd('/')
+} elseif ($version) {
+    "$releases/download/v$version"
+} else {
+    "$releases/latest/download"
+}
+
+if ($base -notmatch '^(https|file)://') {
+    Stop-Install 'KEELA_RELEASE_BASE must begin with https:// or file://.'
+}
+
+Test-Installed (Join-Path $bin 'keela.exe')
+
+$folder = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+New-Item -ItemType Directory -Path $folder | Out-Null
+
+try {
+    try { Get-ReleaseFile 'SHA256SUMS' } catch {
+        Stop-Install "Cannot download $base/SHA256SUMS. Check the connection, and the version if you chose one."
+    }
+
+    $checksums = @{}
+
+    foreach ($line in Get-Content -LiteralPath (Join-Path $folder 'SHA256SUMS')) {
+        $expected, $name = $line -split '  ', 2
+        $checksums[$name] = $expected
+    }
+
+    # The latest release says itself which version it is.
+    if (-not $version) {
+        $found = $checksums.Keys | Where-Object { $_ -match "^keela-v(.+)-$system\.zip\z" } | Select-Object -First 1
+
+        if (-not $found) { Stop-Install "This release has no Keela for $system." }
+
+        $version = $found -replace '^keela-v', '' -replace "-$system\.zip\z", ''
+        Test-Version $version
+    }
+
+    $archive = "keela-v$version-$system.zip"
+    $expected = $checksums[$archive]
+
+    if (-not $expected) { Stop-Install "This release has no $archive." }
+
+    Write-Install "Downloading $archive."
+    try { Get-ReleaseFile $archive } catch { Stop-Install "Cannot download $base/$archive." }
+
+    $packed = Join-Path $folder $archive
+
+    if ((Get-FileHash -LiteralPath $packed -Algorithm SHA256).Hash -ne $expected) {
+        Stop-Install "$archive is not the file that was released, so nothing was installed. Try again."
+    }
+
+    Expand-Archive -LiteralPath $packed -DestinationPath $folder
+    New-Item -ItemType Directory -Force -Path $bin | Out-Null
+
+    $unpacked = Join-Path $folder "keela-v$version-$system"
+
+    # Keela comes last, because it takes only a runtime of its own version.
+    Install-Program 'keela-runtime.exe'
+    Install-Program 'keela.exe'
+
+    Write-Install "Installed Keela $version in $bin."
+    Add-ToPath
+} finally {
+    Remove-Item -Recurse -Force -LiteralPath $folder
+}

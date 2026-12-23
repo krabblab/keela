@@ -93,6 +93,22 @@ Leave documentation changes unscoped. Omit the scope for changes across the repo
 Each [ROADMAP](ROADMAP.md) release gets a milestone with the same name, such as
 `v0.1 | First Pinch`. The roadmap stays the plan, and its milestone tracks the work.
 
+## Releases
+
+A release starts by itself, and only from `main`:
+
+1. A pull request changes the version in `Cargo.toml` and moves what is under `[Unreleased]` in the
+   changelog to a section such as `## [0.1.0] - 2027-01-31`.
+2. After the merge, Main tests that commit on all six systems. When it fails, nothing is released, and
+   a pull request with the fix follows.
+3. Release then packs each system, installs that as a person would, builds a program with it, and
+   publishes exactly those files with checksums, provenance, and the notes from the changelog.
+
+A version that is released already is never released again. Nothing at all is released as long as the
+repository variable `KEELA_RELEASES` is not `on`.
+
+A run of the Release workflow by hand is a dry run: it does everything except publishing.
+
 ## Pull Requests
 
 Keep one logical change per pull request. Fill in every section of the template, add the

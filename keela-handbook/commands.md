@@ -57,8 +57,8 @@ The systems are `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, `macos-aarch64`
 
 | File | For |
 | --- | --- |
-| `keela-runtime` | This system. `make install` puts it there |
-| `keela-runtime-NAME` | Another one, such as `keela-runtime-macos-aarch64`, from the same version of Keela on that system |
+| `keela-runtime` | This system. It is installed together with `keela` |
+| `keela-runtime-NAME` | Another one, such as `keela-runtime-macos-aarch64`. [Each release has it](install.md#build-for-other-systems) |
 
 On Windows, and for it, these names end in `.exe`. `keela build` says so when a runtime is missing, belongs to
 another version, or is for another system, and then it makes nothing.

@@ -11,6 +11,7 @@ example, and every example runs as a test.
 
 | Page | Covers |
 | --- | --- |
+| [Install Keela](install.md) | The installers, checking a download, other systems, and removing Keela |
 | [Commands](commands.md) | Each command, its exit codes and JSON, and the style of `keela fmt` |
 | [Errors](errors.md) | What each error means, with an example and its fix |
 

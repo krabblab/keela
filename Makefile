@@ -50,6 +50,7 @@ spacing:
 
 scripts:
 	@for script in keela-scripts/*.sh; do bash -n "$$script" || exit 1; done
+	sh -n install.sh
 	python3 -B keela-scripts/links.py
 	python3 -B -m unittest discover -s keela-scripts/tests -p '*.py'
 
