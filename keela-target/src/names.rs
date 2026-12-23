@@ -1,0 +1,78 @@
+//! Names and paths that mean the same on every system.
+
+/// The longest name of a block. It becomes the name of a file with every target.
+pub const LONGEST_NAME: usize = 64;
+
+/// Names that Windows keeps for devices, whatever comes after a dot.
+const DEVICES: [&str; 6] = ["con", "prn", "aux", "nul", "conin$", "conout$"];
+
+pub fn is_name(name: &str) -> bool {
+    let is_plain = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
+
+    name.len() <= LONGEST_NAME
+        && name.starts_with(|first: char| first.is_ascii_alphanumeric())
+        && name.bytes().all(is_plain)
+        && !is_device(name)
+}
+
+/// Whether Windows takes the name of a file for a device.
+fn is_device(file: &str) -> bool {
+    let stem = file.split('.').next().unwrap_or_default().trim_end().to_ascii_lowercase();
+    let port = stem.strip_prefix("com").or_else(|| stem.strip_prefix("lpt"));
+
+    DEVICES.contains(&stem.as_str())
+        || port.is_some_and(|port| port.len() == 1 && port.as_bytes()[0].is_ascii_digit())
+}
+
+/// Whether a path stays in the folder it begins in, and means the same file on every system. Letters
+/// outside of ASCII have several ways to be written, and some cannot be seen.
+pub fn is_inside(path: &str) -> bool {
+    let is_plain = |letter: char| {
+        (letter.is_ascii_graphic() || letter == ' ') && !r#"\:*?"<>|"#.contains(letter)
+    };
+
+    let is_part = |part: &str| {
+        !part.is_empty()
+            && !part.starts_with(' ')
+            && !part.ends_with(['.', ' '])
+            && !is_device(part)
+    };
+
+    path.chars().all(is_plain) && path.split('/').all(is_part)
+}
+
+pub fn is_variable(name: &str) -> bool {
+    name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
+        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+/// Paths that are together in one folder. On some systems `A` and `a` are one file.
+pub struct Together<'p> {
+    /// In small letters, and in order.
+    paths: Vec<(String, &'p str)>,
+}
+
+impl<'p> Together<'p> {
+    pub fn new(paths: impl Iterator<Item = &'p str>) -> Self {
+        let mut paths: Vec<_> = paths.map(|path| (path.to_ascii_lowercase(), path)).collect();
+
+        paths.sort();
+
+        Self { paths }
+    }
+
+    /// Another path that cannot be there at the same time.
+    pub fn clash(&self, path: &str) -> Option<&'p str> {
+        let small = path.to_ascii_lowercase();
+        let as_folder = format!("{small}/");
+        let at = |wanted: &str| self.paths.partition_point(|(other, _)| other.as_str() < wanted);
+
+        let below = self.paths.get(at(&as_folder));
+        let below = below.filter(|(other, _)| other.starts_with(&as_folder));
+
+        let same = self.paths[at(&small)..].iter().take_while(|(other, _)| *other == small);
+        let same = same.map(|(_, other)| *other).find(|other| *other != path);
+
+        below.map(|(_, other)| *other).or(same)
+    }
+}

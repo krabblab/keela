@@ -1,0 +1,200 @@
+//! Tries a target plugin, so that its author knows that it behaves like the official ones.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use keela_target::{Description, Existing, PROTOCOL, Scope, samples, verify};
+
+use crate::plugins::{Plugin, PluginError};
+
+/// Something that every plugin has to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Requirement {
+    pub name: &'static str,
+    /// What was wrong, if anything was.
+    pub failure: Option<String>,
+}
+
+const SCOPES: [Scope; 2] = [Scope::Project, Scope::Home];
+
+/// Asks a plugin everything, and says which requirements it meets. It runs in an empty folder that
+/// goes away again.
+///
+/// # Errors
+///
+/// Fails when that folder cannot be made.
+pub fn examine(plugin: &Plugin) -> io::Result<Vec<Requirement>> {
+    let folder = Folder::new()?;
+    let plugin = plugin.clone().in_folder(folder.0.clone());
+    let mut told = Vec::new();
+
+    let mut require = |name, found: Result<(), String>| {
+        told.push(Requirement { name, failure: found.err() });
+    };
+
+    let description = plugin.describe();
+
+    require(
+        "It describes its target",
+        description.as_ref().map(drop).map_err(PluginError::to_string),
+    );
+
+    require(
+        "It refuses a version of the protocol that it does not know",
+        refuses_a_version(&plugin),
+    );
+
+    require("It answers what is no question with an error", survives_nonsense(&plugin));
+
+    // Everything else needs to know what the target has.
+    if let Ok(description) = &description {
+        require("It writes a setup that uses all it has", writes(&plugin, description));
+        require("It writes the same for the same setup", repeats(&plugin, description));
+        require("It exports what is there, also when it is broken", exports(&plugin, description));
+    }
+
+    require("It writes no file itself", folder.is_empty());
+
+    Ok(told)
+}
+
+fn refuses_a_version(plugin: &Plugin) -> Result<(), String> {
+    // A later version can ask in a way that nobody knows today.
+    let question = format!(r#"{{"protocol":{},"later":["describe"]}}"#, u32::MAX);
+
+    match plugin.answer_to(question.into_bytes()) {
+        Err(PluginError::Version(..)) => Ok(()),
+        Err(error) => Err(error.to_string()),
+        Ok(_) => Err(format!("it answered, although it speaks only version {PROTOCOL}")),
+    }
+}
+
+fn survives_nonsense(plugin: &Plugin) -> Result<(), String> {
+    for question in ["", "nothing", r#"{"protocol":1}"#, r#"{"protocol":1,"ask":"dance"}"#] {
+        match plugin.answer_to(question.as_bytes().to_vec()) {
+            Err(PluginError::Failed(_)) => {}
+            Err(error) => return Err(format!("asked {question:?}, {error}")),
+            Ok(_) => return Err(format!("it answered {question:?}")),
+        }
+    }
+
+    Ok(())
+}
+
+fn writes(plugin: &Plugin, description: &Description) -> Result<(), String> {
+    let samples = samples(description);
+
+    for blocks in &samples {
+        let mistakes = verify(blocks, std::slice::from_ref(description)).mistakes;
+
+        if let Some(mistake) = mistakes.first() {
+            return Err(format!("its description contradicts itself: {}", mistake.message));
+        }
+    }
+
+    let mut has_written = false;
+
+    for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
+        for blocks in &samples {
+            let outputs =
+                plugin.write(description, scope, blocks).map_err(|error| error.to_string())?;
+
+            if blocks.is_empty() && !outputs.is_empty() {
+                return Err("it writes something for a setup with nothing in it".to_owned());
+            }
+
+            has_written |= !outputs.is_empty();
+        }
+    }
+
+    if has_written { Ok(()) } else { Err("it writes nothing".to_owned()) }
+}
+
+fn repeats(plugin: &Plugin, description: &Description) -> Result<(), String> {
+    for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
+        for blocks in samples(description) {
+            let ask =
+                || plugin.write(description, scope, &blocks).map_err(|error| error.to_string());
+
+            if ask()? != ask()? {
+                return Err("two answers to the same question differ".to_owned());
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn exports(plugin: &Plugin, description: &Description) -> Result<(), String> {
+    for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
+        let nothing =
+            plugin.export(scope, Vec::new()).map_err(|error| format!("without files, {error}"))?;
+
+        if !nothing.blocks.is_empty() || !nothing.left.is_empty() {
+            return Err("it finds something although there are no files".to_owned());
+        }
+
+        let places = description.places.iter().filter(|place| place.scope == scope);
+
+        let broken = places.map(|place| {
+            let path = match place.path.strip_suffix('/') {
+                Some(folder) => format!("{folder}/broken.json"),
+                None => place.path.clone(),
+            };
+
+            Existing { path, text: "{\"a\": [1,\n\u{0}\u{202e}]".to_owned() }
+        });
+
+        // It can say that it cannot read them, but it has to say something.
+        match plugin.export(scope, broken.collect()) {
+            Ok(_) | Err(PluginError::Failed(_)) => {}
+            Err(error) => return Err(format!("with broken files, {error}")),
+        }
+    }
+
+    Ok(())
+}
+
+fn has_place(description: &Description, scope: Scope) -> bool {
+    description.places.iter().any(|place| place.scope == scope)
+}
+
+/// An empty folder that nobody else uses.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new() -> io::Result<Self> {
+        static COUNT: AtomicU64 = AtomicU64::new(0);
+
+        let count = COUNT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("keela-conformance-{}-{count}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+
+        // It fails when something is there, which could belong to somebody else.
+        fs::create_dir(&folder)?;
+
+        Ok(Self(folder))
+    }
+
+    fn is_empty(&self) -> Result<(), String> {
+        let first = fs::read_dir(&self.0).ok().and_then(|mut entries| entries.next());
+
+        match first {
+            None => Ok(()),
+            Some(Ok(entry)) => Err(format!("it wrote {}", shown(&entry.path(), &self.0))),
+            Some(Err(error)) => Err(error.to_string()),
+        }
+    }
+}
+
+fn shown(path: &Path, folder: &Path) -> String {
+    format!("`{}`", path.strip_prefix(folder).unwrap_or(path).display())
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}

@@ -6,6 +6,7 @@ mod fmt;
 mod report;
 mod run;
 mod snippet;
+mod target;
 
 use std::io::{self, ErrorKind, Write};
 use std::path::PathBuf;
@@ -123,8 +124,35 @@ Examples:
         allow: bool,
     },
 
+    /// Work with target plugins.
+    Target {
+        #[command(subcommand)]
+        command: TargetCommand,
+    },
+
     /// Show the installed version.
     Version,
+}
+
+#[derive(Subcommand)]
+enum TargetCommand {
+    /// Try a plugin, and say which requirements it meets.
+    ///
+    /// It runs the plugin with your rights, in an empty folder that it takes for its home. So try only
+    /// one that you trust.
+    #[command(after_help = "\
+Examples:
+  keela target test ./my-plugin          Try a program
+  keela target test node my-plugin.js    Try a script with what runs it")]
+    Test {
+        /// The program of the plugin.
+        #[arg(value_name = "PROGRAM")]
+        program: PathBuf,
+
+        /// What the program gets each time.
+        #[arg(value_name = "ARGUMENT", trailing_var_arg = true, allow_hyphen_values = true)]
+        arguments: Vec<String>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -137,6 +165,11 @@ fn main() -> ExitCode {
         Command::Explain { name } => explain::run(name.as_deref()),
         Command::Fmt { paths, check } => fmt::run(&paths, check),
         Command::Run { file, memory, allow } => run::run(&file, memory as usize * 1_000_000, allow),
+
+        Command::Target { command: TargetCommand::Test { program, arguments } } => {
+            target::test(program, arguments)
+        }
+
         Command::Version => Report::version(),
     };
 

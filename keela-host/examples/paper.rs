@@ -1,0 +1,175 @@
+//! A plugin for a target that does not exist: an agent that works from files on paper.
+//!
+//! It is the shortest one that is complete, to begin another one from. Its files are in `.paper/`.
+//! With `--broken NAME`, it does something that no plugin may do, for the tests.
+
+use std::collections::BTreeMap;
+use std::io::{self, Write};
+use std::process::ExitCode;
+use std::time::Duration;
+
+use keela_target::{
+    Block, Description, Existing, Export, Feature, Format, Left, Location, Output, Part, Scope,
+    Target, Value, serve,
+};
+
+struct Paper;
+
+const FOLDER: &str = ".paper/";
+const SHARED: &str = ".paper/settings.json";
+
+impl Target for Paper {
+    fn describe(&self) -> Description {
+        let feature = |of: &str, field: &str| Feature {
+            of: of.to_owned(),
+            field: field.to_owned(),
+            words: None,
+        };
+
+        let place = |scope| Location { scope, path: FOLDER.to_owned() };
+
+        Description {
+            name: "paper".to_owned(),
+            title: "Paper".to_owned(),
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            features: vec![
+                feature("agent", "description"),
+                feature("agent", "instructions"),
+                feature("agent", "mcp"),
+                feature("mcp", "run"),
+                feature("mcp", "environment"),
+            ],
+            options: Vec::new(),
+            places: vec![place(Scope::Project), place(Scope::Home)],
+        }
+    }
+
+    fn export(&self, _: Scope, files: &[Existing]) -> Result<Export, String> {
+        let mut export = Export::default();
+
+        for file in files {
+            let name = file.path.strip_prefix(FOLDER).and_then(|name| name.strip_suffix(".md"));
+
+            match name {
+                Some(name) => export.blocks.push(agent(name, &file.text)),
+
+                None => export.left.push(Left {
+                    what: file.path.clone(),
+                    why: "only the agents are read".to_owned(),
+                }),
+            }
+        }
+
+        Ok(export)
+    }
+
+    fn write(&self, _: Scope, blocks: &[Block]) -> Result<Vec<Output>, String> {
+        let mut outputs = Vec::new();
+
+        let mut servers = BTreeMap::new();
+
+        for agent in blocks.iter().filter(|block| block.kind == "agent") {
+            let text = |field: &str| {
+                agent.field(field).and_then(|field| field.value.as_text()).unwrap_or_default()
+            };
+
+            outputs.push(Output::File {
+                path: format!("{FOLDER}{}.md", agent.name),
+                text: vec![Part::Text(format!(
+                    "{}\n\n{}\n",
+                    text("description"),
+                    text("instructions")
+                ))],
+                is_executable: false,
+            });
+
+            // Several agents can share one.
+            servers.extend(agent.listed("mcp").map(|server| (server.name.clone(), server)));
+        }
+
+        for (name, server) in servers {
+            let fields = server.fields.iter();
+            let value = fields.map(|field| (field.name.clone(), field.value.clone())).collect();
+
+            outputs.push(Output::Entry {
+                path: SHARED.to_owned(),
+                format: Format::Json,
+                key: vec!["servers".to_owned(), name],
+                value: Value::Map(value),
+            });
+        }
+
+        Ok(outputs)
+    }
+}
+
+fn agent(name: &str, text: &str) -> Block {
+    let field = serde_json::json!({ "name": "instructions", "value": { "text": text } });
+
+    let block = serde_json::json!({ "kind": "agent", "name": name, "fields": [field] });
+
+    serde_json::from_value(block).expect("a block has a kind, a name, and fields")
+}
+
+fn main() -> ExitCode {
+    let mut arguments = std::env::args().skip(1);
+
+    let done = match (arguments.next().as_deref(), arguments.next()) {
+        (Some("--broken"), Some(how)) => broken(&how),
+        _ => serve(&Paper, io::stdin().lock(), io::stdout().lock()),
+    };
+
+    if done.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
+/// Breaks one rule each.
+fn broken(how: &str) -> io::Result<()> {
+    let mut answer = io::stdout().lock();
+    let asked = io::read_to_string(io::stdin())?;
+
+    let mut sound = Vec::new();
+
+    serve(&Paper, asked.as_bytes(), &mut sound)?;
+
+    let sound = String::from_utf8_lossy(&sound).into_owned();
+
+    match how {
+        "silent" => Ok(()),
+        "slow" => loop {
+            std::thread::sleep(Duration::from_secs(60));
+        },
+
+        "loud" => loop {
+            answer.write_all(&[b' '; 65536])?;
+        },
+
+        "crash" => {
+            eprintln!("no \u{1b}[31mpaper");
+            Err(io::Error::other("no paper"))
+        }
+
+        "old" => writeln!(answer, r#"{{"protocol":0,"answer":{{"speaks":[0]}}}}"#),
+        "nonsense" => writeln!(answer, "hello"),
+
+        "escape" => {
+            write!(answer, "{}", sound.replace(".paper/sample.md", ".paper/../../sample.md"))
+        }
+
+        "elsewhere" => write!(answer, "{}", sound.replace(".paper/sample.md", ".bashrc")),
+        "unknown" => write!(answer, "{}", sound.replace(r#"{"file":{"#, r#"{"file":{"mode":511,"#)),
+
+        "random" => {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+            let now = now.unwrap_or_default().as_nanos();
+
+            write!(answer, "{}", sound.replace("a second line", &format!("line {now}")))
+        }
+
+        "writes" => {
+            std::fs::write("notes.txt", "mine")?;
+            write!(answer, "{sound}")
+        }
+
+        other => Err(io::Error::other(format!("no way to break is called {other}"))),
+    }
+}

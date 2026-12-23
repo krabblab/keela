@@ -5,8 +5,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anstyle::{AnsiColor, Style};
-use keela_host::printable;
-use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Position, Source};
+use keela_host::{Requirement, printable};
+use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
+use keela_target::PROTOCOL;
 use serde::Serialize;
 
 use crate::explain::Explained;
@@ -35,6 +36,8 @@ pub struct Report {
     pub built: Option<Built>,
     /// What was asked about, for editors.
     pub explained: Option<Explained>,
+    /// What a plugin has to do, and whether it does.
+    pub requirements: Vec<Requirement>,
     /// The files that were changed, or would be.
     pub changed: Vec<PathBuf>,
     pub unformatted: bool,
@@ -84,9 +87,15 @@ struct Json<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     keela: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    protocol: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     built: Option<&'a Built>,
     #[serde(skip_serializing_if = "Option::is_none")]
     explained: Option<&'a Explained>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    requirements: Vec<JsonRequirement<'a>>,
 }
 
 #[derive(Serialize)]
@@ -98,6 +107,14 @@ struct JsonError<'a> {
     start: Option<JsonPlace>,
     end: Option<JsonPlace>,
     explanation: String,
+}
+
+#[derive(Serialize)]
+struct JsonRequirement<'a> {
+    name: &'a str,
+    met: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    failure: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -134,6 +151,7 @@ impl Report {
             has_run: false,
             built: None,
             explained: None,
+            requirements: Vec::new(),
             changed: Vec::new(),
             unformatted: false,
             is_cut: false,
@@ -162,6 +180,7 @@ impl Report {
             && self.failures.is_empty()
             && self.stopped.is_none()
             && !self.unformatted
+            && self.requirements.iter().all(|requirement| requirement.failure.is_none())
     }
 
     /// 0 when all is well, 1 for mistakes in the source, and 3 when a file cannot be read or
@@ -190,6 +209,17 @@ impl Report {
                 let _ = writeln!(text, "{}.", printable(help));
             }
 
+            text.push('\n');
+        }
+
+        for Requirement { name, failure } in &self.requirements {
+            let _ = match failure {
+                None => writeln!(text, "yes  {name}"),
+                Some(why) => writeln!(text, "{RED}no{RED:#}   {name}: {}", printable(why)),
+            };
+        }
+
+        if !self.requirements.is_empty() {
             text.push('\n');
         }
 
@@ -256,6 +286,17 @@ impl Report {
 
         let changed = self.changed.iter().map(|file| file.display().to_string()).collect();
 
+        let requirements = self.requirements.iter().map(|requirement| JsonRequirement {
+            name: requirement.name,
+            met: requirement.failure.is_none(),
+            failure: requirement.failure.as_deref(),
+        });
+
+        let requirements = requirements.collect();
+
+        // Each of them changes on its own.
+        let is_version = self.command == "version";
+
         let json = Json {
             version: VERSION,
             command: self.command,
@@ -264,9 +305,12 @@ impl Report {
             errors: mistakes.chain(failures).collect(),
             changed: (self.command == "fmt").then_some(changed),
             stopped: self.stopped.as_deref(),
-            keela: (self.command == "version").then_some(env!("CARGO_PKG_VERSION")),
+            keela: is_version.then_some(env!("CARGO_PKG_VERSION")),
+            language: is_version.then_some(EDITION),
+            protocol: is_version.then_some(PROTOCOL),
             built: self.built.as_ref(),
             explained: self.explained.as_ref(),
+            requirements,
         };
 
         serde_json::to_string(&json).expect("a report has only text and numbers")

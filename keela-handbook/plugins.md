@@ -1,0 +1,231 @@
+# Target Plugins
+
+A target is an agent, or a platform for them, that Keela can set up. Each one is a plugin: a program that knows how
+this agent keeps its files. It can be written in any language. Keela itself knows no target.
+
+A plugin runs with the rights of the user who installs it. Keela checks what it proposes, but does not lock it in.
+
+Today a plugin can be written and tried. Installing one, and `keela plan` and `keela apply`, come next.
+
+## How It Is Asked
+
+Keela starts the plugin once for each question. The plugin reads one line of JSON from its input, writes one to its
+output, and ends with the exit code 0. Each line has at most 16,000,000 bytes, and an answer may take 30 seconds.
+What the plugin writes to its error output shows only when it gives no answer.
+
+It gets everything it needs with the question. It has only a few variables of the environment, such as `PATH` and
+`HOME`, because the others often hold keys. It reads and writes no files for a setup: it proposes them, and Keela writes
+them once somebody has agreed.
+
+| Question | Asks | Answer |
+| --- | --- | --- |
+| `describe` | What does the target have? | `description` |
+| `export` | What do these files say, as blocks? | `export` |
+| `write` | Which files and entries make this setup? | `write` |
+
+One `write` serves the whole way from looking at files to installing them, so what somebody looks at is what they
+get.
+
+## Describe
+
+```json question
+{ "protocol": 1, "ask": "describe" }
+```
+
+```json answer
+{
+  "protocol": 1,
+  "answer": {
+    "description": {
+      "name": "paper",
+      "title": "Paper",
+      "version": "1.0.0",
+      "features": [
+        { "of": "agent", "field": "instructions" },
+        { "of": "agent", "field": "tools", "words": ["read", "edit"] },
+        { "of": "agent", "field": "mcp" },
+        { "of": "agent.deny", "field": "read" },
+        { "of": "mcp", "field": "run" },
+        { "of": "mcp", "field": "environment" }
+      ],
+      "options": [
+        {
+          "of": "agent",
+          "name": "color",
+          "takes": { "choice": ["red", "blue"] },
+          "note": "The color of its paper"
+        }
+      ],
+      "places": [{ "scope": "project", "path": ".paper/" }, { "scope": "home", "path": ".paper/" }]
+    }
+  }
+}
+```
+
+| Field | Holds |
+| --- | --- |
+| `name` | What a setup calls the target: small letters, digits, and `_` |
+| `title` | What people call it |
+| `version` | The version of the plugin. The same one writes the same for the same setup |
+| `features` | The [fields](language/setups.md) that it has something for, and for some the only `words` it knows. A field that is not here is a mistake in a setup for this target, so list only what works |
+| `options` | Fields that only this target has. Each takes a `bool`, an `int`, a `text`, a `choice`, a `text_list`, or a `text_map` |
+| `places` | The files and folders that belong to the target, in the folder of a `project` or in the `home` of a person. A folder ends with `/`. Keela reads and writes nothing else for it |
+
+## Write
+
+```json question
+{
+  "protocol": 1,
+  "ask": {
+    "write": {
+      "scope": "project",
+      "blocks": [
+        {
+          "kind": "agent",
+          "name": "reviewer",
+          "fields": [
+            { "name": "instructions", "value": { "text": "Look for bugs first." } },
+            {
+              "name": "mcp",
+              "value": {
+                "list": [
+                  {
+                    "block": {
+                      "kind": "mcp",
+                      "name": "tickets",
+                      "fields": [
+                        { "name": "run", "value": { "list": [{ "text": "tickets-server" }] } },
+                        {
+                          "name": "environment",
+                          "value": { "map": [["TOKEN", { "secret": [{ "secret": "TICKETS_TOKEN" }] }]] }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
+```
+
+```json answer
+{
+  "protocol": 1,
+  "answer": {
+    "write": [
+      { "file": { "path": ".paper/reviewer.md", "text": [{ "text": "Look for bugs first.\n" }] } },
+      {
+        "entry": {
+          "path": ".paper/settings.json",
+          "format": "json",
+          "key": ["servers", "tickets"],
+          "value": {
+            "map": [
+              ["command", { "text": "tickets-server" }],
+              ["environment", { "map": [["TOKEN", { "secret": [{ "secret": "TICKETS_TOKEN" }] }]] }]
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+- A `file` belongs to the setup alone. It can have `"is_executable": true`.
+- An `entry` is one place in a `json` or `toml` file that other things share. Everything else in that file stays as
+  it is.
+- A secret is always its name. It can stand in the text of a file and in the value of an entry, and Keela puts the
+  value there on the machine that applies the setup.
+- A value is a `bool`, an `int`, a `decimal` in digits, a `text`, a `secret`, a `list`, or a `map` with its keys in order. Blocks also
+  hold a `duration` in seconds, `tokens`, and money as `usd`, `eur`, or `gbp`, which no file has.
+- A path uses `/`, plain letters, digits, `-`, `_`, `.`, and spaces, and stays in the places of the target.
+- For the same setup, the answer is always the same. For one without blocks it is empty.
+
+Keela has checked the blocks against the description before, so a plugin does not have to look for what is missing.
+
+## Export
+
+```json question
+{
+  "protocol": 1,
+  "ask": {
+    "export": {
+      "scope": "project",
+      "files": [
+        { "path": ".paper/reviewer.md", "text": "Look for bugs first.\n" },
+        { "path": ".paper/stamp.txt", "text": "?" }
+      ]
+    }
+  }
+}
+```
+
+```json answer
+{
+  "protocol": 1,
+  "answer": {
+    "export": {
+      "blocks": [
+        {
+          "kind": "agent",
+          "name": "reviewer",
+          "fields": [{ "name": "instructions", "value": { "text": "Look for bugs first.\n" } }]
+        }
+      ],
+      "left": [{ "what": ".paper/stamp.txt", "why": "Keela has nothing for a stamp" }]
+    }
+  }
+}
+```
+
+`left` lists what no block can say, so that nobody takes a part of a setup for the whole.
+
+## When Something Is Wrong
+
+`failed` gives the reason to people. `speaks` lists the versions that a plugin knows, when the question has another one.
+Every version of the protocol has the field `protocol`, so look at it before everything else.
+
+```json answer
+{ "protocol": 1, "answer": { "failed": "settings.json is no JSON: line 3" } }
+```
+
+```json answer
+{ "protocol": 1, "answer": { "speaks": [1] } }
+```
+
+Keela refuses an answer with a field or a kind of change that it does not know, because leaving it out would
+change what somebody agrees to.
+
+## Try A Plugin
+
+```bash
+keela target test ./my-plugin
+```
+
+This asks the plugin everything above, in an empty folder that it takes for its home, and says which requirements it
+meets. The exit code is 0 when it meets them all, and 1 when it does not. With `--json`, `requirements` has a `name`, `met`,
+and `failure` for each.
+
+| Requirement | Means |
+| --- | --- |
+| It describes its target | The description follows the rules above |
+| It refuses a version of the protocol that it does not know | It answers with `speaks` |
+| It answers what is no question with an error | It answers with `failed`, and does not crash |
+| It writes a setup that uses all it has | One setup with every feature and option becomes files in its places |
+| It writes the same for the same setup | Two answers are equal |
+| It exports what is there, also when it is broken | No files give nothing, and broken ones give an answer |
+| It writes no file itself | The folder is still empty |
+
+[`paper.rs`](../keela-host/examples/paper.rs) is a whole plugin in Rust to begin with. The crate `keela-target` does
+the reading and answering there.
+
+## Versions
+
+The language, this protocol, and the state that Keela keeps have a number each, so that one can change without
+the others. `keela version --json` shows them. Keela refuses a number that it does not know before it changes anything.

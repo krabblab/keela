@@ -1,6 +1,7 @@
 {
   "name": "phone",
   "title": "Phone",
+  "version": "1.0.0",
   "features": [
     {
       "of": "agent",
@@ -72,5 +73,15 @@
       "field": "read"
     }
   ],
-  "options": []
+  "options": [],
+  "places": [
+    {
+      "scope": "project",
+      "path": ".phone/"
+    },
+    {
+      "scope": "home",
+      "path": ".phone/"
+    }
+  ]
 }

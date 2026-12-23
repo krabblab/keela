@@ -1,6 +1,7 @@
 {
   "name": "desk",
   "title": "Desk",
+  "version": "1.0.0",
   "features": [
     {
       "of": "agent",
@@ -241,6 +242,16 @@
       "name": "extra",
       "takes": "text_map",
       "note": "More for the server"
+    }
+  ],
+  "places": [
+    {
+      "scope": "project",
+      "path": ".desk/"
+    },
+    {
+      "scope": "home",
+      "path": ".desk/"
     }
   ]
 }

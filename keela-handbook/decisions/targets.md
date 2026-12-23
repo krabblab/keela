@@ -1,0 +1,37 @@
+# How Keela Talks To Targets
+
+Every agent keeps its setup in files of its own, and changes them often. Keela has to follow, without knowing any of them.
+
+## Decision
+
+- **A plugin is a program, not a library.** It can be written in any language and gets updates of its own. A crash
+  ends one question and not Keela.
+- **It runs once for each question.** It has no state that could be wrong, needs no end, and can be tried with `echo`.
+  Starting a program costs a few milliseconds, and a plan asks each target only a few times.
+- **It says what should be there, and not what to do.** The difference to what is there, the question to the user, the writing, and the
+  way back after an error are the same for every target. They are in one place, where they can be tested well.
+- **One answer serves `build`, `plan`, and `apply`.** With one for each, a plugin could show one thing and do another.
+- **Shared files are changed by entry.** A plugin that sends back a whole settings file would have to keep everything else
+  in it. Keela can keep it for all of them, and knows which entry it owns.
+- **It gets the files it asked for, and no others.** The description lists its places. Keela writes nowhere
+  else, so a mistake in a plugin does not reach the rest of a home.
+- **What is unknown is refused.** An older Keela that ignored a new field would do less than the plan
+  of the plugin says, and nobody would see it.
+- **The environment is not passed on.** It holds keys of other programs, which end in logs when a plugin fails.
+
+This keeps mistakes away and not attacks. A plugin has the rights of its user, so only the user installs one.
+
+## Alternatives
+
+- **Plugins as WebAssembly.** They could really be locked in. But authors would need a toolchain for it, and some
+  targets are changed through their own commands, which such a plugin could not run.
+- **One process that stays, with many messages.** It is faster for hundreds of questions. It also needs numbers for
+  messages, a way to end, and an answer to what happens when it hangs in between.
+- **Plugins that write themselves.** They would be shorter. Then nobody could promise that only what was shown
+  happens, or bring back what was there before.
+
+## Open Again When
+
+- a target can only be changed by running its own commands. The protocol then needs a third kind of change, which
+  shows the command in the plan;
+- starting a plugin takes long enough to be felt.

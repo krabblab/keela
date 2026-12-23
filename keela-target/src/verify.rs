@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::describe::{Description, OptionType};
+use crate::names::{LONGEST_NAME, Together, is_inside, is_name, is_variable};
 use crate::setup::{Block, Field, Place, Value};
 
 /// A mistake in a setup.
@@ -28,12 +29,6 @@ pub struct Verified {
     pub mistakes: Vec<Finding>,
     pub omitted: Vec<Omission>,
 }
-
-/// The longest name of a block. It becomes the name of a file with every target.
-const LONGEST_NAME: usize = 64;
-
-/// Names that Windows keeps for devices, whatever comes after a dot.
-const DEVICES: [&str; 6] = ["con", "prn", "aux", "nul", "conin$", "conout$"];
 
 /// Blocks inside of an agent or a setup that say what it may do.
 pub const PERMISSIONS: [(&str, &str); 3] = [
@@ -260,11 +255,7 @@ impl<'b> Verifier<'b> {
             return;
         };
 
-        // On some systems `A` and `a` are one file.
-        let mut paths: Vec<_> =
-            files.iter().map(|(path, _)| (path.to_ascii_lowercase(), path)).collect();
-
-        paths.sort();
+        let together = Together::new(files.iter().map(|(path, _)| path.as_str()));
 
         for (path, _) in files {
             if !is_inside(path) {
@@ -276,15 +267,7 @@ impl<'b> Verifier<'b> {
                 );
             }
 
-            let small = path.to_ascii_lowercase();
-            let as_folder = format!("{small}/");
-            let at = paths.partition_point(|(other, _)| *other < as_folder);
-            let below = paths.get(at).filter(|(other, _)| other.starts_with(&as_folder));
-            let first = paths.partition_point(|(other, _)| *other < small);
-            let first = paths.get(first).filter(|(_, other)| *other != path);
-            let clash = below.or(first);
-
-            if let Some((_, other)) = clash {
+            if let Some(other) = together.clash(path) {
                 self.report(
                     *place,
                     format!("{path:?} and {other:?} cannot both be there"),
@@ -475,51 +458,11 @@ fn is_limit(of: &str, field: &str) -> bool {
     field == "tools" || of.ends_with(".deny") || of.ends_with(".confirm")
 }
 
-fn is_name(name: &str) -> bool {
-    let is_plain = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
-
-    name.len() <= LONGEST_NAME
-        && name.starts_with(|first: char| first.is_ascii_alphanumeric())
-        && name.bytes().all(is_plain)
-        && !is_device(name)
-}
-
-/// Whether Windows takes the name of a file for a device.
-fn is_device(file: &str) -> bool {
-    let stem = file.split('.').next().unwrap_or_default().trim_end().to_ascii_lowercase();
-    let port = stem.strip_prefix("com").or_else(|| stem.strip_prefix("lpt"));
-
-    DEVICES.contains(&stem.as_str())
-        || port.is_some_and(|port| port.len() == 1 && port.as_bytes()[0].is_ascii_digit())
-}
-
-/// Whether a path stays in the folder it begins in, and means the same file on every system. Letters
-/// outside of ASCII have several ways to be written, and some cannot be seen.
-fn is_inside(path: &str) -> bool {
-    let is_plain = |letter: char| {
-        (letter.is_ascii_graphic() || letter == ' ') && !r#"\:*?"<>|"#.contains(letter)
-    };
-
-    let is_part = |part: &str| {
-        !part.is_empty()
-            && !part.starts_with(' ')
-            && !part.ends_with(['.', ' '])
-            && !is_device(part)
-    };
-
-    path.chars().all(is_plain) && path.split('/').all(is_part)
-}
-
 fn is_address(url: &str) -> bool {
     let host = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"));
 
     host.is_some_and(|host| host.starts_with(|first: char| first.is_alphanumeric() || first == '['))
         && !url.contains(|letter: char| letter.is_whitespace() || letter.is_control())
-}
-
-fn is_variable(name: &str) -> bool {
-    name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
-        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
 fn is_header(name: &str) -> bool {
