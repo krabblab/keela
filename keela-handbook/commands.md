@@ -194,7 +194,7 @@ pub const team = [reviewer]
 - **Nothing from the repository runs,** no hook and no filter. Git gets fixed settings, and yours do not count.
 - **It asks nobody for a password.** For a private repository, use its address with `ssh://` and a key that your agent has. Keela refuses an address
   with a password or a token in it, and never shows it. A proxy comes from `HTTPS_PROXY`.
-- **It has limits:** 1,000 Keela files with 8 MiB, 100 MB for the whole repository at that commit, and two minutes for each step.
+- **It has limits:** 1,000 Keela files with 8 MiB, 100 MB for the whole repository at that commit, 1 GB of memory for Git, and two minutes for each step.
 
 `keela plan` begins with the repositories that a setup uses. Read what [it can do then](#a-plan) as carefully as for a
 file that somebody sent you.
@@ -337,7 +337,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
 | `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, and the `secrets` that each gets, the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
-| `imported` | Only for `import`: each repository with its `name`, its address as `git`, its `revision`, and its `sha256`, the `reference` that somebody asked for, the commit `before`, whether it was `fetched` just now, its `files`, and what is `left` out |
+| `imported` | Only for `import`: each repository with its `name`, its address as `git`, its `revision`, and its `sha256`, the `reference` that somebody asked for, the commit `before`, whether it was `fetched` just now, its `files`, and what is `left` out. When nothing was fetched, `left` is not there |
 | `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
 | `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, and the file it came `from` |
 | `replaced` | Only for `target add`: the same for the other version that it took the place of |

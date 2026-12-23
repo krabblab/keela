@@ -19,8 +19,16 @@ to be safe.
   questions, no credential helpers, no hooks, no submodules, and no Git configuration of the user. On Windows, that of the
   system still counts, because only it says where the certificates are. Keela stops Git when it takes too long or too much.
 - **Nothing is ever checked out.** Git keeps one pack in an empty folder, lists its files, and gives the contents of those that Keela
-  wants. Then the folder goes away. All files of a commit are kept in one file whose name is their checksum. So no name from a repository becomes a path
-  on the computer: a link, `..`, `.git`, and two names that only some systems tell apart have nothing to reach.
+  wants. Then the folder goes away. All files of a commit are kept in one file. Its name is a checksum of the address, the commit, and the
+  checksum in `keela.lock`. So no name from a repository becomes a path on the computer: a link, `..`,
+  `.git`, and two names that only some systems tell apart have nothing to reach.
+- **What one repository gave never counts for another one.** `keela.lock` can come from a stranger, who could write the checksum of
+  their own files beside the address of somebody whom you trust. Then those files are not here for that address, and what comes from it is
+  compared. A program also asks again when a checksum in `keela.lock` changes.
+- **Git has a limit for its memory,** because a server decides how long its answers are. On Linux, each process of Git can have 1 GB of
+  addresses, and on Windows all of them together 1 GB of memory. macOS keeps no such limit, so there Keela looks ten times a
+  second, and stops Git above 1 GB. It can have more for a moment.
+- **`keela.lock` is never a link.** Keela would write through it into a file that is none of the project's.
 - **Only the main file can import.** An import in a file of a repository is an error. All addresses of a project then stand where its owner
   reads them, and no stranger can add another one later.
 - **A repository sees only its own files,** and an imported file is worked out like any other. It has no files, network,
