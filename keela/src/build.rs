@@ -189,12 +189,13 @@ fn put_through(beside: &Path, output: &Path, executable: &[u8]) -> Result<(), St
         _ => fs::rename(beside, output),
     });
 
-    // After a rename there is nothing to remove.
-    let _ = fs::remove_file(beside);
+    placed.map_err(|error| {
+        let _ = fs::remove_file(beside);
 
-    placed.map_err(|error| match error.kind() {
-        io::ErrorKind::AlreadyExists => taken(),
-        _ => unwritten(error),
+        match error.kind() {
+            io::ErrorKind::AlreadyExists => taken(),
+            _ => unwritten(error),
+        }
     })
 }
 
@@ -205,7 +206,9 @@ fn place(beside: &Path, output: &Path) -> io::Result<()> {
 
         // Some disks give a file only one name.
         Err(_) => fs::rename(beside, output),
-        Ok(()) => Ok(()),
+
+        // The executable is there, and its first name is of no more use.
+        Ok(()) => fs::remove_file(beside),
     }
 }
 

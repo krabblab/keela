@@ -25,8 +25,8 @@ Nothing is compiled on the machine that runs the program.
 
 `make footprint` builds a program that prints one line, and times 50 starts. CI runs it on every
 platform and fails when a limit is broken. On `main` it also adds the results to a
-[table](https://github.com/krabblab/keela/blob/measurements/footprint.csv). The first ones, at commit
-`476c124` and for a program that was written and packed by hand, were:
+[table](https://github.com/krabblab/keela/blob/measurements/footprint.csv). Before `keela build`
+existed, a program that was packed by hand at commit `476c124` gave:
 
 | Platform | Size | Median Start | Slowest Start | First Start | Memory | Compile And Pack |
 | --- | --- | --- | --- | --- | --- | --- |
