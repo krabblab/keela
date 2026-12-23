@@ -126,10 +126,11 @@ fn server(block: &Block) -> String {
 
 /// The words of a command, so that one with a space in it does not look like two.
 fn command(block: &Block) -> String {
-    let words = match block.field("run").map(|field| &field.value) {
+    let words: Vec<_> = match block.field("run").map(|field| &field.value) {
         Some(Value::List(words)) => words.iter().map(text).collect(),
-        Some(word) => vec![text(word)],
-        None => Vec::new(),
+        // One text is a whole command for a shell.
+        Some(command) => return quoted(&text(command)),
+        None => return String::new(),
     };
 
     let is_plain = |word: &str| !word.is_empty() && !word.contains([' ', '\t', '\n', '"', '\\']);

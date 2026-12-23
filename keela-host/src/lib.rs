@@ -59,6 +59,9 @@ pub use plan::{
 pub use plugins::{Plugin, PluginError};
 pub use program::{MEMORY, Options, ProgramError, Usage, config, execute, run, run_module};
 pub use rendered::{Rendered, render};
+pub use shared::print_text;
 pub use stop::{Stop, Why, printable};
 pub use system::{RUNTIME_MARK, SYSTEMS, System, runtime_of};
-pub use targets::{Candidate, Installed, Targets, TargetsError, is_checksum};
+pub use targets::{
+    Candidate, Installed, Targets, TargetsError, checksum, is_checksum, read_up_to, write_whole,
+};
