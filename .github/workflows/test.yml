@@ -27,7 +27,7 @@ jobs:
     name: Keela (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
 
-    env:
+    env: &env
       KEELA_COVERAGE_PACKAGES: ${{ join(fromJSON(inputs.packages || '[]'), ' ') }}
 
     strategy:
@@ -53,38 +53,7 @@ jobs:
             coverage: true
             coverage_profile: full
 
-          - name: macOS x86_64
-            os: macos
-            arch: x86_64
-            runner: macos-15-intel
-            target: x86_64-apple-darwin
-            coverage: true
-            coverage_profile: platform
-
-          - name: macOS aarch64
-            os: macos
-            arch: aarch64
-            runner: macos-15
-            target: aarch64-apple-darwin
-            coverage: true
-            coverage_profile: platform
-
-          - name: Windows x86_64
-            os: windows
-            arch: x86_64
-            runner: windows-2025
-            target: x86_64-pc-windows-msvc
-            coverage: true
-            coverage_profile: platform
-
-          - name: Windows aarch64
-            os: windows
-            arch: aarch64
-            runner: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            coverage: false
-
-    steps:
+    steps: &steps
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -108,7 +77,7 @@ jobs:
 
       - if: matrix.coverage
         name: Install Coverage Tool
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2
+        uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
 
         with:
           tool: cargo-llvm-cov
@@ -147,3 +116,50 @@ jobs:
           }
 
           cargo test @selection --no-fail-fast --locked --target "${{ matrix.target }}"
+
+  # These runners can keep a pull request waiting for hours, so they run after each merge, and
+  # for any branch through a manual run of Main.
+  platforms:
+    name: Keela (${{ matrix.target }})
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.runner }}
+
+    env: *env
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        include:
+          - name: macOS x86_64
+            os: macos
+            arch: x86_64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+            coverage: true
+            coverage_profile: platform
+
+          - name: macOS aarch64
+            os: macos
+            arch: aarch64
+            runner: macos-15
+            target: aarch64-apple-darwin
+            coverage: true
+            coverage_profile: platform
+
+          - name: Windows x86_64
+            os: windows
+            arch: x86_64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            coverage: true
+            coverage_profile: platform
+
+          - name: Windows aarch64
+            os: windows
+            arch: aarch64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            coverage: false
+
+    steps: *steps
