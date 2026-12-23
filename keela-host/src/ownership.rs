@@ -362,6 +362,18 @@ impl Part {
         }
     }
 
+    /// How somebody names it who wants to overwrite it. Several items of one list share a name.
+    pub fn name(&self) -> String {
+        match self {
+            Self::File { path } => path.clone(),
+            Self::Section { path, name } => format!("{path}:{name}"),
+
+            Self::Entry { path, key, .. } | Self::Item { path, key, .. } => {
+                format!("{path}:{}", key.join("."))
+            }
+        }
+    }
+
     fn is_sound(&self) -> bool {
         is_inside(self.path())
             && match self {

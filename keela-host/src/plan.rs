@@ -8,8 +8,12 @@ use std::path::Path;
 
 use cap_std::ambient_authority;
 use cap_std::fs::Dir;
-use keela_target::{Ability, Format, Output, Part as TextPart, Value, is_name};
 
+use keela_target::{
+    Ability, Format, Output, Part as TextPart, Value, is_inside, is_name, is_variable,
+};
+
+use crate::drift::{Diff, Drift};
 use crate::ownership::{Able, Made, Owned, Ownership, Part};
 use crate::shared::{self, Edited};
 
@@ -35,6 +39,8 @@ pub struct Request<'a> {
     pub wanted: &'a [Wanted],
     /// Only this target changes. Without it, a target that the setup no longer names loses its parts.
     pub only: Option<&'a str>,
+    /// The names of the parts that become as the setup has them, although somebody changed them.
+    pub overwrite: &'a BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -82,6 +88,8 @@ pub struct FileChange {
 pub struct Plan {
     pub changes: Vec<Change>,
     pub abilities: Vec<AbilityChange>,
+    /// What somebody changed since Keela wrote it, also when it stays as it is.
+    pub drift: Vec<Drift>,
     /// How many parts are there already as they have to be.
     pub unchanged: usize,
     /// What stays although one could think that it goes.
@@ -119,9 +127,13 @@ pub fn plan(
         source: request.source,
         section: request.section,
         is_only: request.only.is_some(),
+        overwrite: request.overwrite,
         salt: ownership.salt(),
         secrets: BTreeMap::new(),
+        known: known_secrets(ownership.able(), &value_of),
         shared: Vec::new(),
+        held: Vec::new(),
+        behind: Vec::new(),
         plan: Plan { made: ownership.made().clone(), ..Plan::default() },
     };
 
@@ -164,6 +176,7 @@ pub fn plan(
         if let Err(why) = compared {
             // Nothing happens to a file with something in the way.
             planner.plan.changes.retain(|change| change.part.path() != path);
+            planner.plan.drift.retain(|drift| drift.part.path() != path);
             planner.plan.conflicts.push(Note { path: path.to_owned(), why });
         }
     }
@@ -198,11 +211,18 @@ struct Planner<'a> {
     section: &'a str,
     /// Whether the other targets of the setup are left alone.
     is_only: bool,
+    overwrite: &'a BTreeSet<String>,
     salt: &'a str,
     /// The values of the secrets that somebody needs. One without a value has none here.
     secrets: BTreeMap<String, Option<String>>,
+    /// The values of the secrets that setups here already use, also when their source is gone.
+    known: Vec<String>,
     /// The targets that need a part which another one of the setup has.
     shared: Vec<(&'a Output, &'a str)>,
+    /// The parts that stay as somebody made them, and that the setup still has.
+    held: Vec<Part>,
+    /// Those of them for which the setup has something else by now.
+    behind: Vec<Part>,
     plan: Plan,
 }
 
@@ -296,7 +316,12 @@ impl<'w> Planner<'w> {
                 one.shared_with.extend(old.shared_with.iter().cloned().chain([now]));
             }
 
-            let now = self.shared.iter().filter(|(output, _)| self.is_same(one, output));
+            let is_held = self.held.contains(&one.part);
+
+            let now = self.shared.iter().filter(|(output, _)| {
+                self.is_same(one, output) || (is_held && one.part == self.part_of(output))
+            });
+
             let now: Vec<_> = now.map(|(_, target)| (*target).to_owned()).collect();
 
             one.shared_with.extend(now);
@@ -333,6 +358,11 @@ impl<'w> Planner<'w> {
         wanted: &[(&'w str, &'w Output)],
         others: &[Owned],
     ) -> Result<(), String> {
+        // Each was checked before, and this is the last place where one can still do no harm.
+        if !is_inside(path) {
+            return Err("it leads out of the folder, so nothing goes there".to_owned());
+        }
+
         let others: Vec<_> = others.iter().filter(|other| other.part.path() == path).collect();
 
         let (text, is_executable) = match read_in(&self.folder, path)? {
@@ -578,6 +608,10 @@ impl<'w> Planner<'w> {
 
         let step = step(found.as_deref(), &print, old, is_right)?;
 
+        let step = self.choose(step, target, &part, old, &print, |planner| {
+            Diff::of_text(file.text(), Some(text), &planner.values())
+        });
+
         if step == Step::Theirs {
             self.note(file.path, "it is there already as the setup needs it, and stays yours");
 
@@ -588,8 +622,10 @@ impl<'w> Planner<'w> {
             file.text = Some(text.to_owned());
             file.is_executable = is_executable;
             self.change(action, target, &part, BTreeSet::new());
-        } else {
+        } else if step == Step::Nothing {
             self.plan.unchanged += 1;
+        } else {
+            return Ok(());
         }
 
         self.own(target, part, print);
@@ -616,10 +652,16 @@ impl<'w> Planner<'w> {
         let part = Part::Section { path: file.path.to_owned(), name: self.section.to_owned() };
 
         let before = file.text.clone().unwrap_or_default();
-        let found = shared::section(&before, self.section).map_err(|error| error.to_string())?;
-        let found = found.map(|found| shared::print_text(found, self.salt));
+        let inside = shared::section(&before, self.section).map_err(|error| error.to_string())?;
+        let found = inside.map(|inside| shared::print_text(inside, self.salt));
 
         let step = step(found.as_deref(), &print, old, true)?;
+
+        let step = self.choose(step, target, &part, old, &print, |planner| {
+            let wanted = format!("{}\n", text.trim_end());
+
+            Diff::of_text(inside.unwrap_or_default(), Some(&wanted), &planner.values())
+        });
 
         if step == Step::Theirs {
             self.note(file.path, "its section is there already, and stays yours");
@@ -633,8 +675,10 @@ impl<'w> Planner<'w> {
             self.made(file, Vec::new());
             file.text = Some(after.map_err(|error| error.to_string())?);
             self.change(action, target, &part, BTreeSet::new());
-        } else {
+        } else if step == Step::Nothing {
             self.plan.unchanged += 1;
+        } else {
+            return Ok(());
         }
 
         self.own(target, part, print);
@@ -651,8 +695,7 @@ impl<'w> Planner<'w> {
     ) -> Result<(), String> {
         let Output::Entry { path, format, key, value } = output else { return Ok(()) };
 
-        let fill = |name: &str| self.value_of(name);
-        let print = shared::print(*format, value, &fill, self.salt);
+        let print = self.print_of(output);
         let before = file.text.clone().unwrap_or_default();
         let part = Part::Entry { path: path.clone(), format: *format, key: key.clone() };
 
@@ -665,6 +708,10 @@ impl<'w> Planner<'w> {
         let step = step(found.as_deref(), &print, old, is_known)
             .map_err(|why| format!("`{}`: {why}", key.join(".")))?;
 
+        let step = self.choose(step, target, &part, old, &print, |planner| {
+            planner.diff_of_entry(&before, *format, key, Some(value))
+        });
+
         if step == Step::Theirs {
             let why = format!("`{}` is there already, and stays yours", key.join("."));
 
@@ -674,18 +721,91 @@ impl<'w> Planner<'w> {
         }
 
         if let Step::Do(action) = step {
-            let edited = shared::put_entry(&before, *format, key, value, &fill)
-                .map_err(|error| error.to_string())?;
+            let edited =
+                shared::put_entry(&before, *format, key, value, &|name| self.value_of(name))
+                    .map_err(|error| error.to_string())?;
 
             self.take(file, edited);
             self.change(action, target, &part, secrets);
-        } else {
+        } else if step == Step::Nothing {
             self.plan.unchanged += 1;
+        } else {
+            return Ok(());
         }
 
         self.own(target, part, print);
 
         Ok(())
+    }
+
+    /// Says what somebody changed, and what happens with it: nothing, as long as nobody chose otherwise.
+    fn choose(
+        &mut self,
+        step: Step,
+        target: &str,
+        part: &Part,
+        old: Option<&Owned>,
+        print: &str,
+        diff: impl FnOnce(&Self) -> Diff,
+    ) -> Step {
+        let Some(old) = old.filter(|_| step == Step::Drifted) else { return step };
+
+        let diff = diff(self);
+
+        if self.drift(target, part, Action::Change, diff) {
+            return Step::Do(Action::Change);
+        }
+
+        self.hold(target, old, print);
+
+        Step::Held
+    }
+
+    /// Writes down that a part is not as Keela wrote it, and says whether somebody chose to overwrite it.
+    fn drift(&mut self, target: &str, part: &Part, action: Action, diff: Diff) -> bool {
+        let is_overwritten = self.overwrite.contains(&part.name());
+
+        self.plan.drift.push(Drift {
+            target: target.to_owned(),
+            part: part.clone(),
+            action,
+            is_overwritten,
+            diff,
+        });
+
+        is_overwritten
+    }
+
+    /// Leaves a part as it is. Keela still knows what it wrote there, so the next plan says the same.
+    fn hold(&mut self, target: &str, old: &Owned, print: &str) {
+        if !old.prints.contains(print) {
+            self.behind.push(old.part.clone());
+        }
+
+        self.held.push(old.part.clone());
+
+        self.plan.owned.push(Owned {
+            target: target.to_owned(),
+            shared_with: BTreeSet::new(),
+            ..old.clone()
+        });
+    }
+
+    fn diff_of_entry(
+        &self,
+        text: &str,
+        format: Format,
+        key: &[String],
+        value: Option<&Value>,
+    ) -> Diff {
+        let tree = shared::tree(text, format).ok();
+        let found = tree.as_ref().and_then(|tree| tree.at(key).ok().flatten());
+        let wanted = value.map(|value| (format, value));
+        let fill = |name: &str| self.value_of(name);
+
+        found
+            .map(|found| Diff::of_entry(key, found, wanted, &fill, &self.values()))
+            .unwrap_or_default()
     }
 
     /// Finds the items that are missing, and the ones that have to go. Items have no names, so the ones of
@@ -698,17 +818,24 @@ impl<'w> Planner<'w> {
     ) -> Result<(Vec<NewItem<'w>>, Vec<&'o Owned>), String> {
         let mut new = Vec::new();
 
+        let written = self.plan.owned.iter().chain(old.iter().copied());
+        let written = written.filter(|owned| owned.part.path() == file.path);
+        let written = written.flat_map(|owned| owned.prints.iter().cloned());
+
+        let coming = wanted.iter().map(|(_, output)| self.print_of(output));
+        let known: BTreeSet<_> = written.chain(coming).collect();
+
         for (target, output) in wanted {
             let Output::Item { format, key, value, .. } = output else { continue };
 
             let part = self.part_of(output);
-            let print = shared::print(*format, value, &|name| self.value_of(name), self.salt);
+            let print = self.print_of(output);
             let is_known = secrets_of(output).is_disjoint(&self.plan.missing);
 
             // Something else can be there that goes away first. If not, adding the item says so.
-            let is_there = is_known
-                && shared::items(file.text(), *format, key, self.salt)
-                    .is_ok_and(|found| found.contains(&print));
+            let found = shared::items(file.text(), *format, key, self.salt).unwrap_or_default();
+
+            let is_there = is_known && found.contains(&print);
 
             let same = old.iter().position(|owned| self.is_same(owned, output));
 
@@ -726,7 +853,24 @@ impl<'w> Planner<'w> {
                     self.note(file.path, &why);
                 }
 
-                _ => new.push(NewItem { action: Action::Add, target, output, part, print }),
+                // Another one that nobody knows can be this one with a change, and then both would be there.
+                Some(same) if found.iter().any(|found| !known.contains(found)) => {
+                    let old = old.remove(same);
+                    let diff = Diff::of_item(key, *format, value, &self.values());
+
+                    if self.drift(target, &part, Action::Add, diff) {
+                        new.push(NewItem { action: Action::Add, target, output, part, print });
+                    } else {
+                        self.hold(target, old, &print);
+                    }
+                }
+
+                Some(same) => {
+                    old.remove(same);
+                    new.push(NewItem { action: Action::Add, target, output, part, print });
+                }
+
+                None => new.push(NewItem { action: Action::Add, target, output, part, print }),
             }
         }
 
@@ -748,66 +892,98 @@ impl<'w> Planner<'w> {
         Ok(())
     }
 
-    /// Takes away what the setup no longer has, and says whether it was still as Keela wrote it.
+    /// Takes away what the setup no longer has, and says whether it did. What somebody changed stays, as
+    /// long as nobody chose otherwise.
     fn remove(&mut self, file: &mut Working<'_>, owned: &Owned) -> Result<bool, String> {
         let Some(text) = file.text.clone() else { return Ok(false) };
 
         let failed = |error: shared::SharedError| error.to_string();
-        let is_ours = |print: &String| owned.prints.contains(print);
 
         let after = match &owned.part {
-            Part::File { .. } => is_ours(&shared::print_text(&text, self.salt)).then_some(None),
+            Part::File { .. } => {
+                let print = shared::print_text(&text, self.salt);
 
-            Part::Section { name, .. } => match shared::section(&text, name).map_err(failed)? {
-                None => return Ok(false),
+                self.may_remove(owned, &print, |planner| {
+                    Diff::of_text(&text, None, &planner.values())
+                })
+                .then_some(None)
+            }
 
-                Some(found) if is_ours(&shared::print_text(found, self.salt)) => {
-                    Some(Some(shared::remove_section(&text, name).map_err(failed)?))
-                }
+            Part::Section { name, .. } => {
+                let Some(found) = shared::section(&text, name).map_err(failed)? else {
+                    return Ok(false);
+                };
 
-                Some(_) => None,
-            },
+                let print = shared::print_text(found, self.salt);
+
+                let may_remove = self.may_remove(owned, &print, |planner| {
+                    Diff::of_text(found, None, &planner.values())
+                });
+
+                may_remove
+                    .then(|| shared::remove_section(&text, name).map(Some))
+                    .transpose()
+                    .map_err(failed)?
+            }
 
             // With something else on the way, the entry is gone.
             Part::Entry { format, key, .. } => {
-                match shared::entry(&text, *format, key, self.salt).ok().flatten() {
-                    None => return Ok(false),
+                let print = shared::entry(&text, *format, key, self.salt).ok().flatten();
+                let Some(print) = print else { return Ok(false) };
 
-                    Some(found) if is_ours(&found) => {
-                        Some(Some(shared::remove_entry(&text, *format, key).map_err(failed)?))
-                    }
+                let may_remove = self.may_remove(owned, &print, |planner| {
+                    planner.diff_of_entry(&text, *format, key, None)
+                });
 
-                    Some(_) => None,
-                }
+                may_remove
+                    .then(|| shared::remove_entry(&text, *format, key).map(Some))
+                    .transpose()
+                    .map_err(failed)?
             }
 
-            // Somebody can have made something else of the list, and then nothing of Keela is in it.
+            // Somebody can have made something else of the list, and then nothing of Keela is in it. An item
+            // has no name, so nobody can say which one it was, and choose to remove that.
             Part::Item { format, key, .. } => {
                 let found = shared::items(&text, *format, key, self.salt).unwrap_or_default();
+                let place = found.iter().position(|print| owned.prints.contains(print));
 
-                match found.iter().position(is_ours) {
-                    Some(index) => {
-                        let text = shared::remove_item(&text, *format, key, index);
+                if place.is_none() {
+                    let why = format!(
+                        "an item of `{}` is not as Keela wrote it, and stays yours",
+                        key.join(".")
+                    );
 
-                        Some(Some(text.map_err(failed)?))
-                    }
-
-                    None => None,
+                    self.note(file.path, &why);
                 }
+
+                place
+                    .map(|index| shared::remove_item(&text, *format, key, index).map(Some))
+                    .transpose()
+                    .map_err(failed)?
             }
         };
 
-        let Some(after) = after else {
-            let what = named(&owned.part);
-
-            self.note(file.path, &format!("{what} is not as Keela wrote it, and stays yours"));
-
-            return Ok(false);
-        };
+        let Some(after) = after else { return Ok(false) };
 
         file.text = after;
 
         Ok(true)
+    }
+
+    /// Whether a part can go away: it is as Keela wrote it, or somebody chose that.
+    fn may_remove(
+        &mut self,
+        owned: &Owned,
+        print: &String,
+        diff: impl FnOnce(&Self) -> Diff,
+    ) -> bool {
+        if owned.prints.contains(print) {
+            return true;
+        }
+
+        let diff = diff(self);
+
+        self.drift(&owned.target, &owned.part, Action::Remove, diff)
     }
 
     fn compare_abilities(
@@ -831,6 +1007,9 @@ impl<'w> Planner<'w> {
                 continue;
             }
 
+            // Nobody agreed yet to what is not there yet, so the next plan has to say it again.
+            let is_behind = self.is_behind(target);
+
             for ability in abilities {
                 let old = mine.iter().position(|able| {
                     able.target == *target
@@ -840,11 +1019,20 @@ impl<'w> Planner<'w> {
 
                 let old = old.map(|old| mine.remove(old).ability.does);
 
-                self.plan.able.push(Able {
+                let done = match &old {
+                    Some(old) if is_behind => {
+                        Some(Ability { does: old.clone(), ..ability.clone() })
+                    }
+
+                    None if is_behind => None,
+                    _ => Some(ability.clone()),
+                };
+
+                self.plan.able.extend(done.map(|ability| Able {
                     target: target.clone(),
                     source: self.source.to_owned(),
-                    ability: ability.clone(),
-                });
+                    ability,
+                }));
 
                 let action = match &old {
                     Some(old) if *old == ability.does => continue,
@@ -860,6 +1048,11 @@ impl<'w> Planner<'w> {
                 });
             }
         }
+
+        let left = mine.iter().filter(|able| self.is_behind(&able.target)).cloned();
+        let left: Vec<_> = left.collect();
+
+        self.plan.able.extend(left);
 
         self.plan.abilities.extend(mine.into_iter().map(|able| AbilityChange {
             action: Action::Remove,
@@ -879,8 +1072,20 @@ impl<'w> Planner<'w> {
         });
     }
 
+    /// Whether a part of a target stays although the setup has something else for it.
+    fn is_behind(&self, target: &str) -> bool {
+        let mut owned = self.plan.owned.iter();
+
+        owned.any(|one| self.is_of(one, target) && self.behind.contains(&one.part))
+    }
+
     fn value_of(&self, name: &str) -> String {
         self.secrets.get(name).cloned().flatten().unwrap_or_default()
+    }
+
+    /// The values of the secrets, so that none of them is shown.
+    fn values(&self) -> Vec<&str> {
+        self.secrets.values().flatten().chain(&self.known).map(String::as_str).collect()
     }
 
     fn take(&self, file: &mut Working<'_>, edited: Edited) {
@@ -929,6 +1134,10 @@ enum Step {
     Nothing,
     /// Somebody else put the same there, so it does not belong to Keela.
     Theirs,
+    /// It is not as Keela wrote it, and nobody said yet what becomes of it.
+    Drifted,
+    /// It is like that, and stays.
+    Held,
 }
 
 /// What to do with one part. `is_right` is about everything that the checksum does not say.
@@ -946,11 +1155,7 @@ fn step(
         Some(_) if is_same => Ok(Step::Nothing),
         Some(old) if old.prints.contains(found) => Ok(Step::Do(Action::Change)),
 
-        Some(_) => {
-            Err("it was changed since Keela wrote it. Move your changes into the setup, and \
-                        then remove it here"
-                .to_owned())
-        }
+        Some(_) => Ok(Step::Drifted),
 
         None if is_same => Ok(Step::Theirs),
 
@@ -1118,14 +1323,16 @@ pub(crate) fn read_in(folder: &Dir, path: &str) -> Result<Option<(String, bool)>
     Ok(Some((text, is_executable)))
 }
 
-/// A part for people, without its path.
-fn named(part: &Part) -> String {
-    match part {
-        Part::File { .. } => "it".to_owned(),
-        Part::Section { name, .. } => format!("the section `{name}`"),
-        Part::Entry { key, .. } => format!("`{}`", key.join(".")),
-        Part::Item { key, .. } => format!("an item of `{}`", key.join(".")),
-    }
+/// Finds the values behind the names in what setups can do, as in `${TOKEN}`.
+fn known_secrets(able: &[Able], value_of: &impl Fn(&str) -> Option<String>) -> Vec<String> {
+    let texts = able.iter().flat_map(|able| able.ability.does.split("${").skip(1));
+
+    let names: BTreeSet<_> = texts
+        .filter_map(|text| Some(text.split_once('}')?.0))
+        .filter(|name| is_variable(name))
+        .collect();
+
+    names.into_iter().filter_map(value_of).filter(|value| !value.is_empty()).collect()
 }
 
 fn secrets_of(output: &Output) -> BTreeSet<String> {

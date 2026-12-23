@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anstyle::{AnsiColor, Style};
-use keela_host::{Installed, Note, Part, Recovered, Requirement, STATE, printable};
+use keela_host::{Action, Installed, Note, Part, Recovered, Requirement, STATE, printable};
 use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
 use keela_target::{Ability, Description, Left, Omission, PROTOCOL, Suspect};
 use serde::Serialize;
@@ -178,6 +178,7 @@ struct JsonPlan<'a> {
     /// Whether the changes were made.
     done: bool,
     changes: Vec<JsonChange<'a>>,
+    drift: Vec<JsonDrift<'a>>,
     abilities: Vec<JsonAbility<'a>>,
     unchanged: usize,
     left: Vec<Left>,
@@ -196,7 +197,22 @@ struct JsonChange<'a> {
     section: Option<&'a str>,
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     key: &'a [String],
-    secrets: Vec<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    secrets: Option<Vec<&'a str>>,
+}
+
+/// What somebody changed since Keela wrote it.
+#[derive(Serialize)]
+struct JsonDrift<'a> {
+    /// What overwriting it does.
+    #[serde(flatten)]
+    change: JsonChange<'a>,
+    /// What `--overwrite` takes.
+    name: String,
+    overwritten: bool,
+    diff: Vec<String>,
+    /// How many lines of the difference are left out.
+    more: usize,
 }
 
 #[derive(Serialize)]
@@ -209,30 +225,55 @@ struct JsonAbility<'a> {
     before: Option<&'a str>,
 }
 
+impl<'a> JsonChange<'a> {
+    fn new(action: Action, target: &'a str, part: &'a Part, secrets: Option<Vec<&'a str>>) -> Self {
+        Self {
+            action: plan::word(action),
+            target,
+            path: part.path(),
+
+            section: match part {
+                Part::Section { name, .. } => Some(name),
+                _ => None,
+            },
+
+            key: match part {
+                Part::Entry { key, .. } | Part::Item { key, .. } => key,
+                _ => &[],
+            },
+
+            secrets,
+        }
+    }
+}
+
 impl<'a> From<&'a Worked> for JsonPlan<'a> {
-    fn from(Worked { plan: planned, root, file, is_done, .. }: &'a Worked) -> Self {
+    fn from(Worked { plan: planned, place, file, is_done, .. }: &'a Worked) -> Self {
         let notes = |notes: &[Note]| {
             let note = |Note { path, why }: &Note| Left { what: path.clone(), why: why.clone() };
 
             notes.iter().map(note).collect()
         };
 
-        let changes = planned.changes.iter().map(|change| JsonChange {
-            action: plan::word(change.action),
-            target: &change.target,
-            path: change.part.path(),
+        let changes = planned.changes.iter().map(|change| {
+            let secrets = change.secrets.iter().map(String::as_str).collect();
 
-            section: match &change.part {
-                Part::Section { name, .. } => Some(name),
-                _ => None,
-            },
+            JsonChange::new(change.action, &change.target, &change.part, Some(secrets))
+        });
 
-            key: match &change.part {
-                Part::Entry { key, .. } | Part::Item { key, .. } => key,
-                _ => &[],
-            },
+        let drift = planned.drift.iter().map(|drift| JsonDrift {
+            change: JsonChange::new(drift.action, &drift.target, &drift.part, None),
+            name: drift.part.name(),
+            overwritten: drift.is_overwritten,
 
-            secrets: change.secrets.iter().map(String::as_str).collect(),
+            diff: drift
+                .diff
+                .lines
+                .iter()
+                .map(|line| format!("{} {}", if line.is_new { '+' } else { '-' }, line.text))
+                .collect(),
+
+            more: drift.diff.more,
         });
 
         let abilities = planned.abilities.iter().map(|change| JsonAbility {
@@ -243,9 +284,10 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
         });
 
         Self {
-            root: root.display().to_string(),
+            root: place.root.display().to_string(),
             done: *is_done,
             changes: changes.collect(),
+            drift: drift.collect(),
             abilities: abilities.collect(),
             unchanged: planned.unchanged,
             left: notes(&planned.notes),

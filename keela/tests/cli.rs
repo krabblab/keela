@@ -1866,6 +1866,205 @@ fn a_setup_is_applied_and_removed_without_a_trace() {
     assert!(!folder.0.join(".paper/reviewer.md").exists());
 }
 
+/// A setup that somebody changed after it was applied: a text, and the value of a secret.
+fn edited_setup(name: &str, paper: &Path) -> Folder {
+    let folder = Folder::new(name, &[("main.keela", TEAM)]);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+    assert_eq!(with_secret(&folder, &["apply", "--yes", "--allow"]).0, 0);
+
+    let agent = folder.read(".paper/reviewer.md").replace("bugs", "\u{1b}[2Jtypos");
+    let settings = folder.read(".paper/settings.json").replace("s3cret", "pasted by hand");
+
+    fs::write(folder.0.join(".paper/reviewer.md"), agent).unwrap();
+    fs::write(folder.0.join(".paper/settings.json"), settings).unwrap();
+
+    folder
+}
+
+/// The exit code, the result, and the errors, when the secret of the setup has a value.
+fn with_secret(folder: &Folder, arguments: &[&str]) -> (i32, String, String) {
+    let output = folder.command(arguments).env("TICKETS_TOKEN", "s3cret").output().unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+
+    (output.status.code().unwrap(), text(output.stdout), text(output.stderr))
+}
+
+const EDITED: &str = "  ! drift   .paper/reviewer.md  for paper, and stays
+      - Look for \\u{1b}[2Jtypos first.
+      + Look for bugs first.
+      To write what the setup has, add `--overwrite .paper/reviewer.md`.
+  ! drift   .paper/settings.json, `servers.tickets`  for paper, and stays
+      - tickets.environment.TOKEN = [not shown]
+      + tickets.environment.TOKEN = \"${TICKETS_TOKEN}\"
+      To write what the setup has, add `--overwrite .paper/settings.json:servers.tickets`.
+";
+
+#[test]
+fn an_edit_is_shown_and_stays_until_somebody_names_it() {
+    let Some(paper) = paper() else { return };
+
+    let folder = edited_setup("drifts", &paper);
+    let run = |arguments: &[&str]| with_secret(&folder, arguments);
+    let (code, result, errors) = run(&["plan"]);
+
+    assert_eq!((code, errors.as_str()), (0, ""), "{result}");
+    assert!(result.contains(EDITED), "{result}");
+    assert!(result.contains("Nothing to change. 2 things were changed outside Keela"), "{result}");
+
+    let (_, result, _) = run(&["plan", "--overwrite", ".paper/reviewer.md", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&result).unwrap();
+    let planned = &json["planned"];
+
+    assert_eq!(planned["changes"][0]["path"], ".paper/reviewer.md");
+
+    assert_eq!(
+        planned["drift"],
+        serde_json::json!([
+            {
+                "action": "change",
+                "target": "paper",
+                "path": ".paper/reviewer.md",
+                "name": ".paper/reviewer.md",
+                "overwritten": true,
+                "diff": ["- Look for \\u{1b}[2Jtypos first.", "+ Look for bugs first."],
+                "more": 0,
+            },
+            {
+                "action": "change",
+                "target": "paper",
+                "path": ".paper/settings.json",
+                "key": ["servers", "tickets"],
+                "name": ".paper/settings.json:servers.tickets",
+                "overwritten": false,
+                "diff": [
+                    "- tickets.environment.TOKEN = [not shown]",
+                    "+ tickets.environment.TOKEN = \"${TICKETS_TOKEN}\"",
+                ],
+                "more": 0,
+            },
+        ])
+    );
+
+    // Agreeing to everything else is no answer to this, and the rest is done.
+    let text =
+        TEAM.to_owned() + "\npub agent helper { targets = [paper], instructions = \"Help.\" }\n";
+
+    fs::write(folder.0.join("main.keela"), text).unwrap();
+
+    let (code, result, errors) = run(&["apply", "--yes", "--allow"]);
+
+    assert_eq!((code, errors.as_str()), (0, ""), "{result}");
+    assert!(result.contains("Done: 1 added, 0 changed, 0 removed. 2 things were"), "{result}");
+    assert!(folder.read(".paper/reviewer.md").contains("typos"));
+    assert!(folder.read(".paper/settings.json").contains("pasted by hand"));
+
+    let (code, _, errors) = run(&["apply", "--yes", "--overwrite", ".paper"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("nobody changed `.paper` since Keela wrote it"), "{errors}");
+
+    let name = ".paper/settings.json:servers.tickets";
+    let (code, result, _) = run(&["apply", "--yes", "--overwrite", name]);
+
+    assert_eq!(code, 0, "{result}");
+    assert!(result.contains("1 changed, 0 removed. 1 thing was changed outside"), "{result}");
+    assert!(folder.read(".paper/settings.json").contains("s3cret"));
+    assert!(folder.read(".paper/reviewer.md").contains("typos"));
+
+    // What stays behind belongs to that person.
+    let (code, result, _) = run(&["remove", "--yes"]);
+
+    assert_eq!(code, 0, "{result}");
+    assert!(result.contains("      It is yours now.\n"), "{result}");
+    assert!(folder.read(".paper/reviewer.md").contains("typos"));
+    assert!(!folder.0.join(".paper/settings.json").exists());
+
+    let record = find_lock(&folder.0).unwrap().with_extension("json");
+
+    assert!(!record.exists(), "nothing is Keela's any more");
+}
+
+#[test]
+fn a_saved_plan_says_what_it_overwrites() {
+    let Some(paper) = paper() else { return };
+
+    let folder = edited_setup("saves-drift", &paper);
+    let run = |arguments: &[&str]| with_secret(&folder, arguments);
+    let save = ["plan", "--output", "team.plan", "--overwrite", ".paper/reviewer.md"];
+
+    assert_eq!(run(&save).0, 0);
+
+    let kept = folder.read("team.plan");
+
+    assert!(kept.contains("drift .paper/reviewer.md  for paper, and is overwritten"), "{kept}");
+    assert!(!kept.contains("typos") && !kept.contains("pasted"), "{kept}");
+
+    // An edit that nobody saw is not overwritten with it.
+    let edited = folder.read(".paper/reviewer.md");
+
+    fs::write(folder.0.join(".paper/reviewer.md"), "Another edit.").unwrap();
+
+    let (code, _, errors) = run(&["apply", "--plan", "team.plan"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains(".paper/reviewer.md or a secret in it is different"), "{errors}");
+
+    fs::write(folder.0.join(".paper/reviewer.md"), edited).unwrap();
+
+    // Neither is one that somebody wrote into the plan.
+    let more = kept.replace(
+        "\"overwrite\": [",
+        "\"overwrite\": [\n    \".paper/settings.json:servers.tickets\",",
+    );
+
+    fs::write(folder.0.join("team.plan"), more).unwrap();
+
+    assert_eq!(run(&["apply", "--plan", "team.plan"]).0, 3);
+    assert!(folder.read(".paper/settings.json").contains("pasted by hand"));
+
+    fs::write(folder.0.join("team.plan"), kept).unwrap();
+
+    assert_eq!(run(&["apply", "--plan", "team.plan"]).0, 0);
+    assert!(folder.read(".paper/reviewer.md").contains("bugs"));
+    assert!(folder.read(".paper/settings.json").contains("pasted by hand"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn somebody_is_asked_about_each_edit() {
+    let Some(paper) = paper() else { return };
+
+    let folder = edited_setup("asks-about-drift", &paper);
+
+    // The secret has its value in the source here, because a terminal gets no environment.
+    let text = TEAM.replace("secret(\"TICKETS_TOKEN\")", "\"x\"");
+
+    fs::write(folder.0.join("main.keela"), text).unwrap();
+
+    let shown = in_terminal(&folder, &["apply"], "\n\nn\n");
+
+    assert_eq!(shown.matches("Overwrite it? [y/N]").count(), 2, "{shown}");
+    assert!(folder.read(".paper/reviewer.md").contains("typos"), "an empty answer keeps it");
+
+    // After the answers, the whole plan needs one more.
+    let shown = in_terminal(&folder, &["apply"], "y\nn\nn\n");
+
+    assert!(shown.contains("Make these changes? [y/N]"), "{shown}");
+    assert!(folder.read(".paper/reviewer.md").contains("typos"), "{shown}");
+
+    let shown = in_terminal(&folder, &["apply", "--allow"], "y\nn\ny\n");
+
+    assert!(shown.contains("1 changed, 0 removed. 1 thing was changed outside"), "{shown}");
+    assert!(folder.read(".paper/reviewer.md").contains("bugs"));
+    assert!(folder.read(".paper/settings.json").contains("pasted by hand"));
+
+    let shown = in_terminal(&folder, &["remove"], "y\ny\n");
+
+    assert!(shown.contains("Remove it anyway? [y/N]"), "{shown}");
+    assert!(!folder.0.join(".paper").exists(), "{shown}");
+}
+
 #[test]
 fn a_saved_plan_is_done_exactly_or_not_at_all() {
     let Some(paper) = paper() else { return };

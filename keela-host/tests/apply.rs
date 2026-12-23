@@ -1,5 +1,6 @@
 //! An apply does all of a plan or nothing, and leaves no copy of a secret behind.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
@@ -58,6 +59,7 @@ impl Folder {
             section: "team",
             wanted: &[wanted],
             only: None,
+            overwrite: &BTreeSet::new(),
         };
 
         plan(&request, &self.ownership, |_| Some("s3cret".to_owned())).unwrap()
@@ -372,6 +374,70 @@ fn an_edit_during_the_apply_is_not_lost() {
     assert_eq!(folder.read(&names[298]).unwrap(), "{}");
     assert_eq!(folder.read(&names[299]).unwrap(), "{ \"mine\": 1 }");
     assert_eq!(folder.copies(), [] as [PathBuf; 0]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_that_comes_after_the_plan_leads_nowhere() {
+    use std::os::unix::fs::symlink;
+
+    let mut folder = Folder::new("link");
+    let outside = folder.folder.join("outside");
+
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("b.md"), "Mine.").unwrap();
+
+    // The first file could be written, and is not.
+    let outputs = || json!([file("a.md", "One."), file(".desk/b.md", "One.")]);
+
+    let plan = folder.plan(outputs());
+
+    symlink(&outside, folder.path(".desk")).unwrap();
+
+    assert!(matches!(folder.apply(plan), Err(ApplyError::Changed(path)) if path == ".desk/b.md"));
+    assert_eq!(folder.read("a.md"), None);
+
+    // What Keela owns goes through no link, either.
+    fs::remove_file(folder.path(".desk")).unwrap();
+
+    let plan = folder.plan(outputs());
+
+    folder.apply(plan).unwrap();
+
+    fs::remove_dir_all(folder.path(".desk")).unwrap();
+    fs::write(outside.join("b.md"), "One.").unwrap();
+    symlink(&outside, folder.path(".desk")).unwrap();
+
+    let plan = folder.plan(json!([]));
+
+    assert!(plan.conflicts[0].why.contains(".desk is a link"));
+    assert!(matches!(folder.apply(plan), Err(ApplyError::Blocked)));
+    assert_eq!(fs::read_to_string(outside.join("b.md")).unwrap(), "One.");
+    assert_eq!(folder.read("a.md").unwrap(), "One.");
+}
+
+#[test]
+fn an_edit_after_the_plan_is_not_overwritten_with_it() {
+    let mut folder = Folder::new("late");
+    let plan = folder.plan(json!([file("a.md", "One.")]));
+
+    folder.apply(plan).unwrap();
+    folder.write("a.md", "Mine.");
+
+    let plan = folder.plan(json!([file("b.md", "One.")]));
+
+    assert_eq!((plan.drift.len(), plan.files.len()), (1, 1));
+
+    folder.apply(plan).unwrap();
+
+    assert_eq!(folder.read("a.md").unwrap(), "Mine.");
+
+    let plan = folder.plan(json!([]));
+
+    folder.write("b.md", "Mine, too.");
+
+    assert!(matches!(folder.apply(plan), Err(ApplyError::Changed(path)) if path == "b.md"));
+    assert_eq!(folder.read("b.md").unwrap(), "Mine, too.");
 }
 
 #[test]

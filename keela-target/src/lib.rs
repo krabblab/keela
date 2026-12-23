@@ -19,7 +19,7 @@ pub use abilities::{Ability, AbilityKind, abilities};
 pub use describe::{Description, Feature, OptionField, OptionType};
 
 pub use answers::{DEEPEST, FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};
-pub use names::{is_hidden, is_inside};
+pub use names::{is_hidden, is_inside, is_variable};
 
 pub use names::is_name;
 
