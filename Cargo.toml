@@ -59,6 +59,7 @@ rust_decimal = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
+toml_edit = "0.25"
 # Hears that somebody ends the program, so that no command stays behind.
 signal-hook = "0.3"
 target-lexicon = "0.13"

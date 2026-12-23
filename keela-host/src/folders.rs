@@ -29,6 +29,11 @@ pub fn data() -> Option<PathBuf> {
     data.map(|data| data.join("keela"))
 }
 
+/// The folder of the user.
+pub fn home() -> Option<PathBuf> {
+    from(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+}
+
 fn from(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute())
 }

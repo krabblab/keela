@@ -473,7 +473,7 @@ impl<'b> Verifier<'b> {
     }
 }
 
-fn is_permission(kind: &str) -> bool {
+pub(crate) fn is_permission(kind: &str) -> bool {
     PERMISSIONS.iter().any(|(name, _)| *name == kind)
 }
 

@@ -8,9 +8,11 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela run [FILE]` | Checks a program, compiles it, and runs it from its `fn main()`. Begins with `main.keela` unless it is given another file |
 | `keela run --memory MB` | Lets the values of the program take so much memory instead of 1000 MB |
 | `keela run --allow` | Agrees to what the program asks for, without a question |
-| `keela build [FILE]` | Checks a program, and puts it into one executable with everything it needs to run. Begins with `main.keela` unless it is given another file |
-| `keela build --output FILE` | Chooses where the executable goes, instead of this folder and the name of the program |
+| `keela build [FILE]` | Checks a program, and puts it into one executable with everything it needs to run. A file without `main` that offers a setup gives [the files of its targets](#files-of-a-setup). Begins with `main.keela` unless it is given another file |
+| `keela build --output PATH` | Chooses where the executable goes, instead of this folder and the name of the program, or the [folder for the files of a setup](#files-of-a-setup), instead of `build` |
 | `keela build --system NAME` | Builds for another system |
+| `keela build --target NAME` | Builds everything in a setup for one target, whatever it is for |
+| `keela build --home` | Builds what a person has for all projects, instead of what one project has |
 | `keela explain [NAME]` | Shows what can stand in an agent and everything around it, such as `agent` or `agent.tools`, with what each field takes. Editors get the same with `--json` |
 | `keela check --target NAME` | Compares the whole setup with one target, also what is for others. Every target that the source names still needs its plugin. Nothing is applied |
 | `keela target add PROGRAM` | Installs a [target plugin](plugins.md#install-a-plugin), once you agree to trust it. `--sha256 HEX` takes only the file with this checksum, and `--allow` agrees without a question, also to replace another version |
@@ -75,6 +77,31 @@ The folder for `--output` has to be there. Windows runs only a file whose name e
 A file that is there already is replaced only when Keela built it. Building the same program again gives the
 same file.
 
+## Files Of A Setup
+
+A file without `main` that offers a [setup](language/setups.md) builds the files that its targets read, so you can look at
+them, commit them, or copy them yourself:
+
+```text
+$ keela build team.keela
+  paper/.paper/reviewer.md
+  paper/.paper/settings.json  (shared)
+Built 2 files into build. No agent reads them there.
+Copy what is in build/paper into the folder of a project for Paper.
+A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
+build/paper/.paper/settings.json needs the value of `TICKETS_TOKEN` where it says `${TICKETS_TOKEN}`.
+```
+
+- **They work without Keela.** They are what the target reads anyway, and the same setup with the same plugins gives the same files.
+- **They have no secrets.** `${NAME}` stands where the value of a secret belongs. Some agents fill it in themselves. For
+  the others, write the value into your copy, and never commit it.
+- **Nothing changes for an agent.** Keela refuses a folder where a target of the setup reads its files, in this project or in your
+  home folder.
+- **Another build replaces the last one.** `keela-build.json` lists what Keela made, and only that is removed. Files of your
+  own stay. When you changed a file that Keela made, it stops before it changes anything.
+
+A file with `main` is built into an executable, also when it offers a setup. Add `--target` to build the setup.
+
 ## Exit Codes
 
 Every command uses the same ones:
@@ -134,7 +161,8 @@ command that was called in a wrong way prints plain text, to standard error.
 | `built` | Only for `build`, once it worked: the `file`, its `system`, its size in `bytes`, and what it `allows`, in words for people |
 | `keela`, `language`, `protocol` | Only for `version`: the version of Keela, and the numbers of the language and of the [protocol for plugins](plugins.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
-| `omitted` | Only for `check`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
+| `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
+| `omitted` | Only for `check` and `build`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
 | `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, and the file it came `from` |
 | `replaced` | Only for `target add`: the same for the other version that it took the place of |
 | `requirements` | Only for `target test`: each one with its `name`, whether it is `met`, and the `failure` |

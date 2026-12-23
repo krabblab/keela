@@ -53,6 +53,11 @@ pub fn compile(checked: &Checked<'_>) -> Result<Compiled, Problem> {
     Program::new(checked).finish(Some(main)).map(Compiled).map_err(|part| too_large(&part))
 }
 
+/// Whether the main file has a `main`, so that it is a program.
+pub fn is_program(checked: &Checked<'_>) -> bool {
+    matches!(checked.meaning(0, "main"), Some(Meaning::Item(id)) if id.file == 0)
+}
+
 fn beginning(checked: &Checked<'_>) -> Result<Id, Problem> {
     let problem = |span, message: &str, help: &str| Problem {
         file: 0,

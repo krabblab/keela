@@ -6,6 +6,7 @@ mod answers;
 mod describe;
 mod names;
 mod protocol;
+mod reduce;
 mod sample;
 mod serve;
 mod setup;
@@ -14,13 +15,14 @@ mod verify;
 pub use describe::{Description, Feature, OptionField, OptionType};
 
 pub use answers::{FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};
-pub use names::is_hidden;
+pub use names::{is_hidden, is_inside};
 
 pub use protocol::{
     Answer, Answered, Asked, Envelope, Existing, Export, Format, Left, Location, MAX_MESSAGE_BYTES,
     Output, PROTOCOL, Question, Scope, Speaks, Versions,
 };
 
+pub use reduce::only_for;
 pub use sample::{differences, samples};
 pub use serve::{Target, serve};
 pub use setup::{Block, Field, Part, Place, Value};

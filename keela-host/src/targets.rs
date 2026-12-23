@@ -474,7 +474,7 @@ fn is_same(program: &Path, sha256: &str) -> bool {
         .is_ok_and(|found| found.is_some_and(|found| checksum(&found) == sha256))
 }
 
-fn checksum(bytes: &[u8]) -> String {
+pub fn checksum(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().fold(String::new(), |mut text, byte| {
         let _ = write!(text, "{byte:02x}");
 

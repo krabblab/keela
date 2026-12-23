@@ -36,6 +36,8 @@ pub struct Report {
     pub has_run: bool,
     /// The executable that was made.
     pub built: Option<Built>,
+    /// The files that were made for targets.
+    pub files: Option<Files>,
     /// What was asked about, for editors.
     pub explained: Option<Explained>,
     /// What a plugin has to do, and whether it does.
@@ -64,6 +66,32 @@ pub struct Built {
     pub system: &'static str,
     pub bytes: usize,
     pub allows: Vec<String>,
+}
+
+/// What targets need for a setup.
+#[derive(Serialize)]
+pub struct Files {
+    pub folder: String,
+    /// In the folder.
+    pub files: Vec<GeneratedFile>,
+    pub secrets: Vec<NeededSecret>,
+    /// What the setup offers that names no target.
+    pub left: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct GeneratedFile {
+    pub target: String,
+    pub path: String,
+    /// Whether other things can be in this file, where the target reads it.
+    pub shared: bool,
+}
+
+/// A secret whose value somebody has to put into a file.
+#[derive(Serialize)]
+pub struct NeededSecret {
+    pub name: String,
+    pub path: String,
 }
 
 /// A mistake with its place, and how that place looks.
@@ -100,6 +128,8 @@ struct Json<'a> {
     protocol: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     built: Option<&'a Built>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    generated: Option<&'a Files>,
     #[serde(skip_serializing_if = "Option::is_none")]
     explained: Option<&'a Explained>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -189,6 +219,7 @@ impl Report {
             doubt: None,
             has_run: false,
             built: None,
+            files: None,
             explained: None,
             requirements: Vec::new(),
             omitted: Vec::new(),
@@ -275,6 +306,12 @@ impl Report {
             let _ = writeln!(text, "{BOLD}{name}{BOLD:#}  {title} {version}");
             let _ = writeln!(text, "  {DIM}sha256 {sha256}{DIM:#}");
             let _ = writeln!(text, "  {DIM}from {}{DIM:#}", printable(from));
+        }
+
+        for GeneratedFile { path, shared, .. } in self.files.iter().flat_map(|made| &made.files) {
+            let note = if *shared { "  (shared)" } else { "" };
+
+            let _ = writeln!(text, "  {}{DIM}{note}{DIM:#}", printable(path));
         }
 
         for file in &self.changed {
@@ -368,6 +405,7 @@ impl Report {
             language: is_version.then_some(EDITION),
             protocol: is_version.then_some(PROTOCOL),
             built: self.built.as_ref(),
+            generated: self.files.as_ref(),
             explained: self.explained.as_ref(),
             requirements,
             omitted: omitted.collect(),

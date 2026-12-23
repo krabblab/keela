@@ -3,6 +3,7 @@ mod build;
 mod check;
 mod explain;
 mod fmt;
+mod generate;
 mod report;
 mod run;
 mod snippet;
@@ -33,28 +34,40 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Make one executable from a program.
+    /// Make one executable from a program, or the files of a setup.
     ///
-    /// It needs nothing else on the computer that runs it, neither Keela nor any other tool, and it
-    /// may do what the program lists in `allow`.
+    /// An executable needs nothing else on the computer that runs it, neither Keela nor any other tool,
+    /// and it may do what the program lists in `allow`. A file without `main` that offers a setup
+    /// gives the files that its targets read, in a folder of their own.
     #[command(after_help = "\
 Examples:
   keela build                          Build main.keela into main
   keela build tasks/clean.keela        Build another program into clean
   keela build --output bin/clean       Choose the name and the folder
-  keela build --system windows-x86_64  Build for another system")]
+  keela build --system windows-x86_64  Build for another system
+  keela build team.keela               Build the files of a setup into build/
+  keela build team.keela --home        Build them for all projects of a person")]
     Build {
-        /// The file that begins the program.
+        /// The file that begins the program, or has the setup.
         #[arg(default_value = "main.keela")]
         file: PathBuf,
 
-        /// Where the executable goes. It is named after the program unless this says otherwise.
-        #[arg(long, short, value_name = "FILE")]
+        /// Where the executable goes, instead of the name of the program, or the folder for the files
+        /// of a setup, instead of `build`.
+        #[arg(long, short, value_name = "PATH")]
         output: Option<PathBuf>,
 
         /// The system that it is for, instead of this one.
         #[arg(long, value_parser = PossibleValuesParser::new(SYSTEMS.map(|system| system.name)))]
         system: Option<String>,
+
+        /// Build the setup for this target, whatever it is for.
+        #[arg(long, value_name = "NAME", conflicts_with = "system")]
+        target: Option<String>,
+
+        /// Build what a person has for all projects, instead of what one project has.
+        #[arg(long, conflicts_with = "system")]
+        home: bool,
     },
 
     /// Find the mistakes in a program, without running it.
@@ -198,7 +211,9 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
 
     let report = match cli.command {
-        Command::Build { file, output, system } => build::run(&file, output, system.as_deref()),
+        Command::Build { file, output, system, target, home } => {
+            build::run(&file, build::Wanted { output, system, target, is_home: home })
+        }
 
         Command::Check { file, target } => check::run(&file, target.as_deref()),
         Command::Explain { name } => explain::run(name.as_deref()),
