@@ -1531,11 +1531,20 @@ pub agent guest {
 }
 
 #[cfg(unix)]
+const OPTION: &str =
+    r#""options":[{"of":"agent","name":"color","takes":"text","note":"Its color"}]"#;
+
+#[cfg(unix)]
 #[test]
 fn a_damaged_plugin_stops_only_who_needs_it() {
     let main = "fn main() { print(\"hi\") }\n";
     let setup = "pub agent a { targets = [desk], instructions = \"b\" }\n";
-    let files = [("main.keela", main), ("setup.keela", setup), ("desk.sh", DESK)];
+    let desk = &DESK.replace(r#""options":[]"#, OPTION);
+    let own = "pub agent a { desk { color = \"b\" } }\n";
+
+    let files =
+        [("main.keela", main), ("setup.keela", setup), ("own.keela", own), ("desk.sh", desk)];
+
     let folder = Folder::new("damaged-plugin", &files);
 
     assert_eq!(folder.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
@@ -1548,7 +1557,10 @@ fn a_damaged_plugin_stops_only_who_needs_it() {
     assert_eq!(folder.run(&["run"]), (0, "hi\n".to_owned(), String::new()));
     assert_eq!(folder.run(&["check"]).0, 0);
 
-    for arguments in [&["check", "setup.keela"][..], &["check", "--target", "desk"]] {
+    // One of them has a field that only this plugin knows, and never names it in `targets`.
+    for arguments in
+        [&["check", "setup.keela"][..], &["check", "own.keela"], &["check", "--target", "desk"]]
+    {
         let (code, _, said) = folder.run(arguments);
 
         assert_eq!(code, 3);
@@ -1556,7 +1568,9 @@ fn a_damaged_plugin_stops_only_who_needs_it() {
     }
 
     assert_eq!(folder.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
     assert_eq!(folder.run(&["target", "list"]), listed);
+    assert_eq!(folder.run(&["check", "own.keela"]).0, 0);
 }
 
 /// A file somewhere in a folder, because each system has another place for data.

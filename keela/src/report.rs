@@ -30,6 +30,8 @@ pub struct Report {
     failures: Vec<Failure>,
     /// Why a program ended that did nothing wrong itself, such as when its output has no place.
     stopped: Option<String>,
+    /// What is wrong with an installed plugin, which only matters to who needs it.
+    pub doubt: Option<String>,
     /// Whether a program ran, and could print something.
     pub has_run: bool,
     /// The executable that was made.
@@ -184,6 +186,7 @@ impl Report {
             mistakes: Vec::new(),
             failures: Vec::new(),
             stopped: None,
+            doubt: None,
             has_run: false,
             built: None,
             explained: None,

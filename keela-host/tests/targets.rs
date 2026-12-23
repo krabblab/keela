@@ -73,13 +73,9 @@ fn a_plugin_is_kept_as_it_was_trusted() {
     assert_eq!(targets.list().unwrap(), std::slice::from_ref(&installed));
     assert_eq!(targets.plugin(&installed).unwrap().describe().unwrap(), installed.description);
 
-    // The same one again changes nothing, and is told as what was there before.
+    // The same one again changes nothing.
 
-    assert_eq!(
-        targets.install(&paper(), never).unwrap(),
-        (installed.clone(), Some(installed.clone()))
-    );
-
+    assert_eq!(targets.install(&paper(), never).unwrap(), (installed, None));
     assert_eq!(home.files().len(), 2);
 
     assert_eq!(targets.remove("other").unwrap(), None);
@@ -157,6 +153,10 @@ fn a_record_is_read_as_if_a_stranger_wrote_it() {
 
     assert!(matches!(home.targets().list(), Err(TargetsError::Later(_))));
 
+    // It could know something that this one would lose.
+
+    assert!(matches!(home.targets().install(&paper(), never), Err(TargetsError::Later(_))));
+
     // The way out is what the error says.
 
     assert_eq!(home.targets().remove("paper").unwrap().as_deref(), Some("paper"));
@@ -165,6 +165,27 @@ fn a_record_is_read_as_if_a_stranger_wrote_it() {
     home.install();
 
     assert_eq!(home.targets().list().unwrap().len(), 1);
+}
+
+#[test]
+fn a_damaged_plugin_is_removed_alone() {
+    let home = Home::new("alone");
+    let targets = home.targets();
+    let installed = home.install();
+
+    fs::copy(home.record(), home.0.join("targets/paper.old.json")).unwrap();
+    fs::create_dir(home.0.join("targets/folder.json")).unwrap();
+
+    assert!(matches!(targets.list(), Err(TargetsError::Damaged(_))));
+
+    let (usable, wrong) = targets.usable();
+
+    assert_eq!(usable, std::slice::from_ref(&installed));
+    assert!(matches!(wrong, Some(TargetsError::Damaged(_))));
+
+    targets.remove("paper.old").unwrap().unwrap();
+
+    assert_eq!(targets.list().unwrap(), [installed]);
 }
 
 #[test]

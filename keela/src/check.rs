@@ -2,7 +2,7 @@ use std::path::Path;
 
 use keela_compiler::{Setup, setup};
 use keela_host::Targets;
-use keela_syntax::MAX_ERRORS;
+use keela_syntax::{Code, MAX_ERRORS};
 use keela_target::Description;
 use keela_types::{Problem, Project, checked};
 
@@ -18,19 +18,12 @@ pub fn run(file: &Path, target: Option<&str>) -> Report {
         return report;
     };
 
-    // Then it needs the plugins, whatever the source says.
-    if target.is_some()
-        && let Err(error) = Targets::open().and_then(|targets| targets.list())
-    {
-        report.stop(error.to_string());
-
-        return report;
-    }
-
     let target = match target.map(|name| named(name, &project)).transpose() {
         Ok(target) => target,
 
         Err(why) => {
+            let why = report.doubt.take().unwrap_or(why);
+
             report.stop(why);
 
             return report;
@@ -84,32 +77,18 @@ fn named<'p>(name: &str, project: &'p Project) -> Result<&'p Description, String
     })
 }
 
-/// Whether a project can have something for a target. It may say yes too often, but never no by mistake.
-fn names_targets(project: &Project) -> bool {
-    let mut sources = (0..project.files()).filter_map(|file| project.source(file));
-
-    sources.any(|source| source.text().contains("targets") || source.text().contains("Target"))
-}
-
 /// Reads a project, or says why it cannot be read.
 pub fn open(file: &Path, report: &mut Report) -> Option<Project> {
     match Project::open(file) {
-        Ok(project) => match Targets::open().and_then(|targets| targets.list()) {
-            Ok(installed) => {
-                let targets = installed.into_iter().map(|one| one.description).collect();
+        Ok(project) => {
+            // Only a setup needs them. When it does, the mistakes show it.
+            let (installed, wrong) =
+                Targets::open().map_or((Vec::new(), None), |targets| targets.usable());
 
-                Some(project.for_targets(targets))
-            }
+            report.doubt = wrong.map(|error| error.to_string());
 
-            // Whatever is wrong with the plugins, only a setup needs them.
-            Err(_) if !names_targets(&project) => Some(project),
-
-            Err(error) => {
-                report.stop(error.to_string());
-
-                None
-            }
-        },
+            Some(project.for_targets(installed.into_iter().map(|one| one.description).collect()))
+        }
 
         Err(error) => {
             report.fail(file, error.code(), error.to_string());
@@ -124,7 +103,15 @@ pub fn add(report: &mut Report, file: &Path, project: &Project, problems: Vec<Pr
     let folder = file.parent().unwrap_or(Path::new(""));
 
     for problem in problems {
+        // The name can be one that only a plugin knows.
+        if matches!(problem.diagnostic.code, Code::UnknownName | Code::BlockKind)
+            && let Some(doubt) = report.doubt.take()
+        {
+            report.stop(doubt);
+        }
+
         let source = project.source(problem.file).expect("a problem belongs to a file");
+
         let place = folder.join(source.name());
 
         report.mistakes.push(Mistake::new(&place, source, problem.diagnostic));

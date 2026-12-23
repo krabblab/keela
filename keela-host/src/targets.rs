@@ -4,9 +4,11 @@
 //! itself. So nothing changes when the first file does, and checking a setup runs no plugin.
 
 use std::fmt::Write;
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use keela_target::Description;
 use serde::{Deserialize, Serialize};
@@ -30,6 +32,9 @@ const RECORD: &str = "json";
 const PART: &str = "part";
 
 const LOCK: &str = ".lock";
+
+/// How long another Keela can take, which may ask its user something.
+const MOST_WAITING: Duration = Duration::from_secs(10);
 
 const CHECKSUM_DIGITS: usize = 64;
 
@@ -76,6 +81,8 @@ pub enum TargetsError {
     Changed(String),
     #[error("this program is no plugin for a target: {0}")]
     Plugin(#[from] PluginError),
+    #[error("another Keela installs or removes a plugin right now. Try again once it is done")]
+    Busy,
     #[error("the plugin for `{0}` stays as it was, because you did not agree")]
     Kept(String),
 }
@@ -130,6 +137,33 @@ impl Targets {
         self.records()?.into_iter().map(|(_, installed)| installed).collect()
     }
 
+    /// The plugins that can be used, and what is wrong with the first other one.
+    pub fn usable(&self) -> (Vec<Installed>, Option<TargetsError>) {
+        let records = match self.is_there() {
+            Ok(true) => self.records(),
+            Ok(false) => Ok(Vec::new()),
+            Err(error) => Err(error),
+        };
+
+        let mut usable = Vec::new();
+        let mut wrong = None;
+
+        match records {
+            Ok(records) => {
+                for (_, record) in records {
+                    match record {
+                        Ok(installed) => usable.push(installed),
+                        Err(error) => wrong = wrong.or(Some(error)),
+                    }
+                }
+            }
+
+            Err(error) => wrong = Some(error),
+        }
+
+        (usable, wrong)
+    }
+
     /// Every record, also those with something wrong.
     fn records(&self) -> Result<Vec<Record>, TargetsError> {
         let mut found = Vec::new();
@@ -137,7 +171,7 @@ impl Targets {
         for entry in fs::read_dir(&self.folder).map_err(|error| self.failed(error))? {
             let path = entry.map_err(|error| self.failed(error))?.path();
 
-            if path.extension().is_none_or(|ending| ending != RECORD) {
+            if path.extension().is_none_or(|ending| ending != RECORD) || !path.is_file() {
                 continue;
             }
 
@@ -193,15 +227,13 @@ impl Targets {
 
         let description = Plugin::new(&program, Vec::new()).describe()?;
 
-        // A damaged record is no reason to keep it.
-        let old = self
-            .records()?
-            .into_iter()
-            .find(|(name, _)| *name == description.name)
-            .and_then(|(_, installed)| installed.ok());
+        let old = match self.records()?.into_iter().find(|(name, _)| *name == description.name) {
+            // Nobody can use a damaged one any more.
+            None | Some((_, Err(TargetsError::Damaged(_)))) => None,
+            Some((_, old)) => Some(old?).filter(|old| old.sha256 != candidate.sha256),
+        };
 
         if let Some(old) = &old
-            && old.sha256 != candidate.sha256
             && !replaces(&description, &old.description)
         {
             return Err(TargetsError::Kept(description.name));
@@ -305,13 +337,25 @@ impl Targets {
         let mut options = File::options();
         let file = options.write(true).create(true).truncate(false).open(&path).map_err(failed)?;
 
-        file.lock().map_err(failed)?;
+        let until = Instant::now() + MOST_WAITING;
 
-        Ok(file)
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(file),
+                Err(TryLockError::Error(error)) => return Err(failed(error)),
+
+                Err(TryLockError::WouldBlock) if Instant::now() > until => {
+                    return Err(TargetsError::Busy);
+                }
+
+                Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(50)),
+            }
+        }
     }
 
     fn record(&self, name: &str) -> PathBuf {
-        self.folder.join(name).with_extension(RECORD)
+        // A damaged one can have a name with a dot, which would count as an ending.
+        self.folder.join(format!("{name}.{RECORD}"))
     }
 
     fn program(&self, sha256: &str) -> PathBuf {
