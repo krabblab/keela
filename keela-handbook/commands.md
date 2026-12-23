@@ -7,11 +7,28 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela check [FILE]` | Finds the mistakes in a program and every file it uses, without running it. Begins with `main.keela` unless it is given another file. Types are checked once every file can be read, and constants are worked out once the types are right |
 | `keela run [FILE]` | Checks a program, compiles it, and runs it from its `fn main()`. Begins with `main.keela` unless it is given another file |
 | `keela run --memory MB` | Lets the values of the program take so much memory instead of 1000 MB |
+| `keela run --allow` | Agrees to what the program asks for, without a question |
 | `keela fmt [PATH]...` | Lays out files in the one style of Keela, in place. Looks through this folder unless it is given files or other folders |
 | `keela fmt --check` | Changes nothing, and lists the files that are not formatted |
 | `keela version` | Shows the installed version |
 
 `keela build` arrives with the part of the compiler it needs.
+
+## Permissions
+
+A program that uses files lists them in its [`allow`](language/permissions.md). Before it runs for the first
+time, `keela run` shows the list and asks:
+
+```text
+main.keela wants to
+  read `notes`
+  write and remove `reports`
+Allow this? [y/N]
+```
+
+The answer is kept for this file, in this folder, with this list. When one of them changes, or Keela
+itself is updated, it asks again. Without a terminal nobody can answer, so the program does not run unless
+`--allow` is there.
 
 ## Exit Codes
 
@@ -22,7 +39,7 @@ Every command uses the same ones:
 | 0 | All is well |
 | 1 | The source has mistakes, `fmt --check` found a file that is not formatted, or a program ended with a failure |
 | 2 | The command was called in a wrong way |
-| 3 | A file could not be read or written, or the output of a program had no place, so the work is not complete |
+| 3 | A file could not be read or written, nobody agreed to what a program asks for, or its output had no place, so the work is not complete |
 
 ## Output
 
@@ -77,8 +94,8 @@ With `keela run`, this line comes last, after what the program printed.
 
 `keela run` keeps the compiled code of the last 50 programs in the cache folder of the user, so running one
 again starts at once: `$XDG_CACHE_HOME/keela` or `~/.cache/keela` on Linux, `~/Library/Caches/keela`
-on macOS, and `%LOCALAPPDATA%\keela` on Windows. Only the user can open the folder. It can be deleted at
-any time.
+on macOS, and `%LOCALAPPDATA%\keela` on Windows. Only the user can open the folder. It also
+holds what the user allowed programs to do. It can be deleted at any time, and then Keela asks again.
 
 ## Style
 

@@ -55,6 +55,27 @@ fn a_program_prints_and_ends_well() {
 }
 
 #[test]
+fn a_program_that_was_built_keeps_to_its_permissions() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("permissions");
+
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("open"), "open").unwrap();
+    fs::write(folder.join("closed"), "closed").unwrap();
+
+    let path = |name: &str| folder.join(name).display().to_string().replace('\\', "\\\\");
+    let (open, closed) = (path("open"), path("closed"));
+
+    let source = format!(
+        "allow {{ read = [\"{open}\"] }}\nfn main() -> Result {{\n  print(files.read(\"{open}\")?)\n  print(files.read(\"{closed}\")?)\n}}"
+    );
+
+    let output = run("permissions-program", &compiled(&source));
+
+    assert_eq!(output.stdout, b"open\n");
+    assert!(error(&output).contains("this program may not read"), "{}", error(&output));
+}
+
+#[test]
 fn a_failure_cannot_move_the_cursor() {
     let source = "fn main() -> Result { return failed(\"\\u{1b}[2Jgone\") }";
     let output = run("control", &compiled(source));

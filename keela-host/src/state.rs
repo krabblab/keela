@@ -12,6 +12,7 @@ use wasmtime::{
 
 use crate::image::Image;
 use crate::memory::{Charge, Meter};
+use crate::permissions::Reach;
 use crate::stop::{Stop, Why};
 use crate::value::{Block, Buffer, Failure, List, MAX_DEPTH, Node, Record, Text, Value};
 
@@ -55,6 +56,7 @@ pub(crate) struct Shared {
     pub constants: Vec<OnceLock<Value>>,
     pub meter: Arc<Meter>,
     pub output: Mutex<Box<dyn Write + Send>>,
+    pub reach: Reach,
     pub module: Module,
     pub linker: OnceLock<Linker<State>>,
 

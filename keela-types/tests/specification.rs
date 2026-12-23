@@ -44,7 +44,7 @@ fn every_example_does_what_it_says() {
     let mut wrong = Vec::new();
     let mut count = 0;
 
-    for chapter in ["types.md", "modules.md", "evaluation.md"] {
+    for chapter in ["types.md", "modules.md", "evaluation.md", "permissions.md"] {
         let fences = fences(&handbook().join(chapter));
         let mut around = HashMap::new();
         let mut section = String::new();

@@ -45,6 +45,7 @@ allow everything { spend = 1 }
 agent { description = "x" }
 =>
 1:7: `allow` has no name. Write `allow { ... }`
+1:20: there is no permission `spend`. A program can ask for `read` and `write`
 2:1: this agent has no name. Write it as in `agent reviewer { ... }`
 ---
 fn main() -> Int { return 1 }
@@ -596,3 +597,55 @@ fn f(u: Usd) {
 7:18: this is an Int, and it is compared with a Usd. Give it a unit, as in `1.usd`
 8:15: an Int has no field or unit `name`. The units are milliseconds, seconds, minutes, hours, days, tokens, usd, eur, gbp
 9:12: there is no type `USD`. Write `Usd`
+---
+const own = "notes"
+
+allow {
+  read = [own, "", "~/notes", "a{own}", 1]
+  write = "notes"
+  wriet = []
+  read = ["again"]
+  codex { a = 1 }
+}
+
+allow { }
+=>
+4:11: a permission is written out, so that everybody can read it. Write the path itself, as in `"notes"`, or `"."` for this whole folder
+4:16: a permission is written out, so that everybody can read it. Write the path itself, as in `"notes"`, or `"."` for this whole folder
+4:20: `~` means nothing in a path here. Write the whole path, or one that begins where the program runs
+4:31: a permission is written out, so that everybody can read it. Write the path itself, as in `"notes"`, or `"."` for this whole folder
+4:41: a permission is written out, so that everybody can read it. Write the path itself, as in `"notes"`, or `"."` for this whole folder
+5:11: `write` takes a list of paths. Write it as in `write = ["notes"]`
+6:3: there is no permission `wriet`. Did you mean `write`?
+7:3: `read` is there already. Put both lists into one
+8:3: there is no permission `codex`. A program can ask for `read` and `write`
+11:1: this file has an `allow` already. Put everything into one, so that it shows at a glance
+---
+allow name { read = ["notes"] }
+=>
+1:7: `allow` has no name. Write `allow { ... }`
+---
+fn f(files: List<String>) {
+  print(files.read("a"))
+}
+
+fn g() {
+  files.raed("a")?
+  const a = files
+  const b: Int = files.read("a")
+  files.write("a")
+  read_file("a")
+  const c = files.list(1) else []
+}
+
+const d = files.list(".") else []
+=>
+2:15: `files` is a List<String> here, and it hides `files.read`. Give the value another name than `files`
+6:9: `files` has no function `raed`. Did you mean `read`?
+6:18: `g` does not say that it can fail. Let it return `Result`, or handle the failure with `else`
+7:13: `files` is no value, and only its functions can be used. It has `read`, `write`, `list` and `remove`
+8:18: expected an Int, found a Result<String>. Change one of the two
+9:3: `files.write` takes 2 values, and this gives 1. Write it as in `files.write("...", "...")`
+10:3: there is no `read_file` here. Write `files.read(...)`
+11:24: expected a String, found an Int. Put it into a string, as in `"{...}"`
+14:11: `files.list` reaches outside, and this is worked out before anything runs. Do this in `main`, or in a function that it calls

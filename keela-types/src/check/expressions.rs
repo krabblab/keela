@@ -217,9 +217,7 @@ impl Checker<'_> {
                 Type::Invalid
             }
 
-            None if functions_of(name).is_some() => {
-                let functions = functions_of(name).into_iter().flatten();
-
+            None if let Some(functions) = functions_of(name) => {
                 self.report(
                     Code::NotAValue,
                     span,

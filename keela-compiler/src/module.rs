@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-use keela_host::{Image, Literal, Mark, Named, Shape};
+use keela_host::{Image, Literal, Mark, Named, Permissions, Shape};
 use keela_syntax::Span;
 use keela_syntax::tree::{For, ItemKind};
 use keela_types::{Checked, Id, Signature, Type};
@@ -350,6 +350,12 @@ impl<'p> Program<'p> {
         };
 
         if let Some(main) = main {
+            let asked = self.checked.permissions();
+
+            // Working out constants reaches nothing outside, so what they get has none of these.
+            self.image.permissions =
+                Permissions { read: asked.read.clone(), write: asked.write.clone() };
+
             exports.export("main", ExportKind::Func, self.unit(Unit::Main(main)));
         } else {
             for id in self.checked.constants() {

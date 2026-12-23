@@ -1,3 +1,4 @@
+mod agree;
 mod check;
 mod fmt;
 mod report;
@@ -59,12 +60,14 @@ Examples:
 
     /// Run a program.
     ///
-    /// It begins with `fn main()`. What it prints goes to standard output.
+    /// It begins with `fn main()`. What it prints goes to standard output. Before it may use files,
+    /// Keela shows which ones and asks.
     #[command(after_help = "\
 Examples:
   keela run                    Run main.keela
   keela run tasks/clean.keela  Run another program
-  keela run --memory 4000      Let its values take up to 4 GB")]
+  keela run --memory 4000      Let its values take up to 4 GB
+  keela run --allow            Agree to what it asks for, as in a script")]
     Run {
         /// The file that begins the program.
         #[arg(default_value = "main.keela")]
@@ -74,6 +77,10 @@ Examples:
         #[arg(long, value_name = "MB", default_value_t = 1000)]
         #[arg(value_parser = clap::value_parser!(u32).range(1..=1_000_000))]
         memory: u32,
+
+        /// Let the program do what its `allow` lists, without asking.
+        #[arg(long)]
+        allow: bool,
     },
 
     /// Show the installed version.
@@ -86,7 +93,7 @@ fn main() -> ExitCode {
     let report = match cli.command {
         Command::Check { file } => check::run(&file),
         Command::Fmt { paths, check } => fmt::run(&paths, check),
-        Command::Run { file, memory } => run::run(&file, memory as usize * 1_000_000),
+        Command::Run { file, memory, allow } => run::run(&file, memory as usize * 1_000_000, allow),
         Command::Version => Report::version(),
     };
 

@@ -12,14 +12,15 @@ example in it runs as a test: one that must fail shows the exact error.
 | [Types](types.md) | What a value can be, failures, and what is refused | Works |
 | [Files And Projects](modules.md) | How files use each other | Works |
 | [Evaluation](evaluation.md) | What a program does when it runs | Works, except for `ask` |
+| [Permissions](permissions.md) | What a program may do outside of itself, and how it uses files | Works for files |
 
 `keela check` finds the mistakes that these chapters describe, `keela fmt` lays out a file, and
-`keela run` runs a program. A chapter on permissions arrives with the part of the runtime that makes it
-true. Until then, `ask` always gives a failure. The examples on declarations, statements, and expressions show how something is
+`keela run` runs a program. `ask` always gives a failure until the part of the runtime that it needs is there. The examples on declarations, statements, and expressions show how something is
 written, so they use names that they do not declare.
 
 The reasons behind the main choices are in [How Keela Is Written](../decisions/syntax.md),
-[How Keela Checks Types](../decisions/types.md), and [How Keela Holds Values](../decisions/memory.md).
+[How Keela Checks Types](../decisions/types.md), [How Keela Holds Values](../decisions/memory.md), and
+[How Keela Gives Permissions](../decisions/permissions.md).
 
 ## Reading The Grammar
 

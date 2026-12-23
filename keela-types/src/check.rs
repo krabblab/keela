@@ -14,6 +14,7 @@ mod messages;
 mod operators;
 mod outside;
 mod patterns;
+mod permissions;
 mod records;
 
 use std::collections::HashMap;
@@ -28,6 +29,7 @@ use crate::project::{Problem, Project};
 use crate::types::{Id, Kind, Signature, Type};
 
 pub use mentions::names_in;
+pub use permissions::Permissions;
 
 use bodies::{Frame, Local};
 use outside::{Outside, Part};

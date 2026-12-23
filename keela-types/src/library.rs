@@ -30,24 +30,14 @@ enum Gives {
 const GROUPS: [Group; 1] = [Group {
     name: "files",
     functions: &[
-        Function {
-            whole: "files.read",
-            name: "read",
-            takes: &[Type::Text],
-            gives: Gives::Text,
-        },
+        Function { whole: "files.read", name: "read", takes: &[Type::Text], gives: Gives::Text },
         Function {
             whole: "files.write",
             name: "write",
             takes: &[Type::Text, Type::Text],
             gives: Gives::Nothing,
         },
-        Function {
-            whole: "files.list",
-            name: "list",
-            takes: &[Type::Text],
-            gives: Gives::Texts,
-        },
+        Function { whole: "files.list", name: "list", takes: &[Type::Text], gives: Gives::Texts },
         Function {
             whole: "files.remove",
             name: "remove",
@@ -58,7 +48,9 @@ const GROUPS: [Group; 1] = [Group {
 }];
 
 /// The names of the functions behind a word, or nothing when it is an ordinary one.
-pub(crate) fn functions_of(group: &str) -> Option<impl ExactSizeIterator<Item = &'static str> + Clone> {
+pub(crate) fn functions_of(
+    group: &str,
+) -> Option<impl ExactSizeIterator<Item = &'static str> + Clone> {
     let group = GROUPS.iter().find(|known| known.name == group)?;
 
     Some(group.functions.iter().map(|function| function.name))

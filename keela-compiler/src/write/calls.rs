@@ -5,7 +5,7 @@ use std::rc::Rc;
 use keela_host::Literal;
 use keela_syntax::Span;
 use keela_syntax::tree::{Body, Expression, ExpressionKind, LambdaBody, Name};
-use keela_types::{Id, Signature, Type};
+use keela_types::{Id, Signature, Type, library};
 use wasm_encoder::{Instruction, ValType};
 
 use super::failures::unwrapped;
@@ -42,6 +42,20 @@ impl<'p> Writer<'_, 'p> {
             && self.program.checked.meaning(self.file, name).is_none()
         {
             return self.call_of_language(name, given, of, span);
+        }
+
+        if let ExpressionKind::Field(target, name) = &function.kind
+            && let ExpressionKind::Name(group) = &target.kind
+            && !self.variables.contains_key(group.as_str())
+            && self.program.checked.meaning(self.file, group).is_none()
+            && let Some((_, signature)) = library(group, &name.text)
+            && let Some(operation) = Operation::of_value(group, &name.text)
+        {
+            self.arguments(given, &signature);
+            self.place(span);
+            self.operate(operation, span);
+
+            return signature.returns;
         }
 
         if let Some(id) = self.known_function(function) {

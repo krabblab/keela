@@ -1,0 +1,43 @@
+# How Keela Gives Permissions
+
+People run setups that others wrote. A program must not be able to do more than it says, and what it says must be
+short enough to be read.
+
+## Decision
+
+- **One list, in the main file.** [`allow`](../language/permissions.md) holds plain strings, so neither a calculation
+  nor another file can add to it.
+- **The host decides, for each use.** The list travels inside of the compiled program. The checker and the command
+  line show it and ask about it, but nothing depends on them: a built program is held to its list in the
+  same way.
+- **Files are opened from a folder that is allowed, and not by their whole path.** Links are followed first, and
+  the place they lead to is checked. Then [cap-std](https://github.com/bytecodealliance/cap-std), which comes from
+  the makers of the engine, opens it from the folder without leaving it. When somebody exchanges a file for
+  a link between the two steps, the program gets an error.
+- **A refusal is a failure like any other.** The program can go on without the file, and its message names the
+  permission that is missing.
+- **An answer is kept for the program, its folder, its list, and where the paths lead.** It does not depend on the rest
+  of the source, because changing the source cannot give it more than the list.
+
+## Alternatives
+
+- **WASI, the files of WebAssembly itself.** It would bring whole folders and open files into the program, while
+  Keela needs four functions that end with a message for people.
+- **Asking at each use.** People agree without reading after the third question, and nobody is there at night.
+- **Permissions on the command line, as Deno has them.** The one who writes a program knows what it needs, and the
+  one who runs it does not.
+- **`allow` in every file, added up.** A change deep inside of a package would then ask for more, in a place where
+  nobody looks.
+
+## Limits
+
+- **It protects from the program, not from other programs of the user.** Those can change its files, and the
+  answers that Keela keeps.
+- **A file with several names is one file.** When a second name of it stands in a folder that is allowed, it can be
+  read there.
+- **A new version of Keela asks again,** because a permission could cover more than before.
+
+## What Would Reopen This
+
+- Real programs need so many paths that nobody reads the list.
+- A program has to choose a path that only its user knows, such as one that is given to it when it starts.

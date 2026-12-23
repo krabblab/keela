@@ -25,3 +25,4 @@ reopen it.
 | [How Keela Is Written](decisions/syntax.md) | Fields with `=`, types with a colon, lines without semicolons, and one way to write each thing |
 | [How Keela Checks Types](decisions/types.md) | Types on functions and records, results that cannot get lost, and one meaning for each name |
 | [How Keela Holds Values](decisions/memory.md) | One way to run code, memory that frees itself by counting, and exact decimals |
+| [How Keela Gives Permissions](decisions/permissions.md) | One list in the main file, which the host enforces for each use |

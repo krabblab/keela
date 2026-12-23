@@ -1,7 +1,8 @@
 //! What a program can ask of the runtime: to make values, to look into them, and to print.
 //!
-//! None of these reaches outside, except for `print`. Working out declarations goes through the
-//! same ones, and the checker makes sure that no declaration prints.
+//! None of these reaches outside, except for `print` and what `files` holds. Working out
+//! declarations goes through the same ones. The checker makes sure that no declaration uses those,
+//! and a program that only works them out has no permissions.
 
 use std::io::ErrorKind;
 use std::sync::PoisonError;
@@ -27,6 +28,7 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
     records(linker)?;
     outside(linker)?;
 
+    crate::files::add_to(linker)?;
     crate::numbers::add_to(linker)?;
     crate::texts::add_to(linker)?;
     crate::collections::add_to(linker)?;

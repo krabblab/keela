@@ -12,6 +12,7 @@ use crate::decimal;
 use crate::image::{Image, Literal};
 use crate::memory::{Charge, Meter};
 use crate::operations;
+use crate::permissions::Reach;
 use crate::state::{Outcome, Shared, State, wrong};
 use crate::stop::{Stop, Why};
 use crate::value::{Node, Value};
@@ -170,6 +171,7 @@ fn start(
         image: image.clone(),
         meter: meter.clone(),
         output: Mutex::new(options.output),
+        reach: Reach::new(&image.permissions),
         module: module.clone(),
         linker: OnceLock::from(linker),
         counts: options.steps.is_some(),
