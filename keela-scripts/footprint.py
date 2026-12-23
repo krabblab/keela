@@ -32,8 +32,14 @@ RUNS = 50
 BUILDS = 10
 
 # A script that a person runs by hand must feel instant, and a shared one must be quick to send.
-SIZE_BUDGET = 10 * 1000 * 1000
-STARTUP_BUDGET = 50
+# The limits leave room for shared machines, which are several times slower than a new one.
+BUDGETS = (
+    ('size_bytes', 10_000_000, 'bytes of the executable'),
+    ('startup_ms', 50, 'ms to start'),
+    ('memory_bytes', 20_000_000, 'bytes of memory'),
+    ('build_ms', 500, 'ms to build one line'),
+    ('long_build_ms', 2_000, 'ms to build a long program'),
+)
 
 
 def cargo(*arguments):
@@ -219,15 +225,11 @@ def record(result, file):
 
 
 def broken(result):
-    problems = []
-
-    if result['size_bytes'] >= SIZE_BUDGET:
-        problems.append(f"{result['size_bytes']} bytes is over the {SIZE_BUDGET} byte budget.")
-
-    if result['startup_ms'] >= STARTUP_BUDGET:
-        problems.append(f"{result['startup_ms']} ms is over the {STARTUP_BUDGET} ms budget.")
-
-    return problems
+    return [
+        f'{result[measure]} {what} is over the budget of {budget}.'
+        for measure, budget, what in BUDGETS
+        if result[measure] >= budget
+    ]
 
 
 def main(arguments):
