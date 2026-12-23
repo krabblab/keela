@@ -1,16 +1,140 @@
 //! Compilation of checked Keela programs to WebAssembly, and from there to native code.
 //!
-//! Takes only what `keela-types` accepted, so it never reports a mistake in someone's source.
+//! Takes only what `keela-types` accepted, so it reports a mistake in someone's source only when
+//! that takes running a part of it: a constant that cannot be worked out.
 
-use wasmtime::Engine;
+#![expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "WebAssembly counts in 32 bits, and the limits on a source stay far below them"
+)]
+
+mod arithmetic;
+mod evaluate;
+mod function;
+mod module;
+mod operations;
+mod places;
+mod representation;
+mod units;
+mod write;
+
+use keela_host::{Image, Options, ProgramError, Stop, Usage, Why};
+use keela_syntax::{Code, Diagnostic};
+use keela_types::{Checked, Id, Meaning, Problem};
+use wasmtime::{Engine, Module};
+
+pub use evaluate::evaluate;
+
+use module::{Output, Program, TooLarge};
 
 #[derive(Debug, thiserror::Error)]
 #[error("Keela produced code it could not compile. Please report this: {0:#}")]
 pub struct CompileError(wasmtime::Error);
 
-/// Compiles WebAssembly to native code for this system, ready for `keela_host::pack`.
-pub fn native(wasm: &[u8]) -> Result<Vec<u8>, CompileError> {
-    engine().map_err(CompileError)?.precompile_module(wasm).map_err(CompileError)
+/// A program in WebAssembly, which is the same on every system.
+pub struct Compiled(Output);
+
+/// A program in native code for this system.
+pub struct Native {
+    module: Module,
+    image: Image,
+}
+
+/// Compiles a program that begins with this function.
+///
+/// # Errors
+///
+/// Fails when a part of the program is too large.
+pub fn compile(checked: &Checked<'_>, main: Id) -> Result<Compiled, Problem> {
+    Program::new(checked).finish(Some(main)).map(Compiled).map_err(|part| too_large(&part))
+}
+
+/// The function that a program begins with, if it has one.
+pub fn main_of(checked: &Checked<'_>) -> Option<Id> {
+    match checked.meaning(0, "main") {
+        Some(Meaning::Item(id)) if id.file == 0 => checked.signature(id).map(|_| id),
+        _ => None,
+    }
+}
+
+impl Compiled {
+    pub fn wasm(&self) -> &[u8] {
+        &self.0.wasm
+    }
+
+    /// Everything that decides what the program does. Two programs with the same bytes are the same.
+    pub fn bytes(&self) -> Vec<u8> {
+        self.0.image.join(&self.0.wasm)
+    }
+
+    /// Compiles the program for this system.
+    ///
+    /// # Errors
+    ///
+    /// Fails only because of a mistake in Keela.
+    pub fn native(&self) -> Result<Native, CompileError> {
+        let module = engine().and_then(|engine| Module::new(&engine, &self.0.wasm));
+
+        Ok(Native { module: module.map_err(CompileError)?, image: self.0.image.clone() })
+    }
+
+    /// The mistake in the source that ended the program, if it was one.
+    pub fn problem(&self, stop: &Stop) -> Option<Problem> {
+        problem(&self.0, stop)
+    }
+}
+
+impl Native {
+    /// The program in one piece, for a file that `keela_host::run` runs later.
+    ///
+    /// # Errors
+    ///
+    /// Fails only because of a mistake in Keela.
+    pub fn bytes(&self) -> Result<Vec<u8>, CompileError> {
+        self.module.serialize().map(|native| self.image.join(&native)).map_err(CompileError)
+    }
+
+    /// Runs the program.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the program ends with a failure.
+    pub fn run(self, options: Options) -> Result<Usage, ProgramError> {
+        keela_host::run_module(&self.module, self.image, options)
+    }
+}
+
+fn problem(output: &Output, stop: &Stop) -> Option<Problem> {
+    let mut place = stop.mark.and_then(|mark| output.marks[mark]);
+
+    let code = match &stop.why {
+        Why::DividedByZero | Why::TooLarge => Code::Calculation,
+        Why::TooManySteps => Code::Endless,
+        Why::TooMuchMemory(_) | Why::TooDeep | Why::TooManyCalls => Code::Memory,
+
+        Why::Failed { place: named, .. } => {
+            place = output.named.get(named).copied();
+
+            Code::Failure
+        }
+
+        Why::Unread | Why::Output(_) | Why::Internal(_) => return None,
+    };
+
+    let (file, span) = place?;
+    let mut diagnostic = Diagnostic::new(code, span, stop.why.message());
+
+    diagnostic.help = stop.why.help().map(str::to_owned);
+
+    Some(Problem { file, diagnostic })
+}
+
+fn too_large(TooLarge(file, span): &TooLarge) -> Problem {
+    let diagnostic = Diagnostic::new(Code::TooMuch, *span, "this needs more code than fits")
+        .with_help("Split it into smaller functions, and records into smaller ones");
+
+    Problem { file: *file, diagnostic }
 }
 
 fn engine() -> wasmtime::Result<Engine> {
@@ -25,7 +149,10 @@ fn engine() -> wasmtime::Result<Engine> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::hash::{DefaultHasher, Hash, Hasher};
+
+    use keela_types::{Project, checked};
 
     use super::*;
 
@@ -48,15 +175,37 @@ mod tests {
     }
 
     #[test]
-    fn the_same_program_always_gives_the_same_native_code() {
-        let wasm = wat::parse_str(include_str!("../examples/hello.wat")).unwrap();
+    fn the_same_program_always_gives_the_same_code() {
+        let files = HashMap::from([(
+            "main".to_owned(),
+            include_str!("../../keela-host/tests/programs/everything.keela").to_owned(),
+        )]);
 
-        assert_eq!(native(&wasm).unwrap(), native(&wasm).unwrap());
+        let build = || {
+            let project = Project::load(&files, "main").unwrap();
+            let checked = checked(&project).unwrap();
+            let compiled = compile(&checked, main_of(&checked).unwrap()).unwrap();
+
+            (compiled.bytes(), compiled.native().unwrap().bytes().unwrap())
+        };
+
+        assert!(build() == build());
     }
 
     #[test]
     fn code_it_cannot_compile_asks_for_a_report_and_gives_the_reason() {
-        let error = native(b"\0asm wrong").unwrap_err().to_string();
+        let output = Output {
+            wasm: b"\0asm wrong".to_vec(),
+            image: Image::default(),
+            marks: Vec::new(),
+            named: HashMap::new(),
+        };
+
+        let Err(error) = Compiled(output).native() else {
+            panic!("this is no program");
+        };
+
+        let error = error.to_string();
 
         assert!(error.starts_with("Keela produced code it could not compile."), "{error}");
         assert!(error.contains("version"), "{error}");
