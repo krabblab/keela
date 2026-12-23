@@ -206,28 +206,15 @@ impl<'p> Checker<'p> {
         message: impl Into<String>,
         help: impl Into<String>,
     ) {
-        self.add(Diagnostic::new(code, span, message).with_help(help));
-    }
-
-    /// Reports something in a place that can hold a secret.
-    fn report_private(
-        &mut self,
-        code: Code,
-        span: Span,
-        message: impl Into<String>,
-        help: impl Into<String>,
-    ) {
-        self.add(Diagnostic::new(code, span, message).with_help(help).kept_private());
-    }
-
-    fn add(&mut self, diagnostic: Diagnostic) {
         let told = self.problems.iter().any(|problem| {
-            problem.file == self.file && problem.diagnostic.span.start == diagnostic.span.start
+            problem.file == self.file && problem.diagnostic.span.start == span.start
         });
 
         if told || self.is_full() {
             return;
         }
+
+        let diagnostic = Diagnostic::new(code, span, message).with_help(help);
 
         self.problems.push(Problem { file: self.file, diagnostic });
     }

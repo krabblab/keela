@@ -3,6 +3,7 @@
 //! They run as the same code as in a program, with the same results. Only what they may take
 //! differs: a stranger's setup is checked before anybody trusts it.
 
+use std::collections::HashSet;
 use std::io;
 
 use keela_host::{Options, ProgramError};
@@ -151,11 +152,23 @@ fn offers(checked: &Checked<'_>, id: Id) -> bool {
 
 /// Whether the main file offers blocks in a way that nobody would find them.
 fn hides(checked: &Checked<'_>, id: Id) -> bool {
-    fn holds(of: &Type) -> bool {
-        matches!(of, Type::Block(_)) || of.inside().is_some_and(holds)
+    fn holds<'c>(checked: &'c Checked<'_>, of: &'c Type, seen: &mut HashSet<Id>) -> bool {
+        match of {
+            Type::Block(_) => true,
+
+            // A record can have others of its own kind inside.
+            Type::Record(id, _) => {
+                seen.insert(*id) && checked.fields(*id).any(|(_, of)| holds(checked, of, seen))
+            }
+
+            _ => of.inside().is_some_and(|of| holds(checked, of, seen)),
+        }
     }
 
-    id.file == 0 && checked.item(id).public && !offers(checked, id) && holds(&checked.value(id))
+    id.file == 0
+        && checked.item(id).public
+        && !offers(checked, id)
+        && holds(checked, &checked.value(id), &mut HashSet::new())
 }
 
 fn hidden(checked: &Checked<'_>, id: Id) -> Problem {

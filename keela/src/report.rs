@@ -118,11 +118,7 @@ impl Mistake {
             file: file.display().to_string(),
             start: source.position(diagnostic.span.start),
             end: source.position(diagnostic.span.end),
-            snippet: if diagnostic.is_private {
-                String::new()
-            } else {
-                snippet::draw(source, diagnostic.span, RED, DIM)
-            },
+            snippet: snippet::draw(source, diagnostic.span, RED, DIM),
             diagnostic,
         }
     }

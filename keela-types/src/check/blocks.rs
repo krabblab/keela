@@ -114,8 +114,15 @@ impl<'p> Checker<'p> {
         fields: &'t [Field],
         name: Option<Known>,
     ) -> Vec<&'t str> {
-        let known: Vec<_> =
+        let mut known: Vec<_> =
             name.into_iter().chain(fields_of(kind).iter().map(Known::of_language)).collect();
+
+        // A server needs one of them, and is nowhere without it.
+        if kind == Kind::Mcp {
+            for field in &mut known {
+                field.is_firm |= matches!(field.name.as_str(), "run" | "url");
+            }
+        }
 
         let word = kind.word();
         let (values, blocks): (Vec<_>, Vec<_>) =
@@ -387,7 +394,7 @@ impl<'p> Checker<'p> {
         };
 
         let Some(name) = name else {
-            self.report_private(
+            self.report(
                 Code::Unsuited,
                 span,
                 "a secret is named by one text that is written out, so that everybody can see it",
@@ -401,7 +408,7 @@ impl<'p> Checker<'p> {
 
         if !is_variable(name) {
             // What stands there could be the secret itself, so the message does not repeat it.
-            self.report_private(
+            self.report(
                 Code::Unsuited,
                 span,
                 "this is no name of a secret, and its value does not belong here",

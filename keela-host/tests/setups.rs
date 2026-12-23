@@ -259,6 +259,7 @@ fn a_server_gets_names_and_addresses_that_mean_one_thing() {
         r#"url = "https://a b""#,
         r#"url = "https://a.example", headers = { "A: b" = "1" }"#,
         r#"url = "https://a.example", headers = { "A" = "1\nB: 2" }"#,
+        r#"url = "https://a.example", headers = { "X-Key" = "1", "x-key" = "2" }"#,
         r#"url = "https://a.example", headers = { "A" = "{secret("K")}\n" }"#,
     ] {
         assert_eq!(server(fields).len(), 1, "{fields}");
@@ -280,4 +281,39 @@ fn many_blocks_with_the_same_large_text_are_refused() {
     }
 
     assert!(declared(&source).unwrap_err().contains("this is too much for one setup"));
+}
+
+#[test]
+fn blocks_that_nobody_would_find_are_reported() {
+    for source in [
+        "pub const all = { \"a\" = agent \"a\" {} }",
+        "record Team { lead: Agent }\npub const team = Team { lead = agent \"a\" {} }",
+        "record Team { lead: Agent }\npub const teams = [Team { lead = agent \"a\" {} }]",
+    ] {
+        assert!(declared(source).unwrap_err().contains("inside of something else"), "{source}");
+    }
+
+    assert!(declared("record Node { next: List<Node> }\npub const a = Node { next = [] }").is_ok());
+}
+
+/// It would take minutes if each file were compared with all the others.
+#[test]
+fn very_many_files_take_no_more_time_each() {
+    let source = r#"
+fn many() -> Map<String, String> {
+  var all: Map<String, String> = {}
+
+  for number in 1 to 40000 { all = all.set("f{number}", "") }
+
+  return all
+}
+
+pub skill s { description = "d", instructions = "i", files = many() }
+"#;
+
+    let setup = declared(source).unwrap();
+    let begin = std::time::Instant::now();
+
+    assert_eq!(setup.verify(&targets()).0, []);
+    assert!(begin.elapsed().as_secs() < 3);
 }

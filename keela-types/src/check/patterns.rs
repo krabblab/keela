@@ -115,6 +115,24 @@ impl Checker<'_> {
                 text.clone()
             }
 
+            // It would be a new name, and fit everything.
+            PatternKind::Name(text)
+                if let Type::Word(words) = of
+                    && let Some(word) =
+                        self.closest(text, self.project.words(*words).into_iter()) =>
+            {
+                self.report(
+                    Code::Pattern,
+                    pattern.span,
+                    format!("there is no {} `{text}`", words.noun()),
+                    format!("Did you mean `{word}`? Write `_` for everything else"),
+                );
+
+                cover.everything = true;
+
+                return true;
+            }
+
             PatternKind::Name(text) => {
                 let name = Name { text: text.clone(), span: pattern.span };
 

@@ -72,6 +72,7 @@ struct Verifier<'b> {
     /// The first block of each kind and name, in small letters, because some systems see one file.
     named: HashMap<(&'b str, String), &'b Block>,
     told: HashSet<(Place, String)>,
+    left_out: HashSet<Omission>,
     found: Verified,
 }
 
@@ -200,12 +201,23 @@ impl<'b> Verifier<'b> {
             return;
         };
 
+        // The names of headers mean the same in large and small letters.
+        let mut seen = HashSet::new();
+
         for (key, value) in entries {
             if !fits(key) {
                 self.report(
                     *place,
                     format!("{key:?} is no name here"),
                     format!("Write the name {what}"),
+                );
+            }
+
+            if name == "headers" && !seen.insert(key.to_ascii_lowercase()) {
+                self.report(
+                    *place,
+                    format!("the header {key:?} is there twice"),
+                    "Remove one of them. Large and small letters do not count",
                 );
             }
 
@@ -268,8 +280,9 @@ impl<'b> Verifier<'b> {
             let as_folder = format!("{small}/");
             let at = paths.partition_point(|(other, _)| *other < as_folder);
             let below = paths.get(at).filter(|(other, _)| other.starts_with(&as_folder));
-            let first = paths.iter().find(|(other, _)| *other == small);
-            let clash = below.or(first.filter(|(_, other)| *other != path));
+            let first = paths.partition_point(|(other, _)| *other < small);
+            let first = paths.get(first).filter(|(_, other)| *other != path);
+            let clash = below.or(first);
 
             if let Some((_, other)) = clash {
                 self.report(
@@ -427,7 +440,7 @@ impl<'b> Verifier<'b> {
                 what: format!("{what} of the {kind} `{name}`"),
             };
 
-            if !self.found.omitted.contains(&omission) {
+            if self.left_out.insert(omission.clone()) {
                 self.found.omitted.push(omission);
             }
 
@@ -451,7 +464,10 @@ fn is_permission(kind: &str) -> bool {
 
 /// Whether a block means nothing without this field.
 fn is_needed(kind: &str, field: &str) -> bool {
-    matches!((kind, field), ("hook", "on" | "run") | ("skill", "description" | "instructions"))
+    matches!(
+        (kind, field),
+        ("hook", "on" | "run") | ("mcp", "run" | "url") | ("skill", "description" | "instructions")
+    )
 }
 
 /// Whether a field takes something away, so that more is possible without it.

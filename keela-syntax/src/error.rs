@@ -148,22 +148,15 @@ pub struct Diagnostic {
     pub span: Span,
     pub message: String,
     pub help: Option<String>,
-    /// Whether its place can hold a secret, so that nobody may show the source there.
-    pub is_private: bool,
 }
 
 impl Diagnostic {
     pub fn new(code: Code, span: Span, message: impl Into<String>) -> Self {
-        Self { code, span, message: message.into(), help: None, is_private: false }
+        Self { code, span, message: message.into(), help: None }
     }
 
     pub fn with_help(mut self, help: impl Into<String>) -> Self {
         self.help = Some(help.into());
-        self
-    }
-
-    pub fn kept_private(mut self) -> Self {
-        self.is_private = true;
         self
     }
 

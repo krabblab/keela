@@ -1375,14 +1375,30 @@ fn check_finds_what_would_not_work_in_a_setup() {
 fn what_could_be_a_secret_is_never_shown() {
     let folder = Folder::new(
         "pasted",
-        &[("main.keela", "const a = secret(\"sk-live-abc\")\nconst b = secret(\"sk-live-{a}\")\n")],
+        &[
+            (
+                "main.keela",
+                "const a = secret(\"sk-live-abc\")\nconst b = secret(\"sk-live-{c}\")\n",
+            ),
+            ("type.keela", "const a: Strin = secret(\"sk-live-abc\")\n"),
+            ("lines.keela", "const a = secret(\n  \"sk-live-abc\", b\n)\n"),
+            ("open.keela", "const a = secret(\"sk-live-abc\n"),
+        ],
     );
 
-    for arguments in [&["check"][..], &["check", "--json"]] {
-        let (code, result, said) = folder.run(arguments);
+    for file in ["main.keela", "type.keela", "lines.keela", "open.keela"] {
+        let (code, result, said) = folder.run(&["check", file]);
 
         assert_eq!(code, 1);
         assert!(result.contains("K") && !result.contains("sk-live"), "{result}");
         assert!(!said.contains("sk-live"), "{said}");
     }
+}
+
+#[test]
+fn the_name_of_a_secret_is_shown_like_everything_else() {
+    let folder =
+        Folder::new("named", &[("main.keela", "const a: String = secret(\"API_TOKEN\")\n")]);
+
+    assert!(folder.run(&["check"]).1.contains("secret(\"API_TOKEN\")\n"));
 }

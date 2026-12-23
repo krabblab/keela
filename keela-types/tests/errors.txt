@@ -799,3 +799,15 @@ const c = a with { name = 1 }
 10:31: expected a String, found a List<String>. Change one of the two
 10:38: there is no block `mcp` in this hook. Write the fields of the hook as in `name = value`
 11:27: expected a String, found an Int. Put it into a string, as in `"{...}"`
+---
+fn risk(tool: Tool) -> Int {
+  return match tool {
+    edit => 2
+    serch => 1
+  }
+}
+fn first(tools: List<Tool>) -> Int { return match tools.first() { some(read) => 1, some(tool) => 2, none => 0 } }
+mcp a { url = optional("https://a.example") }
+=>
+4:5: there is no tool `serch`. Did you mean `search`? Write `_` for everything else
+8:15: `url` cannot be optional in this mcp. Write only what is inside of `optional(...)`
