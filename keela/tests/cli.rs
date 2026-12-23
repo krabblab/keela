@@ -1954,6 +1954,18 @@ fn somebody_agrees_to_the_changes_and_to_what_can_run() {
     assert!(shown.contains("Done: 2 added"), "{shown}");
     assert_eq!(shown.matches(".paper/reviewer.md").count(), 1, "shown once: {shown}");
 
+    // A long command shows in full where somebody agrees to it.
+    let long = format!("run = [\"tickets\", \"{}evil{}\"]", "a".repeat(400), "b".repeat(400));
+    let text = folder.read("main.keela").replace("run = [\"tickets\"]", &long);
+
+    fs::write(folder.0.join("main.keela"), text).unwrap();
+
+    let shown = in_terminal(&folder, &["apply"], "y\nn\n");
+    let (first, second) = shown.split_once("This can run").unwrap();
+
+    assert!(first.contains("more letters") && !first.contains("evil"), "{shown}");
+    assert!(second.contains("evil") && !second.contains("more letters"), "{shown}");
+
     // What goes away needs no second question.
 
     assert!(
@@ -1973,6 +1985,7 @@ fn stop_in_the_middle(folder: &Folder, path: &str) {
             "after": { "text": "New.", "mode": null },
         }],
         "folders": [],
+        "unneeded": [],
     });
 
     fs::write(folder.0.join(path), "New.").unwrap();

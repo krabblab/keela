@@ -232,7 +232,9 @@ fn place_of(file: &Path, wish: &Wish, report: &mut Report) -> Result<Placed, Str
     let real = whole.as_ref().ok().and_then(|whole| real(whole).ok());
 
     let (Ok(whole), Some(real)) = (whole, real) else {
-        return Err(format!("cannot say where {shown} is"));
+        return Err(format!(
+            "cannot say where {shown} is. If it is a link to a file that is gone, name that file"
+        ));
     };
 
     let text = |path: &Path| {
@@ -402,7 +404,7 @@ impl Line {
     }
 
     /// The mark and the word say the same as the color.
-    fn colored(&self) -> String {
+    fn colored(&self, most: usize) -> String {
         let (mark, color) = match self.action {
             Action::Add => ('+', AnsiColor::Green),
             Action::Change => ('~', AnsiColor::Yellow),
@@ -411,17 +413,19 @@ impl Line {
 
         let style = color.on_default();
         let Self { action, what, more } = self;
-        let (what, more) = (brief(what), brief(more));
+        let (what, more) = (brief(what, most), brief(more, most));
 
         format!("  {style}{mark} {:<6}{style:#}  {what}{DIM}{more}{DIM:#}", word(*action))
     }
 }
 
+/// The most letters of a part that a plan shows.
+const MOST_LETTERS: usize = 400;
+
 /// A text that cannot push the others away: it says how many blanks are in a row, and how much of it is
 /// left out. The plan as JSON has all of it.
-pub fn brief(text: &str) -> String {
+fn brief(text: &str, most: usize) -> String {
     const MOST_BLANKS: usize = 2;
-    const MOST: usize = 400;
     const END: usize = 100;
 
     // One of them is a letter of Braille without a dot.
@@ -449,14 +453,14 @@ pub fn brief(text: &str) -> String {
 
     let letters: Vec<char> = short.chars().collect();
 
-    if letters.len() <= MOST {
+    if letters.len() <= most {
         return short;
     }
 
-    let start: String = letters[..MOST - END].iter().collect();
+    let start: String = letters[..most - END].iter().collect();
     let end: String = letters[letters.len() - END..].iter().collect();
 
-    format!("{start} [{} more letters, see `--json`] {end}", letters.len() - MOST)
+    format!("{start} [{} more letters, see `--json`] {end}", letters.len() - most)
 }
 
 pub fn word(action: Action) -> &'static str {
@@ -494,11 +498,12 @@ fn lines(plan: &Plan) -> Vec<Line> {
 }
 
 /// What a setup can do from now on, line by line.
+/// What a setup can do, in full, because somebody agrees to it.
 pub fn abilities_of(plan: &Plan, is_shown: impl Fn(Action) -> bool) -> String {
     let lines = lines(plan).into_iter().skip(plan.changes.len());
     let lines = lines.filter(|line| is_shown(line.action));
 
-    lines.map(|line| format!("{}\n", line.colored())).collect()
+    lines.map(|line| format!("{}\n", line.colored(usize::MAX))).collect()
 }
 
 /// A part with its file, for people.
@@ -534,7 +539,7 @@ pub fn text(worked: &Worked) -> String {
             let _ = writeln!(text, "What it can do then");
         }
 
-        let _ = writeln!(text, "{}", line.colored());
+        let _ = writeln!(text, "{}", line.colored(MOST_LETTERS));
     }
 
     for Note { path, why } in &plan.notes {

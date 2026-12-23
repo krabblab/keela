@@ -38,6 +38,11 @@ pub enum ApplyError {
          can have secrets: {error}", .copy.display()
     )]
     Kept { copy: PathBuf, error: Box<OwnershipError> },
+    #[error(
+        "an earlier change is not complete, because {path} cannot be changed: {error}. Solve that, and \
+         run this again"
+    )]
+    Unfinished { path: String, error: io::Error },
     #[error("cannot open the folder {}: {error}", .path.display())]
     Folder { path: PathBuf, error: io::Error },
     #[error(transparent)]
@@ -62,6 +67,8 @@ pub(crate) struct Copy {
     files: Vec<Kept>,
     /// The folders that have to be made, from the outside in.
     pub folders: Vec<String>,
+    /// The folders that Keela made once and needs no more after this.
+    pub unneeded: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -98,7 +105,7 @@ impl Copy {
     /// Whether it leads nowhere else, because it is only a file that somebody could have changed.
     pub fn is_sound(&self) -> bool {
         self.files.iter().all(|file| is_inside(&file.path))
-            && self.folders.iter().all(|folder| is_inside(folder))
+            && self.folders.iter().chain(&self.unneeded).all(|folder| is_inside(folder))
     }
 }
 
@@ -154,7 +161,7 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
         return Ok(());
     }
 
-    let copy = Copy { after: next.print()?, files, folders };
+    let copy = Copy { after: next.print()?, files, folders, unneeded };
 
     ownership.keep(&copy)?;
 
@@ -170,7 +177,7 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
         return Err(undo(&folder, &copy, copy.files.len(), ownership, io::Error::other(error)));
     }
 
-    remove_folders(&folder, &unneeded);
+    remove_folders(&folder, &copy.unneeded);
 
     ownership
         .forget_copy()
@@ -196,12 +203,14 @@ pub fn recover(root: &Path, ownership: &mut Ownership) -> Result<Option<Recovere
             // Whatever somebody else made of a file since then is right as it is.
             let is_old = State::read(&folder, &file.path).is_ok_and(|found| file.before.is(&found));
 
-            if is_old && put(&folder, file, &file.before, &file.after).is_err() {
-                return Err(stuck(root, vec![file.path.clone()], ownership));
+            if is_old {
+                put(&folder, file, &file.before, &file.after)
+                    .map_err(|error| ApplyError::Unfinished { path: file.path.clone(), error })?;
             }
         }
 
         settle(&folder, &copy);
+        remove_folders(&folder, &copy.unneeded);
         ownership.forget_copy()?;
 
         return Ok(Some(Recovered::Finished));
@@ -271,11 +280,11 @@ fn restore(folder: &Dir, copy: &Copy, changed: usize) -> Vec<String> {
         let is_back = match found {
             Ok(found) if file.before.is(&found) => true,
 
-            Ok(found) if file.after.is(&found) || file.before.text == found.text => {
-                put(folder, file, &found, &file.before).is_ok()
-            }
+            Ok(found) if file.after.is(&found) => put(folder, file, &found, &file.before).is_ok(),
 
-            _ => false,
+            // Only its rights are different, and somebody else chose them.
+            Ok(found) => file.before.text == found.text,
+            Err(_) => false,
         };
 
         if !is_back {
@@ -344,8 +353,13 @@ fn next_mode(
 /// Makes sure that the names of the files are on the disk, and not only what is in them. Not every
 /// system can do that, and without it a power cut only makes the next Keela do more.
 fn settle(folder: &Dir, copy: &Copy) {
-    let parent = |path: &str| path.rsplit_once('/').map_or(".", |(parent, _)| parent).to_owned();
-    let parents: BTreeSet<_> = copy.files.iter().map(|file| parent(&file.path)).collect();
+    let files = copy.files.iter().map(|file| file.path.as_str());
+
+    // A new folder has a name in the one above it, too.
+    let mut parents: BTreeSet<_> =
+        files.flat_map(|path| path.match_indices('/').map(|(end, _)| &path[..end])).collect();
+
+    parents.insert(".");
 
     if cfg!(unix) {
         for path in parents {

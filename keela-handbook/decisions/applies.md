@@ -10,7 +10,7 @@ A setup is spread over several files, and a machine can stop between two of them
   deleted once all is well, because it can have secrets.
 - **The record is written last.** With it, the change is complete. A copy that is still there tells the next Keela whether that
   happened: the copy names the checksum of the record that belongs to it. When it did, a file that the disk still has in its old
-  state is written again.
+  state is written again. A new file that somebody deleted just then looks the same, and comes back.
 - **An interrupted change is put back by the next `keela apply` or `keela remove`,** which says so. That comes first, so it works
   also when the setup has mistakes by now. `keela plan` only tells about it,
   because it changes nothing.
@@ -26,7 +26,8 @@ A setup is spread over several files, and a machine can stop between two of them
 - **One about the changes, and another about what can run.** Hooks, MCP servers, files of skills, permissions, and options of a target
   are easy to overlook in a long list of files. `--yes` answers the first question and `--allow` the second. Neither stands for both,
   so a script says what it accepts.
-- **A line cannot push another one away.** Long texts are shortened and rows of blanks are counted, both visibly. `--json` has all.
+- **A line cannot push another one away.** Long texts are shortened and rows of blanks are counted, both visibly.
+  The question about what can run shows every text in full, and says how many there are.
 - **A saved plan answers the first question,** because somebody read it already, and it is done only while everything is the same.
 - **Removing needs one answer.** Nothing new can run because of it.
 

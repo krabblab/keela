@@ -196,7 +196,7 @@ fn a_failure_in_the_middle_puts_everything_back() {
 
 /// Makes the copy that a Keela leaves behind when its machine stops in the middle.
 fn interrupt(folder: &Folder, after: &str, files: &Value) {
-    let copy = json!({ "after": after, "files": files, "folders": ["d"] });
+    let copy = json!({ "after": after, "files": files, "folders": ["d"], "unneeded": ["old"] });
 
     fs::write(folder.record().with_extension("copy"), copy.to_string()).unwrap();
 }
@@ -265,6 +265,28 @@ fn an_interrupted_apply_is_found_and_undone() {
     assert!(!folder.folder.join("a").exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn rights_that_somebody_chose_since_then_stay() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut folder = Folder::new("rights");
+    let state = |text: &str| json!({ "text": text, "mode": 0o644 });
+
+    folder.write("a.json", "Old.");
+    fs::set_permissions(folder.path("a.json"), fs::Permissions::from_mode(0o600)).unwrap();
+
+    let file = json!({ "path": "a.json", "before": state("Old."), "after": state("New.") });
+
+    interrupt(&folder, NO_RECORD, &json!([file]));
+
+    assert!(matches!(folder.recover().unwrap(), Some(Recovered::Restored(_))));
+
+    let mode = fs::metadata(folder.path("a.json")).unwrap().permissions().mode();
+
+    assert_eq!(mode & 0o777, 0o600);
+}
+
 #[test]
 fn an_apply_that_only_kept_its_copy_is_completed() {
     let mut folder = Folder::new("complete");
@@ -276,6 +298,8 @@ fn an_apply_that_only_kept_its_copy_is_completed() {
     // The record says so already, and the disk lost two of the files. One of them is somebody's now.
     fs::remove_file(folder.path("a.md")).unwrap();
     folder.write("b.md", "Mine.");
+
+    fs::create_dir(folder.path("old")).unwrap();
 
     let after = folder.printed();
 
@@ -293,6 +317,7 @@ fn an_apply_that_only_kept_its_copy_is_completed() {
     assert_eq!(folder.read("a.md").unwrap(), "One.");
     assert_eq!(folder.read("b.md").unwrap(), "Mine.");
     assert_eq!(folder.read("c.md").unwrap(), "Three.");
+    assert!(!folder.path("old").exists(), "nobody knows this folder any more");
     assert_eq!(folder.copies(), [] as [PathBuf; 0]);
 }
 
