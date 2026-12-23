@@ -7,7 +7,7 @@ use keela_syntax::tree::{
     BinaryOperator, Expression, ExpressionKind, Field, Name, Piece, UnaryOperator,
 };
 
-use keela_types::{Id, Type};
+use keela_types::{Id, Type, Unit as Measured};
 use wasm_encoder::{Instruction, ValType};
 
 use super::parts::Part;
@@ -255,7 +255,13 @@ impl<'p> Writer<'_, 'p> {
             _ => {}
         }
 
-        let (index, of) = match checked.type_of(target) {
+        let of = checked.type_of(target);
+
+        if let (Type::Int | Type::Decimal, Some(unit)) = (&of, Measured::named(&name.text)) {
+            return self.amount(target, unit, span);
+        }
+
+        let (index, of) = match of {
             Type::Error => (usize::from(name.text == "place"), Type::Text),
 
             Type::Record(id, _) => {
@@ -276,6 +282,28 @@ impl<'p> Writer<'_, 'p> {
         self.take_out(Operation::Field, &of, span);
 
         of
+    }
+
+    /// A number with a unit. All of them are kept in the first one of their kind.
+    fn amount(&mut self, number: &'p Expression, unit: &Measured, span: Span) -> Type {
+        self.scalable(number, span);
+
+        self.literal(Literal::Decimal(unit.size.to_owned()), span);
+        self.code.emit(&Instruction::I32Const(measured(unit.measure) as i32));
+        self.operate(Operation::Amount, span);
+
+        Type::Amount(unit.measure)
+    }
+
+    /// Writes an amount, or a number as the Decimal that amounts are calculated with.
+    fn scalable(&mut self, side: &'p Expression, span: Span) {
+        let of = self.program.checked.type_of(side);
+
+        self.write(side, Some(&of));
+
+        if of == Type::Int {
+            self.operate(Operation::IntDecimal, span);
+        }
     }
 
     /// What another file calls so, as in `team.reviewer`.
@@ -310,7 +338,7 @@ impl<'p> Writer<'_, 'p> {
         } else if is_never(&of) {
             self.write(inner, None);
         } else {
-            self.write(inner, Some(&Type::Decimal));
+            self.write(inner, Some(&of));
             self.operate(Operation::Negate, span);
         }
 
@@ -407,10 +435,20 @@ impl<'p> Writer<'_, 'p> {
 
         let checked = self.program.checked;
         let sides = [checked.type_of(left), checked.type_of(right)];
-        let of = if sides.contains(&Type::Decimal) { Type::Decimal } else { Type::Int };
 
-        self.write(left, Some(&of));
-        self.write(right, Some(&of));
+        let of = if sides.iter().any(|side| matches!(side, Type::Amount(_))) {
+            self.scalable(left, span);
+            self.scalable(right, span);
+
+            keela_types::calculated(operator, &sides[0], &sides[1]).unwrap_or(Type::Invalid)
+        } else {
+            let of = if sides.contains(&Type::Decimal) { Type::Decimal } else { Type::Int };
+
+            self.write(left, Some(&of));
+            self.write(right, Some(&of));
+
+            of
+        };
 
         if of == Type::Int {
             let compare = match operator {
@@ -442,11 +480,11 @@ impl<'p> Writer<'_, 'p> {
         }
 
         let compare = match operator {
-            Is::Add => return self.calculated(Operation::Add, span),
-            Is::Subtract => return self.calculated(Operation::Subtract, span),
-            Is::Multiply => return self.calculated(Operation::Multiply, span),
-            Is::Divide => return self.calculated(Operation::Divide, span),
-            Is::Remainder => return self.calculated(Operation::Remainder, span),
+            Is::Add => return self.calculated(Operation::Add, of, span),
+            Is::Subtract => return self.calculated(Operation::Subtract, of, span),
+            Is::Multiply => return self.calculated(Operation::Multiply, of, span),
+            Is::Divide => return self.calculated(Operation::Divide, of, span),
+            Is::Remainder => return self.calculated(Operation::Remainder, of, span),
             Is::Less => Instruction::I32LtS,
             Is::LessEqual => Instruction::I32LeS,
             Is::Greater => Instruction::I32GtS,
@@ -466,10 +504,10 @@ impl<'p> Writer<'_, 'p> {
         Type::Int
     }
 
-    fn calculated(&mut self, operation: Operation, span: Span) -> Type {
+    fn calculated(&mut self, operation: Operation, gives: Type, span: Span) -> Type {
         self.operate(operation, span);
 
-        Type::Decimal
+        gives
     }
 }
 
@@ -480,4 +518,18 @@ fn values_of(fields: &[Field]) -> Vec<Part<'_>> {
     });
 
     values.collect()
+}
+
+/// What the runtime calls the same kind of amount.
+fn measured(of: keela_types::Measure) -> keela_host::Measure {
+    use keela_host::Measure;
+    use keela_types::Measure as Of;
+
+    match of {
+        Of::Duration => Measure::Duration,
+        Of::Tokens => Measure::Tokens,
+        Of::Usd => Measure::Usd,
+        Of::Eur => Measure::Eur,
+        Of::Gbp => Measure::Gbp,
+    }
 }

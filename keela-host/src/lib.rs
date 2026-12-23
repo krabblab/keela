@@ -3,6 +3,7 @@
 //! A program reaches files, commands, hosts, and agents only through this crate, so it is the
 //! one place that enforces what the user approved.
 
+mod amounts;
 mod cache;
 mod collections;
 mod decimal;
@@ -19,6 +20,7 @@ mod texts;
 mod tree;
 mod value;
 
+pub use amounts::Measure;
 pub use cache::Cache;
 pub use executable::{ExecutableError, MAX_PROGRAM_BYTES, pack, unpack};
 pub use image::{Image, Literal, Mark, Named, Shape};

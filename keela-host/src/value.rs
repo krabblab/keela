@@ -10,6 +10,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use rust_decimal::Decimal;
 
+use crate::amounts::Amount;
 use crate::image::Image;
 use crate::memory::Charge;
 use crate::tree::Tree;
@@ -34,6 +35,7 @@ pub(crate) enum Value {
     /// The place of a function in the program's table.
     Function(u32),
     Decimal(Arc<Node<Decimal>>),
+    Amount(Arc<Node<Amount>>),
     Text(Text),
     List(Arc<Node<List>>),
     Map(Arc<Node<Tree>>),
@@ -136,6 +138,7 @@ impl Value {
             | Self::Choice { .. }
             | Self::Function(_)
             | Self::Decimal(_)
+            | Self::Amount(_)
             | Self::Text(_)
             | Self::None
             | Self::Failed(_)
@@ -157,6 +160,7 @@ impl Value {
             (Self::Int(a), Self::Int(b)) => a == b,
             (Self::Choice { value: a, .. }, Self::Choice { value: b, .. }) => a == b,
             (Self::Decimal(a), Self::Decimal(b)) => a.of == b.of,
+            (Self::Amount(a), Self::Amount(b)) => a.of == b.of,
 
             (Self::Text(a), Self::Text(b)) => {
                 *steps = steps.checked_sub(a.of.len() as u64 / 8)?;
@@ -219,6 +223,7 @@ impl Value {
             Self::Text(text) => out.push_str(&text.of),
             Self::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
             Self::Decimal(value) => out.push_str(&shown(value.of)),
+            Self::Amount(amount) => out.push_str(&amount.of.to_string()),
             Self::Error(failure) => out.push_str(&failure.of.message.of),
             Self::Choice { of, value } => out.push_str(image.choice(*of, *value)),
 
@@ -237,7 +242,7 @@ impl Value {
         match self {
             Self::Text(text) => text.of.len(),
             Self::Error(failure) => failure.of.message.of.len(),
-            _ => 32,
+            _ => 48,
         }
     }
 }

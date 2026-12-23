@@ -12,6 +12,7 @@ use super::messages::a;
 use super::{Checker, Known, Meaning, Record};
 use crate::project::all;
 use crate::types::Type;
+use crate::units::{Measure, UNITS, Unit};
 
 impl Checker<'_> {
     pub(super) fn record(&mut self, name: &Name, fields: &[Field]) -> Type {
@@ -234,6 +235,10 @@ impl Checker<'_> {
             };
         }
 
+        if matches!(of, Type::Int | Type::Decimal) && !has_method(of, &name.text) {
+            return self.unit(of, name);
+        }
+
         let help = match of {
             Type::Invalid | Type::Never | Type::Open => return Type::Invalid,
             Type::Error if matches!(name.text.as_str(), "message" | "place") => return Type::Text,
@@ -242,6 +247,10 @@ impl Checker<'_> {
             Type::Any => "Check what it is first, with `as`".to_owned(),
             Type::Option(_) => "It can be missing. Say what to do then, with `else`".to_owned(),
             Type::Result(_) => "It can be a failure. Pass it on with `?` first".to_owned(),
+
+            Type::Amount(_) if Unit::named(&name.text).is_some() => {
+                "It has a unit already".to_owned()
+            }
 
             _ if has_method(of, &name.text) => {
                 format!("Call it with parentheses: `{}`", called_like(of, &name.text))
@@ -254,6 +263,57 @@ impl Checker<'_> {
             Code::NoField,
             name.span,
             format!("{} has no field `{}`", a(of), name.text),
+            help,
+        );
+
+        Type::Invalid
+    }
+
+    /// A number with a unit after it.
+    fn unit(&mut self, of: &Type, name: &Name) -> Type {
+        if let Some(unit) = Unit::named(&name.text) {
+            if unit.measure == Measure::Tokens && *of == Type::Decimal {
+                self.report(
+                    Code::Unsuited,
+                    name.span,
+                    "tokens are counted, and this is a Decimal",
+                    "Write a whole number, or leave out its fraction with `.round()`",
+                );
+
+                return Type::Invalid;
+            }
+
+            return Type::Amount(unit.measure);
+        }
+
+        // What people write for the same units.
+        let familiar = match name.text.as_str() {
+            "ms" | "millis" | "millisecond" => "milliseconds",
+            "s" | "sec" | "secs" | "second" => "seconds",
+            "m" | "min" | "mins" | "minute" => "minutes",
+            "h" | "hour" => "hours",
+            "d" | "day" => "days",
+            "token" => "tokens",
+            "dollar" | "dollars" => "usd",
+            "euro" | "euros" => "eur",
+            "pound" | "pounds" => "gbp",
+            _ => "",
+        };
+
+        let names = UNITS.iter().map(|unit| unit.name);
+
+        let help = if familiar.is_empty() {
+            self.suggest(&name.text, names.clone()).unwrap_or_else(|| {
+                format!("The units are {}", names.collect::<Vec<_>>().join(", "))
+            })
+        } else {
+            format!("Write `{familiar}`")
+        };
+
+        self.report(
+            Code::NoField,
+            name.span,
+            format!("{} has no field or unit `{}`", a(of), name.text),
             help,
         );
 

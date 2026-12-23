@@ -12,12 +12,18 @@ use super::{Checker, Enum, Field, Known, MAX_PARAMETERS, Meaning, Record, item_n
 use crate::graph;
 use crate::project::{Import, all};
 use crate::types::{Id, Kind, Signature, Type};
+use crate::units::Measure;
 
 /// Types that are always there.
-const SIMPLE: [(&str, Type); 10] = [
+const SIMPLE: [(&str, Type); 15] = [
     ("Bool", Type::Bool),
     ("Int", Type::Int),
     ("Decimal", Type::Decimal),
+    ("Duration", Type::Amount(Measure::Duration)),
+    ("Tokens", Type::Amount(Measure::Tokens)),
+    ("Usd", Type::Amount(Measure::Usd)),
+    ("Eur", Type::Amount(Measure::Eur)),
+    ("Gbp", Type::Amount(Measure::Gbp)),
     ("String", Type::Text),
     ("Any", Type::Any),
     ("Error", Type::Error),
@@ -506,6 +512,10 @@ impl<'p> Checker<'p> {
             "Array" | "Vec" | "Set" => Some("List"),
             "Dict" | "Object" | "Hash" => Some("Map"),
             "Optional" | "Maybe" => Some("Option"),
+            "Time" | "Timeout" | "Timespan" => Some("Duration"),
+            "Money" | "Dollar" | "Dollars" | "USD" => Some("Usd"),
+            "Euro" | "Euros" | "EUR" => Some("Eur"),
+            "Pound" | "Pounds" | "GBP" => Some("Gbp"),
             _ => None,
         };
 
@@ -657,6 +667,9 @@ impl<'p> Checker<'p> {
         match of {
             Type::Any => true,
 
+            // Data has plain numbers, and nothing there says which unit is meant.
+            Type::Amount(_) => false,
+
             Type::List(inner) | Type::Map(inner) | Type::Option(inner) => self.is_answerable(inner),
 
             Type::Record(id, _) => match self.known(*id) {
@@ -683,6 +696,11 @@ fn instead_of_type(name: &str) -> String {
         "Bool" => "Write `true` or `false`",
         "Int" => "Read one from a string with `.int()`",
         "Decimal" => "Read one from a string with `.decimal()`",
+        "Duration" => "Write a number with its unit, as in `10.minutes`",
+        "Tokens" => "Write a number with its unit, as in `1_000.tokens`",
+        "Usd" => "Write a number with its unit, as in `5.usd`",
+        "Eur" => "Write a number with its unit, as in `5.eur`",
+        "Gbp" => "Write a number with its unit, as in `5.gbp`",
         "String" => "Put a value into a string, as in `\"{...}\"`",
         "Any" => "Write a value of any type",
         "List" => "Write one, as in `[1, 2]`",

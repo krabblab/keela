@@ -443,6 +443,7 @@ fn described(value: &Value, image: &Image) -> String {
         Value::Bool(_) => "Bool",
         Value::Int(_) => "Int",
         Value::Decimal(_) => "Decimal",
+        Value::Amount(amount) => return amount.of.described().to_owned(),
         Value::Text(_) => "String",
         Value::List(_) => "List",
         Value::Map(_) => "Map",
