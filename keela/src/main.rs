@@ -1,4 +1,5 @@
 mod agree;
+mod build;
 mod check;
 mod fmt;
 mod report;
@@ -9,7 +10,9 @@ use std::io::{self, ErrorKind, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use clap::builder::PossibleValuesParser;
 use clap::{Parser, Subcommand};
+use keela_host::SYSTEMS;
 
 use report::Report;
 
@@ -28,6 +31,30 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Make one executable from a program.
+    ///
+    /// It needs nothing else on the computer that runs it, neither Keela nor any other tool, and it
+    /// may do what the program lists in `allow`.
+    #[command(after_help = "\
+Examples:
+  keela build                          Build main.keela into main
+  keela build tasks/clean.keela        Build another program into clean
+  keela build --output bin/clean       Choose the name and the folder
+  keela build --system windows-x86_64  Build for another system")]
+    Build {
+        /// The file that begins the program.
+        #[arg(default_value = "main.keela")]
+        file: PathBuf,
+
+        /// Where the executable goes. It is named after the program unless this says otherwise.
+        #[arg(long, short, value_name = "FILE")]
+        output: Option<PathBuf>,
+
+        /// The system that it is for, instead of this one.
+        #[arg(long, value_parser = PossibleValuesParser::new(SYSTEMS.map(|system| system.name)))]
+        system: Option<String>,
+    },
+
     /// Find the mistakes in a program, without running it.
     #[command(after_help = "\
 Examples:
@@ -91,6 +118,8 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
 
     let report = match cli.command {
+        Command::Build { file, output, system } => build::run(&file, output, system.as_deref()),
+
         Command::Check { file } => check::run(&file),
         Command::Fmt { paths, check } => fmt::run(&paths, check),
         Command::Run { file, memory, allow } => run::run(&file, memory as usize * 1_000_000, allow),

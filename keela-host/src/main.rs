@@ -1,10 +1,17 @@
 //! The executable that `keela build` packs a program onto.
 
-use std::{fs::File, io, process::ExitCode};
+use std::{fs::File, hint, io, process::ExitCode};
 
-use keela_host::{ExecutableError, Options, ProgramError, Stop, Why, printable, run, unpack};
+use keela_host::{
+    ExecutableError, Options, ProgramError, RUNTIME_MARK, Stop, Why, printable, run, unpack,
+};
+
+static MARK: [u8; 64] = RUNTIME_MARK;
 
 fn main() -> ExitCode {
+    // Linkers drop what nothing uses.
+    hint::black_box(&MARK);
+
     match start() {
         Ok(()) => ExitCode::SUCCESS,
 

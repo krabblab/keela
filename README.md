@@ -83,7 +83,7 @@ plan first. Keela hands work to agents and is never an agent itself.
 ## Development
 
 Keela is written in Rust. It reads source files and packs a program into one executable, and
-the parts between them come next, as planned in [v0.1](ROADMAP.md#v01--first-pinch). To build
+its blocks for agents come next, as planned in [v0.1](ROADMAP.md#v01--first-pinch). To build
 what is there:
 
 ```bash

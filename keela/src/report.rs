@@ -30,6 +30,8 @@ pub struct Report {
     stopped: Option<String>,
     /// Whether a program ran, and could print something.
     pub has_run: bool,
+    /// The executable that was made.
+    pub built: Option<Built>,
     /// The files that were changed, or would be.
     pub changed: Vec<PathBuf>,
     pub unformatted: bool,
@@ -39,6 +41,15 @@ pub struct Report {
     pub is_complete: bool,
     /// One sentence for people about how it went.
     pub summary: String,
+}
+
+/// An executable, and what it may do.
+#[derive(Serialize)]
+pub struct Built {
+    pub file: String,
+    pub system: &'static str,
+    pub bytes: usize,
+    pub allows: Vec<String>,
 }
 
 /// A mistake with its place, and how that place looks.
@@ -69,6 +80,8 @@ struct Json<'a> {
     stopped: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     keela: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    built: Option<&'a Built>,
 }
 
 #[derive(Serialize)]
@@ -114,6 +127,7 @@ impl Report {
             failures: Vec::new(),
             stopped: None,
             has_run: false,
+            built: None,
             changed: Vec::new(),
             unformatted: false,
             is_cut: false,
@@ -245,6 +259,7 @@ impl Report {
             changed: (self.command == "fmt").then_some(changed),
             stopped: self.stopped.as_deref(),
             keela: (self.command == "version").then_some(env!("CARGO_PKG_VERSION")),
+            built: self.built.as_ref(),
         };
 
         serde_json::to_string(&json).expect("a report has only text and numbers")

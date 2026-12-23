@@ -2,6 +2,7 @@ use std::path::Path;
 
 use keela_compiler::{Compiled, compile};
 use keela_host::{Cache, Options, ProgramError, Usage, Why};
+use keela_types::Project;
 
 use crate::report::Report;
 use crate::{agree, check};
@@ -14,24 +15,8 @@ pub fn run(file: &Path, memory: usize, is_allowed: bool) -> Report {
         return report;
     };
 
-    let checked = match keela_types::checked(&project) {
-        Ok(checked) => checked,
-
-        Err(problems) => {
-            check::add(&mut report, file, &project, problems);
-
-            return report;
-        }
-    };
-
-    let compiled = match compile(&checked) {
-        Ok(compiled) => compiled,
-
-        Err(problem) => {
-            check::add(&mut report, file, &project, vec![problem]);
-
-            return report;
-        }
+    let Some(compiled) = compiled(file, &project, &mut report) else {
+        return report;
     };
 
     if !is_allowed && let Err(why) = agree::ask(file, compiled.permissions()) {
@@ -57,6 +42,14 @@ pub fn run(file: &Path, memory: usize, is_allowed: bool) -> Report {
     report.has_run = true;
 
     report
+}
+
+/// Compiles a program, or says which mistake it has.
+pub fn compiled(file: &Path, project: &Project, report: &mut Report) -> Option<Compiled> {
+    let compiled = keela_types::checked(project)
+        .and_then(|checked| compile(&checked).map_err(|problem| vec![problem]));
+
+    compiled.map_err(|problems| check::add(report, file, project, problems)).ok()
 }
 
 fn start(compiled: &Compiled, memory: usize) -> Result<Usage, ProgramError> {

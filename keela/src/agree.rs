@@ -5,6 +5,10 @@ use std::path::{Component, Path};
 
 use keela_host::{Asked, Cache, Permissions, printable, working_folder};
 
+/// What everybody should know who lets a program run commands.
+pub const COMMANDS: &str =
+    "A command can do everything that you can, also what is not in this list.";
+
 /// Makes sure that the user agreed to what a program asks for, or says why it cannot run.
 pub fn ask(file: &Path, permissions: &Permissions) -> Result<(), String> {
     if permissions.is_empty() {
@@ -36,8 +40,7 @@ pub fn ask(file: &Path, permissions: &Permissions) -> Result<(), String> {
     }
 
     // The list ends where a command begins, and nobody should learn that later.
-    let warning = (!permissions.run.is_empty())
-        .then_some("A command can do everything that you can, also what is not in this list.");
+    let warning = (!permissions.run.is_empty()).then_some(COMMANDS);
 
     if !is_yes(&name, &lines, warning)
         .map_err(|error| format!("cannot ask about {name}: {error}"))?
@@ -69,6 +72,15 @@ fn line(Asked { what, path, written, real }: &Asked, folder: &Path) -> String {
         Ok(_) => format!("{what} `{path}`"),
         Err(_) => format!("{what} `{path}`, which cannot be found"),
     }
+}
+
+/// What a program asks for wherever it runs, for people.
+pub fn list(permissions: &Permissions) -> Vec<String> {
+    permissions
+        .asked(Path::new(""))
+        .iter()
+        .map(|Asked { what, path, .. }| printable(&format!("{what} `{path}`")))
+        .collect()
 }
 
 /// Everything an answer is about: the program, the folder its paths begin in, what they allow, and

@@ -972,6 +972,7 @@ dependencies = [
 name = "keela-compiler"
 version = "0.1.0"
 dependencies = [
+ "cranelift-codegen",
  "keela-host",
  "keela-syntax",
  "keela-types",
