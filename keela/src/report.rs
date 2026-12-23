@@ -171,6 +171,8 @@ struct Json<'a> {
 #[derive(Serialize)]
 struct JsonPlan<'a> {
     root: String,
+    /// Whether the changes were made.
+    done: bool,
     changes: Vec<JsonChange<'a>>,
     abilities: Vec<JsonAbility<'a>>,
     unchanged: usize,
@@ -204,7 +206,7 @@ struct JsonAbility<'a> {
 }
 
 impl<'a> From<&'a Worked> for JsonPlan<'a> {
-    fn from(Worked { plan: planned, root, file, .. }: &'a Worked) -> Self {
+    fn from(Worked { plan: planned, root, file, is_done, .. }: &'a Worked) -> Self {
         let notes = |notes: &[Note]| {
             let note = |Note { path, why }: &Note| Left { what: path.clone(), why: why.clone() };
 
@@ -238,6 +240,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
 
         Self {
             root: root.display().to_string(),
+            done: *is_done,
             changes: changes.collect(),
             abilities: abilities.collect(),
             unchanged: planned.unchanged,

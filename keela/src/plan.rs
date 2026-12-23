@@ -8,8 +8,8 @@ use anstyle::{AnsiColor, Style};
 use keela_compiler::Setup;
 
 use keela_host::{
-    AbilityChange, Action, Change, Note, Ownership, Part, Plan, PlanRequest, Wanted, checksum,
-    home, plan, print_text, printable, read_up_to, working_folder, write_whole,
+    AbilityChange, Action, Change, Note, Ownership, Part, Plan, PlanRequest, Recovered, Wanted,
+    checksum, home, plan, print_text, printable, read_up_to, recover, working_folder, write_whole,
 };
 
 use keela_target::{Description, Scope, abilities};
@@ -20,10 +20,10 @@ use crate::report::{Report, count};
 use crate::{check, generate};
 
 /// The version of a saved plan. An `apply` that reads another one refuses it.
-const VERSION: u32 = 1;
+pub const VERSION: u32 = 1;
 
 /// More than any plan has.
-const MOST_BYTES: u64 = 16_000_000;
+pub const MOST_BYTES: u64 = 16_000_000;
 
 const DIM: Style = Style::new().dimmed();
 
@@ -32,6 +32,8 @@ pub struct Wish {
     pub target: Option<String>,
     pub is_home: bool,
     pub output: Option<PathBuf>,
+    /// Whether the plan will be done right away, so an interrupted one can be put back first.
+    pub is_change: bool,
 }
 
 /// A plan with everything that it was made from.
@@ -41,6 +43,13 @@ pub struct Worked {
     pub saved: Saved,
     /// Where the plan is kept, when somebody asked for that.
     pub file: Option<PathBuf>,
+    /// Nobody else can change anything as long as this is here.
+    pub ownership: Ownership,
+    /// What became of an earlier change that ended in the middle.
+    pub recovered: Option<Recovered>,
+    pub is_done: bool,
+    /// Whether somebody saw it already, with a question below.
+    pub is_shown: bool,
 }
 
 /// A plan in a file. It is no list of orders: `keela apply` plans again, and goes on only when
@@ -91,12 +100,14 @@ pub fn run(file: &Path, wish: &Wish) -> Report {
 }
 
 fn finish(mut worked: Worked, wish: &Wish, report: &mut Report) {
-    report.summary = summary(&worked);
+    report.summary = format!(
+        "{}{}",
+        summary(&worked.plan, false),
+        if worked.has_change() { " Nothing is changed yet." } else { "" }
+    );
 
-    if !worked.plan.conflicts.is_empty() {
-        let found = count(worked.plan.conflicts.len(), "thing");
-
-        report.stop(format!("{found} in the way, so this cannot be applied yet"));
+    if let Err(why) = worked.is_free() {
+        report.stop(why);
     } else if let Some(output) = &wish.output {
         match save(output, &worked.saved) {
             Ok(()) => worked.file = Some(output.clone()),
@@ -111,8 +122,24 @@ fn finish(mut worked: Worked, wish: &Wish, report: &mut Report) {
     report.planned = Some(worked);
 }
 
+impl Worked {
+    pub fn has_change(&self) -> bool {
+        !self.plan.changes.is_empty() || !self.plan.abilities.is_empty()
+    }
+
+    /// Whether nothing is in the way.
+    pub fn is_free(&self) -> Result<(), String> {
+        match self.plan.conflicts.len() {
+            0 => Ok(()),
+            found => {
+                Err(format!("{} in the way, so this cannot be applied yet", count(found, "thing")))
+            }
+        }
+    }
+}
+
 /// Works out a plan, or says in the report why there is none.
-fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked> {
+pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked> {
     let project = check::open(file, report)?;
     let checked = check::looked_at(file, &project, report)?;
     let chosen = check::chosen(wish.target.as_deref(), &project, report).ok()?;
@@ -120,75 +147,161 @@ fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked> {
 
     report.omitted = omitted;
 
-    compare(file, wish, &project, &setup, chosen).map_err(|why| report.stop(why)).ok()
+    let worked = place_of(file, wish.is_home).and_then(|place| {
+        let targets = targets_of(file, &place, &project, &setup, chosen)?;
+        let mut wanted = Vec::new();
+        let mut plugins = BTreeMap::new();
+
+        for target in targets {
+            let blocks = generate::blocks_for(&setup, target, chosen.is_some());
+            let scope = if wish.is_home { Scope::Home } else { Scope::Project };
+            let (outputs, sha256) = generate::outputs_of(target, scope, &blocks)?;
+
+            plugins.insert(target.name.clone(), sha256);
+
+            wanted.push(Wanted {
+                target: target.name.clone(),
+                outputs,
+                abilities: abilities(&blocks, target),
+            });
+        }
+
+        compare(place, wish, sum_of(&project), plugins, &wanted)
+    });
+
+    worked.map_err(|why| report.stop(why)).ok()
 }
 
-fn compare(
-    file: &Path,
-    wish: &Wish,
-    project: &Project,
-    setup: &Setup,
-    chosen: Option<&Description>,
-) -> Result<Worked, String> {
+/// Works out how a setup goes away. Its file is not read, so it can be broken or gone.
+pub fn work_out_removal(file: &Path, wish: &Wish) -> Result<Worked, String> {
+    let place = place_of(file, wish.is_home)?;
+
+    if place.is_here(wish.target.as_deref()) {
+        return compare(place, wish, String::new(), BTreeMap::new(), &[]);
+    }
+
+    let shown = printable(&file.display().to_string());
+    let others: BTreeSet<_> = place.ownership.owned().iter().map(|owned| &owned.source).collect();
+    let others: Vec<_> = others.into_iter().map(|source| printable(source)).collect();
+
+    Err(if others.is_empty() {
+        format!("nothing of {shown} is here, and nothing of another setup")
+    } else {
+        format!("nothing of {shown} is here. Keela has parts of {}", others.join(", "))
+    })
+}
+
+/// Where a setup goes, with what Keela knows about that place.
+struct Placed {
+    root: PathBuf,
+    /// The whole path of the setup, by which the record knows it.
+    source: String,
+    section: String,
+    ownership: Ownership,
+    recovered: Option<Recovered>,
+}
+
+impl Placed {
+    fn is_here(&self, target: Option<&str>) -> bool {
+        let is_of = |one: &str| target.is_none_or(|target| target == one);
+        let mut owned = self.ownership.owned().iter();
+
+        owned.any(|owned| owned.source == self.source && is_of(&owned.target))
+    }
+}
+
+fn place_of(file: &Path, is_home: bool) -> Result<Placed, String> {
     let shown = printable(&file.display().to_string());
 
-    let (scope, root) = if wish.is_home {
-        (Scope::Home, home().ok_or("nothing says where your home folder is. Set `HOME`")?)
+    let root = if is_home {
+        home().ok_or("nothing says where your home folder is. Set `HOME`")?
     } else {
-        let folder = working_folder().map_err(|error| format!("cannot use this folder: {error}"));
-
-        (Scope::Project, folder?)
+        working_folder().map_err(|error| format!("cannot use this folder: {error}"))?
     };
 
-    // The record knows a setup by its file, whichever way leads to it.
-    let real = file.canonicalize().map_err(|error| format!("cannot find {shown}: {error}"))?;
+    // The record knows a setup by its file, whichever way leads to it, also when it is gone.
+    let real = file.canonicalize().or_else(|_| {
+        let whole = std::path::absolute(file)?;
+        let name = whole.file_name().unwrap_or_default();
+
+        whole.parent().unwrap_or(&whole).canonicalize().map(|folder| folder.join(name))
+    });
+
+    let real = real.map_err(|error| format!("cannot find {shown}: {error}"))?;
     let source = real.to_str().ok_or_else(|| format!("{shown} has a path that is no text"))?;
 
     let section = file.file_stem().and_then(|stem| stem.to_str());
     let section = section.ok_or_else(|| format!("{shown} has a name that is no text"))?;
+
+    Ok(Placed {
+        source: source.to_owned(),
+        section: section.to_owned(),
+        ownership: Ownership::open(&root).map_err(|error| error.to_string())?,
+        recovered: None,
+        root,
+    })
+}
+
+fn targets_of<'p>(
+    file: &Path,
+    place: &Placed,
+    project: &'p Project,
+    setup: &Setup,
+    chosen: Option<&'p Description>,
+) -> Result<Vec<&'p Description>, String> {
+    let shown = printable(&file.display().to_string());
 
     let targets = match chosen {
         Some(chosen) => vec![chosen],
         None => generate::named(setup, project.targets()),
     };
 
-    let ownership = Ownership::open(&root).map_err(|error| error.to_string())?;
-    let is_here = ownership.owned().iter().any(|owned| owned.source == source);
-
     // One that is there already can also go away, when the source has nothing any more.
-    if !is_here && setup.blocks.is_empty() {
+    if place.is_here(None) {
+        return Ok(targets);
+    }
+
+    if setup.blocks.is_empty() {
         return Err(format!("{shown} offers no part of a setup. Write `pub` before an agent"));
     }
 
-    if !is_here && targets.is_empty() {
+    if targets.is_empty() {
         return Err(format!(
             "nothing in {shown} says which target it is for. Write `targets = [...]`, or choose one \
              with `--target`"
         ));
     }
 
-    let mut wanted = Vec::new();
-    let mut plugins = BTreeMap::new();
+    Ok(targets)
+}
 
-    for target in targets {
-        let blocks = generate::blocks_for(setup, target, chosen.is_some());
-        let (outputs, sha256) = generate::outputs_of(target, scope, &blocks)?;
+fn compare(
+    place: Placed,
+    wish: &Wish,
+    sum: String,
+    plugins: BTreeMap<String, String>,
+    wanted: &[Wanted],
+) -> Result<Worked, String> {
+    let Placed { root, source, section, mut ownership, mut recovered } = place;
 
-        plugins.insert(target.name.clone(), sha256);
+    if ownership.is_interrupted() {
+        if !wish.is_change {
+            return Err(
+                "an earlier change ended in the middle. `keela apply` puts its files back \
+                        before it does anything else"
+                    .to_owned(),
+            );
+        }
 
-        wanted.push(Wanted {
-            target: target.name.clone(),
-            outputs,
-            abilities: abilities(&blocks, target),
-        });
+        recovered = recover(&root, &mut ownership).map_err(|error| error.to_string())?;
     }
 
     let request = PlanRequest {
         root: &root,
-        source,
-        section,
-        wanted: &wanted,
-        only: chosen.map(|chosen| chosen.name.as_str()),
+        source: &source,
+        section: &section,
+        wanted,
+        only: wish.target.as_deref(),
     };
 
     let plan = plan(&request, &ownership, |name| std::env::var(name).ok())
@@ -214,10 +327,10 @@ fn compare(
         plan: VERSION,
         keela: env!("CARGO_PKG_VERSION").to_owned(),
         root: root.display().to_string(),
-        setup: source.to_owned(),
+        setup: source,
         target: wish.target.clone(),
         home: wish.is_home,
-        source: sum_of(project),
+        source: sum,
         plugins,
         proposal: checksum(&proposal),
         files: files.collect(),
@@ -225,7 +338,16 @@ fn compare(
         missing: plan.missing.clone(),
     };
 
-    Ok(Worked { plan, root, saved, file: None })
+    Ok(Worked {
+        plan,
+        root,
+        saved,
+        file: None,
+        ownership,
+        recovered,
+        is_done: false,
+        is_shown: false,
+    })
 }
 
 /// The checksum of every file of a project, with their names.
@@ -326,6 +448,14 @@ fn lines(plan: &Plan) -> Vec<Line> {
     parts.chain(able).collect()
 }
 
+/// What a setup can do from now on, line by line.
+pub fn abilities_of(plan: &Plan, is_shown: impl Fn(Action) -> bool) -> String {
+    let lines = lines(plan).into_iter().skip(plan.changes.len());
+    let lines = lines.filter(|line| is_shown(line.action));
+
+    lines.map(|line| format!("{}\n", line.colored())).collect()
+}
+
 /// A part with its file, for people.
 pub fn place(part: &Part) -> String {
     let path = printable(part.path());
@@ -339,8 +469,27 @@ pub fn place(part: &Part) -> String {
 }
 
 /// The plan for people.
-pub fn text(Worked { plan, root, .. }: &Worked) -> String {
+pub fn text(worked: &Worked) -> String {
+    let Worked { plan, root, .. } = worked;
     let mut text = String::new();
+
+    if let Some(recovered) = &worked.recovered {
+        let _ = writeln!(
+            text,
+            "{}",
+            match recovered {
+                Recovered::Finished =>
+                    "An earlier change had ended just before its end, and is complete.",
+                Recovered::Restored(_) =>
+                    "An earlier change had ended in the middle, so its files were put back first.",
+            }
+        );
+    }
+
+    if worked.is_shown {
+        return text;
+    }
+
     let (parts, able) = (plan.changes.len(), plan.abilities.len());
     let lines = lines(plan);
 
@@ -378,17 +527,19 @@ pub fn text(Worked { plan, root, .. }: &Worked) -> String {
     text
 }
 
-fn summary(Worked { plan, .. }: &Worked) -> String {
-    let number = |action| plan.changes.iter().filter(|change| change.action == action).count();
-
+/// How much changes, or did already.
+pub fn summary(plan: &Plan, is_done: bool) -> String {
     if plan.changes.is_empty() && plan.abilities.is_empty() {
         return "Nothing to change.".to_owned();
     }
 
-    format!(
-        "{} to add, {} to change, {} to remove. Nothing is changed yet.",
-        number(Action::Add),
-        number(Action::Change),
-        number(Action::Remove)
-    )
+    let number = |action| plan.changes.iter().filter(|change| change.action == action).count();
+    let (added, changed) = (number(Action::Add), number(Action::Change));
+    let removed = number(Action::Remove);
+
+    if is_done {
+        format!("Done: {added} added, {changed} changed, {removed} removed.")
+    } else {
+        format!("{added} to add, {changed} to change, {removed} to remove.")
+    }
 }

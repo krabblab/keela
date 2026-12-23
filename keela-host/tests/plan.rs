@@ -51,7 +51,7 @@ impl Folder {
     fn apply(&self, plan: Plan) {
         assert_eq!(plan.conflicts, []);
 
-        apply(&self.0.join("project"), plan, &mut self.1.borrow_mut()).unwrap();
+        apply(&self.0.join("project"), &plan, &mut self.1.borrow_mut()).unwrap();
     }
 }
 

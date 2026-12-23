@@ -83,7 +83,7 @@ impl Copy {
 ///
 /// Fails when a file is not as the plan found it, or when it cannot be written. All files are then as
 /// before, or the error says which are not and where their copy is.
-pub fn apply(root: &Path, plan: Plan, ownership: &mut Ownership) -> Result<(), ApplyError> {
+pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), ApplyError> {
     if !plan.conflicts.is_empty() || !plan.missing.is_empty() {
         return Err(ApplyError::Blocked);
     }
@@ -117,7 +117,8 @@ pub fn apply(root: &Path, plan: Plan, ownership: &mut Ownership) -> Result<(), A
     }
 
     let folders: Vec<_> = folders.into_iter().collect();
-    let next = ownership.next(plan.owned, plan.made, plan.able, &folders)?;
+    let next =
+        ownership.next(plan.owned.clone(), plan.made.clone(), plan.able.clone(), &folders)?;
     let copy = Copy { after: next.print()?, files, folders };
 
     // Only the owner or the rights are new, so nothing can be left half done.

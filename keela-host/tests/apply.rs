@@ -63,7 +63,7 @@ impl Folder {
     }
 
     fn apply(&mut self, plan: Plan) -> Result<(), ApplyError> {
-        apply(&self.folder.join("project"), plan, &mut self.ownership)
+        apply(&self.folder.join("project"), &plan, &mut self.ownership)
     }
 
     fn recover(&mut self) -> Result<Option<Recovered>, ApplyError> {

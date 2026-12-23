@@ -1807,6 +1807,157 @@ fn a_plan_stops_at_files_of_somebody_else() {
 }
 
 #[test]
+fn a_setup_is_applied_and_removed_without_a_trace() {
+    let Some(paper) = paper() else { return };
+
+    let mine = "{\n  // Mine.\n  \"servers\": { \"mine\": { \"run\": [\"x\"] } }\n}\n";
+    let folder = Folder::new("applies", &[("main.keela", TEAM), (".paper/settings.json", mine)]);
+
+    let run = |arguments: &[&str]| {
+        let output = folder.command(arguments).env("TICKETS_TOKEN", "s3cret").output().unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+
+        (output.status.code().unwrap(), text(output.stdout), text(output.stderr))
+    };
+
+    assert_eq!(run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    // Nobody is here, so each question needs its own answer beforehand.
+    for (arguments, why) in [
+        (&["apply"][..], "Add `--yes` if the changes are right"),
+        (&["apply", "--allow"], "Add `--yes` if the changes are right"),
+        (&["apply", "--yes"], "add `--allow` if it is right"),
+    ] {
+        let (code, _, errors) = run(arguments);
+
+        assert_eq!(code, 3);
+        assert!(errors.contains(why), "{errors}");
+        assert_eq!(folder.read(".paper/settings.json"), mine);
+    }
+
+    let (code, _, errors) = folder.run(&["apply", "--yes", "--allow"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("a secret has no value here"), "{errors}");
+
+    let (code, result, errors) = run(&["apply", "--yes", "--allow"]);
+
+    assert_eq!((code, errors.as_str()), (0, ""), "{result}");
+    assert!(result.contains("Done: 2 added, 0 changed, 0 removed."), "{result}");
+    assert!(!result.contains("s3cret"));
+    assert!(folder.read(".paper/settings.json").contains("\"TOKEN\": \"s3cret\""));
+
+    assert!(run(&["apply"]).1.contains("Nothing to change."), "without a change, nobody is asked");
+
+    // The file of the setup is not needed to take it away.
+    fs::remove_file(folder.0.join("main.keela")).unwrap();
+
+    let (code, _, errors) = run(&["remove", "other.keela", "--yes"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("nothing of other.keela is here. Keela has parts of"), "{errors}");
+
+    let (code, result, _) = run(&["remove", "--yes", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&result).unwrap();
+
+    assert_eq!((code, &json["planned"]["done"]), (0, &serde_json::json!(true)));
+    assert_eq!(folder.read(".paper/settings.json"), mine);
+    assert!(!folder.0.join(".paper/reviewer.md").exists());
+}
+
+#[test]
+fn a_saved_plan_is_done_exactly_or_not_at_all() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new("saved", &[("main.keela", TEAM), ("no.plan", "{}")]);
+
+    let run = |arguments: &[&str], secret: &str| {
+        let output = folder.command(arguments).env("TICKETS_TOKEN", secret).output().unwrap();
+
+        (output.status.code().unwrap(), String::from_utf8(output.stderr).unwrap())
+    };
+
+    let apply = ["apply", "--plan", "team.plan", "--allow"];
+    let plan = || assert_eq!(run(&["plan", "--output", "team.plan"], "a").0, 0);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+    assert!(
+        run(&["apply", "--plan", "no.plan"], "a").1.contains("no.plan is no plan of this Keela")
+    );
+
+    plan();
+
+    assert!(run(&apply, "b").1.contains("or a secret in it is different"));
+
+    fs::write(folder.0.join("main.keela"), TEAM.replace("bugs", "typos")).unwrap();
+
+    assert!(run(&apply, "a").1.contains("the setup is different since the plan was made"));
+
+    fs::write(folder.0.join("main.keela"), TEAM).unwrap();
+    fs::create_dir(folder.0.join(".paper")).unwrap();
+    fs::write(folder.0.join(".paper/settings.json"), "{ \"mine\": 1 }").unwrap();
+
+    assert!(run(&apply, "a").1.contains(".paper/settings.json or a secret in it is different"));
+
+    // It is no list of orders, so a changed one does nothing.
+    fs::remove_file(folder.0.join(".paper/settings.json")).unwrap();
+
+    let kept = folder.read("team.plan");
+    let changed = kept.replace("add .paper/reviewer.md", "add .paper/other.md");
+
+    fs::write(folder.0.join("team.plan"), changed).unwrap();
+
+    assert_eq!(run(&apply, "a").0, 3);
+    assert!(!folder.0.join(".paper/reviewer.md").exists());
+
+    fs::write(folder.0.join("team.plan"), &kept).unwrap();
+
+    assert_eq!(run(&apply, "a"), (0, String::new()));
+    assert!(folder.0.join(".paper/reviewer.md").exists());
+
+    // Once is enough.
+    assert_eq!(run(&apply, "a").0, 3);
+
+    fs::write(folder.0.join("team.plan"), kept.replace("saved", "elsewhere")).unwrap();
+
+    assert!(run(&apply, "a").1.contains("Go there first"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn somebody_agrees_to_the_changes_and_to_what_can_run() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new(
+        "agrees",
+        &[("main.keela", &TEAM.replace("secret(\"TICKETS_TOKEN\")", "\"x\""))],
+    );
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let shown = in_terminal(&folder, &["apply"], "n\n");
+
+    assert!(shown.contains("Make these changes? [y/N]"), "{shown}");
+    assert!(shown.contains("because you did not agree"), "{shown}");
+
+    let shown = in_terminal(&folder, &["apply"], "y\nn\n");
+
+    assert!(shown.contains("This can run or be reached from now on"), "{shown}");
+    assert!(shown.contains("because you did not allow it"), "{shown}");
+    assert!(!folder.0.join(".paper").exists());
+
+    let shown = in_terminal(&folder, &["apply"], "y\ny\n");
+
+    assert!(shown.contains("Done: 2 added"), "{shown}");
+    assert_eq!(shown.matches(".paper/reviewer.md").count(), 1, "shown once: {shown}");
+
+    // What goes away needs no second question.
+    assert!(
+        in_terminal(&folder, &["remove"], "y\n").contains("Done: 0 added, 0 changed, 2 removed.")
+    );
+}
+
+#[test]
 fn a_build_says_what_a_setup_is_missing() {
     let nowhere = "pub agent a { instructions = \"b\" }\n";
     let closed = "agent a { instructions = \"b\" }\n";
