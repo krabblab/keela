@@ -1,9 +1,10 @@
 //! Reading and writing files, within what a program may.
 
 use std::io::{self, ErrorKind, Read, Write};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
-use cap_std::fs::{File, Metadata, OpenOptions};
+use cap_std::fs::{File, Metadata, OpenOptions, Permissions};
 use wasmtime::Linker;
 
 use crate::memory::Charge;
@@ -149,10 +150,16 @@ fn read(host: &mut Host<'_>, path: &str) -> Attempt<String> {
     Ok(String::from_utf8(bytes).map_err(|_| format!("cannot read `{path}`: it is not text")))
 }
 
+/// Writes a file as a whole, or leaves the one before it as it was.
 fn write(place: &Place, content: &[u8]) -> Result<(), Refusal> {
+    let mut permissions = None;
+
     match place.above.symlink_metadata(&place.path) {
         Ok(found) => {
-            ordinary(found)?;
+            permissions = Some(ordinary(found)?.permissions());
+
+            // Putting another file in its place would also work for one that must not be changed.
+            open(place, OpenOptions::new().write(true))?;
         }
 
         Err(error) if error.kind() == ErrorKind::NotFound => {
@@ -164,10 +171,44 @@ fn write(place: &Place, content: &[u8]) -> Result<(), Refusal> {
         Err(error) => return Err(error.into()),
     }
 
-    let mut options = OpenOptions::new();
-    let mut file = open(place, options.write(true).create(true).truncate(true))?;
+    // Some files can be changed and not replaced, such as one in a folder of somebody else.
+    if !replace(place, content, permissions)? {
+        let mut options = OpenOptions::new();
 
-    Ok(file.write_all(content)?)
+        open(place, options.write(true).create(true).truncate(true))?.write_all(content)?;
+    }
+
+    Ok(())
+}
+
+/// Puts a new file in a place at once, and reports whether the system allows that there.
+fn replace(place: &Place, content: &[u8], permissions: Option<Permissions>) -> io::Result<bool> {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+
+    let number = MADE.fetch_add(1, Ordering::Relaxed);
+    let new = place.path.with_file_name(format!(".keela-{}-{number}", std::process::id()));
+
+    let mut file =
+        match place.above.open_with(&new, OpenOptions::new().write(true).create_new(true)) {
+            Ok(file) => file,
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => return Ok(false),
+            Err(error) => return Err(error),
+        };
+
+    let written = file
+        .write_all(content)
+        .and_then(|()| permissions.map_or(Ok(()), |permissions| file.set_permissions(permissions)));
+
+    // Windows moves no file that is open.
+    drop(file);
+
+    let moved = written.map(|()| place.above.rename(&new, &place.above, &place.path));
+
+    if !matches!(moved, Ok(Ok(()))) {
+        let _ = place.above.remove_file(&new);
+    }
+
+    Ok(moved?.is_ok())
 }
 
 fn open(place: &Place, options: &mut OpenOptions) -> io::Result<File> {
