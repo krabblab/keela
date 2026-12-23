@@ -110,8 +110,10 @@ pub(crate) fn reserve(host: &mut impl AsContextMut<Data = State>, bytes: usize) 
     // With hardly anything left, the program would look for garbage again at nearly every value.
     let is_enough = || meter.has_room(bytes) && (has_room || meter.has_room(meter.limit() / 64));
 
-    if !is_enough() && !(host.data().shared.is_parallel() && others_make_room(&mut host, is_enough))
-    {
+    let has_enough = is_enough()
+        || (host.data().shared.is_parallel() && others_make_room(&mut host, is_enough));
+
+    if !has_enough {
         return Err(Stop::because(Why::TooMuchMemory(meter.limit())));
     }
 
