@@ -1,0 +1,176 @@
+//! Projects on this machine: which files are read, and which never are.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use keela_types::{Project, ProjectError, check};
+
+/// A folder that goes away with the test.
+struct Place(PathBuf);
+
+impl Place {
+    fn new(name: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("keela-types-{name}-{}", std::process::id()));
+
+        let _ = fs::remove_dir_all(&root);
+
+        fs::create_dir_all(&root).unwrap();
+
+        Self(root)
+    }
+
+    fn write(&self, name: &str, text: &str) -> PathBuf {
+        let path = self.0.join(name);
+
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, text).unwrap();
+        path
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn errors(entry: &Path) -> Vec<String> {
+    let project = Project::open(entry).unwrap();
+
+    check(&project).iter().map(|problem| project.describe(problem)).collect()
+}
+
+#[test]
+fn a_project_is_the_folder_of_its_main_file() {
+    let place = Place::new("folder");
+    let main = place.write("setup/main.keela", "use team.names\n\nconst first = names.first\n");
+
+    place.write("setup/team/names.keela", "pub const first = second\nconst second = \"ada\"\n");
+
+    assert_eq!(errors(&main), [""; 0]);
+
+    // The other file has a folder of its own, where the path means nothing.
+    let other = place.write("setup/team/other.keela", "use team.names\n");
+
+    assert_eq!(
+        errors(&other),
+        ["other.keela:1:5: there is no file `team/names.keela` or `team.keela`. Paths start at \
+          the folder of `other.keela`, the file that began"]
+    );
+}
+
+#[test]
+fn mistakes_come_from_every_file_and_name_it() {
+    let place = Place::new("mistakes");
+    let main = place.write("main.keela", "use team.names\n\nconst first: Int = names.first\n");
+
+    place.write("team/names.keela", "pub const first = \"ada\"\nconst second: Int = \"bob\"\n");
+
+    assert_eq!(
+        errors(&main),
+        [
+            "main.keela:3:20: expected an Int, found a String. Read a number from it, as in \
+             `.int() else 0`",
+            "team/names.keela:2:21: expected an Int, found a String. Read a number from it, as in \
+             `.int() else 0`",
+        ]
+    );
+}
+
+#[test]
+fn a_file_that_cannot_be_the_main_one_says_why() {
+    let place = Place::new("main");
+
+    let missing = Project::open(&place.0.join("main.keela")).unwrap_err();
+
+    assert!(matches!(missing, ProjectError::Missing(_)), "{missing}");
+
+    for name in ["main.txt", "Main.keela", "my-setup.keela"] {
+        let wrong = Project::open(&place.write(name, "")).unwrap_err();
+
+        assert!(matches!(wrong, ProjectError::Name(_)), "{wrong}");
+    }
+
+    fs::create_dir(place.0.join("folder.keela")).unwrap();
+
+    let folder = Project::open(&place.0.join("folder.keela")).unwrap_err();
+
+    assert!(matches!(folder, ProjectError::Unreadable { .. }), "{folder}");
+}
+
+#[test]
+fn a_name_in_other_letters_is_another_file_everywhere() {
+    let place = Place::new("letters");
+    let main = place.write("main.keela", "use team.names\n");
+
+    // macOS and Windows would find it.
+    place.write("Team/Names.keela", "");
+
+    assert!(errors(&main)[0].contains("there is no file"), "{:?}", errors(&main));
+}
+
+#[test]
+fn an_import_that_cannot_be_read_is_an_error_at_its_line() {
+    let place = Place::new("unreadable");
+    let main = place.write("main.keela", "use team.folder\nuse team.bytes\nuse team.large\n");
+
+    fs::create_dir_all(place.0.join("team/folder.keela")).unwrap();
+    fs::write(place.0.join("team/bytes.keela"), [0xff, 0xfe]).unwrap();
+
+    // The limit falls into the middle of a character.
+    place.write("team/large.keela", &format!("#{}", "é".repeat(2 * 1024 * 1024 + 1)));
+
+    assert_eq!(
+        errors(&main),
+        [
+            "main.keela:1:5: `team/folder.keela` cannot be read: it is not a file. Rename what is \
+             there, or write the file",
+            "main.keela:2:5: `team/bytes.keela` cannot be read: it is not text. Save it as UTF-8",
+            "main.keela:3:5: `team/large.keela` cannot be read: it is larger than 4194304 bytes. \
+             Split it into smaller files",
+        ]
+    );
+}
+
+#[test]
+fn an_import_with_a_mistake_is_told_once() {
+    let place = Place::new("once");
+
+    let main = place.write(
+        "main.keela",
+        "use team.secret\nuse team.Secret\n\nconst a = secret\nconst b = secret + 1\n\
+         const c: Secret = Secret { a = 1 }\n",
+    );
+
+    place.write("team.keela", "const secret = 1\nrecord Secret { a: Int }\n");
+
+    let found = errors(&main);
+
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found.iter().all(|error| error.contains("is private to")), "{found:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_leads_nowhere_outside_of_the_project() {
+    let place = Place::new("links");
+    let main = place.write("project/main.keela", "use team.names\n");
+
+    place.write("outside/names.keela", "pub const first = \"ada\"\n");
+    std::os::unix::fs::symlink(place.0.join("outside"), place.0.join("project/team")).unwrap();
+
+    assert_eq!(
+        errors(&main),
+        [
+            "main.keela:1:5: `team/names.keela` cannot be read: a link leads out of the project. Put a \
+          copy of the file into the project"
+        ]
+    );
+
+    // Inside of the project it is fine.
+    fs::remove_file(place.0.join("project/team")).unwrap();
+    place.write("project/real/names.keela", "pub const first = \"ada\"\n");
+    std::os::unix::fs::symlink(place.0.join("project/real"), place.0.join("project/team")).unwrap();
+
+    assert_eq!(errors(&main), [""; 0]);
+}

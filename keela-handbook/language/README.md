@@ -6,14 +6,18 @@ example in it runs as a test: one that must fail shows the exact error.
 | Chapter | Covers | State |
 | --- | --- | --- |
 | [Source And Tokens](tokens.md) | Lines, names, numbers, strings, comments | Works |
-| [Declarations](declarations.md) | What a file holds: imports, constants, types, functions, blocks | Is read, not checked yet |
-| [Statements](statements.md) | What a function does, step by step | Is read, not checked yet |
-| [Expressions](expressions.md) | Values, operators, choices, repetition | Is read, not checked yet |
+| [Declarations](declarations.md) | What a file holds: imports, constants, types, functions, blocks | Is read and checked, except for the fields of blocks |
+| [Statements](statements.md) | What a function does, step by step | Is read and checked |
+| [Expressions](expressions.md) | Values, operators, choices, repetition | Is read and checked |
+| [Types](types.md) | What a value can be, failures, and what is refused | Works |
+| [Files And Projects](modules.md) | How files use each other | Works |
 
-Chapters on types, evaluation, permissions, and modules arrive with the parts of the compiler
-that make them true. Until then, an example here shows only how something is written.
+Nothing runs yet. Chapters on evaluation and permissions arrive with the parts of the compiler
+that make them true. The examples on declarations, statements, and expressions show how something is
+written, so they use names that they do not declare.
 
-The reasons behind the main choices are in [How Keela Is Written](../decisions/syntax.md).
+The reasons behind the main choices are in [How Keela Is Written](../decisions/syntax.md) and
+[How Keela Checks Types](../decisions/types.md).
 
 ## Reading The Grammar
 

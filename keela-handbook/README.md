@@ -16,3 +16,4 @@ reopen it.
 | --- | --- |
 | [Executables Through WebAssembly](decisions/executables.md) | Compile through WebAssembly, and pack native code with a prebuilt runtime |
 | [How Keela Is Written](decisions/syntax.md) | Fields with `=`, types with a colon, lines without semicolons, and one way to write each thing |
+| [How Keela Checks Types](decisions/types.md) | Types on functions and records, results that cannot get lost, and one meaning for each name |

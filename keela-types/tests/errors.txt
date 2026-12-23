@@ -1,0 +1,512 @@
+record List { a: Int }
+=>
+1:8: `List` is a type of the language. Choose another name
+---
+fn ok() {}
+fn main() { const some = 1 }
+=>
+1:4: `ok` makes a value of the language, so nothing else has this name. Choose another name
+2:19: `some` makes a value of the language, so nothing else has this name. Choose another name
+---
+const one = 1
+const one = 2
+=>
+2:7: `one` is taken already, on line 1. Choose another name
+---
+enum Empty {}
+=>
+1:6: `Empty` has no values, so nothing can be one. Add one, as in `{ low, high }`
+---
+record R { a: Int, a: Int }
+const r = R { a = 1, a = 2 }
+=>
+1:20: `R` has the field `a` already. Remove one of them
+2:22: `a` has a value already. Remove one of them
+---
+const a: Lsit<Int> = []
+const b: Boolean = true
+const c: List = []
+const d: Map<String> = {}
+const e: Int<String> = 1
+const f: Option = none
+const g: Result<Int, Int> = ok(1)
+const h: Whatever = 1
+=>
+1:10: there is no type `Lsit`. Did you mean `List`?
+2:10: there is no type `Boolean`. Write `Bool`
+3:10: `List` takes the type of its items. Write it as in `List<String>`
+4:10: `Map` takes the type of its keys and that of its values. Write it as in `Map<String, Int>`
+5:10: `Int` takes no other type. Write `Int`
+6:10: `Option` takes the type of what can be missing. Write it as in `Option<String>`
+7:10: `Result` takes the type of what it gives when it works. Write it as in `Result<String>`
+8:10: there is no type `Whatever`. Declare it with `record Whatever { ... }`, or bring it with `use`
+---
+allow everything { spend = 1 }
+agent { description = "x" }
+=>
+1:7: `allow` has no name. Write `allow { ... }`
+2:1: this agent has no name. Write it as in `agent reviewer { ... }`
+---
+fn main() -> Int { return 1 }
+=>
+1:14: nobody can use what `main` returns, and it says Int. Leave it out, or write `Result` when the program can fail
+---
+record R { a: Int }
+enum E { a }
+const wrong = R.a
+const other = E
+const f = E { a = 1 }
+fn m(e: E, r: R) {
+  match e { R.a => print("a"), _ => print("b") }
+  match r { none => print("a"), _ => print("b") }
+  match e { true => print("a"), _ => print("b") }
+  match 1.5 { 1 => print("a"), 1.50 => print("b"), 1.5 => print("c"), _ => print("d") }
+  match e { some(x) => print("a"), other(x) => print("b"), _ => print("c") }
+  match e { E.a or x => print("a") }
+}
+=>
+3:15: `R` is a type, and only a value of it has fields. Make one first, as in `R { ... }`
+4:15: `E` is a type and not a value. Take one of its values, as in `E.value`
+5:11: `E` is an enum, so it has no fields. Take one of its values, as in `E.value`
+7:13: `R` is not an enum, so it has no values. Take a record apart by its fields after `=>`
+8:13: this fits `none`, and the value is a R. Use a name to fit any value
+9:13: this fits a Bool, and the value is an E. Patterns for it look like `E.value`
+10:15: this fits an Int, and the value is a Decimal. Write its number with a dot, as in `1.0`
+10:52: nothing gets here, because the patterns before it fit all of this. Remove it, or move it up
+11:13: this fits an Option, and the value is an E. Patterns for it look like `E.value`
+11:36: no pattern is called `other`. Patterns with parentheses are `some(...)`, `ok(...)`, and `failed(...)`
+12:20: `x` would have no value when another pattern fits. Write `_`, or give each pattern its own arm
+---
+fn save() -> Result { return }
+fn m() {
+  match save() { ok(x) => print("a"), failed(_) => print("b") }
+  match save() { ok(_) => print("a") }
+  save() else print("no")
+  save() else 1
+  save() else { print("no") }
+  const x = [1].first() else error { return }
+  const y = failed("x") else 3
+  const z = none
+  const w = [].map(a => a)
+}
+=>
+3:21: there is no value here to name. Write `_`
+4:9: this does not cover `failed(_)`. Add `failed(_) => ...`, or `_ => ...` for everything else
+6:15: nothing is returned here, so nothing can take its place. Write statements between braces after `else`
+8:30: a missing value comes without an error. Remove the name: `else { ... }`
+10:9: nothing shows the whole type of `z`. Write it, as in `z: Option<String> = ...`
+11:20: nothing shows the whole type of `a`. Write it, as in `a: String = ...`
+---
+fn f(list: List<Int>, any: Any, e: Error, r: Result<Int>, o: Option<Int>, s: String) {
+  print("{e.text}")
+  print("{any.text}")
+  print("{o.text}")
+  print("{list.length}")
+  print("{list.size}")
+  print("{list.size()}")
+  print("{r.size()}")
+  print("{any.size()}")
+  print("{o?}")
+  print("{1?}")
+  print("{-s}")
+  print("{list + list}")
+  print("{o + 1}")
+  print("{r - 1}")
+  print("{true * 1}")
+}
+=>
+2:13: an Error has no field `text`. It has `message` and `place`
+3:15: an Any has no field `text`. Check what it is first, with `as`
+4:13: an Option<Int> has no field `text`. It can be missing. Say what to do then, with `else`
+5:16: a List<Int> has no field `length`. Call it with parentheses: `.length()`
+6:16: a List<Int> has no field `size`. Write `.length()`
+7:16: a List<Int> has no function `size`. Write `.length()`
+8:13: a Result<Int> has no function `size`. It can be a failure. Pass it on with `?` first
+9:15: an Any has no function `size`. Check what it is first, with `as`
+10:11: `?` passes a failure on, and this is an Option<Int>. Say what to do when it is missing, with `else`
+11:11: `?` passes a failure on, and this is an Int. Remove it
+12:12: only a number can have a sign, and this is a String. Remove the `-`
+13:11: this adds numbers, and here is a List<Int>. Put lists together with `.concat(...)`
+14:11: this adds numbers, and here is an Option<Int>. Say what to use when it is missing, with `else`
+15:11: this subtracts numbers, and here is a Result<Int>. Pass a failure on with `?`, or handle it with `else`
+16:11: this multiplies numbers, and here is a Bool. Use an Int or a Decimal
+---
+fn f(x1: Int, x2: Int = 1) -> Int { return x1 + x2 }
+fn g(x1: String) {}
+const list = ["a"]
+const a = f(1, 2, 3)
+const b = list.map(f)
+const c = list.map(g)
+const d = list.map(1)
+const e = list.filter(f)
+const h = list.map((a, b) => a)
+const i = list.fold(0)
+const j = list.fold([], (sum, x) => sum)
+const k = list.map()
+const l = [1].join(",")
+const m = [f].contains(f)
+const n = list.map(x => { print(x) })
+const o = list.map(x => { if x == "a" { return 1 }
+  return "b"
+})
+const p = print(1, 2)
+const q = ok()
+const r = "a"()
+const s = "a".length(1)
+const t = f
+const u = print
+const v = list.filter(x => 1)
+=>
+4:11: `f` takes 1 to 2 values, and this gives 3. Write it as in `f(1, 1)`
+5:20: this function takes (Int, Int), and gets (String). Write a small one around it, as in `item => ...`
+6:20: this function returns nothing, and a value is expected. Use a `for` loop
+7:20: expected a function, found an Int. Write one, as in `item => ...`
+8:23: this function takes (Int, Int), and gets (String). Write a small one around it, as in `item => ...`
+9:20: this gets 1 value, and names 2. Write `item => ...`
+10:11: `fold` takes 2 values, and this gives 1. Write it as in `.fold(0, (sum, item) => sum + item)`
+11:21: nothing shows the whole type of this start. Give it a name with its type first, as in `const start: List<Int> = []`
+12:11: `map` takes 1 value, and this gives 0. Write it as in `.map(item => ...)`
+13:15: `join` puts strings together, and this list holds Int. Turn the items into strings first, as in `.map(item => "{item}")`
+14:15: two values cannot be compared as a function. Look for something in them, with `.any(...)`
+15:36: this can end here without returning a value. Add a `return`, or use a `for` loop when there is none
+17:10: this returns a String, and an earlier line Int. Return the same type everywhere
+19:11: `print` takes 1 value, and this gives 2. Give it exactly one
+20:11: `ok` takes 1 value, and this gives 0. A function that returns only `Result` ends with `return`, or without one
+21:11: only functions can be called, and this is a String. Remove the parentheses
+22:11: `.length` takes no values, and this gives 1. Write `.length()`
+24:11: `print` is a function of the language, and has to be called here. Write `print(...)`
+25:28: expected a Bool, found an Int. Compare it with something, as in `... == ...`
+---
+fn f(r: Result<Int>, a: Any) -> Int {
+  if r == ok(1) { return 1 }
+  if a == a { return 1 }
+  if some(1) == 1 { return 1 }
+  const x = 1 with { a = 2 }
+  const y = a as Agent
+  f(r, a) == 1
+  f
+  continue
+  _ = print("fine")
+  while true { }
+}
+fn g(r: Result<Int>) -> Int {
+  while true { break }
+}
+=>
+2:6: two values cannot be compared as Result<Int>. Take the value out first, with `?` or `else`
+3:6: two values cannot be compared as Any. Check what they are first, with `as`
+4:17: this is an Int, and it is compared with an Option<Int>. Write it as `some(...)`
+5:13: `with` changes fields, and an Int has none. Use it with a record or an agent
+6:9: `y` can hold a failure, and nothing looks at it. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+6:18: an Agent cannot be read from data. Ask for strings, numbers, enums, and records of them
+7:3: this value is not used. One `=` gives a variable a new value
+8:3: this value is not used. Call it with parentheses
+9:3: `continue` stands only in a loop. Leave a function with `return`
+13:6: `r` can hold a failure, and nothing looks at it. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+15:1: `g` can end here without returning its Int. Add a `return`
+---
+fn f() -> Int {
+  parallel for a in [1] { return 1 }
+  parallel for a in [1] { break }
+  for a in { "a" = 1 } { print("a") }
+  for a in "abc" { print("a") }
+  for a in 5 { print("a") }
+  for a in true { print("a") }
+  return
+}
+=>
+2:27: `return` cannot leave a `parallel for`, whose other rounds still run. End the round with a value, and return after the loop
+3:27: `break` cannot leave a `parallel for`, whose other rounds still run. Leave out `parallel`, or end this round with `continue`
+4:12: `for` goes through a list, and this is a Map<String, Int>. Go through its `.keys()` or its `.values()`
+5:12: `for` goes through a list, and this is a String. Go through its `.lines()` or its `.split(...)`
+6:12: `for` goes through a list, and this is an Int. Write a range, as in `for number in 1 to 3`
+7:12: `for` goes through a list, and this is a Bool. Put it in a list, as in `[...]`
+8:3: this function returns a value: Int. Write it after `return`
+---
+fn f(items: List<Any>) {}
+fn save() -> Result { return }
+fn m() {
+  f([1, "a", save()])
+  const a = if true { 1 } else { print("x") }
+  const b = match true { true => { const d = 1 }, false => 2 }
+  const c = { "a" = 1, "b" = "c" }
+  const list = [save()]
+}
+=>
+4:14: expected an Any, found a Result. Pass a failure on with `?`, or handle it with `else`
+5:34: this returns nothing, and a value is expected. End these braces with a value
+6:48: a value is expected from these statements, and the last line gives none. End them with the value, or leave with `return`
+7:30: this is a String, and the first value of this map is an Int. Give all of them one type
+8:9: `list` can hold a failure, and nothing looks at it. Go through it with `for`, and look at each one
+---
+use nothing
+const x = nothing.value
+=>
+1:5: there is no file `nothing.keela`. Paths start at the folder of `main.keela`, the file that began
+---
+record Pair { a: Int, b: Int }
+fn swap(pair: Pair) -> Pair { return pair with { a = pair.b, c = 1, codex { } } }
+const big = -9223372036854775808
+const small = -9223372036854775809
+=>
+2:62: a Pair has no field `c`. It has `a` and `b`
+2:69: a record has no blocks, and `codex` begins one. Write `codex = ...`
+4:15: an Int goes from -9223372036854775808 to 9223372036854775807. Write a smaller number, or a Decimal with a dot
+---
+record Pair { a: Int }
+const pair: Pair<Int> = Pair { a = 1 }
+const sum = Pair { a = 1 } + 1
+const half: Int = 1.5
+const list: List<Int> = 1
+const maybe: Option<Int> = [1].first() else none
+const a: Agent = skill "x" { }
+fn f(e: Error, x: Any) { const y: Int = x }
+=>
+2:13: `Pair` takes no other type. Write `Pair`
+3:13: this adds numbers, and here is a Pair. Use an Int or a Decimal
+4:19: expected an Int, found a Decimal. Write a whole number, or leave out its fraction with `.round()`
+5:25: expected a List<Int>, found an Int. Put it in a list: `[...]`
+6:45: without a value this is `none` already. Remove the `else none`
+7:18: expected an Agent, found a Skill. Change one of the two
+8:41: expected an Int, found an Any. Check it with `as Int`, and handle what does not fit with `?` or `else`
+---
+fn f(e: Error, x: Any, list: List<Result<Int>>) {
+  const y: Int = x
+  if e == e { print("a") }
+  for r in list { print("a") }
+  list.first()
+  x.name
+  (f)
+  match list { _ => 1 }
+}
+=>
+2:18: expected an Int, found an Any. Check it with `as Int`, and handle what does not fit with `?` or `else`
+3:6: two values cannot be compared as Error. Compare their `message`
+4:7: `r` can hold a failure, and nothing looks at it. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+5:3: this can fail, and nothing looks at the failure. Say what to do when it is missing with `else`, then look at the failure
+6:5: an Any has no field `name`. Check what it is first, with `as`
+7:4: this value is not used. Call it with parentheses
+8:21: this value is not used. Give it a name, return it, or remove it
+---
+const a: List<Int> = [].concat(["a"])
+const b: Int = {}.set("a", "x").get("a") else 1
+const c: List<Int> = [[], ["a"]].first() else []
+const d: List<Int> = [[]].first() else 5
+const e = [[], [1]]
+const f = { "a" = [], "b" = [1] }
+const g = [].concat([1])
+const h = {}.set("a", 1)
+const i: List<Int> = [[]].first() else { 5 }
+const j = [].add(1).add("a")
+const k: Any = [j]
+const l: String = [].contains(1)
+=>
+1:22: expected a List<Int>, found a List<String>. Change one of the two
+2:16: expected an Int, found a String. Read a number from it, as in `.int() else 0`
+2:47: expected a String, found an Int. Put it into a string, as in `"{...}"`
+3:22: expected a List<Int>, found a List<String>. Change one of the two
+4:40: expected a List<_>, found an Int. Put it in a list: `[...]`
+9:42: expected a List<Int>, found an Int. Put it in a list: `[...]`
+10:25: expected an Int, found a String. Read a number from it, as in `.int() else 0`
+12:19: expected a String, found a Bool. Put it into a string, as in `"{...}"`
+---
+fn save() -> Result { return }
+fn read() -> Result<Int> { return ok(1) }
+fn nested() -> Result<Result<Int>> { return ok(ok(1)) }
+record Box { r: Result<Int> }
+const top = read()
+fn drop(r: Result) {}
+fn m() {
+  [save()].first() else { print("none") }
+  nested() else { print("no") }
+  var last = save()
+  last?
+  last = save()
+}
+fn n() {
+  drop(save())
+  const all = ["a"].map(x => read())
+  [read()].map(r => 1)
+  for r in all { print("x") }
+}
+=>
+4:17: a record holds no failure, and `r` could be one. Handle it first, and keep what came out of it, such as an Option or a message
+5:7: `top` can hold a failure, and it belongs to no function. Handle the failure here with `else`, or do this in a function
+6:9: `r` can hold a failure, and nothing looks at it. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+8:3: this can fail, and nothing looks at the failure. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+9:3: this can fail, and nothing looks at the failure. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+10:7: `last` can hold a failure, and nothing looks at it. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+11:7: `m` does not say that it can fail. Let it return `Result`, or handle the failure with `else`
+17:16: `r` can hold a failure, and nothing looks at it. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+18:7: `r` can hold a failure, and nothing looks at it. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+---
+fn save() -> Result<Int> { return ok(1) }
+fn main() {
+  var last = save()
+  var tries = 0
+  while tries < 3 {
+    match last { ok(_) => { break }, failed(_) => print("again") }
+    last = save()
+    tries = tries + 1
+  }
+}
+=>
+
+---
+fn save(t: Int) -> Result { return }
+fn m() -> Result {
+  parallel for t in [1] { save(t)? }
+  parallel for t in [1] { save(t) else { print("no") } }
+}
+=>
+3:34: `?` cannot leave a `parallel for`, whose other rounds still run. Handle the failure with `else`, or end the round with it and look at the list after
+---
+fn f(a: Int = g()) -> Int { return a }
+fn g() -> Int { return f() }
+=>
+1:4: a default of `f` needs itself to get a value, through `g`. Give one of them a value of its own
+---
+fn f(a: Int = f()) -> Int { return a }
+=>
+1:4: a default of `f` needs itself to get a value. Give one of them a value of its own
+---
+fn f(a: Int = g()) -> Int { return a }
+fn g() -> Int { return f(1) }
+record R { a: Int = 1, other: List<R> = [R { a = 2, other = [] }] }
+=>
+
+---
+record R { a: Int = b.a }
+const b = R {}
+=>
+2:7: `b` needs itself to get a value, through `R`. Give one of them a value of its own
+---
+fn a(n: Int) -> Int { return a(n) + b() }
+fn b() -> Int { return c }
+const c = a(1)
+=>
+3:7: `c` needs itself to get a value, through `a` and `b`. Give one of them a value of its own
+---
+enum E { a, b }
+fn f(e: E) -> Int { return match e { E.a => 1, E.typo => 2, E.b => 3 } }
+=>
+2:50: `E` has no value `typo`. It has `a` and `b`
+---
+const a = Int.parse("5")
+const b = String
+const c = Error { message = "x" }
+const d = List
+const e = Agent { description = "x" }
+fn f(x: Int) { match x { Int.a => print("a"), _ => print("b") } }
+=>
+1:11: `Int` is a type of the language and not a value. Read one from a string with `.int()`
+2:11: `String` is a type of the language and not a value. Put a value into a string, as in `"{...}"`
+3:11: `Error` is a type of the language and not a value. Make a failure with `failed("...")`
+4:11: `List` is a type of the language and not a value. Write one, as in `[1, 2]`
+5:11: `Agent` is a type of the language and not a value. Write one, as in `agent { ... }`
+6:26: `Int` is a type of the language and not a value. Read one from a string with `.int()`
+---
+fn main() { return 1 }
+=>
+1:20: `main` does not say that it returns something. Remove the value, or show it with `print(...)`
+---
+const a: Option<Int> = [1].first() else none
+const b = missing(1)
+const c: Int = none
+fn f(x: Any, s: String, n: Int) -> Int {
+  const y: Int = x
+  const z = s as Int else 0
+  const w = n * 0.5
+  match n { 1.0 => print("a"), _ => print("b") }
+  match s { 1 => print("a"), _ => print("b") }
+  return s * 2
+}
+record User { a: Int }
+const u: Int = User { a = 1 }
+=>
+1:41: without a value this is `none` already. Remove the `else none`
+2:11: there is no `missing` here. Write it, as in `fn missing(...) { ... }`, or bring it with `use`
+3:16: expected an Int, found an Option<_>. Write a value, because this one is always there
+5:18: expected an Int, found an Any. Check it with `as Int`, and handle what does not fit with `?` or `else`
+6:13: `as` finds out what an Any is, and this is a String. Remove the `as`
+7:13: this multiplies an Int and a Decimal. Turn the Int into a Decimal with `.decimal()`
+8:13: this fits a Decimal, and the value is an Int. Write a whole number, as in `1`
+9:13: this fits an Int, and the value is a String. Write a string, as in `"..."`
+10:10: this multiplies numbers, and here is a String. Read a number from it with `.int()` or `.decimal()`
+13:16: expected an Int, found a User. Change one of the two
+---
+fn save() -> Result { return }
+fn m() {
+  const list = [save()]
+  const map = { "a" = save() }
+}
+fn n(text: String) {
+  const style = [text].first()
+  const x = [1].fold(0, item => item)
+  const y = [1].fold(0, 5)
+  const z = agent "a" { instructions = style else "x" }
+}
+=>
+3:9: `list` can hold a failure, and nothing looks at it. Go through it with `for`, and look at each one
+4:9: `map` can hold a failure, and nothing looks at it. Go through its `.values()` with `for`, and look at each one
+8:25: this gets 2 values, and names 1. Write `(sum, item) => ...`
+9:25: expected a function, found an Int. Write one, as in `(sum, item) => ...`
+---
+fn f() -> Int { return (none else { return 1 }) + "a" }
+fn g(name: String, count: Int, on: Bool, l: List<Int>, m: Map<String, Int>, o: Option<Int>, d: Decimal, a: Any) {}
+const x = g()
+=>
+1:51: this adds numbers, and here is a String. Put strings together in one, as in `"{first}{second}"`
+3:11: `g` takes 8 values, and this gives 0. Write it as in `g("...", 1, true, [...], { ... }, some(...), 1.0, ...)`
+---
+const aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 1
+=>
+1:7: a name has at most 100 letters, and this one has 116. Choose a shorter one
+---
+fn save(x: Int) -> Result<Int> { return if x == 1 { failed("no") } else { ok(x) } }
+fn keep(old: Result<Int>, new: Result<Int>) -> Result<Int> { return ok((old else 0) + (new else 0)) }
+fn main() {
+  var all: List<Result<Int>> = []
+  for x in [1, 2] { all = all.add(save(x)) }
+  var last = save(1)
+  for x in [1, 2] { last = keep(last, save(x)) }
+  var tries = save(1)
+  while (tries else 0) == 0 { tries = save(2) }
+}
+=>
+4:7: `all` can hold a failure, and nothing looks at it. Go through it with `for`, and look at each one
+6:7: `last` can hold a failure, and nothing looks at it. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+---
+fn m(l: List<Int>) -> String {
+  const xs = for i in l { some(if i > 1 { continue } else { continue }) }
+  const more = xs.add(some(1))
+  const text: String = (more.first() else none) else "a"
+  return text
+}
+=>
+2:9: nothing shows the whole type of `xs`. Write it, as in `xs: List<Option<String>> = ...`
+---
+fn save() -> Result { return }
+fn f(l: List<Int>) -> Option<Any> { return l.first() }
+fn g(l: List<Int>) -> List<Any> { return l }
+fn h(l: List<Int>) -> Option<Any> { return 1 }
+fn main() { return save() }
+=>
+2:44: expected an Option<Any>, found an Option<Int>. Change one of the two
+3:42: expected a List<Any>, found a List<Int>. Change one of the two
+4:44: expected an Option<Any>, found an Int. Write it as `some(...)`
+5:20: `main` does not say that it returns something. Leave out `return`. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
+---
+fn f(r: Result<String>) -> Agent {
+  return agent "a" { helpers = [agent "b" { description = r else "x" }] }
+}
+fn g(r: Result<String>, a: Agent) -> Agent { return a with { hook "b" { description = r else "x" } } }
+fn h(r: Result<Int>, s: Result<Int>, t: Result<Int>) {
+  const a = nope.map(x => r else 0)
+  const b = nope with { a = s else 0 }
+  const c = [1].map((x, y) => t else 0)
+}
+=>
+6:13: there is no `nope` here. Give it a value with `const nope = ...`, or bring it with `use`
+7:13: there is no `nope` here. Give it a value with `const nope = ...`, or bring it with `use`
+8:21: this gets 1 value, and names 2. Write `item => ...`

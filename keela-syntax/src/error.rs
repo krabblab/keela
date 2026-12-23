@@ -18,15 +18,15 @@ impl Span {
     }
 }
 
-/// Something that is not Keela, with its place and the way to fix it.
+/// A mistake in a source file, with its place and the way to fix it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SyntaxError {
+pub struct Diagnostic {
     pub span: Span,
     pub message: String,
     pub help: Option<String>,
 }
 
-impl SyntaxError {
+impl Diagnostic {
     pub fn new(span: Span, message: impl Into<String>) -> Self {
         Self { span, message: message.into(), help: None }
     }

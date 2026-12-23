@@ -9,8 +9,8 @@ mod source;
 mod token;
 pub mod tree;
 
-pub use error::{Span, SyntaxError};
-pub use lexer::{Lexed, lex};
+pub use error::{Diagnostic, Span};
+pub use lexer::{Lexed, MAX_ERRORS, lex};
 pub use parser::{MAX_DEPTH, MAX_HEIGHT, Parsed, parse};
 pub use source::{MAX_SOURCE_BYTES, Position, Source, SourceError};
 pub use token::{Keyword, Symbol, Token, TokenKind};

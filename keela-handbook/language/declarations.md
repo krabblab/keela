@@ -30,15 +30,16 @@ print("Hello")
 ## Imports
 
 An import names a file or something in it, by its path from the folder of the project. A dot
-stands for each folder.
+stands for each folder. [Files And Projects](modules.md) has the rules.
 
 ```ebnf
-import = "use" name { "." name }
+import = "use" name { "." name } [ "." type-name ]
 ```
 
 ```keela
 use team.reviewer
 use team.prompts.review_style
+use team.results.Report
 ```
 
 ```keela fails

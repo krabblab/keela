@@ -71,7 +71,7 @@ const reviewers = 2 // At least.
 ## Names
 
 A type starts with a capital letter, and everything else with a small one. This is a rule and
-not a habit, because it shows where a type stands.
+not a habit, because it shows where a type stands. A name has at most 100 letters.
 
 ```ebnf
 name = small { small | capital | digit | "_" }
