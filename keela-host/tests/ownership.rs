@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use keela_host::{Able, Made, Owned, Ownership, OwnershipError, Part};
 use keela_target::{Ability, AbilityKind, Format};
@@ -265,7 +265,7 @@ fn a_link_to_a_folder_has_the_same_record_and_an_open_folder_none() {
     folder.open().unwrap().remember(all(), made(), able()).unwrap();
     symlink("project", folder.0.join("link")).unwrap();
 
-    let open = |root: &Path| Ownership::open_in(&state, root);
+    let open = |root: &std::path::Path| Ownership::open_in(&state, root);
 
     assert_eq!(open(&folder.0.join("link")).unwrap().owned(), all());
 
