@@ -34,12 +34,16 @@ else
     pasted=(sh -c "sh < '$root/install.sh'")
 fi
 
-# Runs the installer where it has to refuse, and nothing may change.
+# Runs the installer where it has to refuse for this reason, and nothing may change.
 refuses() {
-    local status=0
+    local status=0 said
 
-    "${install[@]}" || status=$?
-    [[ "$status" == 2 ]] || { printf '[ERROR] It ended with %s, not 2.\n' "$status" >&2; exit 1; }
+    said=$("${install[@]}" 2>&1) || status=$?
+
+    if [[ "$status" != 2 || "$said" != *"$1"* ]]; then
+        printf '[ERROR] It ended with %s instead of a refusal: %s\n' "$status" "$said" >&2
+        exit 1
+    fi
 }
 
 # A file that changed on its way.
@@ -53,7 +57,7 @@ changed="$work/changed"
 [[ -z "$suffix" ]] || changed="/$(cygpath -m "$changed")"
 
 export KEELA_RELEASE_BASE="file://$changed"
-refuses
+refuses 'is not the file that was released'
 [[ ! -e "$work/keela" ]]
 
 export KEELA_RELEASE_BASE="file://$release"
@@ -61,7 +65,7 @@ export KEELA_RELEASE_BASE="file://$release"
 # Another program with the same name.
 mkdir -p "$work/keela/bin"
 cp "$(command -v "whoami$suffix")" "$work/keela/bin/keela$suffix"
-refuses
+refuses 'does not answer as Keela'
 cmp "$(command -v "whoami$suffix")" "$work/keela/bin/keela$suffix"
 rm -r "$work/keela"
 
