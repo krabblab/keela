@@ -1,0 +1,1165 @@
+//! Works out what has to change so that a target has a setup, and changes nothing.
+//!
+//! Everything is done in memory first, so what is shown is what will be written.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{self, ErrorKind, Read};
+use std::path::Path;
+
+use cap_std::ambient_authority;
+use cap_std::fs::Dir;
+use keela_target::{Ability, Format, Output, Part as TextPart, Value, is_name};
+
+use crate::ownership::{Able, Made, Owned, Ownership, Part};
+use crate::shared::{self, Edited};
+
+/// Larger than any file of an agent, and small enough to work on in memory.
+const MOST_BYTES: u64 = 16_000_000;
+
+/// What one target needs for a setup.
+#[derive(Debug, Clone)]
+pub struct Wanted {
+    pub target: String,
+    /// The proposal has to be one that the description of its target allows.
+    pub outputs: Vec<Output>,
+    pub abilities: Vec<Ability>,
+}
+
+/// A setup that is about to go into a folder.
+pub struct Request<'a> {
+    pub root: &'a Path,
+    /// The file of the setup.
+    pub source: &'a str,
+    /// The name between the marks of a section.
+    pub section: &'a str,
+    pub wanted: &'a [Wanted],
+    /// Only this target changes. Without it, a target that the setup no longer names loses its parts.
+    pub only: Option<&'a str>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Action {
+    Add,
+    Change,
+    Remove,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    pub action: Action,
+    pub target: String,
+    pub part: Part,
+    /// The names of the secrets that it receives.
+    pub secrets: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AbilityChange {
+    pub action: Action,
+    pub target: String,
+    pub ability: Ability,
+    /// What it did until now.
+    pub before: Option<String>,
+}
+
+/// Something about one file that people have to know.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Note {
+    pub path: String,
+    pub why: String,
+}
+
+/// A file as it is, and as it has to be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileChange {
+    pub path: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+    pub is_executable: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct Plan {
+    pub changes: Vec<Change>,
+    pub abilities: Vec<AbilityChange>,
+    /// How many parts are there already as they have to be.
+    pub unchanged: usize,
+    /// What stays although one could think that it goes.
+    pub notes: Vec<Note>,
+    /// What has to be settled first. With one of these, nothing may be changed.
+    pub conflicts: Vec<Note>,
+    /// The secrets that have no value here. Until each has one, `files` is not what somebody needs.
+    pub missing: BTreeSet<String>,
+    /// Every file with a change, in the order of their paths.
+    pub files: Vec<FileChange>,
+    /// What Keela owns once all of this is done. It can be different although no file is, so it has to be
+    /// written down in any case.
+    pub owned: Vec<Owned>,
+    pub made: BTreeSet<Made>,
+    pub able: Vec<Able>,
+}
+
+/// Compares what a setup needs with what is there. `value_of` gives the value of a secret, when
+/// there is one.
+///
+/// # Errors
+///
+/// Fails when the folder cannot be opened. What is wrong with one file is a conflict in the plan.
+pub fn plan(
+    request: &Request<'_>,
+    ownership: &Ownership,
+    value_of: impl Fn(&str) -> Option<String>,
+) -> io::Result<Plan> {
+    let is_mine = |target: &str, source: &str| {
+        source == request.source && request.only.is_none_or(|only| only == target)
+    };
+
+    let mut planner = Planner {
+        folder: Dir::open_ambient_dir(request.root, ambient_authority())?,
+        source: request.source,
+        section: request.section,
+        is_only: request.only.is_some(),
+        salt: ownership.salt(),
+        secrets: BTreeMap::new(),
+        shared: Vec::new(),
+        plan: Plan { made: ownership.made().clone(), ..Plan::default() },
+    };
+
+    for output in request.wanted.iter().flat_map(|wanted| &wanted.outputs) {
+        planner.fill(output, &value_of);
+    }
+
+    let (mine, others) = planner.sides_of(ownership.owned(), request);
+
+    planner.plan.owned.clone_from(&others);
+
+    let mut paths: BTreeMap<&str, Sides<'_>> = BTreeMap::new();
+
+    for owned in &mine {
+        paths.entry(owned.part.path()).or_default().mine.push(owned);
+    }
+
+    for wanted in request.wanted {
+        for output in &wanted.outputs {
+            paths.entry(output.path()).or_default().wanted.push((&wanted.target, output));
+        }
+    }
+
+    let gone: Vec<_> =
+        paths.iter().filter(|(_, sides)| sides.wanted.is_empty()).map(|(path, _)| *path).collect();
+
+    for (path, Sides { mine, wanted }) in paths {
+        let is_moved = |old: &&&str| !wanted.is_empty() && is_one_place(old, path);
+
+        let compared = match gone.iter().find(is_moved) {
+            Some(old) => Err(format!(
+                "Keela wrote {old} for this setup, and both cannot be there. Take the target `{}` out of \
+                 the setup, apply that, and then add it again",
+                wanted[0].0
+            )),
+
+            None => planner.compare(path, &mine, &wanted, &others),
+        };
+
+        if let Err(why) = compared {
+            // Nothing happens to a file with something in the way.
+            planner.plan.changes.retain(|change| change.part.path() != path);
+            planner.plan.conflicts.push(Note { path: path.to_owned(), why });
+        }
+    }
+
+    planner.share(&mine);
+    planner.compare_abilities(request.wanted, ownership.able(), is_mine);
+
+    let mut plan = planner.plan;
+
+    if plan.conflicts.is_empty() && !Ownership::is_possible(&plan.owned, &plan.made, &plan.able) {
+        plan.conflicts.push(Note {
+            path: request.source.to_owned(),
+            why: "two targets or two setups need the same place in different ways".to_owned(),
+        });
+    }
+
+    Ok(plan)
+}
+
+/// Both sides of one file.
+#[derive(Default)]
+struct Sides<'a> {
+    /// What this setup has there already.
+    mine: Vec<&'a Owned>,
+    /// What it needs there, with the target of each.
+    wanted: Vec<(&'a str, &'a Output)>,
+}
+
+struct Planner<'a> {
+    folder: Dir,
+    source: &'a str,
+    section: &'a str,
+    /// Whether the other targets of the setup are left alone.
+    is_only: bool,
+    salt: &'a str,
+    /// The values of the secrets that somebody needs. One without a value has none here.
+    secrets: BTreeMap<String, Option<String>>,
+    /// The targets that need a part which another one of the setup has.
+    shared: Vec<(&'a Output, &'a str)>,
+    plan: Plan,
+}
+
+/// A file while it is worked on.
+struct Working<'p> {
+    path: &'p str,
+    text: Option<String>,
+    is_executable: bool,
+    made: BTreeSet<Vec<String>>,
+}
+
+/// An item that is not there yet.
+struct NewItem<'w> {
+    action: Action,
+    target: &'w str,
+    output: &'w Output,
+    part: Part,
+    print: String,
+}
+
+/// A place that something is in, or will be.
+struct Need<'k> {
+    /// A text has no format.
+    format: Option<Format>,
+    key: &'k [String],
+    is_item: bool,
+}
+
+impl<'w> Planner<'w> {
+    /// What this plan is about, and everything else. A part that another target still needs is only
+    /// about this one while this one needs it as it is.
+    fn sides_of(&self, all: &[Owned], request: &Request<'_>) -> (Vec<Owned>, Vec<Owned>) {
+        let (mut mine, mut others) = (Vec::new(), Vec::new());
+
+        for one in all {
+            let mut one = one.clone();
+
+            let Some(only) = request.only.filter(|_| one.source == request.source) else {
+                if one.source == request.source { &mut mine } else { &mut others }.push(one);
+
+                continue;
+            };
+
+            let mut wanted = request.wanted.iter().flat_map(|wanted| &wanted.outputs);
+            let is_wanted =
+                wanted.any(|output| self.is_same(&one, output) && self.can_share(output));
+
+            // Whoever has it, this target needs it, so it has to be there and right.
+            if is_wanted {
+                mine.push(one);
+            } else if one.target != only {
+                one.shared_with.remove(only);
+                others.push(one);
+            } else if let Some(next) = one.shared_with.pop_first() {
+                one.target = next;
+                others.push(one);
+            } else {
+                mine.push(one);
+            }
+        }
+
+        (mine, others)
+    }
+
+    /// Whether a file has the rights that this needs. They are not in the checksum of a file, and
+    /// changing them would change them for everybody.
+    fn can_share(&self, output: &Output) -> bool {
+        match output {
+            Output::File { path, is_executable, .. } if cfg!(unix) => {
+                let found = self.read(path).ok().flatten();
+
+                found.is_none_or(|(_, found)| found == *is_executable)
+            }
+
+            _ => true,
+        }
+    }
+
+    /// Writes down who else needs a part. When only one target changes, the others keep theirs.
+    fn share(&mut self, mine: &[Owned]) {
+        let mut owned = std::mem::take(&mut self.plan.owned);
+
+        for one in owned.iter_mut().filter(|one| one.source == self.source) {
+            let old = mine.iter().find(|old| {
+                self.is_only && old.part == one.part && !old.prints.is_disjoint(&one.prints)
+            });
+
+            if let Some(old) = old {
+                let now = std::mem::replace(&mut one.target, old.target.clone());
+
+                one.shared_with.extend(old.shared_with.iter().cloned().chain([now]));
+            }
+
+            let now = self.shared.iter().filter(|(output, _)| self.is_same(one, output));
+            let now: Vec<_> = now.map(|(_, target)| (*target).to_owned()).collect();
+
+            one.shared_with.extend(now);
+            one.shared_with.remove(&one.target);
+        }
+
+        self.plan.owned = owned;
+    }
+
+    fn fill(&mut self, output: &Output, value_of: &impl Fn(&str) -> Option<String>) {
+        for name in secrets_of(output) {
+            if self.secrets.contains_key(&name) {
+                continue;
+            }
+
+            let value = value_of(&name).filter(|value| !value.is_empty());
+
+            if value.is_none() {
+                self.plan.missing.insert(name.clone());
+            }
+
+            self.secrets.insert(name, value);
+        }
+    }
+
+    /// Everything about one file. An error is why nothing can be done with it.
+    ///
+    /// What is old goes away first, then what Keela made around it, and only then comes what is new. So
+    /// nothing that Keela wrote itself is ever in the way.
+    fn compare(
+        &mut self,
+        path: &str,
+        mine: &[&Owned],
+        wanted: &[(&'w str, &'w Output)],
+        others: &[Owned],
+    ) -> Result<(), String> {
+        let others: Vec<_> = others.iter().filter(|other| other.part.path() == path).collect();
+
+        let (text, is_executable) = match self.read(path)? {
+            Some((text, is_executable)) => (Some(text), is_executable),
+            None => (None, false),
+        };
+
+        let wanted = self.settle(path, wanted, &others)?;
+
+        let before = text.clone();
+        let was_executable = is_executable;
+        let listed = self.plan.changes.len();
+
+        // Without the file, nothing that was made in it is there.
+        let made = self.plan.made.iter().filter(|made| made.path == path && text.is_some());
+        let made = made.map(|made| made.key.clone()).collect();
+        let mut file = Working { path, text, is_executable, made };
+
+        let (items, rest): (Vec<_>, Vec<_>) =
+            mine.iter().copied().partition(|owned| matches!(owned.part, Part::Item { .. }));
+
+        let (kept, mut gone): (Vec<_>, Vec<_>) = rest
+            .into_iter()
+            .partition(|owned| wanted.iter().any(|(_, output)| self.is_for(&owned.part, output)));
+
+        // First, because an item of Keela's own entry is not one that somebody else put there.
+        for owned in &gone {
+            if self.remove(&mut file, owned)? {
+                self.change(Action::Remove, &owned.target, &owned.part, BTreeSet::new());
+            }
+        }
+
+        let (mut new, old) = self.compare_items(&file, items, &wanted)?;
+
+        for owned in &old {
+            if !self.remove(&mut file, owned)? {
+                continue;
+            }
+
+            // One that takes its place is a change for people, and not two.
+            let next = new.iter_mut().find(|new| {
+                new.action == Action::Add && new.part == owned.part && new.target == owned.target
+            });
+
+            match next {
+                Some(next) => next.action = Action::Change,
+                None => self.change(Action::Remove, &owned.target, &owned.part, BTreeSet::new()),
+            }
+        }
+
+        gone.extend(old);
+
+        let coming: Vec<_> = wanted.iter().map(|(_, output)| self.part_of(output)).collect();
+        let staying = self.plan.owned.iter().filter(|owned| owned.part.path() == path);
+        let staying: Vec<_> =
+            staying.chain(kept.iter().copied()).map(|one| one.part.clone()).collect();
+        let was_there: Vec<_> = mine.iter().chain(&others).map(|owned| &owned.part).collect();
+
+        clean(&mut file, &was_there, staying.iter().chain(&coming))?;
+
+        for item in new {
+            self.add_item(&mut file, item)?;
+        }
+
+        for (target, output) in &wanted {
+            let old = kept.iter().find(|owned| self.is_for(&owned.part, output)).copied();
+
+            match output {
+                Output::File { text, is_executable, .. } => {
+                    self.whole(&mut file, target, text, *is_executable, old)?;
+                }
+
+                Output::Section { text, .. } => self.part_of_text(&mut file, target, text, old)?,
+                Output::Entry { .. } => self.entry(&mut file, target, output, old)?,
+
+                Output::Item { .. } => {}
+            }
+        }
+
+        // Something of somebody else can be where a part of Keela was about to go.
+        let owned = self.plan.owned.iter().map(|owned| &owned.part);
+        let owned: Vec<_> = owned.filter(|part| part.path() == path).collect();
+
+        let now: Vec<_> = owned.iter().copied().chain(&coming).collect();
+        let known = if now.is_empty() { &was_there } else { &now };
+
+        clean(&mut file, known, owned.iter().copied())?;
+
+        self.plan.made.retain(|made| made.path != path);
+
+        let made = file.made.into_iter().map(|key| Made { path: path.to_owned(), key });
+
+        self.plan.made.extend(made);
+
+        if file.text != before || (file.text.is_some() && file.is_executable != was_executable) {
+            // Somebody took the part away, and only what Keela made around it is left to go.
+            if let Some(owned) = gone.first().filter(|_| self.plan.changes.len() == listed) {
+                self.change(Action::Remove, &owned.target, &owned.part, BTreeSet::new());
+            }
+
+            self.plan.files.push(FileChange {
+                path: path.to_owned(),
+                before,
+                after: file.text,
+                is_executable: file.is_executable,
+            });
+        }
+
+        Ok(())
+    }
+
+    /// Leaves each part with one target, and finds what cannot be there together.
+    fn settle(
+        &mut self,
+        path: &str,
+        wanted: &[(&'w str, &'w Output)],
+        others: &[&Owned],
+    ) -> Result<Vec<(&'w str, &'w Output)>, String> {
+        let mut settled: Vec<(&str, &Output)> = Vec::new();
+
+        for (target, output) in wanted {
+            let same = settled.iter().find(|(_, other)| self.is_equal(other, output));
+
+            if let Some((other, _)) = same {
+                if other != target {
+                    self.shared.push((*output, *target));
+                    self.note(path, &format!("`{other}` and `{target}` share a part of it"));
+                }
+
+                continue;
+            }
+
+            for other in others {
+                let is_same_item =
+                    matches!(output, Output::Item { .. }) && self.is_same(other, output);
+
+                if !is_same_item && !is_in_the_way(&other.part, &self.part_of(output)) {
+                    continue;
+                }
+
+                return Err(if other.source == self.source {
+                    format!("this setup has it for `{}` already. Plan both together", other.target)
+                } else {
+                    format!(
+                        "the setup {} has it for `{}` already. Remove it there first",
+                        other.source, other.target
+                    )
+                });
+            }
+
+            let part = self.part_of(output);
+
+            if let Some((other, _)) =
+                settled.iter().find(|(_, other)| is_in_the_way(&self.part_of(other), &part))
+            {
+                return Err(format!(
+                    "`{other}` and `{target}` need something else in the same place. Give this to only \
+                     one of them"
+                ));
+            }
+
+            settled.push((*target, *output));
+        }
+
+        Ok(settled)
+    }
+
+    /// Where something goes.
+    fn part_of(&self, output: &Output) -> Part {
+        match output {
+            Output::File { path, .. } => Part::File { path: path.clone() },
+
+            Output::Section { path, .. } => {
+                Part::Section { path: path.clone(), name: self.section.to_owned() }
+            }
+
+            Output::Entry { path, format, key, .. } => {
+                Part::Entry { path: path.clone(), format: *format, key: key.clone() }
+            }
+
+            Output::Item { path, format, key, .. } => {
+                Part::Item { path: path.clone(), format: *format, key: key.clone() }
+            }
+        }
+    }
+
+    /// Whether something is what Keela wrote already.
+    fn is_same(&self, owned: &Owned, output: &Output) -> bool {
+        owned.part == self.part_of(output) && owned.prints.contains(&self.print_of(output))
+    }
+
+    /// Whether two targets need the same, however their plugins write it.
+    fn is_equal(&self, one: &Output, other: &Output) -> bool {
+        one == other
+            || matches!(one, Output::Entry { .. } | Output::Item { .. })
+                && self.part_of(one) == self.part_of(other)
+                && self.print_of(one) == self.print_of(other)
+    }
+
+    fn print_of(&self, output: &Output) -> String {
+        match output {
+            Output::File { text, .. } => shared::print_text(text, self.salt),
+            Output::Section { text, .. } => shared::print_section(text, self.salt),
+
+            Output::Entry { format, value, .. } | Output::Item { format, value, .. } => {
+                shared::print(*format, value, &|name| self.value_of(name), self.salt)
+            }
+        }
+    }
+
+    /// Whether something that Keela wrote is where this has to go.
+    fn is_for(&self, part: &Part, output: &Output) -> bool {
+        match (part, output) {
+            (Part::File { .. }, Output::File { .. }) => true,
+            (Part::Section { name, .. }, Output::Section { .. }) => name == self.section,
+
+            (Part::Entry { key, format, .. }, Output::Entry { key: other, format: way, .. }) => {
+                key == other && format == way
+            }
+
+            _ => false,
+        }
+    }
+
+    /// Whether a target of this setup has a part, alone or with others.
+    fn is_of(&self, one: &Owned, target: &str) -> bool {
+        one.source == self.source && (one.target == target || one.shared_with.contains(target))
+    }
+
+    fn whole(
+        &mut self,
+        file: &mut Working<'_>,
+        target: &str,
+        text: &str,
+        is_executable: bool,
+        old: Option<&Owned>,
+    ) -> Result<(), String> {
+        let print = shared::print_text(text, self.salt);
+        let part = Part::File { path: file.path.to_owned() };
+
+        let found = file.text.as_deref().map(|found| shared::print_text(found, self.salt));
+        let is_right = file.is_executable == is_executable || cfg!(not(unix));
+
+        let step = step(found.as_deref(), &print, old, is_right)?;
+
+        if step == Step::Theirs {
+            self.note(file.path, "it is there already as the setup needs it, and stays yours");
+
+            return Ok(());
+        }
+
+        if let Step::Do(action) = step {
+            file.text = Some(text.to_owned());
+            file.is_executable = is_executable;
+            self.change(action, target, &part, BTreeSet::new());
+        } else {
+            self.plan.unchanged += 1;
+        }
+
+        self.own(target, part, print);
+
+        Ok(())
+    }
+
+    fn part_of_text(
+        &mut self,
+        file: &mut Working<'_>,
+        target: &str,
+        text: &str,
+        old: Option<&Owned>,
+    ) -> Result<(), String> {
+        if !is_name(self.section) {
+            return Err(format!(
+                "the name of the setup, `{}`, cannot mark its section. Give its file a name of at most 64 \
+                 letters, digits, `-`, and `_`",
+                self.section
+            ));
+        }
+
+        let print = shared::print_section(text, self.salt);
+        let part = Part::Section { path: file.path.to_owned(), name: self.section.to_owned() };
+
+        let before = file.text.clone().unwrap_or_default();
+        let found = shared::section(&before, self.section).map_err(|error| error.to_string())?;
+        let found = found.map(|found| shared::print_text(found, self.salt));
+
+        let step = step(found.as_deref(), &print, old, true)?;
+
+        if step == Step::Theirs {
+            self.note(file.path, "its section is there already, and stays yours");
+
+            return Ok(());
+        }
+
+        if let Step::Do(action) = step {
+            let after = shared::put_section(&before, self.section, text);
+
+            self.made(file, Vec::new());
+            file.text = Some(after.map_err(|error| error.to_string())?);
+            self.change(action, target, &part, BTreeSet::new());
+        } else {
+            self.plan.unchanged += 1;
+        }
+
+        self.own(target, part, print);
+
+        Ok(())
+    }
+
+    fn entry(
+        &mut self,
+        file: &mut Working<'_>,
+        target: &str,
+        output: &Output,
+        old: Option<&Owned>,
+    ) -> Result<(), String> {
+        let Output::Entry { path, format, key, value } = output else { return Ok(()) };
+
+        let fill = |name: &str| self.value_of(name);
+        let print = shared::print(*format, value, &fill, self.salt);
+        let before = file.text.clone().unwrap_or_default();
+        let part = Part::Entry { path: path.clone(), format: *format, key: key.clone() };
+
+        let found =
+            shared::entry(&before, *format, key, self.salt).map_err(|error| error.to_string())?;
+
+        let secrets = secrets_of(output);
+        let is_known = secrets.is_disjoint(&self.plan.missing);
+
+        let step = step(found.as_deref(), &print, old, is_known)
+            .map_err(|why| format!("`{}`: {why}", key.join(".")))?;
+
+        if step == Step::Theirs {
+            let why = format!("`{}` is there already, and stays yours", key.join("."));
+
+            self.note(file.path, &why);
+
+            return Ok(());
+        }
+
+        if let Step::Do(action) = step {
+            let edited = shared::put_entry(&before, *format, key, value, &fill)
+                .map_err(|error| error.to_string())?;
+
+            self.take(file, edited);
+            self.change(action, target, &part, secrets);
+        } else {
+            self.plan.unchanged += 1;
+        }
+
+        self.own(target, part, print);
+
+        Ok(())
+    }
+
+    /// Finds the items that are missing, and the ones that have to go. Items have no names, so the ones of
+    /// Keela are found by what they say.
+    fn compare_items<'o>(
+        &mut self,
+        file: &Working<'_>,
+        mut old: Vec<&'o Owned>,
+        wanted: &[(&'w str, &'w Output)],
+    ) -> Result<(Vec<NewItem<'w>>, Vec<&'o Owned>), String> {
+        let mut new = Vec::new();
+
+        for (target, output) in wanted {
+            let Output::Item { format, key, value, .. } = output else { continue };
+
+            let part = self.part_of(output);
+            let print = shared::print(*format, value, &|name| self.value_of(name), self.salt);
+            let is_known = secrets_of(output).is_disjoint(&self.plan.missing);
+
+            // Something else can be there that goes away first. If not, adding the item says so.
+            let is_there = is_known
+                && shared::items(file.text(), *format, key, self.salt)
+                    .is_ok_and(|found| found.contains(&print));
+
+            let same = old.iter().position(|owned| self.is_same(owned, output));
+
+            match same {
+                Some(same) if is_there => {
+                    old.remove(same);
+                    self.plan.unchanged += 1;
+                    self.own(target, part, print);
+                }
+
+                _ if is_there => {
+                    let why =
+                        format!("an item of `{}` is there already, and stays yours", key.join("."));
+
+                    self.note(file.path, &why);
+                }
+
+                _ => new.push(NewItem { action: Action::Add, target, output, part, print }),
+            }
+        }
+
+        Ok((new, old))
+    }
+
+    fn add_item(&mut self, file: &mut Working<'_>, item: NewItem<'_>) -> Result<(), String> {
+        let NewItem { action, target, output, part, print } = item;
+        let Output::Item { format, key, value, .. } = output else { return Ok(()) };
+
+        let edited =
+            shared::add_item(file.text(), *format, key, value, &|name| self.value_of(name))
+                .map_err(|error| error.to_string())?;
+
+        self.take(file, edited);
+        self.change(action, target, &part, secrets_of(output));
+        self.own(target, part, print);
+
+        Ok(())
+    }
+
+    /// Takes away what the setup no longer has, and says whether it was still as Keela wrote it.
+    fn remove(&mut self, file: &mut Working<'_>, owned: &Owned) -> Result<bool, String> {
+        let Some(text) = file.text.clone() else { return Ok(false) };
+
+        let failed = |error: shared::SharedError| error.to_string();
+        let is_ours = |print: &String| owned.prints.contains(print);
+
+        let after = match &owned.part {
+            Part::File { .. } => is_ours(&shared::print_text(&text, self.salt)).then_some(None),
+
+            Part::Section { name, .. } => match shared::section(&text, name).map_err(failed)? {
+                None => return Ok(false),
+
+                Some(found) if is_ours(&shared::print_text(found, self.salt)) => {
+                    Some(Some(shared::remove_section(&text, name).map_err(failed)?))
+                }
+
+                Some(_) => None,
+            },
+
+            // With something else on the way, the entry is gone.
+            Part::Entry { format, key, .. } => {
+                match shared::entry(&text, *format, key, self.salt).ok().flatten() {
+                    None => return Ok(false),
+
+                    Some(found) if is_ours(&found) => {
+                        Some(Some(shared::remove_entry(&text, *format, key).map_err(failed)?))
+                    }
+
+                    Some(_) => None,
+                }
+            }
+
+            // Somebody can have made something else of the list, and then nothing of Keela is in it.
+            Part::Item { format, key, .. } => {
+                let found = shared::items(&text, *format, key, self.salt).unwrap_or_default();
+
+                match found.iter().position(is_ours) {
+                    Some(index) => {
+                        let text = shared::remove_item(&text, *format, key, index);
+
+                        Some(Some(text.map_err(failed)?))
+                    }
+
+                    None => None,
+                }
+            }
+        };
+
+        let Some(after) = after else {
+            let what = named(&owned.part);
+
+            self.note(file.path, &format!("{what} is not as Keela wrote it, and stays yours"));
+
+            return Ok(false);
+        };
+
+        file.text = after;
+
+        Ok(true)
+    }
+
+    fn compare_abilities(
+        &mut self,
+        wanted: &[Wanted],
+        before: &[Able],
+        is_mine: impl Fn(&str, &str) -> bool,
+    ) {
+        let (mut mine, others): (Vec<_>, Vec<_>) =
+            before.iter().cloned().partition(|able| is_mine(&able.target, &able.source));
+
+        self.plan.able = others;
+
+        for Wanted { target, abilities, .. } in wanted {
+            // With everything there already, the setup gives this target nothing.
+            // While something is in the way, nobody knows.
+            let has_part = !self.plan.conflicts.is_empty()
+                || self.plan.owned.iter().any(|one| self.is_of(one, target));
+
+            if !has_part {
+                continue;
+            }
+
+            for ability in abilities {
+                let old = mine.iter().position(|able| {
+                    able.target == *target
+                        && able.ability.kind == ability.kind
+                        && able.ability.name == ability.name
+                });
+
+                let old = old.map(|old| mine.remove(old).ability.does);
+
+                self.plan.able.push(Able {
+                    target: target.clone(),
+                    source: self.source.to_owned(),
+                    ability: ability.clone(),
+                });
+
+                let action = match &old {
+                    Some(old) if *old == ability.does => continue,
+                    Some(_) => Action::Change,
+                    None => Action::Add,
+                };
+
+                self.plan.abilities.push(AbilityChange {
+                    action,
+                    target: target.clone(),
+                    ability: ability.clone(),
+                    before: old,
+                });
+            }
+        }
+
+        self.plan.abilities.extend(mine.into_iter().map(|able| AbilityChange {
+            action: Action::Remove,
+            target: able.target,
+            ability: able.ability,
+            before: None,
+        }));
+
+        // Without a part of the setup, there is nothing that could do it.
+        let owned = &self.plan.owned;
+
+        self.plan.able.retain(|able| {
+            owned.iter().any(|one| {
+                one.source == able.source
+                    && (one.target == able.target || one.shared_with.contains(&able.target))
+            })
+        });
+    }
+
+    /// Reads a file that is in the folder itself, and not somewhere a link leads.
+    fn read(&self, path: &str) -> Result<Option<(String, bool)>, String> {
+        let failed = |error: io::Error| format!("it cannot be read: {error}");
+        let ends = path.match_indices('/').map(|(end, _)| end).chain([path.len()]);
+
+        for end in ends {
+            let here = &path[..end];
+
+            let found = match self.folder.symlink_metadata(here) {
+                Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+                found => found.map_err(failed)?,
+            };
+
+            if found.is_symlink() {
+                return Err(format!(
+                    "{here} is a link, and Keela writes through none. Put the real thing there"
+                ));
+            }
+
+            if end < path.len() && !found.is_dir() {
+                return Err(format!("{here} is a file, and has to be a folder"));
+            }
+
+            if end == path.len() && !found.is_file() {
+                return Err("it is no file. Move it away".to_owned());
+            }
+        }
+
+        let file = self.folder.open(path).map_err(failed)?;
+        let is_executable = is_executable(&file.metadata().map_err(failed)?);
+        let mut bytes = Vec::new();
+
+        file.take(MOST_BYTES + 1).read_to_end(&mut bytes).map_err(failed)?;
+
+        if bytes.len() as u64 > MOST_BYTES {
+            return Err("it has more than 16 MB. Move something out of it".to_owned());
+        }
+
+        let text = String::from_utf8(bytes).map_err(|_| "it is no text in UTF-8".to_owned())?;
+
+        Ok(Some((text, is_executable)))
+    }
+
+    fn value_of(&self, name: &str) -> String {
+        self.secrets.get(name).cloned().flatten().unwrap_or_default()
+    }
+
+    fn take(&self, file: &mut Working<'_>, edited: Edited) {
+        self.made(file, Vec::new());
+        file.made.extend(edited.made);
+        file.text = Some(edited.text);
+    }
+
+    /// Remembers that a file is new. It has to be called before it gets a text.
+    fn made(&self, file: &mut Working<'_>, whole: Vec<String>) {
+        if file.text.is_none() {
+            file.made.insert(whole);
+        }
+    }
+
+    fn change(&mut self, action: Action, target: &str, part: &Part, secrets: BTreeSet<String>) {
+        let (target, part) = (target.to_owned(), part.clone());
+
+        self.plan.changes.push(Change { action, target, part, secrets });
+    }
+
+    fn own(&mut self, target: &str, part: Part, print: String) {
+        self.plan.owned.push(Owned {
+            target: target.to_owned(),
+            source: self.source.to_owned(),
+            part,
+            prints: BTreeSet::from([print]),
+            shared_with: BTreeSet::new(),
+        });
+    }
+
+    fn note(&mut self, path: &str, why: &str) {
+        self.plan.notes.push(Note { path: path.to_owned(), why: why.to_owned() });
+    }
+}
+
+impl Working<'_> {
+    fn text(&self) -> &str {
+        self.text.as_deref().unwrap_or_default()
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Step {
+    Do(Action),
+    Nothing,
+    /// Somebody else put the same there, so it does not belong to Keela.
+    Theirs,
+}
+
+/// What to do with one part. `is_right` is about everything that the checksum does not say.
+fn step(
+    found: Option<&str>,
+    print: &str,
+    old: Option<&Owned>,
+    is_right: bool,
+) -> Result<Step, String> {
+    let Some(found) = found else { return Ok(Step::Do(Action::Add)) };
+
+    let is_same = found == print && is_right;
+
+    match old {
+        Some(_) if is_same => Ok(Step::Nothing),
+        Some(old) if old.prints.contains(found) => Ok(Step::Do(Action::Change)),
+
+        Some(_) => {
+            Err("it was changed since Keela wrote it. Move your changes into the setup, and \
+                        then remove it here"
+                .to_owned())
+        }
+
+        None if is_same => Ok(Step::Theirs),
+
+        None => Err("it is there already, and Keela did not write it. Move it away, or export it \
+                     into the setup"
+            .to_owned()),
+    }
+}
+
+/// Whether two parts cannot both be there.
+fn is_in_the_way(one: &Part, other: &Part) -> bool {
+    match (one, other) {
+        (Part::Section { name, .. }, Part::Section { name: other, .. }) => name == other,
+
+        (Part::Item { key, format, .. }, Part::Item { key: other, format: way, .. })
+            if key == other =>
+        {
+            format != way
+        }
+
+        (
+            Part::Entry { key, format, .. } | Part::Item { key, format, .. },
+            Part::Entry { key: other, format: way, .. }
+            | Part::Item { key: other, format: way, .. },
+        ) => format != way || key.starts_with(other) || other.starts_with(key),
+
+        _ => true,
+    }
+}
+
+/// Whether two paths are different and cannot both be files: one is the folder of the other, or some
+/// systems see no difference.
+fn is_one_place(one: &str, other: &str) -> bool {
+    let is_below = |path: &str, folder: &str| {
+        path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
+    };
+
+    let (small, large) = (one.to_ascii_lowercase(), other.to_ascii_lowercase());
+
+    one != other && (small == large || is_below(&small, &large) || is_below(&large, &small))
+}
+
+/// The format of a part that shares its file with other entries.
+fn format_of(part: &Part) -> Option<Format> {
+    match part {
+        Part::Entry { format, .. } | Part::Item { format, .. } => Some(*format),
+        Part::File { .. } | Part::Section { .. } => None,
+    }
+}
+
+/// Takes away what Keela made around its parts, once nothing needs it and nothing is in there. `known`
+/// says what the file is, and which of its keys are lists.
+fn clean<'k>(
+    file: &mut Working<'_>,
+    known: &[&Part],
+    needed: impl Iterator<Item = &'k Part>,
+) -> Result<(), String> {
+    let format = known.iter().copied().find_map(format_of);
+
+    let needs: Vec<_> = needed
+        .filter_map(|part| match part {
+            Part::File { .. } => None,
+            Part::Section { .. } => Some(Need { format: None, key: &[], is_item: false }),
+
+            Part::Entry { key, format, .. } => {
+                Some(Need { format: Some(*format), key, is_item: false })
+            }
+
+            Part::Item { key, format, .. } => {
+                Some(Need { format: Some(*format), key, is_item: true })
+            }
+        })
+        .collect();
+
+    let is_list = |made: &[String]| {
+        known.iter().find_map(|part| match part {
+            Part::Item { key, .. } if key == made => Some(true),
+
+            Part::Entry { key, .. } | Part::Item { key, .. } if key.starts_with(made) => {
+                Some(false)
+            }
+
+            _ => None,
+        })
+    };
+
+    let is_needed = |made: &[String]| {
+        needs.iter().any(|need| {
+            need.format == format
+                && need.key.starts_with(made)
+                && (made.is_empty()
+                    || if made.len() == need.key.len() {
+                        need.is_item && is_list(made) == Some(true)
+                    } else {
+                        is_list(made) == Some(false)
+                    })
+        })
+    };
+
+    // From the inside out, because a table is empty once the one in it is gone.
+    for made in file.made.clone().into_iter().rev().filter(|made| !is_needed(made)) {
+        file.made.remove(&made);
+
+        let Some(text) = &file.text else { continue };
+
+        let left = match format {
+            Some(format) => {
+                shared::remove_empty(text, format, &made).map_err(|error| error.to_string())?
+            }
+
+            None => text.trim().is_empty().then(String::new),
+        };
+
+        match left {
+            Some(_) if made.is_empty() => file.text = None,
+            Some(left) => file.text = Some(left),
+
+            None => {}
+        }
+    }
+
+    Ok(())
+}
+
+/// A part for people, without its path.
+fn named(part: &Part) -> String {
+    match part {
+        Part::File { .. } => "it".to_owned(),
+        Part::Section { name, .. } => format!("the section `{name}`"),
+        Part::Entry { key, .. } => format!("`{}`", key.join(".")),
+        Part::Item { key, .. } => format!("an item of `{}`", key.join(".")),
+    }
+}
+
+fn secrets_of(output: &Output) -> BTreeSet<String> {
+    fn collect(value: &Value, found: &mut BTreeSet<String>) {
+        match value {
+            Value::Secret(parts) => found.extend(parts.iter().filter_map(|part| match part {
+                TextPart::Secret(name) => Some(name.clone()),
+                TextPart::Text(_) => None,
+            })),
+
+            Value::List(items) => items.iter().for_each(|item| collect(item, found)),
+            Value::Map(entries) => entries.iter().for_each(|(_, value)| collect(value, found)),
+
+            _ => {}
+        }
+    }
+
+    let mut found = BTreeSet::new();
+
+    if let Output::Entry { value, .. } | Output::Item { value, .. } = output {
+        collect(value, &mut found);
+    }
+
+    found
+}
+
+#[cfg(unix)]
+fn is_executable(found: &cap_std::fs::Metadata) -> bool {
+    use cap_std::fs::PermissionsExt;
+
+    found.permissions().mode() & 0o100 != 0
+}
+
+#[cfg(not(unix))]
+fn is_executable(_: &cap_std::fs::Metadata) -> bool {
+    false
+}

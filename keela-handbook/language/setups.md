@@ -378,7 +378,7 @@ pub agent reviewer { desk { color = "pink" } }
 ## What A Target Lacks
 
 A field that a target has nothing for is a mistake, so nobody relies on something that is not there. `optional(...)`
-says that the setup is fine without it. `keela check` still tells what is left out, and so will `keela plan`.
+says that the setup is fine without it. `keela check` and `keela plan` still tell what is left out.
 
 Without a limit more would be possible, and not less. So `confirm` and `deny` cannot be optional, and neither can all
 of `tools`. For `tools`, `optional(...)` leaves out only the tools that a target does not have.

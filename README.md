@@ -63,7 +63,7 @@ Every file ends in `.keela`, and the command decides what happens to it:
 | `keela fmt` | Lays out files in one style. Works today. |
 | `keela export` | Turns an existing agent setup into code, with secrets replaced by references. Works today. |
 | `keela build` | Generates the agent's own files, to inspect or copy by hand, or an executable from a script. Works today. |
-| `keela plan` | Shows what applying a setup would change. |
+| `keela plan` | Shows what applying a setup would change. Works today. |
 | `keela apply` | Makes those changes and records what Keela owns. |
 | `keela remove` | Removes an applied setup, touching only what Keela owns. |
 | `keela run` | Runs the file's `main` function as a script. Works today, without agents. |

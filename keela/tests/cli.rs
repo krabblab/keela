@@ -1647,6 +1647,14 @@ fn paper() -> Option<PathBuf> {
     let program = PathBuf::from(env!("CARGO_BIN_EXE_keela"));
     let paper = program.with_file_name(format!("keela-paper{}", std::env::consts::EXE_SUFFIX));
 
+    // Where somebody promised to build it, a test must not leave itself out.
+
+    assert!(
+        paper.exists() || std::env::var_os("KEELA_NEEDS_PLUGIN").is_none(),
+        "{} is not there. Build it with `cargo build --bin keela-paper`",
+        paper.display()
+    );
+
     paper.exists().then_some(paper)
 }
 
@@ -1704,6 +1712,98 @@ fn a_setup_is_built_into_files() {
     let (_, result, _) = folder.run(&["build", "--target", "paper"]);
 
     assert!(result.contains("Paper needs no files for this."), "{result}");
+}
+
+#[test]
+fn a_plan_shows_every_change_and_makes_none() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new("plans-a-setup", &[("main.keela", TEAM)]);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let (code, result, errors) = folder.run(&["plan"]);
+
+    assert_eq!((code, errors.as_str()), (0, ""), "{result}");
+
+    for line in [
+        "`paper` leaves out `hooks` of the agent `reviewer`.",
+        "  + add     .paper/reviewer.md  for paper\n",
+        "  + add     .paper/settings.json, `servers.tickets`  for paper, gets `TICKETS_TOKEN`\n",
+        "What it can do then\n  + add     server tickets: runs `tickets`, where `TOKEN` is `${TICKETS_TOKEN}`  for paper\n",
+        "Missing the value of `TICKETS_TOKEN`.",
+        "2 to add, 0 to change, 0 to remove. Nothing is changed yet.",
+    ] {
+        assert!(result.contains(line), "{line}\n{result}");
+    }
+
+    assert!(!result.contains("tidy"), "a hook that is left out runs nothing: {result}");
+
+    assert!(!folder.0.join(".paper").exists());
+
+    // With a value, nothing of it is shown or kept.
+    let mut command = folder.command(&["plan", "--output", "team.plan", "--json"]);
+    let output = command.env("TICKETS_TOKEN", "s3cret-value").output().unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let planned = &json["planned"];
+
+    assert_eq!(planned["missing"], serde_json::json!([]));
+    assert_eq!(planned["changes"][1]["key"], serde_json::json!(["servers", "tickets"]));
+    assert_eq!(planned["changes"][1]["secrets"], serde_json::json!(["TICKETS_TOKEN"]));
+    assert_eq!(planned["abilities"][0]["name"], "tickets");
+    assert_eq!(planned["file"], "team.plan");
+
+    let kept = folder.read("team.plan");
+
+    assert!(!kept.contains("s3cret") && !json.to_string().contains("s3cret"), "{kept}");
+
+    // Another plan takes its place, and nothing else does.
+
+    assert_eq!(folder.run(&["plan", "--output", "team.plan"]).0, 0);
+
+    let (code, _, errors) = folder.run(&["plan", "--output", "main.keela"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("main.keela is there already, and is no plan"), "{errors}");
+    assert_eq!(folder.read("main.keela"), TEAM);
+}
+
+#[test]
+fn a_plan_stops_at_files_of_somebody_else() {
+    let Some(paper) = paper() else { return };
+
+    let files = [
+        ("main.keela", TEAM),
+        (".paper/reviewer.md", "Mine."),
+        ("nothing.keela", "const a = 1\n"),
+        ("nowhere.keela", "pub agent a { instructions = \"b\" }\n"),
+    ];
+
+    let folder = Folder::new("plans-nothing", &files);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let (code, result, errors) = folder.run(&["plan", "--output", "team.plan"]);
+
+    assert_eq!(code, 3);
+    assert!(result.contains("In the way .paper/reviewer.md: it is there already"), "{result}");
+    assert!(errors.contains("1 thing in the way"), "{errors}");
+    assert!(!folder.0.join("team.plan").exists());
+
+    let (code, _, errors) = folder.run(&["plan", "nothing.keela"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("offers no part of a setup"), "{errors}");
+
+    let (code, _, errors) = folder.run(&["plan", "nowhere.keela"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("says which target it is for"), "{errors}");
+
+    let (code, result, _) = folder.run(&["plan", "nowhere.keela", "--target", "paper", "--home"]);
+
+    assert_eq!(code, 0, "{result}");
+    assert!(result.contains("+ add     .paper/a.md"), "{result}");
 }
 
 #[test]
