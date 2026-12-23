@@ -47,7 +47,7 @@ fn a_command_that_goes_wrong_is_a_failure() {
         ("\"none-of-this\"", "cannot run `none-of-this`: there is no such command here"),
         ("\"./none\"", "cannot run `./none`: there is no such command here"),
         ("\"sh\", [\"-c\", \"echo a; echo last >&2; exit 4\"]", "`sh` ended with status 4: last"),
-        ("\"sh\", [\"-c\", \"kill -9 $$\"]", "`sh` was stopped by somebody else"),
+        ("\"sh\", [\"-c\", \"kill -9 $$\"]", "`sh` was ended by signal 9"),
         ("\"sh\", [\"-c\", \"printf '\\\\377'\"]", "cannot read what `sh` printed: it is not text"),
         ("\"sh\", [\"-c\", \"yes\"]", "`sh` printed more than 10 MB, and was stopped"),
         ("\"sh\", [\"-c\", \"sleep 60\"], 1.seconds", "`sh` took longer than 1 second"),
@@ -60,6 +60,43 @@ fn a_command_that_goes_wrong_is_a_failure() {
 
         assert!(text.contains(wanted), "{values}: {text}");
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_that_stops_does_not_wait_for_its_commands() {
+    let start = std::time::Instant::now();
+
+    let text = uses_commands(
+        r#"
+  parallel for seconds in [60, 0] {
+    if seconds == 0 {
+      commands.run("sh", ["-c", "sleep 0.3"]) else ""
+      print("{1 / seconds}")
+    }
+
+    commands.run("sh", ["-c", "sleep {seconds}"]) else ""
+  }"#,
+    );
+
+    assert!(text.contains("this divides by zero"), "{text}");
+    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+}
+
+#[cfg(unix)]
+#[test]
+fn arguments_count_as_memory() {
+    let text = uses_commands(
+        r#"
+  var long = "aaaaaaaaaaaaaaaa"
+  for i in 1 to 21 { long = "{long}{long}" }
+
+  const many = for i in 1 to 40 { long }
+
+  commands.run("sh", many)?"#,
+    );
+
+    assert!(text.contains("this needs more than 1000 MB of memory"), "{text}");
 }
 
 #[cfg(windows)]

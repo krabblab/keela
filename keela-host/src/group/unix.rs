@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
-use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use signal_hook::consts::{SIGCHLD, SIGHUP, SIGINT, SIGQUIT, SIGTERM};
 use signal_hook::iterator::Signals;
 use signal_hook::low_level::emulate_default_handler;
 
@@ -29,11 +29,20 @@ fn running() -> MutexGuard<'static, Option<HashSet<Pid>>> {
 }
 
 impl Group {
-    /// Starts a command in a group of its own.
+    /// Starts a command in a session and a group of its own. Without the terminal of the program, a
+    /// command that asks for a password there fails at once, instead of waiting in the background.
+    #[allow(unsafe_code)]
     pub fn start(command: &mut Command) -> io::Result<(Child, Self)> {
+        // SAFETY: this runs between the two halves of a start, where only plain calls to the system
+        // are allowed, and `setsid` is one.
+        unsafe {
+            command.pre_exec(|| rustix::process::setsid().map(drop).map_err(io::Error::from));
+        }
+
         // Nothing can start while the program is being ended.
         let mut running = running();
-        let child = command.process_group(0).spawn()?;
+
+        let child = command.spawn()?;
         let first = Pid::from_child(&child);
 
         running.get_or_insert_default().insert(first);
@@ -67,7 +76,10 @@ impl Group {
             }
         };
 
-        self.stop();
+        // When the system does not know it, its number can belong to somebody else already.
+        if seen.is_ok() {
+            self.stop();
+        }
 
         if let Some(running) = running().as_mut() {
             running.remove(&self.0);
@@ -83,7 +95,12 @@ pub(crate) fn watch() {
     static ONCE: Once = Once::new();
 
     ONCE.call_once(|| {
-        let ends = [SIGINT, SIGTERM, SIGHUP].into_iter().filter(|signal| !is_ignored(*signal));
+        // Whoever started the program can have said that nobody waits for its children. The system would
+        // then forget how a command ended, and give its number away.
+        listen_to_children();
+
+        let ends =
+            [SIGINT, SIGQUIT, SIGTERM, SIGHUP].into_iter().filter(|signal| !is_ignored(*signal));
 
         // Without it, the program still ends, and only its commands stay.
         let Ok(mut signals) = Signals::new(ends) else {
@@ -125,6 +142,18 @@ fn is_running(first: Pid) -> bool {
     let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
 
     matches!(waitid(WaitId::Pid(first), options), Ok(None))
+}
+
+#[allow(unsafe_code)]
+fn listen_to_children() {
+    if !is_ignored(SIGCHLD) {
+        return;
+    }
+
+    // SAFETY: the usual action runs no code of this program.
+    unsafe {
+        libc::signal(SIGCHLD, libc::SIG_DFL);
+    }
 }
 
 /// Whether whoever started the program said that this signal does not count, as `nohup` does.

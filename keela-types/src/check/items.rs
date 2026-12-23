@@ -661,8 +661,9 @@ impl<'p> Checker<'p> {
         match of {
             Type::Any => true,
 
-            // Data has plain numbers, and nothing there says which unit is meant.
-            Type::Amount(_) => false,
+            // Data has plain numbers, and nothing there says which unit is meant. How a command ended is
+            // for Keela to say.
+            Type::Amount(_) | Type::Answer(_) => false,
 
             Type::List(inner) | Type::Map(inner) | Type::Option(inner) => self.is_answerable(inner),
 

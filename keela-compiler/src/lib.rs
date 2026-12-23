@@ -149,7 +149,7 @@ fn problem(output: &Output, stop: &Stop) -> Option<Problem> {
             Code::Failure
         }
 
-        Why::Unread | Why::Output(_) | Why::Internal(_) => return None,
+        Why::Unread | Why::Output(_) | Why::Interrupted | Why::Internal(_) => return None,
     };
 
     let (file, span) = place?;

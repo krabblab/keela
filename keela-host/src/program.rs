@@ -1,7 +1,7 @@
 //! Running a compiled program.
 
 use std::io::Write;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
@@ -181,6 +181,7 @@ fn start(
         counts: options.steps.is_some(),
         threads: Mutex::new(threads),
         running: AtomicUsize::new(0),
+        is_stopping: AtomicBool::new(false),
         calls: AtomicUsize::new(0),
     });
 

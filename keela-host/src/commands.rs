@@ -2,6 +2,7 @@
 
 use std::io::{self, ErrorKind};
 use std::process::ExitStatus;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use rust_decimal::Decimal;
@@ -15,7 +16,7 @@ use crate::operations::MODULE;
 use crate::permissions::Refusal;
 use crate::process::{Event, Running, Stream};
 use crate::state::{Host, Outcome, Ref, State, record, reserve, take, text, text_in, wrong};
-use crate::stop::printable;
+use crate::stop::{Stop, Why, printable};
 use crate::value::Value;
 
 /// How long a command may take when the program does not say.
@@ -28,6 +29,9 @@ const MOST_BYTES: usize = 10_000_000;
 /// How long to wait for the rest of the output once the command has ended. Something that it started
 /// can hold on to it, and got away from its group.
 const REST: Duration = Duration::from_secs(1);
+
+/// How often a command that runs looks whether another round stopped the program.
+const LOOK: Duration = Duration::from_millis(50);
 
 /// How many characters of what a command said stand in a message.
 const MOST_SAID: usize = 300;
@@ -44,6 +48,9 @@ struct Call {
     command: String,
     arguments: Vec<String>,
     limit: Amount,
+
+    /// For the arguments, which exist here and once more for the system.
+    _charge: Charge,
 }
 
 pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
@@ -51,7 +58,7 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
         MODULE,
         "commands_run",
         |mut host: Host<'_>, command: Ref, arguments: Ref, limit: Ref, place: Ref| {
-            let call = Call::read(&host, command, arguments, limit)?;
+            let call = Call::read(&mut host, command, arguments, limit)?;
 
             let output = match run(&mut host, &call)? {
                 Ok(finished) => finished.output_of(&call.command),
@@ -71,7 +78,7 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
         MODULE,
         "commands_attempt",
         |mut host: Host<'_>, command: Ref, arguments: Ref, limit: Ref, place: Ref| {
-            let call = Call::read(&host, command, arguments, limit)?;
+            let call = Call::read(&mut host, command, arguments, limit)?;
 
             let finished = match run(&mut host, &call)? {
                 Ok(finished) => Ok(finished.into_value(&mut host)?),
@@ -86,8 +93,18 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
 }
 
 impl Call {
-    fn read(host: &Host<'_>, command: Ref, arguments: Ref, limit: Ref) -> Outcome<Self> {
-        let arguments = match take(host, arguments)? {
+    fn read(host: &mut Host<'_>, command: Ref, arguments: Ref, limit: Ref) -> Outcome<Self> {
+        let arguments = take(host, arguments)?;
+
+        // In a list, one text can stand many times without taking more. Here it does.
+        let length: usize = match &arguments {
+            Value::List(list) => list.of.each().map(|argument| length(&argument)).sum(),
+            _ => 0,
+        };
+
+        let charge = reserve(host, 2 * length)?;
+
+        let arguments = match arguments {
             Value::None => Vec::new(),
 
             Value::List(list) => {
@@ -108,8 +125,20 @@ impl Call {
             _ => return Err(wrong("a time limit that is no duration")),
         };
 
-        Ok(Self { command: text_in(host, command)?.of.to_string(), arguments, limit })
+        Ok(Self {
+            command: text_in(host, command)?.of.to_string(),
+            arguments,
+            limit,
+            _charge: charge,
+        })
     }
+}
+
+/// How much an argument takes, also when it has no letters.
+fn length(argument: &Value) -> usize {
+    let text = if let Value::Text(text) = argument { text.of.len() } else { 0 };
+
+    text + size_of::<String>()
 }
 
 impl Finished {
@@ -149,7 +178,7 @@ const ANSWER: u32 = u32::MAX;
 /// Runs a command to its end. What was given to it stays out of every message, because it can hold
 /// something secret.
 fn run(host: &mut Host<'_>, call: &Call) -> Attempt<Finished> {
-    let Call { command, arguments, limit } = call;
+    let Call { command, arguments, limit, .. } = call;
 
     let Some(time) = limit.value.to_f64().filter(|seconds| *seconds > 0.0) else {
         return Ok(Err(format!("cannot run `{command}` within {limit}. It needs some time")));
@@ -180,7 +209,11 @@ fn run(host: &mut Host<'_>, call: &Call) -> Attempt<Finished> {
     let mut ended: Option<ExitStatus> = None;
 
     while open > 0 || ended.is_none() {
-        match running.next(until) {
+        if host.data().shared.is_stopping.load(Ordering::Relaxed) {
+            return Err(Stop::because(Why::Interrupted));
+        }
+
+        match running.next(until.min(Instant::now() + LOOK)) {
             Some(Event::Piece(stream, piece)) => {
                 let kept = if stream == Stream::Output { &mut kept.0 } else { &mut kept.1 };
 
@@ -203,6 +236,8 @@ fn run(host: &mut Host<'_>, call: &Call) -> Attempt<Finished> {
 
             Some(Event::Ended(Err(error))) => return Ok(Err(message_for(&error.into(), command))),
 
+            None if Instant::now() < until => {}
+
             None if ended.is_some() => break,
 
             None => {
@@ -214,7 +249,9 @@ fn run(host: &mut Host<'_>, call: &Call) -> Attempt<Finished> {
     }
 
     let Some(status) = ended.and_then(|status| status.code()) else {
-        return Ok(Err(format!("`{command}` was stopped by somebody else")));
+        let signal = ended.and_then(|status| ended_by(&status)).unwrap_or_default();
+
+        return Ok(Err(format!("`{command}` was ended by signal {signal}")));
     };
 
     let output = kept.0.whole(host)?;
@@ -224,11 +261,22 @@ fn run(host: &mut Host<'_>, call: &Call) -> Attempt<Finished> {
         return Ok(Err(format!("cannot read what `{command}` printed: it is not text")));
     };
 
-    Ok(Ok(Finished {
-        status: status.into(),
-        output,
-        errors: String::from_utf8_lossy(&errors).into_owned(),
-    }))
+    // Each byte that is no text becomes a sign of three.
+    let _charge = reserve(host, 3 * errors.len())?;
+    let errors = String::from_utf8_lossy(&errors).into_owned();
+
+    Ok(Ok(Finished { status: status.into(), output, errors }))
+}
+
+#[cfg(unix)]
+fn ended_by(status: &ExitStatus) -> Option<i32> {
+    std::os::unix::process::ExitStatusExt::signal(status)
+}
+
+/// Windows has a status for each end.
+#[cfg(not(unix))]
+fn ended_by(_: &ExitStatus) -> Option<i32> {
+    None
 }
 
 /// What came out of a command so far.
@@ -262,7 +310,7 @@ fn message_for(refusal: &Refusal, command: &str) -> String {
     match refusal {
         Refusal::Forbidden(_) => match command.split_once(char::is_whitespace) {
             Some((first, _)) if !first.is_empty() && !command.contains(['/', '\\']) => format!(
-                "this program may not run `{command}`. A command stands alone, and what it gets comes after it, as in `(\"{first}\", [\"...\"])`"
+                "this program may not run `{first}` with something behind it. A command stands alone, and what it gets comes after it, as in `(\"{first}\", [\"...\"])`"
             ),
 
             _ => format!(

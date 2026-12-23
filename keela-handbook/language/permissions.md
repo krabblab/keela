@@ -128,11 +128,13 @@ fn main() -> Result {
 ```
 
 - **There is no shell.** Each argument reaches the command as it is, so spaces, `*`, and `;` mean nothing special.
-- **There is no input.** A command that asks a question gets no answer, instead of waiting for one.
+- **There is no input.** A command that asks a question gets no answer, instead of waiting for one. It cannot ask on the terminal
+  either.
 - **It runs in the folder where the program runs,** with the same environment.
-- **It ends with the program.** At its limit, or when somebody ends the program, a command and what it started
-  are asked to end, and are stopped 2 seconds later. Windows stops them at once. What a command leaves behind when it ends is
-  stopped too. One that moves itself into a group of its own on Linux or macOS gets away from this.
+- **It ends with the program.** At its limit, or when the program ends for any reason, a command and what it started
+  are asked to end. The command has 2 seconds for that, and Windows gives it none. What is left when the command itself has ended is stopped
+  at once. One that moves itself into a session of its own on Linux or macOS gets away from this, and so does
+  what a command starts on Windows in its very first moment.
 - **Its output is text in UTF-8,** and at most 10 MB. The same goes for what it says about errors, where other bytes are
   replaced.
 

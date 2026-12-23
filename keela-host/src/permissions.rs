@@ -111,6 +111,11 @@ fn is_path(name: &str) -> bool {
 /// Looks for a command in the folders that the system has for them, and never in the one where the
 /// program runs, because whoever wrote that folder did not have to be trusted.
 fn search(name: &str) -> io::Result<PathBuf> {
+    // `C:tool` means the current folder of a drive, whatever it is joined to.
+    if cfg!(windows) && name.contains(':') {
+        return Err(ErrorKind::NotFound.into());
+    }
+
     let folders = std::env::var_os("PATH").unwrap_or_default();
 
     std::env::split_paths(&folders)

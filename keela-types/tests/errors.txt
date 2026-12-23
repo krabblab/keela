@@ -649,6 +649,8 @@ fn f() -> Result {
   exec("git")
   const ended = commands.attempt("git")?
   print(ended.code)
+  const b: Any = 5
+  print((b as Finished)?.output)
 }
 
 const a = commands.run("git") else ""
@@ -657,7 +659,8 @@ const a = commands.run("git") else ""
 3:3: `commands.run` takes 1 to 3 values, and this gives 0. Write it as in `commands.run("...", [...], 1.minutes)`
 4:3: there is no `exec` here. Write `commands.run(...)`
 6:15: a Finished has no field `code`. It has `status`, `output` and `errors`
-9:11: `commands.run` reaches outside, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
+8:15: a Finished cannot be read from data. Ask for strings, numbers, enums, and records of them
+11:11: `commands.run` reaches outside, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
 ---
 fn f(files: List<String>) {
   print(files.read("a"))
