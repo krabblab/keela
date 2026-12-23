@@ -1018,3 +1018,37 @@ fn a_command_comes_with_a_warning() {
     assert!(shown.contains("A command can do everything that you can"), "{shown}");
     assert!(shown.contains("it ran"), "{shown}");
 }
+
+#[test]
+fn a_closed_output_ends_quietly() {
+    let (reader, writer) = std::io::pipe().unwrap();
+
+    drop(reader);
+
+    let output = Command::new(env!("CARGO_BIN_EXE_keela"))
+        .arg("version")
+        .stdout(writer)
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+}
+
+// Only Linux has a device that refuses every write.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_failed_write_is_reported_on_standard_error() {
+    let full = std::fs::OpenOptions::new().write(true).open("/dev/full").unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_keela"))
+        .arg("version")
+        .stdout(full)
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8(output.stderr).unwrap().starts_with("keela: "));
+}
