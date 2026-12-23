@@ -97,7 +97,7 @@ impl<'b> Verifier<'b> {
             Some(first) if !first.is_same(block) => self.report(
                 block.place,
                 format!("there is another {kind} with the name `{}`", block.name),
-                "Give one of them another name",
+                "Give one of them another name. A changed copy gets one with `with { name = \"...\" }`",
             ),
 
             Some(_) => {}
@@ -111,6 +111,7 @@ impl<'b> Verifier<'b> {
             "mcp" => self.look_at_server(block),
             "hook" => self.look_at_hook(block),
             "skill" => self.look_at_files(block),
+
             _ => {}
         }
 
@@ -144,6 +145,8 @@ impl<'b> Verifier<'b> {
                 message,
                 "Write `run = [...]` for one that starts here, or `url = \"...\"` for one elsewhere",
             );
+
+            return;
         }
 
         let unused = if is_local { "headers" } else { "environment" };

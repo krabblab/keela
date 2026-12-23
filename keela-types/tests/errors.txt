@@ -261,7 +261,7 @@ const sum = Pair { a = 1 } + 1
 const half: Int = 1.5
 const list: List<Int> = 1
 const maybe: Option<Int> = [1].first() else none
-const a: Agent = skill "x" { }
+const a: Agent = mcp "x" { }
 fn f(e: Error, x: Any) { const y: Int = x }
 =>
 2:13: `Pair` takes no other type. Write `Pair`
@@ -269,7 +269,7 @@ fn f(e: Error, x: Any) { const y: Int = x }
 4:19: expected an Int, found a Decimal. Write a whole number, or leave out its fraction with `.round()`
 5:25: expected a List<Int>, found an Int. Put it in a list: `[...]`
 6:45: without a value this is `none` already. Remove the `else none`
-7:18: expected an Agent, found a Skill. Change one of the two
+7:18: expected an Agent, found an Mcp. Change one of the two
 8:41: expected an Int, found an Any. Check it with `as Int`, and handle what does not fit with `?` or `else`
 ---
 fn f(e: Error, x: Any, list: List<Result<Int>>) {
@@ -500,9 +500,9 @@ fn main() { return save() }
 5:20: `main` does not say that it returns something. Leave out `return`. Pass it on with `?`, handle it with `else`, or ignore it with `_ = ...`
 ---
 fn f(r: Result<String>) -> Agent {
-  return agent "a" { helpers = [agent "b" { description = r else "x" }] }
+  return agent "a" { agents = [agent "b" { description = r else "x" }] }
 }
-fn g(r: Result<String>, a: Agent) -> Agent { return a with { hook "b" { description = r else "x" } } }
+fn g(r: Result<String>, a: Agent) -> Agent { return a with { description = r else "x" } }
 fn h(r: Result<Int>, s: Result<Int>, t: Result<Int>) {
   const a = nope.map(x => r else 0)
   const b = nope with { a = s else 0 }
@@ -749,3 +749,53 @@ const d = files.list(".") else []
 10:3: there is no `read_file` here. Write `files.read(...)`
 11:24: expected a String, found an Int. Put it into a string, as in `"{...}"`
 14:11: `files.list` reaches outside, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
+---
+const read = "mine"
+const edited: List<Tool> = [read, edit]
+fn later() -> Event { return finish }
+fn never(e: Event) -> Bool { return e == finish }
+const tokens: List<String> = [secret("A")]
+const kept: List<Secret> = ["a", secret("A")]
+const lost: List<String> = kept
+const any: Any = secret("A")
+const same = kept == kept
+const bad = secret("a{1}")
+const none_there = secret()
+fn show(e: Event) { print("{e}") }
+agent a { hooks = [optional(1)] }
+const b = optional(1)
+=>
+2:29: expected a Tool, found a String. The program has its own `read`, which comes first. Rename that
+5:31: expected a String, found a Secret. Its value is not known here. Only `environment` and `headers` of an `mcp` take it
+7:28: expected a List<String>, found a List<Secret>. Change one of the two
+8:18: expected an Any, found a Secret. Its value is not known here. Only `environment` and `headers` of an `mcp` take it
+9:14: two values cannot be compared as List<Secret>. Compare something in them
+10:13: a secret is named by one text that is written out, so that everybody can see it. Write it as in `secret("API_TOKEN")`
+11:20: a secret is named by one text that is written out, so that everybody can see it. Write it as in `secret("API_TOKEN")`
+13:20: only the whole value of a field in an agent or another block can be optional. Write it right after the `=`, as in `hooks = optional([...])`
+14:11: only the whole value of a field in an agent or another block can be optional. Write it right after the `=`, as in `hooks = optional([...])`
+---
+agent a {
+  name = "b"
+  model = "x"
+  model = optional("y")
+  allow main { read = ["."] }
+  allow { reed = ["."], deny { read = [] } }
+  skills = [skill "s" { description = "d" }]
+  time = 5
+}
+hook h { on = finished, run = ["a"], mcp x {} }
+const c = a with { name = 1 }
+=>
+2:3: this agent has no field `name`. Write it before the `{`, as in `agent reviewer {`
+4:3: `model` has a value already. Remove one of them
+5:9: `allow` has no name here. Write `allow { ... }`
+6:3: this agent has `allow` already. Put both into one
+6:11: `allow` has no field `reed`. Did you mean `read`?
+6:25: `allow` has no blocks inside. Write its fields as in `name = value`
+7:13: this skill has no `instructions`. Add `instructions = ...`. What to do then
+8:10: expected a Duration, found an Int. Give it a unit, as in `5.minutes`
+10:15: there is no event `finished`. Did you mean `finish`?
+10:31: expected a String, found a List<String>. Change one of the two
+10:38: there is no block `mcp` in this hook. Write the fields of the hook as in `name = value`
+11:27: expected a String, found an Int. Put it into a string, as in `"{...}"`

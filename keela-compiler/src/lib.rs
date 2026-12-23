@@ -268,6 +268,8 @@ mod tests {
             image: Image::default(),
             marks: Vec::new(),
             named: HashMap::new(),
+            constants: HashMap::new(),
+            setup_places: Vec::new(),
         };
 
         let Err(error) = Compiled(output).native() else {

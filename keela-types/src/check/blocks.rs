@@ -73,7 +73,7 @@ impl<'p> Checker<'p> {
         let of = self.kind(&block.kind);
 
         if let Type::Block(kind) = of {
-            let given = self.block_fields(kind, &block.fields);
+            let given = self.block_fields(kind, &block.fields, None);
 
             for needed in fields_of(kind).iter().filter(|field| field.is_needed) {
                 if !given.contains(&needed.name) {
@@ -94,12 +94,25 @@ impl<'p> Checker<'p> {
 
     /// Checks what `with` changes in a block.
     pub(super) fn change_block(&mut self, kind: Kind, fields: &[Field]) {
-        self.block_fields(kind, fields);
+        let name = Known {
+            name: "name".to_owned(),
+            of: Type::Text,
+            note: "What the changed one is called".to_owned(),
+        };
+
+        self.block_fields(kind, fields, Some(name));
     }
 
     /// Checks the fields of a block, and says which ones are there.
-    fn block_fields<'t>(&mut self, kind: Kind, fields: &'t [Field]) -> Vec<&'t str> {
-        let known: Vec<_> = fields_of(kind).iter().map(Known::of_language).collect();
+    fn block_fields<'t>(
+        &mut self,
+        kind: Kind,
+        fields: &'t [Field],
+        name: Option<Known>,
+    ) -> Vec<&'t str> {
+        let known: Vec<_> =
+            name.into_iter().chain(fields_of(kind).iter().map(Known::of_language)).collect();
+
         let word = kind.word();
         let (values, blocks): (Vec<_>, Vec<_>) =
             fields.iter().partition(|field| matches!(field, Field::Value(..)));
@@ -254,8 +267,11 @@ impl<'p> Checker<'p> {
             let inner = self.without_optional(value);
 
             let Some(field) = known.iter().find(|known| known.name == name.text) else {
-                self.report_no_block_field(known, owner, name);
-                self.value(inner, None);
+                // The value says more once it is known which field was meant.
+                match self.report_no_block_field(known, owner, name) {
+                    Some(meant) => self.check(inner, &meant.of),
+                    None => self.value(inner, None),
+                };
 
                 continue;
             };
@@ -276,9 +292,13 @@ impl<'p> Checker<'p> {
         given
     }
 
-    fn report_no_block_field(&mut self, known: &[Known], owner: &str, name: &Name) {
-        let names = known.iter().map(|field| field.name.as_str());
-
+    /// Says that there is no such field, and gives the one that was probably meant.
+    fn report_no_block_field<'k>(
+        &mut self,
+        known: &'k [Known],
+        owner: &str,
+        name: &Name,
+    ) -> Option<&'k Known> {
         // What other tools call the same things.
         let familiar = match name.text.as_str() {
             "prompt" | "system_prompt" | "content" => "instructions",
@@ -292,14 +312,28 @@ impl<'p> Checker<'p> {
             _ => "",
         };
 
+        let names = || known.iter().map(|field| field.name.as_str());
         let field = known.iter().find(|field| field.name == familiar);
+        let close = self.suggest(&name.text, names());
+        let meant = known.iter().find(|field| {
+            close.as_ref().is_some_and(|close| close.contains(&format!("`{}`", field.name)))
+        });
 
-        let help = match field {
-            Some(field) => format!("Write `{}`. {}", field.name, field.note),
+        let help = match (field, close) {
+            (Some(field), _) => format!("Write `{}`. {}", field.name, field.note),
+            (None, Some(close)) => close,
 
-            None => self
-                .suggest(&name.text, names.clone())
-                .unwrap_or_else(|| format!("It can have {}", all(names))),
+            (None, None) if name.text == "name" => {
+                "Write it before the `{`, as in `agent reviewer {`".to_owned()
+            }
+
+            (None, None) => match owner.strip_prefix("this ") {
+                Some(kind) => {
+                    format!("It can have {}. `keela explain {kind}` shows them", all(names()))
+                }
+
+                None => format!("It can have {}", all(names())),
+            },
         };
 
         self.report(
@@ -308,6 +342,8 @@ impl<'p> Checker<'p> {
             format!("{owner} has no field `{}`", name.text),
             help,
         );
+
+        field.or(meant)
     }
 
     /// The value inside of `optional(...)`, or the value itself.

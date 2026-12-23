@@ -11,6 +11,7 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela build [FILE]` | Checks a program, and puts it into one executable with everything it needs to run. Begins with `main.keela` unless it is given another file |
 | `keela build --output FILE` | Chooses where the executable goes, instead of this folder and the name of the program |
 | `keela build --system NAME` | Builds for another system |
+| `keela explain [NAME]` | Shows what can stand in an agent and everything around it, such as `agent` or `agent.tools`, with what each field takes. Editors get the same with `--json` |
 | `keela fmt [PATH]...` | Lays out files in the one style of Keela, in place. Looks through this folder unless it is given files or other folders |
 | `keela fmt --check` | Changes nothing, and lists the files that are not formatted |
 | `keela version` | Shows the installed version |

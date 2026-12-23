@@ -9,6 +9,7 @@ use keela_host::printable;
 use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Position, Source};
 use serde::Serialize;
 
+use crate::explain::Entry;
 use crate::snippet;
 
 const RED: Style = AnsiColor::Red.on_default().bold();
@@ -32,6 +33,8 @@ pub struct Report {
     pub has_run: bool,
     /// The executable that was made.
     pub built: Option<Built>,
+    /// What was asked about, for editors.
+    pub explained: Option<Vec<Entry>>,
     /// The files that were changed, or would be.
     pub changed: Vec<PathBuf>,
     pub unformatted: bool,
@@ -82,6 +85,8 @@ struct Json<'a> {
     keela: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     built: Option<&'a Built>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    explained: Option<&'a [Entry]>,
 }
 
 #[derive(Serialize)]
@@ -128,6 +133,7 @@ impl Report {
             stopped: None,
             has_run: false,
             built: None,
+            explained: None,
             changed: Vec::new(),
             unformatted: false,
             is_cut: false,
@@ -260,6 +266,7 @@ impl Report {
             stopped: self.stopped.as_deref(),
             keela: (self.command == "version").then_some(env!("CARGO_PKG_VERSION")),
             built: self.built.as_ref(),
+            explained: self.explained.as_deref(),
         };
 
         serde_json::to_string(&json).expect("a report has only text and numbers")

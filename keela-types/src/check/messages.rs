@@ -7,7 +7,7 @@ use super::Checker;
 use super::bodies::unwrapped;
 use super::expressions::is_shown;
 use super::operators::with_unit;
-use crate::types::Type;
+use crate::types::{Kind, Type};
 use crate::units::Measure;
 
 impl Checker<'_> {
@@ -52,6 +52,18 @@ impl Checker<'_> {
             (Type::Any, _) => format!(
                 "Check it with `as {expected}`, and handle what does not fit with `?` or `else`"
             ),
+
+            (_, Type::Word(_))
+                if let ExpressionKind::Name(name) = &inner.kind
+                    && self.words_with(name).is_some() =>
+            {
+                format!("The program has its own `{name}`, which comes first. Rename that")
+            }
+
+            (Type::Secret, _) => {
+                "Its value is not known here. Only `environment` and `headers` of an `mcp` take it"
+                    .to_owned()
+            }
 
             (_, Type::Text) if is_shown(of) => "Put it into a string, as in `\"{...}\"`".to_owned(),
 
@@ -127,6 +139,7 @@ pub(super) fn a(of: &Type) -> String {
         _ if name.starts_with("Us") || name.starts_with("Uni") => format!("a {name}"),
         Type::Amount(Measure::Tokens) => "Tokens".to_owned(),
         Type::Amount(_) => format!("a {name}"),
+        Type::Block(Kind::Mcp) => format!("an {name}"),
         _ if name.starts_with(['A', 'E', 'I', 'O', 'U']) => format!("an {name}"),
         _ => format!("a {name}"),
     }

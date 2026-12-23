@@ -43,7 +43,7 @@ cap-std = "4"
 cap-fs-ext = "4"
 # Every program can be built for every system, and Wasmtime brings only the processor of this one.
 cranelift-codegen = { version = "0.135", default-features = false, features = ["arm64", "x86"] }
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "string"] }
 keela-compiler = { path = "keela-compiler" }
 keela-host = { path = "keela-host" }
 keela-syntax = { path = "keela-syntax" }

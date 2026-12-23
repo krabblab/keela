@@ -647,8 +647,8 @@ fn title_of(answer: Any) -> String {
 
 ## Agents
 
-`agent`, `skill`, `hook`, and `mcp` make an `Agent`, a `Skill`, a `Hook`, and an `Mcp`. Their fields are not
-checked yet. `ask` gives a `Result<String>`, or a result of the type after `as`.
+`agent`, `setup`, `skill`, `hook`, and `mcp` make an `Agent`, a `Setup`, a `Skill`, a `Hook`, and an `Mcp`.
+[Setups](setups.md) has their fields. `ask` gives a `Result<String>`, or a result of the type after `as`.
 
 ```keela
 record Verdict { ready: Bool, reasons: List<String> }

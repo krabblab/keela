@@ -1313,3 +1313,53 @@ fn build_shows_the_mistakes_of_a_program() {
     assert_eq!(code, 1);
     assert!(result.contains("main.keela:2:9: there is no `a` here"), "{result}");
 }
+
+#[test]
+fn explain_says_what_a_field_takes() {
+    let folder = Folder::new("explain", &[]);
+
+    let (code, result, _) = folder.run(&["explain"]);
+
+    assert_eq!(code, 0);
+    assert!(result.contains("  agent  Does one kind of work"), "{result}");
+
+    let (_, result, _) = folder.run(&["explain", "skill"]);
+
+    assert!(result.starts_with("skill: Something to look up when a task needs it\n\n"), "{result}");
+    assert!(result.contains("Takes `String`, always there\n"), "{result}");
+
+    let (_, result, _) = folder.run(&["explain", "agent.tools"]);
+
+    assert!(result.contains("  web_search  Searches the web\n"), "{result}");
+
+    let (_, result, _) = folder.run(&["explain", "agent.allow", "--json"]);
+
+    assert!(
+        result.contains(
+            r#""explained":[{"name":"read","takes":"List<String>","needed":false,"note":"Files"#
+        ),
+        "{result}"
+    );
+
+    let (code, _, said) = folder.run(&["explain", "agent.tool"]);
+
+    assert_eq!(code, 2);
+    assert!(said.contains("agent.tools"), "{said}");
+}
+
+#[test]
+fn check_finds_what_would_not_work_in_a_setup() {
+    let folder = Folder::new(
+        "setup",
+        &[
+            ("main.keela", "pub mcp tickets {}\n"),
+            ("fine.keela", "pub agent a { model = \"b\" }\n"),
+        ],
+    );
+
+    let (code, result, _) = folder.run(&["check"]);
+
+    assert_eq!(code, 1);
+    assert!(result.contains("nothing says where the server `tickets` is"), "{result}");
+    assert_eq!(folder.run(&["check", "fine.keela"]).0, 0);
+}

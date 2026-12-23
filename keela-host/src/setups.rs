@@ -7,9 +7,11 @@ use wasmtime::Linker;
 use crate::amounts::Measure;
 use crate::image::{BlockNote, FieldNote, Image};
 use crate::operations::MODULE;
+
 use crate::state::{
     Host, Outcome, Ref, State, depth_over, hold, parts, reserve, spend, take, text, text_in, wrong,
 };
+
 use crate::value::{Block, FieldAt, Node, Part, Text, Value};
 
 /// How many values a setup can have. Parts that are shared count each time, because they are copied
@@ -21,6 +23,9 @@ const MOST_BYTES: usize = 16_000_000;
 
 /// How many blocks and lists can be inside of each other.
 const DEEPEST: usize = 100;
+
+/// A field that has a value.
+type Given = (FieldAt, Value);
 
 pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
     linker.func_wrap(
@@ -40,14 +45,27 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
     linker.func_wrap(
         MODULE,
         "with_block",
-        |mut host: Host<'_>, whole: Ref, changes: u32, count: u32| {
-            let changes = fields(&mut host, changes, count)?;
+        |mut host: Host<'_>, whole: Ref, changes_note: u32, count: u32| {
+            let changes = fields(&mut host, changes_note, count)?;
 
             let Value::Block(whole) = take(&host, whole)? else {
                 return Err(wrong("a block was expected"));
             };
 
-            let changed = with(&mut host, &whole.of, changes)?;
+            let image = host.data().shared.image.clone();
+            let mut name = whole.of.name.clone();
+            let mut fields = Vec::new();
+
+            for (at, value) in changes {
+                match value {
+                    Value::Text(text) if note(&image, at)?.name == "name" => name = text,
+                    value => fields.push((at, value)),
+                }
+            }
+
+            let fields = with(&mut host, &whole.of.fields, fields)?;
+            let kind = whole.of.kind.clone();
+            let changed = block(&mut host, Block { kind, name, fields, made: changes_note })?;
 
             hold(&mut host, changed)
         },
@@ -57,7 +75,7 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
 }
 
 /// Takes the values of a block that were put aside, each with its place in the image.
-fn fields(host: &mut Host<'_>, block: u32, count: u32) -> Outcome<Vec<(FieldAt, Value)>> {
+fn fields(host: &mut Host<'_>, block: u32, count: u32) -> Outcome<Vec<Given>> {
     let values = parts(host, count)?;
     let places = (0..count).map(|field| FieldAt { block, field });
 
@@ -68,16 +86,16 @@ fn block(host: &mut Host<'_>, block: Block) -> Outcome<Value> {
     spend(host, block.fields.len())?;
 
     let depth = depth_over(block.fields.iter().map(|(_, value)| value))?;
-    let bytes = size_of::<Node<Block>>() + block.fields.len() * size_of::<(FieldAt, Value)>();
+    let bytes = size_of::<Node<Block>>() + block.fields.len() * size_of::<Given>();
     let charge = reserve(host, bytes)?;
 
     Ok(Value::Block(Node::new(block, depth, charge)))
 }
 
 /// Changes fields of a block. A block inside of it keeps what the change says nothing about.
-fn with(host: &mut Host<'_>, whole: &Block, changes: Vec<(FieldAt, Value)>) -> Outcome<Value> {
+fn with(host: &mut Host<'_>, fields: &[Given], changes: Vec<Given>) -> Outcome<Vec<Given>> {
     let image = host.data().shared.image.clone();
-    let mut fields = whole.fields.clone();
+    let mut fields = fields.to_vec();
 
     for (at, value) in changes {
         let name = &note(&image, at)?.name;
@@ -95,16 +113,20 @@ fn with(host: &mut Host<'_>, whole: &Block, changes: Vec<(FieldAt, Value)>) -> O
         };
 
         let value = match (&fields[place].1, value) {
-            (Value::Block(old), Value::Block(new)) => with(host, &old.of, new.of.fields.clone())?,
+            (Value::Block(old), Value::Block(new)) => {
+                let fields = with(host, &old.of.fields, new.of.fields.clone())?;
+                let (kind, name) = (new.of.kind.clone(), new.of.name.clone());
+
+                block(host, Block { kind, name, fields, made: new.of.made })?
+            }
+
             (_, value) => value,
         };
 
         fields[place] = (at, value);
     }
 
-    let (kind, name) = (whole.kind.clone(), whole.name.clone());
-
-    block(host, Block { kind, name, fields, made: whole.made })
+    Ok(fields)
 }
 
 fn note(image: &Image, at: FieldAt) -> Outcome<&FieldNote> {
