@@ -252,6 +252,29 @@ fn a_folder_of_keela_can_become_a_file() {
 }
 
 #[test]
+fn a_build_that_stopped_while_it_removed_is_finished_too() {
+    let folder = Folder::new("removing");
+    let old = [("desk/any/a/b/one.md", "1"), ("desk/any/a/two.md", "2")];
+
+    folder.put(&old).unwrap();
+    fs::remove_file(folder.0.join("build/desk/any/a/b/one.md")).unwrap();
+
+    // The record still has both, and an empty folder is left.
+    folder.put(&[("desk/any/a", "3")]).unwrap();
+
+    assert_eq!(folder.read("desk/any/a").as_deref(), Some("3"));
+
+    fs::remove_file(folder.0.join("build/desk/any/a")).unwrap();
+    folder.put(&old).unwrap();
+
+    assert_eq!(folder.read("desk/any/a/two.md").as_deref(), Some("2"));
+
+    fs::create_dir_all(folder.0.join("build/desk/any/mine")).unwrap();
+
+    assert!(matches!(folder.put(&[("desk/any/mine", "3")]), Err(GeneratedError::Foreign(_))));
+}
+
+#[test]
 fn a_name_in_other_letters_is_new() {
     let folder = Folder::new("letters");
 
@@ -310,6 +333,16 @@ fn a_link_leads_nowhere_else() {
 
     assert!(matches!(folder.put(&[("desk/any/one.md", "1")]), Err(GeneratedError::Foreign(_))));
     assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
+
+    // A record of somebody else cannot use one either.
+    fs::remove_file(folder.0.join("build/desk")).unwrap();
+    symlink(".", folder.0.join("build/desk")).unwrap();
+    folder.put_into("other", &[("desk/any/a.md", "mine")]).unwrap();
+    folder.write("any/a.md", "mine");
+    fs::copy(folder.0.join("other").join(RECORD), folder.0.join("build").join(RECORD)).unwrap();
+
+    assert!(matches!(folder.put(&[]), Err(GeneratedError::Foreign(_))));
+    assert_eq!(folder.read("any/a.md").as_deref(), Some("mine"));
 
     // A link to where a target reads is that place.
     fs::create_dir_all(folder.0.join(".desk")).unwrap();

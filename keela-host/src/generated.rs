@@ -39,7 +39,7 @@ pub enum GeneratedError {
     Foreign(PathBuf),
     #[error("{} was changed after Keela made it. Move it, or choose another folder with `--output`", .0.display())]
     Changed(PathBuf),
-    #[error("{} is damaged, from a later Keela, or for a target that is not installed, so nobody knows what belongs to Keela there. Remove the folder, or choose another one with `--output`", .0.display())]
+    #[error("{} is damaged, from a later Keela, or has files of a target that is not installed. Install that target again, or choose another folder with `--output`", .0.display())]
     Record(PathBuf),
     #[error("{} has `..` behind a folder that is not there yet. Write the path without it", .0.display())]
     Unclear(PathBuf),
@@ -124,6 +124,7 @@ impl<'t> Generated<'t> {
         for (path, sums) in &known {
             // A record can come with a project of somebody else.
             self.around.look(&self.place.join(path))?;
+            self.look_for_links(path)?;
 
             if self.sum(path)?.is_some_and(|sum| !sums.contains(&sum)) {
                 return Err(GeneratedError::Changed(self.shown.join(path)));
@@ -146,15 +147,17 @@ impl<'t> Generated<'t> {
             .map(|file| Entry { path: file.path.clone(), sha256: checksum(file.text.as_bytes()) })
             .collect();
 
-        let before = known.iter().flat_map(|(path, sums)| {
+        // They go under the old record. So no record ever has a file and a folder of one name, or one file
+        // in different letters, and a build that stops here is like one that never began.
+        for path in known.keys().filter(|path| is_stale(path)) {
+            self.remove(path)?;
+        }
+
+        let before = known.iter().filter(|(path, _)| !is_stale(path)).flat_map(|(path, sums)| {
             sums.iter().map(|sum| Entry { path: path.clone(), sha256: sum.clone() })
         });
 
         self.remember(before.chain(made.iter().map(Entry::again)).collect())?;
-
-        for path in known.keys().filter(|path| is_stale(path)) {
-            self.remove(path)?;
-        }
 
         for file in files {
             self.write(&file.path, file.text.as_bytes(), file.is_executable)?;
@@ -213,6 +216,19 @@ impl<'t> Generated<'t> {
         self.write(RECORD, &text, false)
     }
 
+    /// Makes sure that a path leads nowhere else, whatever a record says.
+    fn look_for_links(&self, path: &str) -> Result<(), GeneratedError> {
+        for (end, _) in path.match_indices('/') {
+            let above = &path[..end];
+
+            if self.found(above)?.is_some_and(|found| found.is_symlink()) {
+                return Err(GeneratedError::Foreign(self.shown.join(above)));
+            }
+        }
+
+        Ok(())
+    }
+
     /// Makes sure that each folder of a path is one, or can be made. A link is none, because it can
     /// lead to a file of somebody else.
     fn look_above(
@@ -245,7 +261,7 @@ impl<'t> Generated<'t> {
     ) -> Result<bool, GeneratedError> {
         match self.found(path)? {
             None => Ok(true),
-            Some(found) if found.is_dir() => self.is_all_stale(path, is_stale),
+            Some(found) if found.is_dir() => self.is_all_stale(path, known, is_stale),
 
             // Some disks find `Reviewer` as `reviewer`, which was the name until now.
             Some(_) => {
@@ -259,6 +275,7 @@ impl<'t> Generated<'t> {
     fn is_all_stale(
         &self,
         folder: &str,
+        known: &Known,
         is_stale: &impl Fn(&str) -> bool,
     ) -> Result<bool, GeneratedError> {
         let names = self.names(folder)?;
@@ -267,16 +284,21 @@ impl<'t> Generated<'t> {
             let path = format!("{folder}/{name}");
             let is_folder = self.found(&path)?.is_some_and(|found| found.is_dir());
 
-            let is_gone =
-                if is_folder { self.is_all_stale(&path, is_stale)? } else { is_stale(&path) };
+            let is_gone = if is_folder {
+                self.is_all_stale(&path, known, is_stale)?
+            } else {
+                is_stale(&path)
+            };
 
             if !is_gone {
                 return Ok(false);
             }
         }
 
-        // Keela removes what is empty only after it took something out.
-        Ok(!names.is_empty())
+        // An empty one is of Keela when something of it was in there.
+        let inside = format!("{folder}/");
+
+        Ok(known.keys().any(|path| path.starts_with(&inside)))
     }
 
     /// Whether each part of a path is there in the same letters.
@@ -338,6 +360,8 @@ impl<'t> Generated<'t> {
     fn write(&self, path: &str, text: &[u8], is_executable: bool) -> Result<(), GeneratedError> {
         let failed = |error| self.failed(path, error);
 
+        self.clear(path);
+
         if let Some((above, _)) = path.rsplit_once('/') {
             self.folder.create_dir_all(above).map_err(failed)?;
         }
@@ -367,6 +391,19 @@ impl<'t> Generated<'t> {
 
             failed(error)
         })
+    }
+
+    /// Removes empty folders where a file belongs. What has something in it stays.
+    fn clear(&self, folder: &str) {
+        if !matches!(self.found(folder), Ok(Some(found)) if found.is_dir()) {
+            return;
+        }
+
+        for name in self.names(folder).unwrap_or_default() {
+            self.clear(&format!("{folder}/{name}"));
+        }
+
+        let _ = self.folder.remove_dir(folder);
     }
 
     /// Removes a file, and each folder that is empty without it.
