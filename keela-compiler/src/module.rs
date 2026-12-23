@@ -28,9 +28,9 @@ const MAX_PROGRAM_BYTES: usize = 64_000_000;
 /// seconds.
 const MAX_CHECKED_BYTES: usize = 2_000_000;
 
-/// How much all its functions can ask of the engine for their variables then. This much takes about
-/// two seconds and 600 MB.
-const MAX_CHECKED_STRAIN: usize = 3_000_000;
+/// How much all its functions can ask of the engine for their values then. This much takes about two
+/// seconds and 600 MB.
+const MAX_CHECKED_STRAIN: usize = 12_000_000;
 
 /// A function of the program that comes out.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

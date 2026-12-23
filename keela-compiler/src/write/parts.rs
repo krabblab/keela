@@ -52,7 +52,18 @@ impl<'p> Writer<'_, 'p> {
     fn hand_over(&mut self, parts: &[Part<'p>], span: Span) {
         // All of them are made first. One that leaves the function would otherwise leave the ones
         // before it with the runtime.
-        let types: Vec<_> = parts.iter().map(|part| self.part(part)).collect();
+        let types: Vec<_> = parts
+            .iter()
+            .map(|part| {
+                let of = self.part(part);
+
+                self.code.wait();
+
+                of
+            })
+            .collect();
+
+        self.code.taken(parts.len());
 
         for of in types.iter().rev() {
             self.push(of, span);

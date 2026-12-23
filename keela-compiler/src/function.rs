@@ -10,12 +10,13 @@ const MAX_BYTES: usize = 200_000;
 /// How many variables a function can have at the same time. The engine takes 50,000.
 const MAX_VARIABLES: usize = 49_000;
 
-/// How much a function can ask of the engine to keep its variables apart. At each call it writes down
-/// the references in use, and at each loop all variables, so the work grows with their product.
-const MAX_STRAIN: usize = 8_000_000;
+/// How much a function can ask of the engine to keep its values apart. It looks at all of them at each
+/// branch and loop, and at the references at each call, so the work grows with their product.
+const MAX_STRAIN: usize = 32_000_000;
 
-/// How much more a variable at a loop costs than a reference at a call, in time and in memory.
-const LOOP_STRAIN: usize = 7;
+/// What one value costs at each of them, in time and in memory, compared with one at a branch.
+const CALL_STRAIN: usize = 4;
+const LOOP_STRAIN: usize = 28;
 
 /// A file and a place in it, or nothing for code that nobody wrote.
 pub(crate) type Place = Option<(usize, Span)>;
@@ -36,6 +37,9 @@ pub(crate) struct Function {
     /// How many references are in use now.
     references: usize,
 
+    /// How many values are made and wait for the others that something takes together with them.
+    waiting: usize,
+
     /// What the variables cost until now.
     strain: usize,
 
@@ -53,6 +57,7 @@ impl Function {
             locals: Vec::new(),
             free: Vec::new(),
             references: 0,
+            waiting: 0,
             strain: 0,
             depth: 0,
             marks: vec![(0, None)],
@@ -61,7 +66,7 @@ impl Function {
 
     pub fn emit(&mut self, instruction: &Instruction<'_>) {
         if matches!(instruction, Instruction::Call(_) | Instruction::CallIndirect { .. }) {
-            self.strain += self.references;
+            self.strain += CALL_STRAIN * (self.references + self.waiting);
         }
 
         instruction.encode(&mut self.code);
@@ -99,6 +104,21 @@ impl Function {
         }
     }
 
+    /// Says that a value was made which waits for others.
+    pub fn wait(&mut self) {
+        self.waiting += 1;
+    }
+
+    /// Says that something takes so many of the values that waited.
+    pub fn taken(&mut self, count: usize) {
+        self.waiting -= count;
+    }
+
+    /// How many values the engine has to keep apart now.
+    fn values(&self) -> usize {
+        self.locals.len() - self.free.len() + self.waiting
+    }
+
     pub fn get(&mut self, local: u32) {
         self.emit(&Instruction::LocalGet(local));
     }
@@ -114,7 +134,7 @@ impl Function {
 
     /// Opens a loop, which a branch to its label begins again.
     pub fn repeat(&mut self) -> Label {
-        self.strain += LOOP_STRAIN * (self.locals.len() - self.free.len());
+        self.strain += LOOP_STRAIN * self.values();
         self.open(&Instruction::Loop(BlockType::Empty))
     }
 
@@ -124,6 +144,7 @@ impl Function {
 
     fn open(&mut self, instruction: &Instruction<'_>) -> Label {
         self.emit(instruction);
+        self.strain += self.values();
         self.depth += 1;
 
         Label(self.depth)

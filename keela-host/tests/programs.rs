@@ -172,6 +172,42 @@ fn source_that_becomes_very_much_code_is_refused() {
     assert!(worked_out(&source).contains("this needs more code than fits"));
 }
 
+#[test]
+fn values_that_live_across_very_many_branches_are_refused() {
+    let mut variables = String::new();
+    let mut uses = String::new();
+
+    for number in 0..3_000 {
+        let _ = writeln!(variables, "const v{number} = n");
+        let _ = writeln!(uses, "sum = sum % 9 + v{number}");
+    }
+
+    let branches = format!("x = {}x\n", "x and ".repeat(20)).repeat(400);
+
+    let source = format!(
+        "fn f(n: Int, b: Bool) -> Int {{\nvar x = b\n{variables}{branches}var sum = 0\n{uses}return sum\n}}\nconst a = f(1, true)"
+    );
+
+    assert!(worked_out(&source).contains("this needs more code than fits"));
+
+    // Values that wait for the last argument of a call are as much work as variables.
+    let parameters: Vec<_> = (0..49).map(|number| format!("p{number}: String")).collect();
+    let loops = "while x > 9 { x = 0 }\n".repeat(8_000);
+
+    let mut inner = format!("if n > 0 {{\n{loops}x }} else {{ 1 }}");
+
+    for _ in 0..20 {
+        inner = format!("g({}{inner})", "\"{n}\", ".repeat(49));
+    }
+
+    let source = format!(
+        "fn g({}, last: Int) -> Int {{ return last }}\nfn f(n: Int) -> Int {{\nvar x = n\nreturn {inner}\n}}\nconst a = f(1)",
+        parameters.join(", ")
+    );
+
+    assert!(worked_out(&source).contains("this needs more code than fits"));
+}
+
 /// A function in which so many variables live across as many loops.
 fn many_loops(name: &str, count: usize) -> String {
     let mut variables = String::new();

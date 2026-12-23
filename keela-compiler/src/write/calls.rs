@@ -127,7 +127,10 @@ impl<'p> Writer<'_, 'p> {
     fn arguments(&mut self, given: &'p [Expression], signature: &Signature) {
         for (value, of) in given.iter().zip(&signature.parameters) {
             self.write(value, Some(of));
+            self.code.wait();
         }
+
+        self.code.taken(given.len().min(signature.parameters.len()));
     }
 
     /// Writes the number of a function that is a value.
