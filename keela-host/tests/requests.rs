@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair};
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use support::run_main;
@@ -37,9 +38,14 @@ impl Server {
         Self::start(answers, None)
     }
 
-    fn encrypted(answers: Answers) -> Self {
-        let made = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
-        let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(made.signing_key.serialize_der()));
+    fn encrypted(answers: Answers, is_ca: IsCa) -> Self {
+        let mut certificate = CertificateParams::new(vec!["localhost".to_owned()]).unwrap();
+
+        certificate.is_ca = is_ca;
+
+        let pair = KeyPair::generate().unwrap();
+        let made = certificate.self_signed(&pair).unwrap();
+        let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(pair.serialize_der()));
 
         let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
 
@@ -47,7 +53,7 @@ impl Server {
             .with_safe_default_protocol_versions()
             .unwrap()
             .with_no_client_auth()
-            .with_single_cert(vec![made.cert.der().clone()], key)
+            .with_single_cert(vec![made.der().clone()], key)
             .unwrap();
 
         Self::start(answers, Some(Arc::new(config)))
@@ -308,7 +314,7 @@ fn a_request_that_goes_wrong_is_a_failure_without_secrets() {
 
 #[test]
 fn a_certificate_is_checked_unless_the_program_says_otherwise() {
-    let server = Server::encrypted(|_| ok("private"));
+    let server = Server::encrypted(|_| ok("private"), IsCa::NoCa);
 
     let code = "  print(http.get(\"https://localhost:{port}/\") else error { error.message })";
 
@@ -322,6 +328,85 @@ fn a_certificate_is_checked_unless_the_program_says_otherwise() {
     let both = r#"connect = ["localhost:{port}"], connect_unverified = ["localhost:{port}"]"#;
 
     assert_eq!(server.run(both, code), checked, "the stricter one counts");
+
+    // This is what `openssl req -x509` makes.
+    let common = Server::encrypted(|_| ok("private"), IsCa::Ca(BasicConstraints::Unconstrained));
+    let checked = common.run(r#"connect = ["localhost:{port}"]"#, code);
+
+    assert!(checked.contains("`connect_unverified` in the `allow`"), "{checked}");
+}
+
+#[test]
+fn a_redirect_reports_no_success_for_what_never_happened() {
+    let server = Server::plain(|request| match request.split(' ').nth(1).unwrap() {
+        "/moved" => moved(301, "/end"),
+        "/other" => moved(303, "/end"),
+        _ => ok(""),
+    });
+
+    let ask = |method: &str, path: &str| {
+        server.run(
+            PLAIN,
+            &format!("  http.send(\"{method}\", \"http://localhost:{{port}}/{path}\", \"\")?"),
+        );
+
+        let last = server.seen().pop().unwrap();
+
+        last.split(' ').next().unwrap().to_owned()
+    };
+
+    assert_eq!(ask("DELETE", "moved"), "DELETE");
+    assert_eq!(ask("PUT", "moved"), "PUT");
+    assert_eq!(ask("POST", "moved"), "GET");
+    assert_eq!(ask("DELETE", "other"), "GET");
+    assert_eq!(ask("HEAD", "other"), "HEAD");
+}
+
+#[test]
+fn the_limit_also_ends_a_body_that_a_host_takes_slowly() {
+    let listener = TcpListener::bind("localhost:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut piece = [0; 64 * 1024];
+
+        while stream.read(&mut piece).is_ok_and(|read| read > 0) {
+            thread::sleep(Duration::from_millis(100));
+        }
+    });
+
+    let start = Instant::now();
+
+    let text = run_main(&format!(
+        "allow {{ connect = [\"http://localhost:{port}\"] }}\n\nfn main() {{\n  var body = \"0123456789\"\n\n  for round in 1..20 {{\n    body = \"{{body}}{{body}}\"\n  }}\n\n  print(http.post(\"http://localhost:{port}/\", body, {{}}, 1.seconds) else error {{ error.message }})\n}}\n"
+    ))
+    .text;
+
+    assert!(text.contains("took longer than 1 second"), "{text}");
+    assert!(start.elapsed() < Duration::from_secs(4), "it took {:?}", start.elapsed());
+}
+
+#[test]
+fn a_request_has_no_endless_headers() {
+    let server = Server::plain(|_| ok("fine"));
+
+    let ask = |count: usize, value: &str| {
+        let headers: Vec<_> =
+            (0..count).map(|number| format!("\"X-{number}\" = \"{value}\"")).collect();
+
+        server.run(
+            PLAIN,
+            &format!(
+                "  print(http.get(\"http://localhost:{{port}}/\", {{ {} }}) else error {{ error.message }})",
+                headers.join(", ")
+            ),
+        )
+    };
+
+    assert_eq!(ask(100, "a"), "fine\n");
+    assert_eq!(ask(101, "a"), "a request has at most 100 headers\n");
+    assert_eq!(ask(1, &"a".repeat(32_000)), "the headers of a request have at most 32 KB\n");
 }
 
 #[test]
@@ -334,6 +419,16 @@ fn nobody_who_answers_is_a_failure() {
         TcpStream::connect(("localhost", port)).unwrap_err().kind(),
         ErrorKind::ConnectionRefused
     );
+
+    // No name has a part this long, so nobody has to be asked for it.
+    let nowhere = format!("{}.example", "a".repeat(70));
+
+    let text = run_main(&format!(
+        "allow {{ connect = [\"{nowhere}\"] }}\n\nfn main() {{\n  print(http.get(\"https://{nowhere}/secret\") else error {{ error.message }})\n}}\n"
+    ))
+    .text;
+
+    assert_eq!(text, format!("cannot ask `{nowhere}`: there is no such host, or no network\n"));
 
     let text = run_main(&format!(
         "allow {{ connect = [\"http://localhost:{port}\"] }}\n\nfn main() {{\n  print(http.get(\"http://localhost:{port}/secret\") else error {{ error.message }})\n}}\n"

@@ -175,15 +175,16 @@ fn main() -> Result {
 - **The method** is `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, or `OPTIONS`. `GET` and `HEAD` send no body.
 - **A redirect is followed when its host is in the list too,** up to 10 times. Another host gets none of the headers that
   the program set, except `Accept`, `Accept-Language`, `Content-Type`, and `User-Agent`. Like in a browser, a `POST`
-  becomes a `GET`, unless the status is 307 or 308.
-- **Keela writes some headers itself,** such as `Host` and `Content-Length`. The names in a `Reply` have small letters, and
+  becomes a `GET`, unless the status is 307 or 308. Any other method stays what it is, except after a 303.
+- **A request has at most 100 headers,** with 32 KB in all. Keela writes some itself, such as `Host` and `Content-Length`. The names in a `Reply` have small letters, and
   a header that came several times has its values between commas.
 - **The limit is for all of it,** from looking up the host to the last byte, with every redirect.
 - **An answer is text in UTF-8,** and at most 10 MB.
 - **Nothing is sent twice.** A request that fails is not tried again, because it can have arrived.
 - **A proxy is used** for all requests when the environment has one in `ALL_PROXY`, `HTTPS_PROXY`, or `HTTP_PROXY`. The
   first of them counts, except for the hosts in `NO_PROXY`. It sees which hosts a program asks, and everything that is not
-  encrypted.
+  encrypted. Keela can use `http://` and `https://` proxies. With another kind a request fails, instead of going around it.
+  What is in `connect_unverified` does not go through an `https://` proxy, because nobody would check that one either.
 
 The certificate of a host has to be signed by somebody that browsers trust. The list of them comes with Keela, so
 certificates that were added to a computer do not count. `connect_unverified` is for a machine of your own that signs

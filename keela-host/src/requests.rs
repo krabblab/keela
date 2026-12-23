@@ -1,5 +1,6 @@
 //! Asking other machines over HTTP, within what a program may.
 
+use std::env;
 use std::io::{self, ErrorKind, Read};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
@@ -12,7 +13,9 @@ use ureq::config::AutoHeaderValue;
 use ureq::http::header::{ACCEPT, ACCEPT_LANGUAGE, CONTENT_TYPE, LOCATION, USER_AGENT};
 use ureq::http::{HeaderMap, HeaderName, HeaderValue, Method, Response, StatusCode, Uri};
 use ureq::tls::TlsConfig;
-use ureq::{Agent, Body};
+use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
+use ureq::{Agent, Body, Proxy, ProxyProtocol};
 use wasmtime::Linker;
 
 use crate::amounts::{Amount, Measure};
@@ -39,6 +42,14 @@ const PIECE_BYTES: usize = 64 * 1024;
 const WAITING: usize = 4;
 
 const MOST_REDIRECTS: usize = 10;
+
+/// More than any host takes, and less than what the library can send at once.
+const MOST_HEADERS: usize = 100;
+const MOST_HEADER_BYTES: usize = 32_000;
+
+/// Where a computer says which proxy it uses, in the order in which the library looks.
+const PROXIES: [&str; 6] =
+    ["ALL_PROXY", "all_proxy", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"];
 
 /// What a program can ask for. Others open a way through a machine, or show what was sent.
 const METHODS: [Method; 7] = [
@@ -283,7 +294,7 @@ fn ask(
         return Ok(Err(format!("cannot ask `{first}`: {}", cause(&error))));
     }
 
-    receive(host, &events)
+    receive(host, &events, &first, limit, until)
 }
 
 /// The headers of a program, which can hold secrets: no message shows what is in them.
@@ -297,12 +308,23 @@ fn headers_in(host: &mut Host<'_>, headers: Ref) -> Attempt<(HeaderMap, Option<C
     let mut headers = HeaderMap::new();
     let mut length = 0;
 
+    if entries.of.entries().count() > MOST_HEADERS {
+        return Ok(Err(format!("a request has at most {MOST_HEADERS} headers")));
+    }
+
     for (name, value) in entries.of.entries() {
         let Value::Text(value) = value else {
             return Err(wrong("a header that is no text"));
         };
 
-        length += name.of.len() + value.of.len() + size_of::<(HeaderName, HeaderValue)>();
+        length += name.of.len() + value.of.len();
+
+        if length > MOST_HEADER_BYTES {
+            return Ok(Err(format!(
+                "the headers of a request have at most {} KB",
+                MOST_HEADER_BYTES / 1000
+            )));
+        }
 
         let (Ok(name), Ok(mut value)) =
             (HeaderName::from_bytes(name.of.as_bytes()), HeaderValue::from_str(&value.of))
@@ -323,7 +345,8 @@ fn headers_in(host: &mut Host<'_>, headers: Ref) -> Attempt<(HeaderMap, Option<C
         }
     }
 
-    let charge = reserve(host, 2 * length)?;
+    let entries = headers.len() * size_of::<(HeaderName, HeaderValue)>();
+    let charge = reserve(host, 2 * (length + entries))?;
 
     Ok(Ok((headers, Some(charge))))
 }
@@ -342,13 +365,24 @@ fn may_not_connect(site: &Site) -> String {
 }
 
 /// Takes an answer as it arrives, and stops waiting when another round stopped the program.
-fn receive(host: &mut Host<'_>, events: &Receiver<Event>) -> Attempt<(Site, Reply)> {
+fn receive(
+    host: &mut Host<'_>,
+    events: &Receiver<Event>,
+    asked: &Site,
+    limit: Amount,
+    until: Instant,
+) -> Attempt<(Site, Reply)> {
     let mut began = None;
     let mut kept = Pieces::default();
 
     loop {
         if host.data().shared.is_stopping.load(Ordering::Relaxed) {
             return Err(Stop::because(Why::Interrupted));
+        }
+
+        // The library counts from the start again each time that a slow host takes a part of a body.
+        if Instant::now() >= until {
+            return Ok(Err(too_slow(asked, limit)));
         }
 
         match events.recv_timeout(LOOK) {
@@ -382,7 +416,12 @@ fn exchange(
     for _ in 0..=MOST_REDIRECTS {
         let site = request.site.clone();
         let failed = |error: &ureq::Error| message_for(error, &site, limit);
-        let answer = send(hosts, &request, until).map_err(|error| failed(&error))?;
+        let verify = hosts.verify(&site);
+
+        let proxy = proxy_for(&request.address, verify)
+            .map_err(|why| format!("cannot ask `{site}`: {why}"))?;
+
+        let answer = send(&request, verify, proxy, until).map_err(|error| failed(&error))?;
 
         let Some(target) = target_of(&answer) else {
             return pass_on(answer, &site, give, failed);
@@ -428,11 +467,70 @@ fn pass_on(
     Ok(())
 }
 
-fn send(hosts: &Hosts, request: &Request, until: Instant) -> Result<Response<Body>, ureq::Error> {
-    let tls = TlsConfig::builder().disable_verification(!hosts.verify(&request.site)).build();
+/// The proxy that this computer is set up with. The library would go around one that it cannot use, and
+/// then a host sees who asks.
+fn proxy_for(address: &Uri, verify: bool) -> Result<Option<Proxy>, String> {
+    let set = |name: &&str| env::var_os(name).is_some_and(|value| !value.is_empty());
+
+    let Some(name) = PROXIES.into_iter().find(|name| set(name)) else {
+        return Ok(None);
+    };
+
+    let is_proxy = env::var(name).is_ok_and(|value| Proxy::new(&value).is_ok());
+
+    let Some(proxy) = Proxy::try_from_env().filter(|_| is_proxy) else {
+        return Err(format!("`{name}` in the environment is no address of a proxy"));
+    };
+
+    if proxy.is_no_proxy(address) {
+        return Ok(None);
+    }
+
+    match proxy.protocol() {
+        ProxyProtocol::Http => Ok(Some(proxy)),
+
+        // The library would leave out the check of the proxy too, which can get a password.
+        ProxyProtocol::Https if !verify => Err(format!(
+            "it is in `connect_unverified`, which does not work through the encrypted proxy in `{name}`. `NO_PROXY` can name this host"
+        )),
+
+        ProxyProtocol::Https => Ok(Some(proxy)),
+
+        _ => Err(format!(
+            "`{name}` in the environment is a kind of proxy that Keela cannot use. It can use `http://` and `https://`"
+        )),
+    }
+}
+
+/// Looks up hosts, and says so when there is none. The library calls that an error of the system.
+#[derive(Debug)]
+struct Lookup(DefaultResolver);
+
+impl Resolver for Lookup {
+    fn resolve(
+        &self,
+        address: &Uri,
+        config: &ureq::config::Config,
+        timeout: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        self.0.resolve(address, config, timeout).map_err(|error| match error {
+            ureq::Error::Io(_) => ureq::Error::HostNotFound,
+            error => error,
+        })
+    }
+}
+
+fn send(
+    request: &Request,
+    verify: bool,
+    proxy: Option<Proxy>,
+    until: Instant,
+) -> Result<Response<Body>, ureq::Error> {
+    let tls = TlsConfig::builder().disable_verification(!verify).build();
 
     let config = Agent::config_builder()
         .tls_config(tls)
+        .proxy(proxy)
         .timeout_global(Some(until.saturating_duration_since(Instant::now())))
         .http_status_as_error(false)
         // Each of them is a new request, which needs a permission of its own.
@@ -444,7 +542,8 @@ fn send(hosts: &Hosts, request: &Request, until: Instant) -> Result<Response<Bod
         .accept_encoding(AutoHeaderValue::None)
         .build();
 
-    let agent = Agent::new_with_config(config);
+    let lookup = Lookup(DefaultResolver::default());
+    let agent = Agent::with_parts(config, DefaultConnector::default(), lookup);
     let address = &request.address;
 
     let mut begun = match request.method {
@@ -501,10 +600,12 @@ impl Request {
             return Err(format!("`{from}` sends this on, and {}", may_not_connect(&site)));
         }
 
-        // What browsers do: only these two repeat a request as it was.
-        let repeats =
-            matches!(status, StatusCode::TEMPORARY_REDIRECT | StatusCode::PERMANENT_REDIRECT)
-                || matches!(self.method, Method::GET | Method::HEAD);
+        // What browsers do. Anything else would report a success for something that never happened.
+        let repeats = match status {
+            StatusCode::SEE_OTHER => matches!(self.method, Method::GET | Method::HEAD),
+            StatusCode::MOVED_PERMANENTLY | StatusCode::FOUND => self.method != Method::POST,
+            _ => true,
+        };
 
         let mut headers = self.headers;
 
@@ -533,6 +634,7 @@ impl Request {
 /// The whole address that a redirect means, which can be a part of one.
 fn joined(from: &Uri, target: &str) -> String {
     let scheme = from.scheme_str().unwrap_or_default();
+
     let authority = from.authority().map_or("", |authority| authority.as_str());
     let end = target.find(['/', '?', '#']).unwrap_or(target.len());
 
@@ -579,9 +681,7 @@ fn without_dots(path: &str) -> String {
 fn message_for(error: &ureq::Error, site: &Site, limit: Amount) -> String {
     let why = match error {
         ureq::Error::Timeout(_) => {
-            return format!(
-                "`{site}` took longer than {limit}. It can get more time as the last value"
-            );
+            return too_slow(site, limit);
         }
 
         ureq::Error::Io(error) => {
@@ -614,6 +714,10 @@ fn message_for(error: &ureq::Error, site: &Site, limit: Amount) -> String {
     format!("cannot ask `{site}`: {why}")
 }
 
+fn too_slow(site: &Site, limit: Amount) -> String {
+    format!("`{site}` took longer than {limit}. It can get more time as the last value")
+}
+
 fn about_connection(error: &io::Error) -> String {
     match error.kind() {
         ErrorKind::ConnectionRefused => "nobody answers there".to_owned(),
@@ -643,7 +747,7 @@ fn about_encryption(error: &rustls::Error) -> String {
             "its certificate is for another host"
         }
 
-        CertificateError::UnknownIssuer => {
+        why if signs_itself(why) => {
             "nobody that is trusted signed its certificate. For a machine of your own, `connect_unverified` in the `allow` leaves this check out"
         }
 
@@ -651,6 +755,16 @@ fn about_encryption(error: &rustls::Error) -> String {
     };
 
     why.to_owned()
+}
+
+fn signs_itself(why: &CertificateError) -> bool {
+    match why {
+        CertificateError::UnknownIssuer => true,
+
+        // What common tools make for a machine of one's own. The name of this reason is not public.
+        CertificateError::Other(why) => why.to_string().contains("CaUsedAsEndEntity"),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

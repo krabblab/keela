@@ -1041,3 +1041,57 @@ fn a_command_comes_with_a_warning() {
     assert!(shown.contains("A command can do everything that you can"), "{shown}");
     assert!(shown.contains("it ran"), "{shown}");
 }
+
+#[test]
+fn a_proxy_that_cannot_be_used_is_not_left_out() {
+    let source = "allow {
+  connect = [\"http://localhost:1\"]
+  connect_unverified = [\"localhost:1\"]
+}
+
+fn main() {
+  print(http.get(\"http://localhost:1/\") else error { error.message })
+  print(http.get(\"https://localhost:1/\") else error { error.message })
+}
+";
+
+    let folder = Folder::new("proxy", &[("main.keela", source)]);
+
+    let run = |name: &str, value: &str, except: &str| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_keela"));
+
+        for name in ["ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"] {
+            command.env_remove(name).env_remove(name.to_lowercase());
+        }
+
+        let ran = command
+            .args(["run", "--allow"])
+            .env(name, value)
+            .env("NO_PROXY", except)
+            .current_dir(&folder.0)
+            .output()
+            .unwrap();
+
+        String::from_utf8(ran.stdout).unwrap()
+    };
+
+    let socks = run("ALL_PROXY", "socks5://me:secret@localhost:1", "");
+
+    assert!(socks.contains("`ALL_PROXY` in the environment is a kind of proxy"), "{socks}");
+    assert!(!socks.contains("secret"), "{socks}");
+
+    let wrong = run("https_proxy", "htp://me:secret@localhost:1", "");
+
+    assert!(wrong.contains("in the environment is no address of a proxy"), "{wrong}");
+    assert!(!wrong.contains("secret"), "{wrong}");
+
+    // Without the check of the host, nobody would check the proxy either.
+    let encrypted = run("HTTPS_PROXY", "https://me:secret@localhost:1", "");
+
+    assert!(encrypted.contains("does not work through the encrypted proxy"), "{encrypted}");
+    assert_eq!(encrypted.matches("nobody answers there").count(), 1, "{encrypted}");
+
+    let direct = run("ALL_PROXY", "socks5://localhost:1", "localhost");
+
+    assert_eq!(direct.matches("nobody answers there").count(), 2, "{direct}");
+}
