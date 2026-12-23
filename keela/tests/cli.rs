@@ -773,6 +773,8 @@ fn a_write_that_fails_leaves_the_file_before_it() {
             "trap '' XFSZ; ulimit -f 8; exec \"$0\" run --allow",
             env!("CARGO_BIN_EXE_keela"),
         ])
+        // The limit would cut off the numbers of a coverage run too, which then has none at all.
+        .env("LLVM_PROFILE_FILE", "/dev/null")
         .current_dir(&folder.0)
         .output()
         .unwrap();
