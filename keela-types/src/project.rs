@@ -353,14 +353,8 @@ impl Project {
         entry: &Path,
         files: impl FnOnce(Folder) -> F,
     ) -> Result<Self, ProjectError> {
+        let stem = main_name(entry)?;
         let shown = entry.display().to_string();
-        let stem =
-            entry.file_stem().and_then(|stem| stem.to_str()).filter(|stem| is_file_name(stem));
-
-        let Some(stem) = stem.filter(|_| entry.extension().is_some_and(|end| end == "keela"))
-        else {
-            return Err(ProjectError::Name(shown));
-        };
 
         let parent = entry.parent().filter(|parent| !parent.as_os_str().is_empty());
 
@@ -495,6 +489,18 @@ pub(crate) fn all<'a>(names: impl ExactSizeIterator<Item = &'a str>) -> String {
     let last = shown.pop().unwrap_or_default();
 
     if shown.is_empty() { last } else { format!("{} and {last}", shown.join(", ")) }
+}
+
+/// The name of a main file without its ending.
+///
+/// # Errors
+///
+/// Fails when no Keela file is called like that.
+pub fn main_name(file: &Path) -> Result<&str, ProjectError> {
+    let stem = file.file_stem().and_then(|stem| stem.to_str()).filter(|stem| is_file_name(stem));
+
+    stem.filter(|_| file.extension().is_some_and(|end| end == "keela"))
+        .ok_or_else(|| ProjectError::Name(file.display().to_string()))
 }
 
 /// Whether a file can have this name, without its ending.

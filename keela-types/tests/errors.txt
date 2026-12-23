@@ -830,6 +830,10 @@ use ada.main
 6:20: `git` takes a string that is written out. Write it between quotes, without values in it
 7:14: an import has no field `codex`. It has `git` and `revision`
 ---
+import ada { git = "https://example.com/ada", revision = "3F2A91C04D5BE86F7A10C2D3E4F5061728394A5B" }
+=>
+1:58: the ID of a commit has small letters here. Write `"3f2a91c04d5be86f7a10c2d3e4f5061728394a5b"`
+---
 import ada { git = "https://example.com/ada", revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b" }
 import ada { git = "https://example.com/bob", revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b" }
 =>

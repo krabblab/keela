@@ -149,6 +149,13 @@ fn repository(block: &Block) -> Result<Repository, Diagnostic> {
     let (revision, revision_span) = revision
         .ok_or_else(|| missing("revision", &format!("It names the commit to use. {to_find}")))?;
 
+    let small = revision.to_ascii_lowercase();
+
+    if small != revision && is_revision(&small) {
+        return Err(mistake(revision_span, "the ID of a commit has small letters here")
+            .with_help(format!("Write `\"{small}\"`")));
+    }
+
     if !is_revision(&revision) {
         return Err(mistake(
             revision_span,
