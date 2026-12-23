@@ -13,7 +13,12 @@ pub fn samples(target: &Description) -> [Vec<Block>; 2] {
         block
     };
 
-    let has = |kind: &str| target.features.iter().any(|feature| feature.of == kind);
+    // It can also have only permissions, or only options of its own.
+    let has = |kind: &str| {
+        let is_of = |feature: &Feature| feature.of.split('.').next() == Some(kind);
+
+        target.features.iter().any(is_of) || target.options_of(kind).next().is_some()
+    };
 
     // Only these name their targets. Everything else gets there inside of them.
     let kinds = ["setup", "agent"].into_iter().filter(|kind| has(kind));
@@ -221,6 +226,7 @@ fn value(
         ("mcp", "environment") => secrets("SAMPLE_TOKEN", "SAMPLE_TOKEN"),
         ("hook", "on") => text(event),
         ("skill", "files") => Value::Map(vec![("notes/more.md".to_owned(), text("More."))]),
+        _ if words.is_some() => word(""),
         _ => text(&format!("The \"{name}\" of {of} with {{braces}}, \\ and\na second line.")),
     })
 }

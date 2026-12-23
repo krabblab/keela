@@ -331,6 +331,8 @@ fn an_export_is_checked_like_a_setup() {
     let field = |name: &str, value: Value| json!({ "name": name, "value": value });
     let text = || json!({ "text": "b" });
 
+    let block = |kind: &str, fields: Value| json!({ "block": { "kind": kind, "name": "", "fields": fields } });
+
     for (blocks, left) in [
         (json!([{ "kind": "robot", "name": "a", "fields": [] }]), json!([])),
         (
@@ -351,6 +353,31 @@ fn an_export_is_checked_like_a_setup() {
             json!([agent(json!([field(
                 "instructions",
                 json!({ "secret": [{ "secret": "KEY" }] })
+            )]))]),
+            json!([]),
+        ),
+        (json!([agent(json!([field("alow", block("alow", json!([])))]))]), json!([])),
+        (json!([agent(json!([field("targets", block("targets", json!([])))]))]), json!([])),
+        (
+            json!([agent(json!([field("tools", json!({ "list": [block("tools", json!([]))] }))]))]),
+            json!([]),
+        ),
+        (
+            json!([agent(json!([
+                { "name": "instructions", "value": text(), "is_optional": true }
+            ]))]),
+            json!([]),
+        ),
+        (
+            json!([agent(json!([field(
+                "deny",
+                block(
+                    "deny",
+                    json!([field(
+                        "read",
+                        json!({ "list": [{ "secret": [{ "secret": "KEY" }] }] })
+                    )])
+                )
             )]))]),
             json!([]),
         ),
@@ -487,4 +514,41 @@ fn an_export_can_have_everything_that_a_target_has() {
     let export = Export { blocks, left: Vec::new() };
 
     assert_eq!(desk.mistakes_in_export(&export), [""; 0]);
+}
+
+#[test]
+fn a_long_path_can_be_left_out() {
+    let what = format!(".paper/{}", "a".repeat(400));
+
+    let export =
+        from_value(json!({ "blocks": [], "left": [{ "what": what, "why": "b" }] })).unwrap();
+
+    assert_eq!(description().mistakes_in_export(&export), [""; 0]);
+}
+
+/// Some targets know only a few things, and even those have to be tried.
+#[test]
+fn a_target_with_very_little_has_samples_too() {
+    let feature = |of: &str, field: &str| json!({ "of": of, "field": field });
+    let model = json!({ "of": "agent", "field": "model", "words": ["small", "large"] });
+    let option = json!({ "of": "agent", "name": "color", "takes": "text", "note": "Its color" });
+
+    for (features, options) in [
+        (json!([feature("setup.deny", "read"), feature("setup.allow", "run")]), json!([])),
+        (json!([]), json!([option])),
+        (json!([model]), json!([])),
+    ] {
+        let mut target = to_value(description()).unwrap();
+
+        target["features"] = features;
+        target["options"] = options;
+
+        let target: Description = from_value(target).unwrap();
+        let [_, whole] = samples(&target);
+
+        assert_eq!(target.mistakes(), [""; 0]);
+        assert_eq!(whole.len(), 1);
+        assert_eq!(verify(&whole, std::slice::from_ref(&target)).mistakes, []);
+        assert!(differences(&target).all(|(_, blocks)| blocks != whole));
+    }
 }

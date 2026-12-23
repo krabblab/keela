@@ -248,9 +248,12 @@ impl Description {
         }
 
         for left in &export.left {
-            if !is_line(&left.what) || !is_line(&left.why) {
+            // The path of a file can be long, and nobody would hear of it otherwise.
+            let is_path = !left.what.trim().is_empty() && !left.what.contains(is_hidden);
+
+            if !is_path || !is_line(&left.why) {
                 found.push(
-                    "what is left out needs one short line for what, and one for why".to_owned(),
+                    "what is left out needs one line for what, and a short one for why".to_owned(),
                 );
             }
         }
@@ -293,6 +296,11 @@ impl Description {
                 found.push(format!("{:?} is there twice in {name:?}", field.name));
             }
 
+            // Only a person can say that a target may leave something out.
+            if field.is_optional {
+                found.push(format!("{:?} in {name:?} is optional", field.name));
+            }
+
             let is_sound = match &field.value {
                 Value::Block(inner) => {
                     inner.kind == field.name && self.is_part_of(kind, inner, deeper)
@@ -316,7 +324,10 @@ impl Description {
                     }
 
                     let is_kind = |item: &&Value| {
-                        item.as_block().is_some_and(|inner| inner.kind == kind_in(&field.name))
+                        let kind = kind_in(&field.name);
+
+                        fields_of(kind).is_some()
+                            && item.as_block().is_some_and(|inner| inner.kind == kind)
                     };
 
                     blocks.iter().all(is_kind)
@@ -341,7 +352,9 @@ impl Description {
 
     /// Whether a block without a name fits into another one: a permission, or what is only for this target.
     fn is_part_of(&self, kind: &str, inner: &Block, deeper: usize) -> bool {
-        let known: Vec<_> = if inner.kind == self.name {
+        let is_own = inner.kind == self.name;
+
+        let known: Vec<_> = if is_own {
             self.options_of(kind).map(|option| option.name.as_str()).collect()
         } else {
             fields_of(&format!("{kind}.{}", inner.kind)).unwrap_or_default().to_vec()
@@ -349,11 +362,14 @@ impl Description {
 
         let mut seen = HashSet::new();
 
-        inner.name.is_empty()
+        !known.is_empty()
+            && inner.name.is_empty()
             && inner.fields.iter().all(|field| {
                 known.contains(&&*field.name)
                     && seen.insert(&field.name)
+                    && !field.is_optional
                     && is_plain(&field.value, deeper)
+                    && (is_own || !has_secret(&field.value))
             })
     }
 }

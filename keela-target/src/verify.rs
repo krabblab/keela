@@ -62,6 +62,10 @@ pub(crate) fn verify_all_for(blocks: &[Block], target: &Description, most: usize
         Verifier { targets: std::slice::from_ref(target), most: Some(most), ..Verifier::default() };
 
     for block in blocks {
+        if verifier.has_enough() {
+            break;
+        }
+
         verifier.look(block);
         verifier.compare(block, target);
     }
@@ -87,13 +91,17 @@ struct Verifier<'b> {
 
 impl<'b> Verifier<'b> {
     fn report(&mut self, place: Place, message: String, help: impl Into<String>) {
-        if self.most.is_some_and(|most| self.found.mistakes.len() >= most) {
+        if self.has_enough() {
             return;
         }
 
         if self.told.insert((place, message.clone())) {
             self.found.mistakes.push(Finding { place, message, help: help.into() });
         }
+    }
+
+    fn has_enough(&self) -> bool {
+        self.most.is_some_and(|most| self.found.mistakes.len() >= most)
     }
 
     /// Looks for what is wrong with every target.
@@ -302,6 +310,11 @@ impl<'b> Verifier<'b> {
         let target = targets.iter().find(|target| target.name == inner.kind);
 
         for option in target.into_iter().flat_map(|target| target.options_of(&around.kind)) {
+            // A help text with all choices is long.
+            if self.has_enough() {
+                return;
+            }
+
             let (Some(field), OptionType::Choice(choices)) =
                 (inner.field(&option.name), &option.takes)
             else {
