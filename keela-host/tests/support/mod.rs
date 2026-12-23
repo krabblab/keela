@@ -53,7 +53,7 @@ pub fn compiles(files: &HashMap<String, String>) -> Option<Vec<u8>> {
 pub fn run(files: &HashMap<String, String>, memory: usize) -> Ran {
     let program = compiles(files).expect("a program has a main");
     let kept = Kept::default();
-    let options = Options { memory, steps: None, output: Box::new(kept.clone()) };
+    let options = Options { memory, steps: None, output: Box::new(kept.clone()), keep: Vec::new() };
 
     // SAFETY: the program comes from the compiler.
     #[allow(unsafe_code)]

@@ -15,7 +15,7 @@ use crate::operations;
 use crate::permissions::Reach;
 use crate::state::{Outcome, Shared, State, wrong};
 use crate::stop::{Stop, Why};
-use crate::value::{Node, Value};
+use crate::value::{Node, Part, Value};
 
 /// How much memory the values of a program may take, unless somebody says otherwise.
 pub const MEMORY: usize = 1_000_000_000;
@@ -51,19 +51,23 @@ pub struct Options {
     /// How many steps it may take. It needs an engine that counts them.
     pub steps: Option<u64>,
     pub output: Box<dyn Write + Send>,
+    /// The constants to tell about afterwards, which hold a part of a setup or a list of them.
+    pub keep: Vec<u32>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { memory: MEMORY, steps: None, output: Box::new(std::io::stdout()) }
+        Self { memory: MEMORY, steps: None, output: Box::new(std::io::stdout()), keep: Vec::new() }
     }
 }
 
-/// What was measured while a program ran.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What is left of a program that ran.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Usage {
     /// The most bytes that its values took.
     pub memory: usize,
+    /// Each constant that was asked for. There is none in the place of one that is too large.
+    pub kept: Vec<Option<keela_target::Value>>,
 }
 
 /// The settings that both the compiler and the runtime use.
@@ -203,9 +207,18 @@ fn start(
     let flushed = shared.output.lock().map_or(Ok(()), |mut output| output.flush());
 
     ended?;
+
+    let kept = options.keep.iter().map(|constant| {
+        let value = shared.constants.get(*constant as usize).and_then(OnceLock::get)?;
+
+        crate::setups::told(value, image)
+    });
+
+    let kept = kept.collect();
+
     flushed.map_err(|error| Stop::because(Why::Output(error.to_string())))?;
 
-    Ok(Usage { memory: meter.peak() })
+    Ok(Usage { memory: meter.peak(), kept })
 }
 
 fn made(literal: &Literal, meter: &Arc<Meter>) -> Outcome<Value> {
@@ -217,6 +230,14 @@ fn made(literal: &Literal, meter: &Arc<Meter>) -> Outcome<Value> {
             let charge = Charge::new(meter, text.len());
 
             Value::Text(Node::new(text.as_str().into(), 0, charge))
+        }
+
+        Literal::Secret(name) => {
+            let charge = Charge::new(meter, name.len());
+            let name = Node::new(name.as_str().into(), 0, charge);
+            let charge = Charge::new(meter, size_of::<Node<Vec<Part>>>() + size_of::<Part>());
+
+            Value::Secret(Node::new(vec![Part::Secret(name)], 0, charge))
         }
 
         Literal::Decimal(digits) => {

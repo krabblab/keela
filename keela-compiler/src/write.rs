@@ -4,7 +4,7 @@ mod calls;
 mod expressions;
 mod failures;
 mod loops;
-mod parts;
+pub(crate) mod parts;
 mod patterns;
 mod statements;
 
@@ -192,6 +192,15 @@ impl<'w, 'p> Writer<'w, 'p> {
     }
 
     /// The declaration that a name stands for.
+    /// Whether something in the program has a name.
+    pub fn is_named(&self, name: &str) -> bool {
+        self.variables.contains_key(name) || self.program.checked.meaning(self.file, name).is_some()
+    }
+
+    pub fn setup_place(&mut self, span: Span) -> u32 {
+        self.program.setup_place(self.file, span)
+    }
+
     fn item_named(&self, name: &str) -> Option<Id> {
         match self.program.checked.meaning(self.file, name) {
             Some(Meaning::Item(id)) if !self.variables.contains_key(name) => Some(id),

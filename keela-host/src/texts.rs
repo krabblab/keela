@@ -12,6 +12,13 @@ type Change = fn(&str) -> String;
 pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
     linker.func_wrap(MODULE, "text", |mut host: Host<'_>, count: u32| {
         let parts = parts(&mut host, count)?;
+
+        if parts.iter().any(|part| matches!(part, Value::Secret(_))) {
+            let secret = crate::setups::join(&mut host, &parts)?;
+
+            return hold(&mut host, secret);
+        }
+
         let length = parts.iter().map(Value::shown_length).sum();
         let mut whole = String::new();
 

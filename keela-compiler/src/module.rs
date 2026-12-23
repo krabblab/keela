@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-use keela_host::{Image, Literal, Mark, Named, Permissions, Shape};
+use keela_host::{BlockNote, Image, Literal, Mark, Named, Permissions, Shape};
 use keela_syntax::Span;
 use keela_syntax::tree::{For, ItemKind};
 use keela_types::{Checked, Id, Signature, Type};
@@ -71,6 +71,10 @@ pub(crate) struct Output {
     pub marks: Vec<Place>,
     /// The places that the program can name in a failure, by their text.
     pub named: HashMap<String, (usize, Span)>,
+    /// The number of each constant in the image.
+    pub constants: HashMap<Id, u32>,
+    /// The places in setups that the image has numbers for.
+    pub setup_places: Vec<(usize, Span)>,
 }
 
 /// A part of the source that is too large to compile.
@@ -103,6 +107,9 @@ pub(crate) struct Program<'p> {
     /// The constants that something needs, or all of them.
     constants: HashSet<Id>,
 
+    numbers: HashMap<Id, u32>,
+    setup_places: Vec<(usize, Span)>,
+
     choices: HashMap<Id, HashMap<&'p str, u32>>,
     places: Places<'p>,
     named: HashMap<String, (usize, Span)>,
@@ -133,6 +140,8 @@ impl<'p> Program<'p> {
             in_table: HashMap::new(),
             globals: Vec::new(),
             constants: HashSet::new(),
+            numbers: HashMap::new(),
+            setup_places: Vec::new(),
             choices: HashMap::new(),
             places: Places::new(checked),
             named: HashMap::new(),
@@ -234,6 +243,18 @@ impl<'p> Program<'p> {
         })
     }
 
+    pub fn block_note(&mut self, note: BlockNote) -> u32 {
+        self.image.blocks.push(note);
+
+        self.image.blocks.len() as u32 - 1
+    }
+
+    pub fn setup_place(&mut self, file: usize, span: Span) -> u32 {
+        self.setup_places.push((file, span));
+
+        self.setup_places.len() as u32 - 1
+    }
+
     pub fn shape(&mut self, of: &Type) -> u32 {
         let shape = self.shape_of(of);
 
@@ -289,8 +310,10 @@ impl<'p> Program<'p> {
 
     /// Makes room for a constant: a global for its value, one that says whether it is there, and
     /// its number in the image.
-    pub fn constant(&mut self, of: ValType) -> (u32, u32, u32) {
+    pub fn constant(&mut self, id: Id, of: ValType) -> (u32, u32, u32) {
         let index = self.image.constants;
+
+        self.numbers.insert(id, index);
 
         self.image.constants += 1;
 
@@ -485,6 +508,13 @@ impl<'p> Program<'p> {
             places.push(place);
         }
 
-        Output { wasm, image: self.image, marks: places, named: self.named }
+        Output {
+            wasm,
+            image: self.image,
+            marks: places,
+            named: self.named,
+            constants: self.numbers,
+            setup_places: self.setup_places,
+        }
     }
 }

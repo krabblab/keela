@@ -1,4 +1,4 @@
-//! Works out the constants of a project, to find those that have no value.
+//! Works out the constants of a project: the setup it declares, and those that have no value.
 //!
 //! They run as the same code as in a program, with the same results. Only what they may take
 //! differs: a stranger's setup is checked before anybody trusts it.
@@ -6,7 +6,9 @@
 use std::io;
 
 use keela_host::{Options, ProgramError};
-use keela_types::{Checked, Problem};
+use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Span};
+use keela_target::{Block, Description, Omission, Place, Value, verify};
+use keela_types::{Checked, Id, Problem, Type};
 use wasmtime::{Engine, Module, OptLevel};
 
 use crate::module::Program;
@@ -18,19 +20,63 @@ const STEPS: u64 = 200_000_000;
 /// How many bytes their values may take.
 const MEMORY: usize = 256_000_000;
 
+/// What a project declares, once everything in it is worked out.
+#[derive(Debug, Default)]
+pub struct Setup {
+    /// What the main file offers with `pub`: agents, setups, skills, hooks, and MCP servers.
+    pub blocks: Vec<Block>,
+    /// Where each part of them stands in the source.
+    places: Vec<(usize, Span)>,
+}
+
+impl Setup {
+    /// Compares it with what its targets have, and gives every mistake in the order of the source.
+    pub fn verify(&self, targets: &[Description]) -> (Vec<Problem>, Vec<Omission>) {
+        let found = verify(&self.blocks, targets);
+
+        let mistakes = found.mistakes.into_iter().filter_map(|mistake| {
+            let (file, span) = self.place(mistake.place)?;
+            let diagnostic = Diagnostic::new(Code::Setup, span, mistake.message);
+
+            Some(Problem { file, diagnostic: diagnostic.with_help(mistake.help) })
+        });
+
+        let mut mistakes: Vec<_> = mistakes.collect();
+
+        mistakes.sort_by_key(|problem| (problem.file, problem.diagnostic.span.start));
+        mistakes.truncate(MAX_ERRORS);
+
+        (mistakes, found.omitted)
+    }
+
+    /// The file and the place in it that a part of the setup comes from.
+    pub fn place(&self, place: Place) -> Option<(usize, Span)> {
+        self.places.get(place.0 as usize).copied()
+    }
+}
+
 /// Works out every constant, and gives the first mistake that shows only then.
 ///
 /// # Errors
 ///
 /// Fails only because of a mistake in Keela.
 pub fn evaluate(checked: &Checked<'_>) -> Result<Option<Problem>, CompileError> {
+    setup(checked).map(Result::err)
+}
+
+/// Works out everything that a project declares, or gives the first mistake that shows only then.
+///
+/// # Errors
+///
+/// Fails only because of a mistake in Keela.
+pub fn setup(checked: &Checked<'_>) -> Result<Result<Setup, Problem>, CompileError> {
     if checked.constants().is_empty() {
-        return Ok(None);
+        return Ok(Ok(Setup::default()));
     }
 
     let output = match Program::new(checked).finish(None) {
         Ok(output) => output,
-        Err(part) => return Ok(Some(too_large(&part))),
+        Err(part) => return Ok(Err(too_large(&part))),
     };
 
     let mut config = keela_host::config();
@@ -39,18 +85,74 @@ pub fn evaluate(checked: &Checked<'_>) -> Result<Option<Problem>, CompileError> 
     config.cranelift_opt_level(OptLevel::None);
     config.consume_fuel(true);
 
+    let offered: Vec<_> =
+        checked.constants().iter().copied().filter(|id| offers(checked, *id)).collect();
+
+    let options = Options {
+        memory: MEMORY,
+        steps: Some(STEPS),
+        output: Box::new(io::sink()),
+        keep: offered.iter().map(|id| output.constants[id]).collect(),
+    };
+
     let module = Engine::new(&config).and_then(|engine| Module::new(&engine, &output.wasm));
     let module = module.map_err(CompileError)?;
-    let options = Options { memory: MEMORY, steps: Some(STEPS), output: Box::new(io::sink()) };
 
-    let stop = match keela_host::execute(&module, output.image.clone(), &["start"], options) {
-        Ok(_) => return Ok(None),
-        Err(ProgramError::Stopped { stop, .. }) => stop,
+    let kept = match keela_host::execute(&module, output.image.clone(), &["start"], options) {
+        Ok(usage) => usage.kept,
+
+        Err(ProgramError::Stopped { stop, .. }) => {
+            return match problem(&output, &stop) {
+                Some(problem) => Ok(Err(problem)),
+                None => Err(CompileError(wasmtime::Error::new(stop))),
+            };
+        }
+
         Err(error) => return Err(CompileError(wasmtime::Error::new(error))),
     };
 
-    match problem(&output, &stop) {
-        Some(problem) => Ok(Some(problem)),
-        None => Err(CompileError(wasmtime::Error::new(stop))),
+    let mut offered: Vec<_> = offered.into_iter().zip(kept).collect();
+    let mut blocks = Vec::new();
+
+    offered.sort_by_key(|(id, _)| id.item);
+
+    for (id, value) in offered {
+        match value {
+            Some(Value::Block(block)) => blocks.push(block),
+
+            Some(Value::List(items)) => {
+                blocks.extend(items.into_iter().filter_map(|item| match item {
+                    Value::Block(block) => Some(block),
+                    _ => None,
+                }))
+            }
+
+            _ => return Ok(Err(too_much(checked, id))),
+        }
     }
+
+    Ok(Ok(Setup { blocks, places: output.setup_places }))
+}
+
+/// Whether the main file offers this as a part of its setup.
+fn offers(checked: &Checked<'_>, id: Id) -> bool {
+    let is_part = match checked.value(id) {
+        Type::Block(_) => true,
+        Type::List(inner) => matches!(*inner, Type::Block(_)),
+        _ => false,
+    };
+
+    is_part && id.file == 0 && checked.item(id).public
+}
+
+fn too_much(checked: &Checked<'_>, id: Id) -> Problem {
+    let diagnostic = Diagnostic::new(
+        Code::TooMuch,
+        checked.item(id).span,
+        "this is too much for one setup, with everything in it",
+    );
+
+    let help = "Share less between its parts, or split it into several files";
+
+    Problem { file: id.file, diagnostic: diagnostic.with_help(help) }
 }

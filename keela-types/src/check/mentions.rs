@@ -14,10 +14,6 @@ struct Look<'l> {
     /// Gets each name, and how many values it is called or made with. Fewer than there are need
     /// the defaults of the others.
     found: &'l mut dyn FnMut(&str, usize),
-
-    /// Whether to go into the blocks that are values. Their fields may refer to others in a
-    /// circle, such as agents that call each other.
-    blocks: bool,
 }
 
 impl Checker<'_> {
@@ -34,7 +30,7 @@ impl Checker<'_> {
         let own: HashMap<_, _> = items
             .iter()
             .enumerate()
-            .filter(|(_, item)| !matches!(item.kind, ItemKind::Use(_) | ItemKind::Block(_)))
+            .filter(|(_, item)| !matches!(item.kind, ItemKind::Use(_)))
             .filter_map(|(index, item)| Some((item_name(&item.kind)?.text.as_str(), index)))
             .collect();
 
@@ -53,7 +49,7 @@ impl Checker<'_> {
                 }
             };
 
-            within(&mut Look { found: &mut add, blocks: false });
+            within(&mut Look { found: &mut add });
 
             found.sort_unstable();
             found.dedup();
@@ -69,6 +65,8 @@ impl Checker<'_> {
                     if let Some(Label::Text(text)) = &block.label {
                         names(text, look);
                     }
+
+                    in_fields(&block.fields, look);
                 }
 
                 ItemKind::Record(_) | ItemKind::Use(_) | ItemKind::Enum(_) => {}
@@ -123,26 +121,24 @@ fn in_body(body: &Body, look: &mut Look<'_>) {
 
 /// Finds every name in an expression, also in the blocks inside of it.
 pub(super) fn all_names(expression: &Expression, found: &mut dyn FnMut(&str, usize)) {
-    names(expression, &mut Look { found, blocks: true });
+    names(expression, &mut Look { found });
 }
 
 /// Finds every name that some statements read, also in the blocks inside of them.
 pub fn names_in(body: &Body, found: &mut dyn FnMut(&str)) {
-    in_body(body, &mut Look { found: &mut |name, _| found(name), blocks: true });
+    in_body(body, &mut Look { found: &mut |name, _| found(name) });
 }
 
 /// Finds every name in some fields, also in the blocks inside of them.
 pub(super) fn all_names_of(fields: &[Field], found: &mut dyn FnMut(&str, usize)) {
-    in_fields(fields, &mut Look { found, blocks: true });
+    in_fields(fields, &mut Look { found });
 }
 
 fn in_fields(fields: &[Field], look: &mut Look<'_>) {
     for field in fields {
         match field {
             Field::Value(_, value) => names(value, look),
-            Field::Block(inner) if look.blocks => in_fields(&inner.fields, look),
-
-            Field::Block(_) => {}
+            Field::Block(inner) => in_fields(&inner.fields, look),
         }
     }
 }
@@ -184,9 +180,7 @@ fn names(expression: &Expression, look: &mut Look<'_>) {
                 names(text, look);
             }
 
-            if look.blocks {
-                in_fields(&block.fields, look);
-            }
+            in_fields(&block.fields, look);
         }
 
         ExpressionKind::Group(inner)

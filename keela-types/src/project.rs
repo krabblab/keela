@@ -6,6 +6,7 @@ use std::io::{ErrorKind, Read};
 use std::path::{Component, Path, PathBuf};
 
 use keela_syntax::tree::{File, ItemKind, Name};
+use keela_target::Description;
 
 use keela_syntax::{
     Code, Diagnostic, MAX_ERRORS, MAX_SOURCE_BYTES, Source, SourceError, Span, parse,
@@ -209,6 +210,8 @@ pub struct Project {
     /// Each file after the ones it uses.
     pub(crate) order: Vec<usize>,
     pub(crate) problems: Vec<Problem>,
+    /// What a setup in it can be for.
+    pub(crate) targets: Vec<Description>,
 }
 
 #[derive(Debug)]
@@ -255,7 +258,8 @@ impl Project {
             at += 1;
         }
 
-        let mut project = Self { modules: loader.modules, order: Vec::new(), problems };
+        let mut project =
+            Self { modules: loader.modules, order: Vec::new(), problems, targets: Vec::new() };
 
         project.sort();
         project.problems.sort_by_key(|problem| (problem.file, problem.diagnostic.span.start));
@@ -285,6 +289,17 @@ impl Project {
             .map_err(|_| ProjectError::Missing(shown))?;
 
         Self::load(&folder, stem)
+    }
+
+    /// Says which targets there are, for the names in `targets` and the fields that only they have.
+    #[must_use]
+    pub fn for_targets(mut self, targets: Vec<Description>) -> Self {
+        self.targets = targets;
+        self
+    }
+
+    pub fn targets(&self) -> &[Description] {
+        &self.targets
     }
 
     /// The source of a file, by the number in a [`Problem`]. The first one is where it all starts.

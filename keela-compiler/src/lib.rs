@@ -25,7 +25,7 @@ use keela_syntax::{Code, Diagnostic, Span};
 use keela_types::{Checked, Id, Meaning, Problem};
 use wasmtime::{Engine, Module};
 
-pub use evaluate::evaluate;
+pub use evaluate::{Setup, evaluate, setup};
 
 use module::{Output, Program, TooLarge};
 

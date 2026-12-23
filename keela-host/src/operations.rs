@@ -12,8 +12,8 @@ use wasmtime::Linker;
 use crate::image::{Image, Shape};
 
 use crate::state::{
-    Host, Outcome, Ref, State, block, failed, hold, list, parts, record, reserve, spend,
-    steps_left, take, text, text_in, wrap, wrong,
+    Host, Outcome, Ref, State, failed, hold, list, parts, record, reserve, spend, steps_left, take,
+    text, text_in, wrap, wrong,
 };
 
 use crate::stop::{Stop, Why};
@@ -34,6 +34,7 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
     crate::numbers::add_to(linker)?;
     crate::texts::add_to(linker)?;
     crate::collections::add_to(linker)?;
+    crate::setups::add_to(linker)?;
     crate::rounds::add_to(linker)
 }
 
@@ -262,13 +263,6 @@ fn records(linker: &mut Linker<State>) -> Outcome<()> {
         word(&field(&host, whole, index)?)
     })?;
 
-    linker.func_wrap(MODULE, "block", |mut host: Host<'_>, kind: Ref, name: Ref| {
-        let (kind, name) = (text_in(&host, kind)?, text_in(&host, name)?);
-        let block = block(&mut host, kind, name)?;
-
-        hold(&mut host, block)
-    })?;
-
     Ok(())
 }
 
@@ -461,6 +455,7 @@ fn described(value: &Value, image: &Image) -> String {
         Value::Choice { of, .. } => return with_article(&name_of(&Shape::Enum(*of), image)),
         Value::Error(_) => "Error",
         Value::Block(block) => return format!("the {} {}", block.of.kind.of, block.of.name.of),
+        Value::Secret(_) => "Secret",
         Value::Nothing | Value::Function(_) | Value::Ok(_) | Value::Failed(_) => "function",
     };
 

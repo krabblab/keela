@@ -118,6 +118,8 @@ codes! {
     BlockKind => "K602",
     /// Something in `allow { ... }`.
     Permission => "K603",
+    /// An agent, or what belongs to one, that would not work.
+    Setup => "K604",
 
     // Working out values, before a program runs and while it does.
     Outside => "K701",

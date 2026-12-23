@@ -1,0 +1,61 @@
+//! What a target says about itself, so that Keela can check a setup before anything changes.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Description {
+    /// What a setup calls it, such as `my_agent`.
+    pub name: String,
+    /// What people call it.
+    pub title: String,
+    pub features: Vec<Feature>,
+    #[serde(default)]
+    pub options: Vec<OptionField>,
+}
+
+/// A field that the target has something for. It lacks every field that is not listed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Feature {
+    /// The kind of block, such as `agent`, or a permission in it, such as `agent.allow`.
+    pub of: String,
+    pub field: String,
+
+    /// Which words it knows there, for a field that takes words. Without a list it knows all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<Vec<String>>,
+}
+
+/// A field that only this target has. It stands in a block with the name of the target.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OptionField {
+    /// The kind of block that can have it, such as `agent`.
+    pub of: String,
+    pub name: String,
+    pub takes: OptionType,
+    /// What it does, for people.
+    pub note: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OptionType {
+    Bool,
+    Int,
+    Text,
+    /// One of these texts.
+    Choice(Vec<String>),
+    TextList,
+    /// Texts by their keys. They can hold secrets.
+    TextMap,
+}
+
+impl Description {
+    pub(crate) fn feature(&self, of: &str, field: &str) -> Option<&Feature> {
+        self.features.iter().find(|feature| feature.of == of && feature.field == field)
+    }
+
+    /// What it has in the place of one kind of block.
+    pub fn options_of<'d>(&'d self, of: &'d str) -> impl Iterator<Item = &'d OptionField> {
+        self.options.iter().filter(move |option| option.of == of)
+    }
+}

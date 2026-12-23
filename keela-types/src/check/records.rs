@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use keela_syntax::Code;
-use keela_syntax::tree::{Block, Expression, ExpressionKind, Field, Label, Name};
+use keela_syntax::tree::{Expression, ExpressionKind, Field, Name};
 
 use super::calls::{called_like, has_method};
 use super::mentions::{all_names, all_names_of};
@@ -159,22 +159,6 @@ impl Checker<'_> {
     /// that they are not.
     pub(super) fn skip(&mut self, expression: &Expression) {
         all_names(expression, &mut |name, _| self.look_at_local(name));
-    }
-
-    fn skip_fields(&mut self, fields: &[Field]) {
-        all_names_of(fields, &mut |name, _| self.look_at_local(name));
-    }
-
-    /// A block that is a value. What stands in it is not checked yet.
-    pub(super) fn block(&mut self, block: &Block) -> Type {
-        if let Some(Label::Text(text)) = &block.label {
-            self.check(text, &Type::Text);
-        }
-
-        // Whoever checks them later sees the failures in them, so they count as looked at.
-        self.skip_fields(&block.fields);
-
-        self.kind(&block.kind)
     }
 
     pub(super) fn member(&mut self, target: &Expression, name: &Name) -> Type {
@@ -338,9 +322,10 @@ impl Checker<'_> {
             return of;
         }
 
-        // The fields of a block are not checked yet.
-        if matches!(of, Type::Block(_) | Type::Invalid | Type::Never) {
-            self.skip_fields(fields);
+        if let Type::Block(kind) = of {
+            self.change_block(kind, fields);
+        } else if matches!(of, Type::Invalid | Type::Never) {
+            all_names_of(fields, &mut |name, _| self.look_at_local(name));
         } else {
             self.report(
                 Code::Unsuited,

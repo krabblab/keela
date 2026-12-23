@@ -8,9 +8,11 @@ mod checked;
 mod graph;
 mod library;
 mod project;
+mod setups;
 mod types;
 mod units;
 
+pub use check::blocks::optional;
 pub use check::{Meaning, Permissions, check, checked, names_in};
 pub use checked::Checked;
 pub use library::function_of;
@@ -20,5 +22,6 @@ pub use project::{
     read_file,
 };
 
-pub use types::{Answer, Id, Kind, Signature, Type};
+pub use setups::{BlockField, PERMISSIONS, WORDS, fields_of, permission_fields};
+pub use types::{Answer, Id, Kind, Signature, Type, Words};
 pub use units::{Measure, UNITS, Unit, calculated};

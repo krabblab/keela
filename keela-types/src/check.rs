@@ -4,6 +4,7 @@
 //! What an expression should be is passed down to it, and an error stands at the innermost place
 //! that is wrong.
 
+pub(crate) mod blocks;
 mod bodies;
 mod calls;
 mod expressions;
@@ -281,7 +282,9 @@ impl<'p> Checker<'p> {
         let items = &self.tree().items;
         let is_default = |node: usize| node >= items.len();
         let is_const = |node: usize| {
-            items.get(node).is_some_and(|item| matches!(item.kind, ItemKind::Const(_)))
+            items
+                .get(node)
+                .is_some_and(|item| matches!(item.kind, ItemKind::Const(_) | ItemKind::Block(_)))
         };
 
         let item_of = |node: usize| if is_default(node) { node - items.len() } else { node };

@@ -2,7 +2,7 @@
 
 use keela_host::Literal;
 use keela_syntax::Span;
-use keela_syntax::tree::Expression;
+use keela_syntax::tree::{Block, Expression};
 use keela_types::{Id, Type};
 use wasm_encoder::{Instruction, ValType};
 
@@ -16,10 +16,12 @@ use crate::representation::held;
 const TOGETHER: usize = 32;
 
 #[derive(Debug, Clone)]
-pub(super) enum Part<'p> {
+pub(crate) enum Part<'p> {
     Value(&'p Expression),
     Text(&'p str, Span),
     Held(Variable),
+    /// A block inside of another one.
+    Inner(&'p Block),
     /// What a field holds that nobody gave a value.
     Default(Id, usize, Span),
 }
@@ -39,7 +41,7 @@ impl<'p> Writer<'_, 'p> {
     }
 
     /// Hands values over to the runtime, and leaves their number for what takes them from there.
-    pub(super) fn gather(&mut self, parts: &[Part<'p>], span: Span) {
+    pub(crate) fn gather(&mut self, parts: &[Part<'p>], span: Span) {
         if parts.len() <= TOGETHER {
             return self.hand_over(parts, span);
         }
@@ -92,6 +94,12 @@ impl<'p> Writer<'_, 'p> {
                 self.code.get(variable.local);
 
                 variable.of.clone()
+            }
+
+            Part::Inner(block) => {
+                self.block(block);
+
+                Type::Any
             }
 
             Part::Default(id, index, span) => {

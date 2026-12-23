@@ -88,7 +88,10 @@ impl Checker<'_> {
         let span = expression.span;
 
         match &expression.kind {
-            ExpressionKind::Name(name) => self.named(name, span),
+            ExpressionKind::Name(name) => match expected {
+                Some(Type::Word(words)) if self.is_free(name) => self.word(*words, name, span),
+                _ => self.named(name, span),
+            },
 
             ExpressionKind::TypeName(name) => {
                 let of = self.named_type(&Name { text: name.clone(), span });
@@ -119,13 +122,17 @@ impl Checker<'_> {
             },
 
             ExpressionKind::Text(pieces) => {
+                let mut of = Type::Text;
+
                 for piece in pieces {
-                    if let Piece::Value(value) = piece {
-                        self.shown(value);
+                    if let Piece::Value(value) = piece
+                        && self.shown_in_text(value) == Type::Secret
+                    {
+                        of = Type::Secret;
                     }
                 }
 
-                Type::Text
+                of
             }
 
             ExpressionKind::List(items) => self.list(items, expected),
@@ -229,11 +236,15 @@ impl Checker<'_> {
             }
 
             None => {
-                self.report_unknown(
-                    name,
-                    span,
-                    "Give it a value with `const {} = ...`, or bring it with `use`",
-                );
+                if let Some(words) = self.words_with(name) {
+                    self.report_word_alone(words, name, span);
+                } else {
+                    self.report_unknown(
+                        name,
+                        span,
+                        "Give it a value with `const {} = ...`, or bring it with `use`",
+                    );
+                }
 
                 Type::Invalid
             }
@@ -290,14 +301,33 @@ impl Checker<'_> {
     }
 
     /// A value that becomes part of a text.
+    fn shown_in_text(&mut self, value: &Expression) -> Type {
+        let of = self.value(value, None);
+
+        if of != Type::Secret {
+            self.show(value, &of);
+        }
+
+        of
+    }
+
+    /// A value that everybody can see.
     pub(super) fn shown(&mut self, value: &Expression) {
         let of = self.value(value, None);
 
-        if is_shown(&of) {
+        self.show(value, &of);
+    }
+
+    fn show(&mut self, value: &Expression, of: &Type) {
+        if is_shown(of) {
             return;
         }
 
-        let help = match &of {
+        let help = match of {
+            Type::Secret => {
+                "Its value is not known here. Only `environment` and `headers` of an `mcp` take it"
+            }
+
             Type::List(inner) if **inner == Type::Text => {
                 "Put its items together with `.join(\", \")`"
             }
@@ -310,7 +340,7 @@ impl Checker<'_> {
             _ => "Show a String, a number, a Bool, or a value of an enum",
         };
 
-        self.report(Code::Unsuited, value.span, format!("{} cannot stand in a text", a(&of)), help);
+        self.report(Code::Unsuited, value.span, format!("{} cannot stand in a text", a(of)), help);
     }
 
     pub(super) fn list(&mut self, items: &[Expression], expected: Option<&Type>) -> Type {
@@ -432,6 +462,7 @@ pub(super) fn is_shown(of: &Type) -> bool {
             | Type::Decimal
             | Type::Amount(_)
             | Type::Bool
+            | Type::Word(_)
             | Type::Error
             | Type::Enum(..)
     );

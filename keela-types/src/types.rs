@@ -45,6 +45,10 @@ pub enum Type {
     Record(Id, Rc<str>),
     Enum(Id, Rc<str>),
     Block(Kind),
+    /// One of a few words of the language, or the name of a target.
+    Word(Words),
+    /// A text that can hold secrets, whose values nobody knows here. Every String fits.
+    Secret,
     Function(Rc<Signature>),
 }
 
@@ -52,9 +56,19 @@ pub enum Type {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Agent,
+    /// What a person works with directly, with everything that belongs to it.
+    Setup,
     Skill,
     Hook,
     Mcp,
+}
+
+/// Words that stand by themselves wherever one of them is expected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Words {
+    Tool,
+    Event,
+    Target,
 }
 
 /// What the outside can answer with.
@@ -76,12 +90,13 @@ pub struct Signature {
 }
 
 impl Kind {
-    pub const ALL: [Self; 4] = [Self::Agent, Self::Skill, Self::Hook, Self::Mcp];
+    pub const ALL: [Self; 5] = [Self::Agent, Self::Setup, Self::Skill, Self::Hook, Self::Mcp];
 
     /// The word before the block.
     pub fn word(self) -> &'static str {
         match self {
             Self::Agent => "agent",
+            Self::Setup => "setup",
             Self::Skill => "skill",
             Self::Hook => "hook",
             Self::Mcp => "mcp",
@@ -91,9 +106,29 @@ impl Kind {
     pub fn type_name(self) -> &'static str {
         match self {
             Self::Agent => "Agent",
+            Self::Setup => "Setup",
             Self::Skill => "Skill",
             Self::Hook => "Hook",
             Self::Mcp => "Mcp",
+        }
+    }
+}
+
+impl Words {
+    pub fn type_name(self) -> &'static str {
+        match self {
+            Self::Tool => "Tool",
+            Self::Event => "Event",
+            Self::Target => "Target",
+        }
+    }
+
+    /// What one of them is, for people.
+    pub fn noun(self) -> &'static str {
+        match self {
+            Self::Tool => "tool",
+            Self::Event => "event",
+            Self::Target => "target",
         }
     }
 }
@@ -206,6 +241,7 @@ impl Type {
     /// Whether `Any` would hide something in this that has to be looked at.
     fn hides(&self) -> bool {
         matches!(self, Self::Nothing | Self::Function(_) | Self::Result(_))
+            || matches!(self, Self::Word(_) | Self::Secret)
             || self.inside().is_some_and(Self::hides)
     }
 
@@ -230,6 +266,8 @@ impl Type {
         }
 
         match (self, other) {
+            (Self::Secret, Self::Text) | (Self::Text, Self::Secret) => Some(Self::Secret),
+
             (Self::List(a), Self::List(b))
             | (Self::Map(a), Self::Map(b))
             | (Self::Option(a), Self::Option(b))
@@ -239,9 +277,22 @@ impl Type {
         }
     }
 
+    /// Whether a secret would pass for a text that everybody can read.
+    fn reveals(&self, expected: &Self) -> bool {
+        match (self, expected) {
+            (Self::Secret, Self::Text) => true,
+
+            _ => match (self.inside(), expected.inside()) {
+                (Some(own), Some(expected)) => own.reveals(expected),
+                _ => false,
+            },
+        }
+    }
+
     /// Whether a value of this type can stand where another one is expected.
     pub fn fits(&self, expected: &Self) -> bool {
-        matches!(expected, Self::Any) && !self.hides() || self.join(expected).is_some()
+        matches!(expected, Self::Any) && !self.hides()
+            || self.join(expected).is_some() && !self.reveals(expected)
     }
 }
 
@@ -260,6 +311,8 @@ impl fmt::Display for Type {
             Self::Answer(answer) => (answer.type_name(), None),
             Self::Record(_, name) | Self::Enum(_, name) => (name.as_ref(), None),
             Self::Block(kind) => (kind.type_name(), None),
+            Self::Word(words) => (words.type_name(), None),
+            Self::Secret => ("Secret", None),
             Self::Function(_) => ("a function", None),
             Self::List(inner) => ("List", Some(inner)),
             Self::Map(inner) => ("Map<String, ", Some(inner)),
