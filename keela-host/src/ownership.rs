@@ -327,25 +327,22 @@ fn is_together(owned: &[Owned]) -> bool {
         && entries.is_disjoint(&lists)
 }
 
-/// Whether everything that Keela made is there because of what is in it.
+/// Whether everything that Keela made is around something that it owns.
 fn is_around(owned: &[Owned], made: &BTreeSet<Made>) -> bool {
-    made.iter().all(|made| {
-        is_key(&made.key)
-            && owned.iter().any(|owned| {
-                let is_in = match &owned.part {
-                    Part::File { .. } => false,
-                    Part::Section { .. } => made.key.is_empty(),
+    let mut around = HashSet::new();
 
-                    Part::Entry { key, .. } => {
-                        key.len() > made.key.len() && key.starts_with(&made.key)
-                    }
+    for owned in owned {
+        let (key, most) = match &owned.part {
+            Part::File { .. } => continue,
+            Part::Section { .. } => (&[][..], 1),
+            Part::Entry { key, .. } => (key.as_slice(), key.len()),
+            Part::Item { key, .. } => (key.as_slice(), key.len() + 1),
+        };
 
-                    Part::Item { key, .. } => key.starts_with(&made.key),
-                };
+        around.extend((0..most).map(|end| (owned.part.path(), &key[..end])));
+    }
 
-                is_in && owned.part.path() == made.path
-            })
-    })
+    made.iter().all(|made| around.contains(&(made.path.as_str(), made.key.as_slice())))
 }
 
 /// Whether everything that a setup lets a target do is there once, and has a part of that setup.
