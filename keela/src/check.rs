@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use keela_syntax::MAX_ERRORS;
 use keela_types::{Project, check};
 
 use crate::report::{Mistake, Report, count};
@@ -27,9 +28,14 @@ pub fn run(file: &Path) -> Report {
         report.mistakes.push(Mistake::new(&place, source, problem.diagnostic));
     }
 
-    if report.mistakes.is_empty() {
-        report.summary = format!("No mistakes in {}.", count(project.files(), "file"));
-    }
+    report.is_cut = report.mistakes.len() >= MAX_ERRORS;
+
+    report.summary = match report.mistakes.len() {
+        0 => format!("No mistakes in {}.", count(project.files(), "file")),
+        1 if !project.is_read() => "Types are checked once it is fixed.".to_owned(),
+        _ if !project.is_read() => "Types are checked once these are fixed.".to_owned(),
+        _ => String::new(),
+    };
 
     report
 }

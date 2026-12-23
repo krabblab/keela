@@ -12,7 +12,7 @@ example in it runs as a test: one that must fail shows the exact error.
 | [Types](types.md) | What a value can be, failures, and what is refused | Works |
 | [Files And Projects](modules.md) | How files use each other | Works |
 
-`keela check` finds every mistake that these chapters describe, and `keela fmt` lays out a file. Nothing
+`keela check` finds the mistakes that these chapters describe, and `keela fmt` lays out a file. Nothing
 runs yet. Chapters on evaluation and permissions arrive with the parts of the compiler
 that make them true. The examples on declarations, statements, and expressions show how something is
 written, so they use names that they do not declare.

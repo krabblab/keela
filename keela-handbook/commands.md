@@ -4,7 +4,7 @@ How the command line of Keela behaves, for people and for the tools that call it
 
 | Command | Does |
 | --- | --- |
-| `keela check [FILE]` | Finds the mistakes in a program and every file it uses, without running it. Begins with `main.keela` unless it is given another file |
+| `keela check [FILE]` | Finds the mistakes in a program and every file it uses, without running it. Begins with `main.keela` unless it is given another file. Types are checked once every file can be read |
 | `keela fmt [PATH]...` | Lays out files in the one style of Keela, in place. Looks through this folder unless it is given files or other folders |
 | `keela fmt --check` | Changes nothing, and lists the files that are not formatted |
 | `keela version` | Shows the installed version |
@@ -86,10 +86,16 @@ fn total(prices: List<Int>) -> Int {
 - A brace opens on the line it belongs to, and `else` follows its closing one.
 - A list with its closing bracket on a line of its own has a comma after the last entry. Between
   braces, a line ends its entry, and has no comma.
-- A line that goes on with the one before is indented once more.
+- A line that goes on with the one before is indented once more, except after an operator in
+  parentheses of its own.
+- A body closes where its statement began, however many lines a condition takes.
 - Comments stay where they are, and several empty lines become one.
 
-A file with a mistake is left as it is. So are hidden folders, and links to folders.
+A file with a mistake is left as it is. In a folder, so are hidden folders and links. A link that is
+named itself is followed, and what it points to is formatted.
+
+A file is replaced at once and keeps its permissions and its owner. One with several names, or whose
+owner cannot be kept, is written in place instead.
 
 ## Privacy
 

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anstyle::{AnsiColor, Style};
-use keela_syntax::{Code, Diagnostic, Position, Source};
+use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Position, Source};
 use serde::Serialize;
 
 use crate::snippet;
@@ -28,6 +28,8 @@ pub struct Report {
     /// The files that were changed, or would be.
     pub changed: Vec<PathBuf>,
     pub unformatted: bool,
+    /// Whether a program or a file can have more mistakes than are shown.
+    pub is_cut: bool,
     /// One sentence for people about how it went.
     pub summary: String,
 }
@@ -102,6 +104,7 @@ impl Report {
             failures: Vec::new(),
             changed: Vec::new(),
             unformatted: false,
+            is_cut: false,
             summary: String::new(),
         }
     }
@@ -149,10 +152,8 @@ impl Report {
             text.push('\n');
         }
 
-        if self.unformatted {
-            for file in &self.changed {
-                let _ = writeln!(text, "{}", snippet::printable(&file.display().to_string()));
-            }
+        for file in &self.changed {
+            let _ = writeln!(text, "{}", snippet::printable(&file.display().to_string()));
         }
 
         if let Some(first) = self.mistakes.first() {
@@ -161,6 +162,10 @@ impl Report {
 
             let _ =
                 writeln!(text, "{found}. Read about {} on {page}", first.diagnostic.code.text());
+        }
+
+        if self.is_cut {
+            let _ = writeln!(text, "Only the first {MAX_ERRORS} of a program or file are shown.");
         }
 
         if !self.summary.is_empty() {

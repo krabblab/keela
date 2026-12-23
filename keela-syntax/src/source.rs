@@ -6,6 +6,9 @@ use std::fmt;
 /// person writes comes close to this.
 pub const MAX_SOURCE_BYTES: usize = 4 * 1024 * 1024;
 
+/// The byte order mark, which some editors put at the start of a file.
+const MARK: char = '\u{feff}';
+
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum SourceError {
     #[error(
@@ -65,8 +68,9 @@ impl Source {
     pub fn position(&self, offset: usize) -> Position {
         let offset = offset.min(self.text.len());
         let index = self.line_of(offset) - 1;
-        let line = &self.text[self.line_starts[index]..];
-        let within = offset - self.line_starts[index];
+        let start = self.start_of(index);
+        let line = &self.text[start..];
+        let within = offset.saturating_sub(start);
 
         let before =
             line.char_indices().take_while(|(start, c)| start + c.len_utf8() <= within).count();
@@ -77,12 +81,24 @@ impl Source {
     /// The text of a line counted from 1, without its line ending.
     pub fn line(&self, number: usize) -> Option<&str> {
         let index = number.checked_sub(1)?;
-        let start = *self.line_starts.get(index)?;
+
+        if index >= self.line_starts.len() {
+            return None;
+        }
+
+        let start = self.start_of(index);
         let end = self.line_starts.get(index + 1).copied().unwrap_or(self.text.len());
         let line = &self.text[start..end];
         let line = line.strip_suffix('\n').unwrap_or(line);
 
         Some(line.strip_suffix('\r').unwrap_or(line))
+    }
+
+    /// Where a line starts, without the byte order mark that no editor shows.
+    fn start_of(&self, index: usize) -> usize {
+        let mark = if index == 0 && self.text.starts_with(MARK) { MARK.len_utf8() } else { 0 };
+
+        self.line_starts[index] + mark
     }
 }
 
@@ -118,6 +134,16 @@ mod tests {
         assert_eq!(source.position(1), Position { line: 1, column: 2 });
         assert_eq!(source.position(2), Position { line: 1, column: 2 });
         assert_eq!(source.position(3), Position { line: 1, column: 3 });
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_no_part_of_its_line() {
+        let source = source("\u{feff}ab");
+
+        assert_eq!(source.line(1), Some("ab"));
+        assert_eq!(source.position(0), Position { line: 1, column: 1 });
+        assert_eq!(source.position(3), Position { line: 1, column: 1 });
+        assert_eq!(source.position(4), Position { line: 1, column: 2 });
     }
 
     #[test]

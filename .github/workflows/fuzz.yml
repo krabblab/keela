@@ -45,8 +45,8 @@ jobs:
         env:
           SECONDS_EACH: ${{ inputs.seconds || 1200 }}
 
-        # The log and the artifacts of a public repository are public, and an input that breaks
-        # Keela may be exploitable, so only the place that failed is shown.
+        # The log of a public repository is public, so it does not carry an input that breaks Keela.
+        # Whoever runs the same search finds it, and nobody else has it by reading along.
         run: |
           seed="$GITHUB_RUN_NUMBER"
 

@@ -79,8 +79,9 @@ fn main() {
 
 ### K103
 
-Names have the letters from `a` to `z`, numbers, and `_`. A type starts with a capital letter and
-everything else with a small one, so a reader always knows which it is.
+Names have the letters from `a` to `z`, numbers, and `_`, with at most 100 characters. A type starts
+with a capital letter and everything else with a small one, so a reader always knows which it is.
+Words of the language, such as `for`, cannot be names.
 
 ```keela fails
 const Limit = 3

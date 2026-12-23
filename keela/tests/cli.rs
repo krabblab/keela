@@ -32,7 +32,12 @@ impl Folder {
     fn command(&self, arguments: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_keela"));
 
-        command.args(arguments).current_dir(&self.0).env_remove("CLICOLOR_FORCE");
+        command
+            .args(arguments)
+            .current_dir(&self.0)
+            .env_remove("CLICOLOR_FORCE")
+            .env_remove("NO_COLOR");
+
         command
     }
 
@@ -188,12 +193,16 @@ fn fmt_changes_only_what_it_should() {
         ],
     );
 
-    let listed = "main.keela\nteam/other.keela\n2 files are not formatted. Run `keela fmt`.\n";
+    let listed = "main.keela\nteam/other.keela\n2 files are not formatted. Run the same command without `--check`.\n";
 
     assert_eq!(folder.run(&["fmt", "--check"]), (1, listed.into(), String::new()));
     assert_eq!(folder.read("main.keela"), "const  a=1");
 
-    assert_eq!(folder.run(&["fmt"]), (0, "Formatted 2 files.\n".into(), String::new()));
+    assert_eq!(
+        folder.run(&["fmt"]),
+        (0, "main.keela\nteam/other.keela\nFormatted 2 files.\n".into(), String::new())
+    );
+
     assert_eq!(folder.read("main.keela"), "const a = 1\n");
     assert_eq!(folder.read("team/other.keela"), "const b = 2\n");
     assert_eq!(folder.read(".hidden/tool.keela"), "const  c=1");
@@ -203,6 +212,56 @@ fn fmt_changes_only_what_it_should() {
 
     assert_eq!(folder.run(&["fmt"]), again);
     assert_eq!(fs::read_dir(&folder.0).unwrap().count(), 5, "a file was left behind");
+}
+
+#[test]
+fn check_says_what_it_did_not_look_at() {
+    let folder = Folder::new(
+        "early",
+        &[
+            ("main.keela", "const b: Int = \"x\"\nlet c = 1\n"),
+            ("many.keela", &"const a: Int = b\n".repeat(150)),
+        ],
+    );
+
+    let (code, text, _) = folder.run(&["check"]);
+
+    assert!(code == 1 && text.starts_with("main.keela:2:1:"), "{text}");
+    assert!(text.ends_with("\nTypes are checked once it is fixed.\n"), "{text}");
+
+    let (_, text, _) = folder.run(&["check", "many.keela"]);
+
+    assert!(text.contains("\n100 mistakes."), "{text}");
+    assert!(text.ends_with("Only the first 100 of a program or file are shown.\n"), "{text}");
+}
+
+#[test]
+fn a_file_is_formatted_once_whatever_it_is_called() {
+    let folder = Folder::new("twice", &[("main.keela", "const  a = 1\n")]);
+    let (code, text, _) = folder.run(&["fmt", "--check", ".", "./main.keela", "main.keela"]);
+
+    assert_eq!(code, 1);
+    assert!(text.starts_with("main.keela\n1 file is not formatted."), "{text}");
+}
+
+#[test]
+fn fmt_says_nothing_about_files_it_could_not_look_for() {
+    let folder = Folder::new("nothing", &[("a.txt", "")]);
+    let (code, text, errors) = folder.run(&["fmt", "nofile.keela"]);
+
+    assert!(code == 3 && text.is_empty() && errors.contains("nofile.keela"), "{text}{errors}");
+    assert_eq!(folder.run(&["fmt"]), (0, "No Keela files found.\n".into(), String::new()));
+}
+
+#[cfg(unix)]
+#[test]
+fn every_name_of_a_file_shows_the_new_text() {
+    let folder = Folder::new("names", &[("main.keela", "const  a = 1\n")]);
+
+    fs::hard_link(folder.0.join("main.keela"), folder.0.join("other")).unwrap();
+
+    assert_eq!(folder.run(&["fmt"]).0, 0);
+    assert_eq!(folder.read("other"), "const a = 1\n");
 }
 
 #[test]

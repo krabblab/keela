@@ -495,7 +495,17 @@ impl Lexer<'_> {
                     return;
                 }
 
-                '\r' if self.rest().starts_with('\n') => {}
+                // Some tools write more than one before the end of a line.
+                '\r' => {
+                    let rest = self.rest();
+                    let more = rest.len() - rest.trim_start_matches('\r').len();
+
+                    if !rest[more..].starts_with('\n') {
+                        piece.extend(std::iter::repeat_n('\r', more + 1));
+                    }
+
+                    self.at += more;
+                }
 
                 '\\' if !quote.raw => {
                     if let Some(c) = self.escape(start) {

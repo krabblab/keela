@@ -129,6 +129,81 @@ fn a_line_that_goes_on_is_indented_once_more() {
 }
 
 #[test]
+fn a_body_closes_where_its_statement_began() {
+    let text = "fn long(a: Int,
+  b: Int) -> Int {
+  if a > 1 and
+    (c == 3 or
+      d == 4) {
+    go()
+  } else if check(a,
+    b) {
+    go()
+  }
+
+  for x in list
+    .filter(a) {
+    go()
+  }
+
+  while not done and
+    (
+      x or
+      y
+    ) {
+    go()
+  }
+
+  load(path,
+    other) else {
+    return 1
+  }
+
+  x = a +
+    P {
+      y = 1
+    }
+  x =
+    if a {
+      1
+    } else {
+      2
+    }
+
+  return match a
+    .b() {
+    1 => 2
+    _ => 3
+  }
+}
+";
+
+    check(text, text);
+}
+
+#[test]
+fn what_opens_on_a_line_that_goes_on_does_not_drift_to_the_right() {
+    check(
+        "const a = (a +\nb) * (c -\nd) / (e\n+ f)\n",
+        "const a = (a +\n  b) * (c -\n  d) / (e\n  + f)\n",
+    );
+
+    let text = "const a = join(\"\"\"
+  a {sum(
+    1,
+    2,
+  )}
+  \"\"\", \"\"\"
+  b
+  \"\"\", \"\"\"
+  c
+  \"\"\")
+";
+
+    check(text, text);
+}
+
+#[test]
 fn a_brace_stays_where_joining_it_would_begin_a_record() {
     let text = "fn f() {\n  if a == Red\n  {\n    b()\n  }\n}\n";
 
@@ -178,6 +253,11 @@ fn strings_keep_their_characters() {
 #[test]
 fn line_ends_and_a_mark_at_the_start_are_made_plain() {
     check("\u{feff}fn f() {\r\n\ta()\r\n}\r\n", "fn f() {\n  a()\n}\n");
+
+    check(
+        "const a = \"\"\"\r\r\n  x\r\r\n  y\r\n  \"\"\"\n",
+        "const a = \"\"\"\n  x\n  y\n  \"\"\"\n",
+    );
 }
 
 #[test]
@@ -362,7 +442,13 @@ fn no_program_changes_its_meaning() {
 fn a_long_file_takes_no_more_time_for_each_byte() {
     let long = 200_000;
 
-    for text in ["//\n".repeat(long), format!("const a = [\n{}]\n", "1, //\n".repeat(long / 4))] {
+    let notes = "//\n".repeat(long);
+
+    for text in [
+        format!("const a = [\n{}]\n", "1, //\n".repeat(long / 4)),
+        format!("const a = [\n1\n{notes},\n{notes}2\n]\n"),
+        notes,
+    ] {
         let start = std::time::Instant::now();
 
         laid_out(&text);

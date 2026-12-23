@@ -1,8 +1,9 @@
-use std::fs::{self, File, OpenOptions};
+use std::collections::HashSet;
+use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use keela_syntax::{Code, FormatError, Source, format};
+use keela_syntax::{Code, FormatError, MAX_ERRORS, Source, format};
 use keela_types::{ProjectError, ReadError, read_file};
 
 use crate::report::{Mistake, Report, count};
@@ -18,7 +19,11 @@ pub fn run(paths: &[PathBuf], only_check: bool) -> Report {
     }
 
     files.sort();
-    files.dedup();
+
+    // The same file can be named twice, and be found in a folder that is named too.
+    let mut seen = HashSet::new();
+
+    files.retain(|file| seen.insert(file.canonicalize().unwrap_or_else(|_| file.clone())));
 
     for file in &files {
         if let Some(text) = laid_out(file, &mut report) {
@@ -39,11 +44,14 @@ pub fn run(paths: &[PathBuf], only_check: bool) -> Report {
     let changed = report.changed.len();
 
     report.summary = match (only_check, changed) {
-        (_, 0) if files.is_empty() => "There is no Keela file here.".to_owned(),
         (_, 0) if !report.is_good() => String::new(),
+        (_, 0) if files.is_empty() => "No Keela files found.".to_owned(),
         (_, 0) => format!("{} formatted already.", are(files.len())),
         (false, changed) => format!("Formatted {}.", count(changed, "file")),
-        (true, changed) => format!("{} not formatted. Run `keela fmt`.", are(changed)),
+
+        (true, changed) => {
+            format!("{} not formatted. Run the same command without `--check`.", are(changed))
+        }
     };
 
     report.unformatted = only_check && changed > 0;
@@ -70,7 +78,7 @@ fn collect(path: &Path, files: &mut Vec<PathBuf>, report: &mut Report) {
     };
 
     match path.metadata() {
-        Ok(found) if !found.is_dir() => return files.push(path.to_owned()),
+        Ok(found) if !found.is_dir() => return files.push(plain(path)),
 
         Ok(_) => {}
         Err(error) => return unreadable(report, path, error),
@@ -89,14 +97,21 @@ fn collect(path: &Path, files: &mut Vec<PathBuf>, report: &mut Report) {
             }
         };
 
-        for entry in entries.flatten() {
-            let Ok(kind) = entry.file_type() else { continue };
+        for entry in entries {
+            let found = entry.and_then(|entry| entry.file_type().map(|kind| (entry, kind)));
+
+            let (entry, kind) = match found {
+                Ok(found) => found,
+
+                Err(error) => {
+                    unreadable(report, &folder, error);
+
+                    continue;
+                }
+            };
 
             let hidden = entry.file_name().to_string_lossy().starts_with('.');
-
-            // `./` before each name says nothing.
-            let path = entry.path();
-            let path = path.strip_prefix(".").map(Path::to_owned).unwrap_or(path);
+            let path = plain(&entry.path());
 
             if kind.is_dir() && !hidden {
                 folders.push(path);
@@ -105,6 +120,11 @@ fn collect(path: &Path, files: &mut Vec<PathBuf>, report: &mut Report) {
             }
         }
     }
+}
+
+/// Returns a path without `./` before it, which says nothing.
+fn plain(path: &Path) -> PathBuf {
+    path.strip_prefix(".").unwrap_or(path).to_owned()
 }
 
 /// Returns how a file should look, if it looks different.
@@ -129,6 +149,8 @@ fn laid_out(file: &Path, report: &mut Report) -> Option<String> {
         Ok(text) => (text != source.text()).then_some(text),
 
         Err(FormatError::Mistakes(errors)) => {
+            report.is_cut |= errors.len() >= MAX_ERRORS;
+
             report
                 .mistakes
                 .extend(errors.into_iter().map(|error| Mistake::new(file, &source, error)));
@@ -152,11 +174,16 @@ fn laid_out(file: &Path, report: &mut Report) -> Option<String> {
 fn replace(file: &Path, text: &str) -> io::Result<()> {
     // What a link points to is replaced, and not the link.
     let file = file.canonicalize()?;
-    let permissions = file.metadata()?.permissions();
+    let old = file.metadata()?;
 
     // Its folder could allow a new file where this one may not be written.
-    if permissions.readonly() {
+    if old.permissions().readonly() {
         return Err(io::ErrorKind::PermissionDenied.into());
+    }
+
+    // A new file would leave the other names of this one with the old text.
+    if has_other_names(&old) {
+        return fs::write(&file, text);
     }
 
     let mut name = file.file_name().unwrap_or_default().to_owned();
@@ -164,19 +191,60 @@ fn replace(file: &Path, text: &str) -> io::Result<()> {
     name.push(format!(".{}.new", std::process::id()));
 
     let beside = file.with_file_name(name);
+    let new = create(&beside)?;
 
-    let written = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&beside)
-        .and_then(|new| fill(new, text, permissions))
-        .and_then(|()| fs::rename(&beside, &file));
+    if keep_owner(&new, &old).is_err() {
+        drop(new);
+        fs::remove_file(&beside)?;
+
+        return fs::write(&file, text);
+    }
+
+    let written = fill(new, text, old.permissions()).and_then(|()| fs::rename(&beside, &file));
 
     if written.is_err() {
         let _ = fs::remove_file(&beside);
     }
 
     written
+}
+
+/// Nobody else may read the new file before it has the permissions of the old one.
+fn create(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+
+    options.write(true).create_new(true);
+
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+
+    options.open(path)
+}
+
+#[cfg(unix)]
+fn has_other_names(file: &Metadata) -> bool {
+    std::os::unix::fs::MetadataExt::nlink(file) > 1
+}
+
+#[cfg(not(unix))]
+fn has_other_names(_: &Metadata) -> bool {
+    false
+}
+
+#[cfg(unix)]
+fn keep_owner(new: &File, old: &Metadata) -> io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, fchown};
+
+    let found = new.metadata()?;
+    let changed = |found: u32, old: u32| (found != old).then_some(old);
+
+    fchown(new, changed(found.uid(), old.uid()), changed(found.gid(), old.gid()))
+}
+
+#[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
+fn keep_owner(_: &File, _: &Metadata) -> io::Result<()> {
+    Ok(())
 }
 
 fn fill(mut file: File, text: &str, permissions: fs::Permissions) -> io::Result<()> {

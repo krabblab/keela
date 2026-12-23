@@ -39,6 +39,8 @@ Examples:
     },
 
     /// Lay out source files in the one style of Keela.
+    ///
+    /// In a folder, hidden folders and links are left alone.
     #[command(after_help = "\
 Examples:
   keela fmt              Format every Keela file in this folder and below

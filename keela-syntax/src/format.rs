@@ -75,6 +75,8 @@ struct Part {
     /// The tokens around it, with only comments between.
     token_before: Option<usize>,
     token_after: usize,
+    /// Whether a line ends before the token after it.
+    ends_line: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -118,12 +120,27 @@ impl Kind {
     }
 }
 
-/// Something that is open, such as a brace.
+/// Something that is open, such as a brace, or the whole file.
 struct Open {
     /// How far the line that closes it is indented.
     indent: usize,
-    /// Between braces each line is an entry. Inside the others a new line is only space.
-    entries: bool,
+    /// How far each line in it is indented, unless it goes on with the one before.
+    inside: usize,
+    /// How far the last line was indented that began in it, and not in something deeper.
+    line: usize,
+    /// How far the line was indented with the last word that a body belongs to, such as `if`.
+    word: Option<usize>,
+    holds: Holds,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Holds {
+    /// Each line is an entry of its own, as between braces.
+    Entries,
+    /// A new line is only space.
+    Values,
+    /// One value, in parentheses that only say what comes first.
+    Group,
 }
 
 /// The string that is being written.
@@ -137,12 +154,7 @@ struct Formatter<'a> {
     text: &'a str,
     parts: Vec<Part>,
     out: String,
-    /// How far the current line is indented.
-    indent: usize,
-    /// How far a brace that ends this line is indented when it closes.
-    base: usize,
-    /// How many were open where the line began.
-    depth: usize,
+    /// What is open, from the file itself to the innermost.
     open: Vec<Open>,
     /// The strings around the code that is being written.
     texts: Vec<Text>,
@@ -158,10 +170,7 @@ impl<'a> Formatter<'a> {
             text: source.text(),
             parts: parts(source, parsed),
             out: String::with_capacity(source.text().len()),
-            indent: 0,
-            base: 0,
-            depth: 0,
-            open: Vec::new(),
+            open: vec![Open { indent: 0, inside: 0, line: 0, word: None, holds: Holds::Entries }],
             texts: Vec::new(),
             token_end: 0,
             signs: false,
@@ -184,7 +193,7 @@ impl<'a> Formatter<'a> {
                 }
 
                 self.space(last, at);
-                self.write(last, at);
+                self.write(at);
             }
 
             last = Some(at);
@@ -215,6 +224,19 @@ impl<'a> Formatter<'a> {
         self.parts[at].token_before
     }
 
+    /// What the next token stands in. The parser accepted the file, so whatever closes was open.
+    fn innermost(&self) -> &Open {
+        self.open.last().expect("the file itself stays open")
+    }
+
+    fn innermost_mut(&mut self) -> &mut Open {
+        self.open.last_mut().expect("the file itself stays open")
+    }
+
+    fn open(&mut self, indent: usize, holds: Holds) {
+        self.open.push(Open { indent, inside: indent + STEP, line: indent, word: None, holds });
+    }
+
     /// How many lines end between two parts.
     fn lines_between(&self, before: usize, at: usize) -> usize {
         let gap = &self.text[self.parts[before].span.end..self.parts[at].span.start];
@@ -228,14 +250,14 @@ impl<'a> Formatter<'a> {
             return false;
         }
 
-        let next = self.token_after(at);
-        let ends_line = self.lines_between(at, next) > 0;
+        let ends_line = self.parts[at].ends_line;
+        let next = &self.parts[self.token_after(at)];
 
-        if self.open.last().is_none_or(|open| open.entries) {
-            return ends_line || self.parts[next].kind.closes();
+        if self.innermost().holds == Holds::Entries {
+            return ends_line || next.kind.closes();
         }
 
-        !ends_line && self.parts[next].ends_list
+        !ends_line && next.ends_list
     }
 
     /// Writes what stands before a part: nothing, a space, or the end of a line and what the next
@@ -293,8 +315,6 @@ impl<'a> Formatter<'a> {
     }
 
     fn begin_line(&mut self, at: usize) {
-        let inside = self.open.last().map_or(0, |open| open.indent + STEP);
-
         let mut next = at;
 
         // A comment stands with what follows it, and a comma that is left out is nothing to follow.
@@ -307,19 +327,30 @@ impl<'a> Formatter<'a> {
         }
 
         let goes_on = self.goes_on(next);
+        let closes = self.parts[at].kind.closes();
+        let open = self.innermost_mut();
 
-        self.indent = match self.open.last() {
-            Some(open) if self.parts[at].kind.closes() => open.indent,
-            _ if goes_on.is_some() => inside + STEP,
-            _ => inside,
+        let indent = match goes_on {
+            _ if closes => open.indent,
+            Some(GoesOn::Operation) if open.holds == Holds::Group => open.inside,
+            Some(_) => open.inside + STEP,
+            None => open.inside,
         };
 
-        // In a condition over several lines, the brace belongs to the word that began it.
-        self.base = if goes_on == Some(GoesOn::Operator) { inside } else { self.indent };
+        if closes {
+            // What follows on this line belongs to what is around the bracket.
+            if let Some(around) = self.open.iter_mut().nth_back(1) {
+                around.line = indent;
+            }
+        } else {
+            open.line = indent;
 
-        self.depth = self.open.len();
+            if goes_on.is_none() {
+                open.word = None;
+            }
+        }
 
-        self.out.extend(std::iter::repeat_n(' ', self.indent));
+        self.out.extend(std::iter::repeat_n(' ', indent));
     }
 
     /// Whether the line of a token goes on with what the line before began.
@@ -347,8 +378,10 @@ impl<'a> Formatter<'a> {
             return Some(goes_on);
         }
 
-        if self.open.last().is_some_and(|open| !open.entries) {
-            return Some(GoesOn::Value);
+        if self.innermost().holds != Holds::Entries {
+            let operation = self.is_operation(at).then_some(GoesOn::Operation);
+
+            return operation.or(Some(GoesOn::Value));
         }
 
         let binds = [Symbol::Equal, Symbol::Colon, Symbol::Arrow, Symbol::DoubleArrow];
@@ -358,20 +391,14 @@ impl<'a> Formatter<'a> {
 
     /// Whether a token cannot be the last one of what it stands in.
     fn waits(&self, at: usize) -> Option<GoesOn> {
+        if self.is_operation(at) {
+            return Some(GoesOn::Operation);
+        }
+
         match &self.parts[at].kind {
             Kind::Token(TokenKind::Symbol(
                 Symbol::Equal | Symbol::Colon | Symbol::Arrow | Symbol::DoubleArrow | Symbol::Dot,
             )) => Some(GoesOn::Value),
-
-            Kind::Token(TokenKind::Symbol(symbol)) if is_operator(*symbol) => {
-                Some(GoesOn::Operator)
-            }
-
-            Kind::Token(TokenKind::Keyword(Keyword::And | Keyword::Or | Keyword::Not))
-                if !self.names_field(at) =>
-            {
-                Some(GoesOn::Operator)
-            }
 
             Kind::Token(TokenKind::Keyword(keyword)) if !self.names_field(at) => (!matches!(
                 keyword,
@@ -385,6 +412,18 @@ impl<'a> Formatter<'a> {
             .then_some(GoesOn::Value),
 
             _ => None,
+        }
+    }
+
+    fn is_operation(&self, at: usize) -> bool {
+        match self.parts[at].kind {
+            Kind::Token(TokenKind::Symbol(symbol)) => is_operator(symbol),
+
+            Kind::Token(TokenKind::Keyword(Keyword::And | Keyword::Or | Keyword::Not)) => {
+                !self.names_field(at)
+            }
+
+            _ => false,
         }
     }
 
@@ -451,7 +490,7 @@ impl<'a> Formatter<'a> {
         !(kind.is(Symbol::OpenParen) && self.ends_value(last))
     }
 
-    fn write(&mut self, last: Option<usize>, at: usize) {
+    fn write(&mut self, at: usize) {
         let part = &self.parts[at];
         let written = self.text[part.span.start..part.span.end].trim_end();
 
@@ -462,24 +501,20 @@ impl<'a> Formatter<'a> {
         }
 
         let kind = part.kind.clone();
-        let sign = kind.is(Symbol::Minus) && self.is_sign(last, at);
+        let sign = kind.is(Symbol::Minus) && self.is_sign(at);
 
         self.out.push_str(written);
         self.token_end = self.out.len();
         self.signs = sign;
 
         if kind.opens() {
-            // On a line that goes on, only what opens at its own level belongs to the start.
-            let indent = if self.open.len() == self.depth && kind.is(Symbol::OpenBrace) {
-                self.base
-            } else {
-                self.indent
-            };
-
-            self.open.push(Open { indent, entries: kind.is(Symbol::OpenBrace) });
+            self.open_bracket(at);
         } else if kind.closes() {
             self.open.pop();
-            self.depth = self.depth.min(self.open.len());
+        } else if self.has_body(at) {
+            let open = self.innermost_mut();
+
+            open.word = Some(open.line);
         }
 
         match kind {
@@ -490,13 +525,52 @@ impl<'a> Formatter<'a> {
         }
     }
 
-    fn is_sign(&self, last: Option<usize>, at: usize) -> bool {
-        let Some(last) = last.and_then(|_| self.token_before(at)) else { return true };
+    fn open_bracket(&mut self, at: usize) {
+        let kind = &self.parts[at].kind;
+        let around = self.innermost();
 
-        let begins_entry =
-            self.open.last().is_none_or(|open| open.entries) && self.lines_between(last, at) > 0;
+        // A body belongs to its word, and what stands between them can take several lines.
+        let indent = match around.word {
+            Some(word) if kind.is(Symbol::OpenBrace) => word,
+            _ => around.line,
+        };
 
-        begins_entry || !self.ends_value(last)
+        let is_call = self.token_before(at).is_some_and(|before| self.ends_value(before));
+
+        let holds = if kind.is(Symbol::OpenBrace) {
+            Holds::Entries
+        } else if kind.is(Symbol::OpenParen) && !is_call {
+            Holds::Group
+        } else {
+            Holds::Values
+        };
+
+        self.open(indent, holds);
+    }
+
+    /// Whether a body follows this word, after a condition or parameters.
+    fn has_body(&self, at: usize) -> bool {
+        let is_word = matches!(
+            self.parts[at].kind,
+            Kind::Token(TokenKind::Keyword(
+                Keyword::Fn
+                    | Keyword::If
+                    | Keyword::Else
+                    | Keyword::For
+                    | Keyword::While
+                    | Keyword::Match
+            ))
+        );
+
+        is_word && !self.names_field(at)
+    }
+
+    fn is_sign(&self, at: usize) -> bool {
+        let Some(before) = self.token_before(at) else { return true };
+
+        let begins_entry = self.innermost().holds == Holds::Entries && self.parts[before].ends_line;
+
+        begins_entry || !self.ends_value(before)
     }
 
     /// Strings are written as they are. A long one moves with the code around it, and its lines
@@ -512,11 +586,9 @@ impl<'a> Formatter<'a> {
         }
 
         let before = self.margin(at);
-        let after = self.indent + STEP;
+        let after = self.innermost().line + STEP;
 
         self.texts.push(Text { margin: Some((before, after)) });
-        self.indent = after;
-        self.base = after;
         self.go_on_with_text(at);
     }
 
@@ -565,7 +637,7 @@ impl<'a> Formatter<'a> {
 
         while let Some((index, line)) = lines.next() {
             let is_last = lines.peek().is_none();
-            let line = if is_last { line } else { line.strip_suffix('\r').unwrap_or(line) };
+            let line = if is_last { line } else { line.trim_end_matches('\r') };
 
             if index == 0 {
                 // After the opening quotes there is only space.
@@ -594,7 +666,12 @@ impl<'a> Formatter<'a> {
         match part.kind {
             Kind::Token(TokenKind::InterpolationStart) => {
                 self.out.push('{');
-                self.open.push(Open { indent: self.indent, entries: false });
+
+                // In a long string, the code is indented with the lines around it.
+                let margin = self.texts.last().and_then(|text| text.margin);
+                let indent = margin.map_or(self.innermost().line, |(_, after)| after);
+
+                self.open(indent, Holds::Values);
                 self.signs = false;
             }
 
@@ -612,8 +689,8 @@ impl<'a> Formatter<'a> {
 
 #[derive(Clone, Copy, PartialEq)]
 enum GoesOn {
-    /// After an operator, in the middle of what began the line.
-    Operator,
+    /// Next to an operator.
+    Operation,
     Value,
 }
 
@@ -649,6 +726,7 @@ fn parts(source: &Source, parsed: &Parsed) -> Vec<Part> {
         ends_list: false,
         token_before: None,
         token_after: 0,
+        ends_line: false,
     };
 
     for Token { kind, span, .. } in tokens {
@@ -686,15 +764,17 @@ fn parts(source: &Source, parsed: &Parsed) -> Vec<Part> {
         parts.extend(rest);
     }
 
-    link(&mut parts);
+    link(source.text(), &mut parts);
 
     parts
 }
 
 /// Finds the tokens around each part once, because a file can be one long row of comments.
-fn link(parts: &mut [Part]) {
+fn link(text: &str, parts: &mut [Part]) {
     let mut before = None;
     let mut after = parts.len() - 1;
+    let mut after_ends_line = false;
+    let mut after_start = text.len();
 
     for (at, part) in parts.iter_mut().enumerate() {
         part.token_before = before;
@@ -705,10 +785,18 @@ fn link(parts: &mut [Part]) {
     }
 
     for (at, part) in parts.iter_mut().enumerate().rev() {
+        let gap = &text[part.span.end..after_start.max(part.span.end)];
+
+        // Between two comments a line has always ended.
+        after_ends_line |= gap.contains('\n');
+        after_start = part.span.start;
+
         part.token_after = after;
+        part.ends_line = after_ends_line;
 
         if part.kind != Kind::Comment {
             after = at;
+            after_ends_line = false;
         }
     }
 }

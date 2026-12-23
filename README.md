@@ -58,7 +58,7 @@ Every file ends in `.keela`, and the command decides what happens to it:
 
 | Command | Does |
 | --- | --- |
-| `keela check` | Finds every mistake, without running anything. Works today. |
+| `keela check` | Finds mistakes, without running anything. Works today. |
 | `keela fmt` | Lays out files in one style. Works today. |
 | `keela export` | Turns an existing agent setup into code, with secrets replaced by references. |
 | `keela build` | Generates the agent's own files, to inspect or copy by hand, or an executable from a script. |

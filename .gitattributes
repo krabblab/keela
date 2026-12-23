@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+# Their bytes are what was found.
+keela-fuzz/seeds/** -text

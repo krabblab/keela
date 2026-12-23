@@ -297,6 +297,11 @@ impl Project {
         self.modules.len()
     }
 
+    /// Whether every file could be read. Types are only checked then.
+    pub fn is_read(&self) -> bool {
+        self.problems.is_empty()
+    }
+
     /// A problem in one line, as `team/reviewer.keela:3:8: ...`.
     pub fn describe(&self, problem: &Problem) -> String {
         match self.source(problem.file) {
