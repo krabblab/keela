@@ -13,9 +13,11 @@ pub struct Permissions {
     /// Files and folders, as they stand in the source.
     pub read: Vec<String>,
     pub write: Vec<String>,
+    /// Commands, by their names or paths.
+    pub run: Vec<String>,
 }
 
-const NAMES: [&str; 2] = ["read", "write"];
+const NAMES: [&str; 3] = ["read", "write", "run"];
 
 impl Checker<'_> {
     /// Checks the block that gives a program its permissions, and keeps what it says.
@@ -52,6 +54,7 @@ impl Checker<'_> {
             let place = match name.text.as_str() {
                 "read" => &mut permissions.read,
                 "write" => &mut permissions.write,
+                "run" => &mut permissions.run,
 
                 _ => {
                     self.report_no_permission(name);
@@ -72,30 +75,41 @@ impl Checker<'_> {
             }
 
             seen.push(name.text.as_str());
-            *place = self.paths(name, value);
+            *place = self.written_out(name, value);
         }
 
         self.permissions.insert(self.file, permissions);
     }
 
-    /// The paths of a permission, which stand there word for word: whoever reads the source has to
+    /// The items of a permission, which stand there word for word: whoever reads the source has to
     /// see what the program may do, without working anything out.
-    fn paths(&mut self, name: &Name, value: &Expression) -> Vec<String> {
+    fn written_out(&mut self, name: &Name, value: &Expression) -> Vec<String> {
+        let is_command = name.text == "run";
+
         let ExpressionKind::List(items) = &unwrapped(value).kind else {
             self.report(
                 Code::Permission,
                 value.span,
-                format!("`{}` takes a list of paths", name.text),
-                format!("Write it as in `{} = [\"notes\"]`", name.text),
+                format!(
+                    "`{}` takes a list of {}",
+                    name.text,
+                    if is_command { "commands" } else { "paths" }
+                ),
+                format!(
+                    "Write it as in `{} = [\"{}\"]`",
+                    name.text,
+                    if is_command { "git" } else { "notes" }
+                ),
             );
 
             return Vec::new();
         };
 
-        items.iter().filter_map(|item| self.path(item)).collect()
+        items.iter().filter_map(|item| self.place(item, is_command)).collect()
     }
 
-    fn path(&mut self, item: &Expression) -> Option<String> {
+    /// A path, or a command, which has a path or a name.
+    fn place(&mut self, item: &Expression, is_command: bool) -> Option<String> {
         let text = match &unwrapped(item).kind {
             ExpressionKind::Text(pieces) => match pieces.as_slice() {
                 [Piece::Text(text, _)] => Some(text),
@@ -110,11 +124,30 @@ impl Checker<'_> {
                 Code::Permission,
                 item.span,
                 "a permission is written out, so that everybody can read it",
-                "Write the path itself, as in `\"notes\"`, or `\".\"` for this whole folder",
+                if is_command {
+                    "Write the command itself, as in `\"git\"`"
+                } else {
+                    "Write the path itself, as in `\"notes\"`, or `\".\"` for this whole folder"
+                },
             );
 
             return None;
         };
+
+        let has_path = text.contains(['/', '\\']);
+
+        if is_command && !has_path && text.contains(char::is_whitespace) {
+            let first = text.split_whitespace().next().unwrap_or_default();
+
+            self.report(
+                Code::Permission,
+                item.span,
+                "a command stands here without what is given to it",
+                format!("Write `\"{first}\"`. The program gives it the rest"),
+            );
+
+            return None;
+        }
 
         if text.starts_with('~') {
             self.report(

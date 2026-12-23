@@ -35,7 +35,13 @@ pub fn ask(file: &Path, permissions: &Permissions) -> Result<(), String> {
         ));
     }
 
-    if !is_yes(&name, &lines).map_err(|error| format!("cannot ask about {name}: {error}"))? {
+    // The list ends where a command begins, and nobody should learn that later.
+    let warning = (!permissions.run.is_empty())
+        .then_some("A command can do everything that you can, also what is not in this list.");
+
+    if !is_yes(&name, &lines, warning)
+        .map_err(|error| format!("cannot ask about {name}: {error}"))?
+    {
         return Err(format!("{name} did not run, because you did not agree"));
     }
 
@@ -81,13 +87,17 @@ fn agreement(file: &Path, folder: &Path, asked: &[Asked]) -> Vec<u8> {
     parts.iter().flat_map(|part| [&part.len().to_le_bytes()[..], part].concat()).collect()
 }
 
-fn is_yes(name: &str, lines: &[String]) -> io::Result<bool> {
+fn is_yes(name: &str, lines: &[String], warning: Option<&str>) -> io::Result<bool> {
     let mut out = anstream::stderr();
 
     writeln!(out, "{name} wants to")?;
 
     for line in lines {
         writeln!(out, "  {line}")?;
+    }
+
+    if let Some(warning) = warning {
+        writeln!(out, "{warning}")?;
     }
 
     write!(out, "Allow this? [y/N] ")?;

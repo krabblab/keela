@@ -60,6 +60,8 @@ operations! {
     FilesWrite "files_write" (REF, REF, REF) -> REF;
     FilesList "files_list" (REF, REF) -> REF;
     FilesRemove "files_remove" (REF, REF) -> REF;
+    CommandsRun "commands_run" (REF, REF, REF, REF) -> REF;
+    CommandsAttempt "commands_attempt" (REF, REF, REF, REF) -> REF;
     Ask "ask" (REF, REF, REF) -> REF;
     Finish "finish" (REF);
     Constant "constant" (I32) -> REF;

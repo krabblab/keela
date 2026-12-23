@@ -1,0 +1,137 @@
+//! A command that runs, and what comes out of it.
+
+use std::io::{self, Read};
+use std::path::Path;
+use std::process::{Command, ExitStatus, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::group::Group;
+
+/// How much is read at once.
+const PIECE_BYTES: usize = 64 * 1024;
+
+/// How many pieces wait for the program, which counts them only when it takes them.
+const WAITING: usize = 4;
+
+/// How long a command gets to end by itself after it was asked to.
+const PATIENCE: Duration = Duration::from_secs(2);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stream {
+    Output,
+    Errors,
+}
+
+#[derive(Debug)]
+pub(crate) enum Event {
+    Piece(Stream, Vec<u8>),
+    /// Nothing more comes from one of both.
+    Closed,
+    Ended(io::Result<ExitStatus>),
+}
+
+/// It stops when nobody holds this any more.
+#[derive(Debug)]
+pub(crate) struct Running {
+    events: Receiver<Event>,
+    group: Group,
+    has_ended: bool,
+}
+
+impl Running {
+    /// Starts a command without a shell. It has no input, so it cannot wait for one.
+    pub fn start(command: &Path, arguments: &[&str], folder: &Path) -> io::Result<Self> {
+        let mut command = Command::new(command);
+
+        command
+            .args(arguments)
+            .current_dir(folder)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        let (mut child, group) = Group::start(&mut command)?;
+        let (send, events) = sync_channel(WAITING);
+        let (output, errors) = (child.stdout.take(), child.stderr.take());
+
+        // From here on, an error stops the command on its way out.
+        let running = Self { events, group: group.clone(), has_ended: false };
+
+        // Whoever waits gives the number of the process back, so this comes first.
+        let ended = send.clone();
+
+        in_background(move || {
+            let _ = ended.send(Event::Ended(group.wait(child)));
+        })?;
+
+        if let Some(output) = output {
+            let send = send.clone();
+
+            in_background(move || pass_on(output, Stream::Output, &send))?;
+        }
+
+        if let Some(errors) = errors {
+            in_background(move || pass_on(errors, Stream::Errors, &send))?;
+        }
+
+        Ok(running)
+    }
+
+    /// What happens next, or nothing when the time is over.
+    pub fn next(&mut self, until: Instant) -> Option<Event> {
+        match self.events.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(event) => {
+                self.has_ended |= matches!(event, Event::Ended(_));
+
+                Some(event)
+            }
+
+            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => None,
+        }
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if self.has_ended {
+            return;
+        }
+
+        self.group.ask_to_stop();
+
+        let until = Instant::now() + PATIENCE;
+
+        // What it still says goes nowhere, but it could not end while nobody takes that.
+        while !self.has_ended && self.next(until).is_some() {}
+
+        self.group.stop();
+    }
+}
+
+fn in_background(work: impl FnOnce() + Send + 'static) -> io::Result<()> {
+    thread::Builder::new().spawn(work).map(drop)
+}
+
+fn pass_on(mut from: impl Read, stream: Stream, to: &SyncSender<Event>) {
+    loop {
+        let mut piece = vec![0; PIECE_BYTES];
+
+        match from.read(&mut piece) {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+
+            Ok(0) | Err(_) => break,
+
+            Ok(count) => {
+                piece.truncate(count);
+
+                if to.send(Event::Piece(stream, piece)).is_err() {
+                    return;
+                }
+            }
+        }
+    }
+
+    let _ = to.send(Event::Closed);
+}

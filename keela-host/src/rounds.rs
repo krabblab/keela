@@ -12,7 +12,7 @@ use wasmtime::{AsContextMut, Instance, Linker, RootScope, Store, Table, TypedFun
 use crate::operations::{MODULE, items};
 use crate::program::STACK_BYTES;
 use crate::state::{Host, Outcome, Ref, Shared, State, hold, list, reserve, take, wrong};
-use crate::stop::Stop;
+use crate::stop::{Stop, Why};
 use crate::value::Value;
 
 /// The name of the table with every function that has a number.
@@ -105,8 +105,9 @@ fn at_the_same_time(
     let next = AtomicUsize::new(0);
     let given = Mutex::new(Vec::new());
 
-    // Of several that stop, the first one in the order of the items counts.
-    let stopped: Mutex<Option<(usize, Stop)>> = Mutex::new(None);
+    // Of several that stop, the first one in the order of the items counts. One that only ended because
+    // of another says nothing about why.
+    let stopped: Mutex<Option<((bool, usize), Stop)>> = Mutex::new(None);
 
     let work = || {
         let stop = |index, error: &wasmtime::Error| {
@@ -114,9 +115,12 @@ fn at_the_same_time(
             let mut stopped = stopped.lock().unwrap_or_else(PoisonError::into_inner);
 
             next.store(items.len(), Ordering::Relaxed);
+            shared.is_stopping.store(true, Ordering::Relaxed);
 
-            if stopped.as_ref().is_none_or(|(before, _)| index < *before) {
-                *stopped = Some((index, stop));
+            let rank = (stop.why == Why::Interrupted, index);
+
+            if stopped.as_ref().is_none_or(|(before, _)| rank < *before) {
+                *stopped = Some((rank, stop));
             }
         };
 

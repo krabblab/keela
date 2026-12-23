@@ -244,6 +244,15 @@ impl Checker<'_> {
             Type::Error if matches!(name.text.as_str(), "message" | "place") => return Type::Text,
 
             Type::Error => "It has `message` and `place`".to_owned(),
+
+            Type::Answer(answer) => {
+                if let Some((_, of)) = answer.field(&name.text) {
+                    return of;
+                }
+
+                format!("It has {}", all(answer.fields().iter().map(|(name, _)| *name)))
+            }
+
             Type::Any => "Check what it is first, with `as`".to_owned(),
             Type::Option(_) => "It can be missing. Say what to do then, with `else`".to_owned(),
             Type::Result(_) => "It can be a failure. Pass it on with `?` first".to_owned(),

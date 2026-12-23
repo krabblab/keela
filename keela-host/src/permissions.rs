@@ -18,6 +18,8 @@ pub struct Permissions {
     /// is a whole one.
     pub read: Vec<String>,
     pub write: Vec<String>,
+    /// Commands, by a name that is looked for like in a terminal, or by a path.
+    pub run: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +48,7 @@ pub(crate) struct Reach {
     folder: io::Result<PathBuf>,
     read: Vec<Asked>,
     write: Vec<Asked>,
+    run: Vec<Asked>,
 }
 
 /// A file or folder that the program may use.
@@ -77,15 +80,16 @@ impl From<io::Error> for Refusal {
 
 impl Permissions {
     pub fn is_empty(&self) -> bool {
-        self.read.is_empty() && self.write.is_empty()
+        self.read.is_empty() && self.write.is_empty() && self.run.is_empty()
     }
 
     /// Every place that the program asks for, seen from a folder.
     pub fn asked(&self, folder: &Path) -> Vec<Asked> {
         let read = self.read.iter().map(|path| ask("read", folder, path));
         let write = self.write.iter().map(|path| ask("write and remove", folder, path));
+        let run = self.run.iter().map(|name| ask_to_run(folder, name));
 
-        read.chain(write).collect()
+        read.chain(write).chain(run).collect()
     }
 }
 
@@ -93,6 +97,64 @@ fn ask(what: &'static str, folder: &Path, path: &str) -> Asked {
     let written = plain(&folder.join(path));
 
     Asked { what, path: path.to_owned(), real: real(&written), written }
+}
+
+/// A command keeps the links on its way, because some look at the name they were called by.
+fn ask_to_run(folder: &Path, name: &str) -> Asked {
+    let written = plain(&folder.join(name));
+    let real = if is_path(name) { Ok(written.clone()) } else { search(name) };
+
+    Asked { what: "run", path: name.to_owned(), written, real }
+}
+
+fn is_path(name: &str) -> bool {
+    name.contains('/') || cfg!(windows) && name.contains('\\')
+}
+
+/// Looks for a command in the folders that the system has for them, and never in the one where the
+/// program runs, because whoever wrote that folder did not have to be trusted.
+fn search(name: &str) -> io::Result<PathBuf> {
+    // `C:tool` means the current folder of a drive, whatever it is joined to.
+    if cfg!(windows) && name.contains(':') {
+        return Err(ErrorKind::NotFound.into());
+    }
+
+    let folders = std::env::var_os("PATH").unwrap_or_default();
+
+    std::env::split_paths(&folders)
+        .filter(|folder| folder.is_absolute())
+        .flat_map(|folder| names_of(name).map(move |name| folder.join(name)))
+        .find(|path| can_run(path))
+        .ok_or_else(|| ErrorKind::NotFound.into())
+}
+
+#[cfg(unix)]
+fn names_of(name: &str) -> impl Iterator<Item = String> {
+    std::iter::once(name.to_owned())
+}
+
+/// A command has an ending on Windows, which people leave out.
+#[cfg(not(unix))]
+fn names_of(name: &str) -> impl Iterator<Item = String> {
+    let endings: &[&str] = if Path::new(name).extension().is_some() {
+        &["", ".exe", ".com", ".cmd", ".bat"]
+    } else {
+        &[".exe", ".com", ".cmd", ".bat"]
+    };
+
+    endings.iter().map(move |ending| format!("{name}{ending}"))
+}
+
+#[cfg(unix)]
+fn can_run(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+
+    path.metadata().is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn can_run(path: &Path) -> bool {
+    path.is_file()
 }
 
 /// The folder in which everything begins.
@@ -106,7 +168,12 @@ impl Reach {
     pub fn new(permissions: &Permissions) -> Self {
         // Such a program can also run in a folder that is not there any more.
         if permissions.is_empty() {
-            return Self { folder: Ok(PathBuf::new()), read: Vec::new(), write: Vec::new() };
+            return Self {
+                folder: Ok(PathBuf::new()),
+                read: Vec::new(),
+                write: Vec::new(),
+                run: Vec::new(),
+            };
         }
 
         let folder = working_folder();
@@ -120,7 +187,30 @@ impl Reach {
         let read = places(&permissions.read).unwrap_or_default();
         let write = places(&permissions.write).unwrap_or_default();
 
-        Self { folder, read, write }
+        let run = folder.as_ref().map_or_else(
+            |_| Vec::new(),
+            |folder| permissions.run.iter().map(|name| ask_to_run(folder, name)).collect(),
+        );
+
+        Self { folder, read, write, run }
+    }
+
+    /// Finds a command, and the folder it runs in.
+    pub fn command(&self, name: &str) -> Result<(&Path, &Path), Refusal> {
+        let folder = match &self.folder {
+            Ok(folder) => folder,
+            Err(error) => return Err(Refusal::Failed(error.kind().into())),
+        };
+
+        // It stands in the program as it stands in the list, so nothing has to be compared but that.
+        let Some(asked) = self.run.iter().find(|asked| asked.path == name) else {
+            return Err(Refusal::Forbidden(None));
+        };
+
+        match &asked.real {
+            Ok(real) => Ok((real, folder)),
+            Err(error) => Err(Refusal::Failed(error.kind().into())),
+        }
     }
 
     /// Finds what a path leads to, with all links on the way.
@@ -338,7 +428,7 @@ mod tests {
 
     #[test]
     fn a_path_that_cannot_be_allowed_is_not_looked_at() {
-        let permissions = Permissions { read: vec!["src".to_owned()], write: Vec::new() };
+        let permissions = Permissions { read: vec!["src".to_owned()], ..Permissions::default() };
         let reach = Reach::new(&permissions);
 
         // All of these are there in some way, and nothing tells how.

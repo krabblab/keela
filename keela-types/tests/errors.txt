@@ -45,7 +45,7 @@ allow everything { spend = 1 }
 agent { description = "x" }
 =>
 1:7: `allow` has no name. Write `allow { ... }`
-1:20: there is no permission `spend`. A program can ask for `read` and `write`
+1:20: there is no permission `spend`. A program can ask for `read`, `write` and `run`
 2:1: this agent has no name. Write it as in `agent reviewer { ... }`
 ---
 fn main() -> Int { return 1 }
@@ -618,7 +618,7 @@ allow { }
 5:11: `write` takes a list of paths. Write it as in `write = ["notes"]`
 6:3: there is no permission `wriet`. Did you mean `write`?
 7:3: `read` is there already. Put both lists into one
-8:3: there is no permission `codex`. A program can ask for `read` and `write`
+8:3: there is no permission `codex`. A program can ask for `read`, `write` and `run`
 11:1: this file has an `allow` already. Put everything into one, so that it shows at a glance
 ---
 allow {
@@ -632,6 +632,35 @@ allow {
 allow name { read = ["notes"] }
 =>
 1:7: `allow` has no name. Write `allow { ... }`
+---
+allow { run = "git" }
+=>
+1:15: `run` takes a list of commands. Write it as in `run = ["git"]`
+---
+allow { run = ["git status", "~/bin/tool", ""] }
+=>
+1:16: a command stands here without what is given to it. Write `"git"`. The program gives it the rest
+1:30: `~` means nothing in a path here. Write the whole path, or one that begins where the program runs
+1:44: a permission is written out, so that everybody can read it. Write the command itself, as in `"git"`
+---
+fn f() -> Result {
+  commands.run("git", "status")?
+  commands.run()?
+  exec("git")
+  const ended = commands.attempt("git")?
+  print(ended.code)
+  const b: Any = 5
+  print((b as Finished)?.output)
+}
+
+const a = commands.run("git") else ""
+=>
+2:23: expected a List<String>, found a String. Put it in a list: `[...]`
+3:3: `commands.run` takes 1 to 3 values, and this gives 0. Write it as in `commands.run("...", [...], 1.minutes)`
+4:3: there is no `exec` here. Write `commands.run(...)`
+6:15: a Finished has no field `code`. It has `status`, `output` and `errors`
+8:15: a Finished cannot be read from data. Ask for strings, numbers, enums, and records of them
+11:11: `commands.run` reaches outside, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
 ---
 fn f(files: List<String>) {
   print(files.read("a"))

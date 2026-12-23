@@ -34,6 +34,8 @@ pub enum Why {
     /// Nobody reads what the program prints any more, as with `head`.
     Unread,
     Output(String),
+    /// Another round stopped the program, and its reason is the one that counts.
+    Interrupted,
     /// A mistake of Keela.
     Internal(String),
 }
@@ -56,6 +58,7 @@ impl Why {
             Self::TooManyCalls => "too many functions wait for each other here".to_owned(),
             Self::Unread => "nobody reads what this prints".to_owned(),
             Self::Output(cause) => format!("this cannot be printed: {cause}"),
+            Self::Interrupted => "another round stopped the program".to_owned(),
             Self::Internal(cause) => format!("Keela made a mistake. Please report it: {cause}"),
         }
     }
@@ -74,9 +77,11 @@ impl Why {
                 "Look for a function that calls itself without an end, or use a loop"
             }
 
-            Self::Failed { .. } | Self::Unread | Self::Output(_) | Self::Internal(_) => {
-                return None;
-            }
+            Self::Failed { .. }
+            | Self::Unread
+            | Self::Output(_)
+            | Self::Interrupted
+            | Self::Internal(_) => return None,
         })
     }
 }

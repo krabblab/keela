@@ -11,11 +11,11 @@ use super::mentions::defaults_of;
 use super::{Checker, Enum, Field, Known, MAX_PARAMETERS, Meaning, Record, item_name, kind_of};
 use crate::graph;
 use crate::project::{Import, all};
-use crate::types::{Id, Kind, Signature, Type};
+use crate::types::{Answer, Id, Kind, Signature, Type};
 use crate::units::Measure;
 
 /// Types that are always there.
-const SIMPLE: [(&str, Type); 15] = [
+const SIMPLE: [(&str, Type); 16] = [
     ("Bool", Type::Bool),
     ("Int", Type::Int),
     ("Decimal", Type::Decimal),
@@ -27,6 +27,7 @@ const SIMPLE: [(&str, Type); 15] = [
     ("String", Type::Text),
     ("Any", Type::Any),
     ("Error", Type::Error),
+    ("Finished", Type::Answer(Answer::Finished)),
     ("Agent", Type::Block(Kind::Agent)),
     ("Skill", Type::Block(Kind::Skill)),
     ("Hook", Type::Block(Kind::Hook)),
@@ -660,8 +661,9 @@ impl<'p> Checker<'p> {
         match of {
             Type::Any => true,
 
-            // Data has plain numbers, and nothing there says which unit is meant.
-            Type::Amount(_) => false,
+            // Data has plain numbers, and nothing there says which unit is meant. How a command ended is
+            // for Keela to say.
+            Type::Amount(_) | Type::Answer(_) => false,
 
             Type::List(inner) | Type::Map(inner) | Type::Option(inner) => self.is_answerable(inner),
 

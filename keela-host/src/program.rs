@@ -1,7 +1,7 @@
 //! Running a compiled program.
 
 use std::io::Write;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
@@ -158,6 +158,10 @@ fn start(
 
     operations::add_to(&mut linker)?;
 
+    if !image.permissions.run.is_empty() {
+        crate::group::watch();
+    }
+
     let meter = Arc::new(Meter::new(options.memory));
 
     let literals = image.literals.iter().map(|literal| made(literal, &meter));
@@ -177,6 +181,7 @@ fn start(
         counts: options.steps.is_some(),
         threads: Mutex::new(threads),
         running: AtomicUsize::new(0),
+        is_stopping: AtomicBool::new(false),
         calls: AtomicUsize::new(0),
     });
 

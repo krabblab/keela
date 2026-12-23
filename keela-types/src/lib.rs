@@ -20,5 +20,5 @@ pub use project::{
     read_file,
 };
 
-pub use types::{Id, Kind, Signature, Type};
+pub use types::{Answer, Id, Kind, Signature, Type};
 pub use units::{Measure, UNITS, Unit, calculated};

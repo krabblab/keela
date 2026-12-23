@@ -20,6 +20,9 @@ short enough to be read.
   file before it is still whole. Only where the system does not allow this, the file is changed in its place.
 - **A refusal is a failure like any other.** The program can go on without the file, and its message names the
   permission that is missing.
+- **A command is allowed by its name, and not with its arguments.** Rules for arguments look safe and are not: too many
+  commands run others when they are told to. The question says what a command can do instead.
+- **A command runs in a group of its own,** or in a job on Windows, so that everything it started ends with it.
 - **An answer is kept for the program, its folder, its list, and where the paths lead.** It does not depend on the rest
   of the source, because changing the source cannot give it more than the list.
 
@@ -43,5 +46,6 @@ short enough to be read.
 
 ## What Would Reopen This
 
+- Each supported system has a way to keep a command within the list, which needs no rights and no setup.
 - Real programs need so many paths that nobody reads the list.
 - A program has to choose a path that only its user knows, such as one that is given to it when it starts.

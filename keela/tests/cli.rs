@@ -832,6 +832,49 @@ fn a_pipe_does_not_keep_a_program_waiting() {
     assert!(text.contains("cannot read `pipe`: it is no ordinary file"), "{text}");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_command_does_not_outlive_its_program() {
+    let folder = Folder::new("outlives", &[]);
+
+    let source = r#"allow { run = ["sh"] }
+
+fn main() -> Result {
+  commands.run("sh", ["-c", "trap 'echo asked > end; exit' TERM; echo ready > begin; sleep 60"])?
+}
+"#;
+
+    fs::write(folder.0.join("main.keela"), source).unwrap();
+
+    let mut running = folder.command(&["run", "--allow"]).spawn().unwrap();
+    let begin = std::time::Instant::now();
+
+    while !folder.0.join("begin").exists() {
+        assert!(begin.elapsed().as_secs() < 30, "the command did not begin");
+
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
+    assert!(Command::new("kill").arg(running.id().to_string()).status().unwrap().success());
+
+    // Others see that it was ended, and not that it went wrong.
+    let status = running.wait().unwrap();
+
+    assert_eq!(std::os::unix::process::ExitStatusExt::signal(&status), Some(15));
+    assert_eq!(folder.read("end"), "asked\n");
+}
+
+#[test]
+fn somebody_who_agrees_to_a_command_knows_what_it_can_do() {
+    let source = "allow { run = [\"git\"] }\n\nfn main() {}\n";
+    let folder = Folder::new("asks-to-run", &[("main.keela", source)]);
+
+    let (code, _, errors) = folder.run(&["run"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.starts_with("main.keela wants to run `git`"), "{errors}");
+}
+
 const ASKS: &str = "allow {
   read = [\"notes\"]
   write = [\"notes\", \"..\"]
@@ -963,6 +1006,17 @@ fn an_answer_counts_until_something_changes() {
     fs::write(folder.0.join("main.keela"), ASKS.replace("[\"notes\"]", "[\"plans\"]")).unwrap();
 
     assert_eq!(folder.run(&["run"]).0, 3);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_command_comes_with_a_warning() {
+    let source = "allow { run = [\"sh\"] }\n\nfn main() { print(\"it ran\") }\n";
+    let folder = Folder::new("warns", &[("main.keela", source)]);
+    let shown = in_terminal(&folder, &["run"], "y\n");
+
+    assert!(shown.contains("A command can do everything that you can"), "{shown}");
+    assert!(shown.contains("it ran"), "{shown}");
 }
 
 #[test]

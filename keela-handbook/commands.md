@@ -16,7 +16,7 @@ How the command line of Keela behaves, for people and for the tools that call it
 
 ## Permissions
 
-A program that uses files lists them in its [`allow`](language/permissions.md). Before it runs for the first
+A program that uses files or commands lists them in its [`allow`](language/permissions.md). Before it runs for the first
 time, `keela run` shows the list and asks:
 
 ```text
@@ -28,7 +28,8 @@ Allow this? [y/N]
 
 A yes is kept for this file, in this folder, with this list, and for the places its paths lead to. When one
 of them changes, or Keela itself is updated, it asks again. A path that leads somewhere else than it says is
-shown with that place.
+shown with that place. The same goes for a command that is found somewhere else. When there are commands in the
+list, the question says that they can do everything that you can.
 
 After a no, the program does not run, the exit code is 3, and the next run asks again. The question goes to
 standard error, also with `--json`. When standard input or standard error is no terminal, nobody can answer, so

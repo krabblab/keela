@@ -1,7 +1,7 @@
 //! What a running program keeps, and how its values get there.
 
 use std::io::Write;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
@@ -68,6 +68,9 @@ pub(crate) struct Shared {
 
     /// How many parallel loops are running with threads of their own.
     pub running: AtomicUsize,
+
+    /// Whether a round stopped the program. The others end as soon as they can.
+    pub is_stopping: AtomicBool,
 
     /// How many times a thread found no memory left, and asked the others to look for garbage.
     pub calls: AtomicUsize,

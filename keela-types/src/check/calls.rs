@@ -197,6 +197,7 @@ impl Checker<'_> {
                 "write" | "write_file" => Some("files.write"),
                 "list_dir" | "listdir" | "readdir" => Some("files.list"),
                 "remove" | "unlink" => Some("files.remove"),
+                "run" | "exec" | "system" | "shell" | "spawn" => Some("commands.run"),
                 _ => None,
             };
 
