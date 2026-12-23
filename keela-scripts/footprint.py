@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """Measure an executable that Keela packs, and fail when it is too large or slow to start.
 
-footprint.py
-    Build the runtime, pack the example program onto it, and measure the result on this
-    machine: size, startup time, memory, and the time to compile and pack. Prints a
+footprint.py [--record FILE]
+    Build Keela and its runtime, let `keela build` make an executable from an example, and
+    measure it on this machine: size, startup time, memory, and the time to build it. Prints a
     Markdown table, also to $GITHUB_STEP_SUMMARY when it is set. Exits 1 when the
-    program misbehaves or breaks a budget.
+    program misbehaves or breaks a budget. With --record, FILE gets the result as one line
+    of footprint.csv, which the branch `measurements` keeps for every merge.
 """
 
+import csv
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import platform
+import shutil
 import statistics
 import subprocess
 import sys
@@ -19,8 +23,13 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
+PROGRAM = ROOT / 'keela-scripts' / 'programs' / 'hello.keela'
+
+# It uses every part of the language, so it stands for a long program.
+LONG_PROGRAM = ROOT / 'keela-host' / 'tests' / 'programs' / 'everything.keela'
 SUFFIX = '.exe' if os.name == 'nt' else ''
 RUNS = 50
+BUILDS = 10
 
 # A script that a person runs by hand must feel instant, and a shared one must be quick to send.
 SIZE_BUDGET = 10 * 1000 * 1000
@@ -38,6 +47,23 @@ def cargo(*arguments):
     subprocess.run(['cargo', *arguments, '--locked'], cwd=ROOT, check=True, env=environment)
 
     return time.perf_counter() - started
+
+
+def build(keela, program, executable):
+    """Build PROGRAM with KEELA into EXECUTABLE a few times, and return the median time in ms."""
+
+    times = []
+
+    for _ in range(BUILDS):
+        started = time.perf_counter()
+
+        subprocess.run(
+            [str(keela), 'build', str(program), '--output', str(executable)], check=True,
+            stdout=subprocess.DEVNULL)
+
+        times.append((time.perf_counter() - started) * 1000)
+
+    return round(statistics.median(times), 1)
 
 
 def windows_peak(process):
@@ -89,11 +115,29 @@ def run(executable):
     return elapsed, windows_peak(process) if os.name == 'nt' else None
 
 
+def linux_peak(process):
+    with open(f'/proc/{process.pid}/status', encoding='utf-8') as status:
+        for line in status:
+            if line.startswith('VmHWM:'):
+                return int(line.split()[1]) * 1024
+
+    raise SystemExit('Linux told no peak of the memory.')
+
+
+def macos_memory(process):
+    kilobytes = subprocess.run(
+        ['ps', '-o', 'rss=', '-p', str(process.pid)], check=True, stdout=subprocess.PIPE,
+        text=True).stdout
+
+    return int(kilobytes) * 1024
+
+
 def unix_memory(executable):
     """The memory of EXECUTABLE in bytes, read while its first print waits on a full pipe.
 
     The peak that the system reports after a program ends counts from before it started, so it
-    would show the memory of this script.
+    would show the memory of this script. The example does nothing after that print, so what it
+    held until then is its peak.
     """
 
     reader, writer = os.pipe()
@@ -118,15 +162,11 @@ def unix_memory(executable):
         if process.poll() is not None:
             raise SystemExit('The program ended before its memory could be read.')
 
-        kilobytes = subprocess.run(
-            ['ps', '-o', 'rss=', '-p', str(process.pid)], check=True, stdout=subprocess.PIPE,
-            text=True).stdout
+        return linux_peak(process) if sys.platform == 'linux' else macos_memory(process)
     finally:
         process.kill()
         process.wait()
         os.close(reader)
-
-    return int(kilobytes) * 1024
 
 
 def measure(executable):
@@ -145,23 +185,37 @@ def measure(executable):
 def table(result):
     megabytes = '{:.1f} MB'.format
 
-    # Windows tells the peak of a whole run, and the others the memory at the first print.
-    memory = 'Memory, peak' if result['system'].startswith('Windows') else 'Memory'
-
     rows = [
         ('System', result['system']),
         ('Executable size', megabytes(result['size_bytes'] / 1e6)),
         ('Startup, median', f"{result['startup_ms']} ms"),
         ('Startup, slowest', f"{result['slowest_ms']} ms"),
         ('First start', f"{result['first_ms']} ms"),
-        (memory, megabytes(result['memory_bytes'] / 1e6)),
-        ('Compile and pack', f"{result['pack_ms']} ms"),
+        ('Memory, peak', megabytes(result['memory_bytes'] / 1e6)),
+        ('Build of one line', f"{result['build_ms']} ms"),
+        ('Build of a long program', f"{result['long_build_ms']} ms"),
         ('Build of the runtime', f"{result['runtime_build_s']} s"),
     ]
 
     lines = ['| Measure | Result |', '| --- | --- |', *(f'| {a} | {b} |' for a, b in rows)]
 
     return '\n'.join(lines) + '\n'
+
+
+COLUMNS = (
+    'system', 'size_bytes', 'startup_ms', 'memory_bytes', 'build_ms', 'long_build_ms',
+)
+
+
+def record(result, file):
+    """Write RESULT into FILE as one line, after the time and the commit."""
+
+    now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    commit = os.environ.get('GITHUB_SHA', '')[:12]
+
+    with open(file, 'w', encoding='utf-8', newline='') as lines:
+        csv.writer(lines, lineterminator='\n').writerow(
+            [now, commit, *(result[column] for column in COLUMNS)])
 
 
 def broken(result):
@@ -181,30 +235,33 @@ def main(arguments):
         print(__doc__.strip())
         return 0
 
-    if arguments:
+    if arguments and (len(arguments) != 2 or arguments[0] != '--record'):
         print(__doc__.strip(), file=sys.stderr)
         return 2
 
     # Alone, so that the compiler's features do not reach the runtime.
     seconds = cargo('build', '--profile', 'runtime', '-p', 'keela-host', '--bin', 'keela-runtime')
 
-    cargo('build', '--release', '-p', 'keela-compiler', '--example', 'pack')
+    cargo('build', '--release', '-p', 'keela', '--bin', 'keela')
 
     target = Path(os.environ.get('CARGO_TARGET_DIR', ROOT / 'target'))
-    runtime = target / 'runtime' / f'keela-runtime{SUFFIX}'
-    packer = target / 'release' / 'examples' / f'pack{SUFFIX}'
 
     with tempfile.TemporaryDirectory() as directory:
+        # Keela looks for its runtime beside itself.
+        keela = Path(directory) / f'keela{SUFFIX}'
         executable = Path(directory) / f'hello{SUFFIX}'
 
-        packed = subprocess.run(
-            [str(packer), str(runtime), str(executable)], check=True, stdout=subprocess.PIPE,
-            text=True)
+        shutil.copy(target / 'release' / keela.name, keela)
+        shutil.copy(target / 'runtime' / f'keela-runtime{SUFFIX}', directory)
+
+        long_ms = build(keela, LONG_PROGRAM, Path(directory) / f'long{SUFFIX}')
+        build_ms = build(keela, PROGRAM, executable)
 
         result = {
             'system': f'{platform.system()} {platform.machine()}',
             'size_bytes': executable.stat().st_size,
-            'pack_ms': round(int(packed.stdout) / 1000, 1),
+            'build_ms': build_ms,
+            'long_build_ms': long_ms,
             'runtime_build_s': round(seconds),
         } | measure(executable)
 
@@ -215,6 +272,9 @@ def main(arguments):
     if summary:
         with open(summary, 'a', encoding='utf-8') as file:
             file.write(table(result))
+
+    if arguments:
+        record(result, arguments[1])
 
     problems = broken(result)
 

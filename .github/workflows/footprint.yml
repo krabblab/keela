@@ -61,7 +61,16 @@ jobs:
         # macOS has only python3, and Windows calls it python.
         run: |
           python=$(command -v python || command -v python3)
-          "$python" -B keela-scripts/footprint.py
+          "$python" -B keela-scripts/footprint.py --record "${{ matrix.target }}.csv"
+
+      # Main adds these lines to the branch that keeps them.
+      - name: Keep the Result
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+
+        with:
+          name: footprint-${{ matrix.target }}
+          path: ${{ matrix.target }}.csv
+          retention-days: 7
 
   # These runners can keep a pull request waiting for hours, so they run after each merge, and
   # for any branch through a manual run of Main.

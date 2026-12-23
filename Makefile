@@ -14,7 +14,7 @@ all: build
 help:
 	@printf '%s\n' 'Keela development targets:'
 	@printf '%s\n' '  all       Build the workspace, then install the CLI (default)'
-	@printf '%s\n' '  install   Install the keela binary only'
+	@printf '%s\n' '  install   Install keela, and the runtime that keela build needs'
 	@printf '%s\n' '  hooks     Install Lefthook git hooks'
 	@printf '%s\n' '  precommit Fast gate on changes since BASE: format, spacing, Clippy, tests'
 	@printf '%s\n' '  fmt       Check Rust and Python formatting and spacing'
@@ -36,6 +36,7 @@ help:
 
 install:
 	$(CARGO) install --path keela --locked --force
+	$(CARGO) install --path keela-host --bin keela-runtime --profile runtime --locked --force
 
 hooks:
 	lefthook install

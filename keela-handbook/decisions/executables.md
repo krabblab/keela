@@ -23,8 +23,9 @@ Nothing is compiled on the machine that runs the program.
 
 ## Measurements
 
-`make footprint` packs a hand-written program that prints one line, and times 50 starts. CI
-runs it on every platform and fails when a limit is broken. These are its results for commit
+`make footprint` builds a program that prints one line, and times 50 starts. CI runs it on every
+platform and fails when a limit is broken. After each merge it adds the results to a
+[table](https://github.com/krabblab/keela/blob/measurements/footprint.csv). These are those for commit
 `476c124`:
 
 | Platform | Size | Median Start | Slowest Start | First Start | Memory | Compile And Pack |

@@ -97,7 +97,63 @@ jobs:
     needs: test
     uses: ./.github/workflows/footprint.yml
 
-  # Only this job may write, and it runs no repository code: it publishes the badge file alone.
+  # Adds one line for each system to a table on a branch of its own, so a trend shows on one page.
+  # Like the badge below, it may write and runs no repository code.
+  measurements:
+    name: Measurements
+    needs: footprint
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    # The budgets decide whether a change is good, and a missing line in the table does not.
+    continue-on-error: true
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+
+        with:
+          pattern: footprint-*
+          path: results
+          merge-multiple: true
+
+      - name: Add Them to the Table
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+        run: |
+          remote="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          # Another merge can push first, so each attempt begins with what is there now.
+          for attempt in 1 2 3 4 5; do
+            rm -rf table
+
+            if ! git clone -q --depth 1 --branch measurements "$remote" table 2>/dev/null; then
+              # An error of the network must not look like a branch that is not there yet.
+              [ -z "$(git ls-remote --heads "$remote" measurements || echo failed)" ] ||
+                { sleep 5; continue; }
+
+              git init -q -b measurements table
+              echo 'time,commit,system,size_bytes,startup_ms,memory_bytes,build_ms,long_build_ms' \
+                > table/footprint.csv
+            fi
+
+            cat results/*.csv >> table/footprint.csv
+            git -C table add footprint.csv
+            git -C table -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -qm 'ci: measurements'
+
+            git -C table push -q "$remote" measurements && exit 0
+            sleep $((attempt * 5))
+          done
+
+          exit 1
+
+  # It may write, and runs no repository code: it publishes the badge file alone.
   badge:
     name: Badge
     needs: test
