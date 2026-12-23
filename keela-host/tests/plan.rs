@@ -451,6 +451,60 @@ fn no_secret_is_in_a_difference() {
 }
 
 #[test]
+fn a_place_that_got_a_secret_is_never_shown() {
+    let secret = || json!({ "secret": [{ "secret": "PIN" }] });
+    let text = |text: &str| json!({ "text": text });
+
+    let setup = |path: &str, format: &str, pin: Value, code: Value| {
+        let value = json!({ "map": [
+            ["env", { "map": [["PIN", pin], ["LEVEL", text("low")]] }],
+            ["args", { "list": [text("--pin"), code] }]
+        ] });
+
+        let entry = json!({ "entry": {
+            "path": path, "format": format, "key": ["mcp"], "value": value
+        } });
+
+        [wanted(json!([entry]))]
+    };
+
+    for (path, format) in [("a.json", "json"), ("a.toml", "toml")] {
+        let folder = Folder::new("drift-places");
+
+        folder.apply(folder.plan(&setup(path, format, secret(), secret())));
+
+        // In the list, the edit moves the secret to a place where the setup has none.
+        let edited = folder.read(path).unwrap().replace("low", "high");
+        let edited = edited.replace("\"--pin\"", "\"value of PIN\"");
+
+        folder.write(path, &edited.replace("value of PIN", "0ld"));
+
+        // The setup has no secret any more, or has another value for it.
+        for next in [
+            setup(path, format, text("none"), text("none")),
+            setup(path, format, secret(), secret()),
+        ] {
+            let plan = folder.plan(&next);
+            let lines = &drifts(&plan)[0].2;
+
+            assert!(!lines.contains("0ld"), "{lines}");
+            assert!(lines.contains("- mcp.env.PIN = [not shown]"), "{lines}");
+            assert!(lines.contains("- mcp.args[0] = [not shown]"), "{lines}");
+            assert!(lines.contains("- mcp.env.LEVEL = \"high\""), "{lines}");
+
+            // It stays covered as long as the edit stays.
+            folder.apply(plan);
+        }
+
+        let places = folder.1.borrow().owned()[0].secrets.clone();
+
+        let places: Vec<_> = places.iter().map(|place| place.join(".")).collect();
+
+        assert_eq!(places, ["args", "env.PIN"]);
+    }
+}
+
+#[test]
 fn a_hook_that_somebody_changed_is_not_there_twice() {
     let folder = Folder::new("drift-item");
     let path = ".desk/settings.json";

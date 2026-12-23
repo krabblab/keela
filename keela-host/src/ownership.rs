@@ -62,6 +62,14 @@ pub struct Owned {
     /// The other targets of the same setup that need exactly this, too. It stays until none does.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub shared_with: BTreeSet<String>,
+    /// The keys inside of an entry that lead to a value with a secret, or to the list around one. Neither the
+    /// value nor its checksum is here. Without this, a secret can be anywhere in it.
+    #[serde(default = "everywhere")]
+    pub secrets: BTreeSet<Vec<String>>,
+}
+
+fn everywhere() -> BTreeSet<Vec<String>> {
+    BTreeSet::from([Vec::new()])
 }
 
 /// Where it is, below the folder of a project or a person.

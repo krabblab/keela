@@ -13,7 +13,7 @@ use keela_target::{
     Ability, Format, Output, Part as TextPart, Value, is_inside, is_name, is_variable,
 };
 
-use crate::drift::{Diff, Drift};
+use crate::drift::{self, Diff, Drift};
 use crate::ownership::{Able, Made, Owned, Ownership, Part};
 use crate::shared::{self, Edited};
 
@@ -638,7 +638,7 @@ impl<'w> Planner<'w> {
             return Ok(());
         }
 
-        self.own(target, part, print);
+        self.own(target, part, print, BTreeSet::new());
 
         Ok(())
     }
@@ -691,7 +691,7 @@ impl<'w> Planner<'w> {
             return Ok(());
         }
 
-        self.own(target, part, print);
+        self.own(target, part, print, BTreeSet::new());
 
         Ok(())
     }
@@ -713,13 +713,19 @@ impl<'w> Planner<'w> {
             shared::entry(&before, *format, key, self.salt).map_err(|error| error.to_string())?;
 
         let secrets = secrets_of(output);
+        let places = places_of(value);
         let is_known = secrets.is_disjoint(&self.plan.missing);
 
         let step = step(found.as_deref(), &print, old, is_known)
             .map_err(|why| format!("`{}`: {why}", key.join(".")))?;
 
         let step = self.choose(step, target, &part, old, &print, |planner| {
-            planner.diff_of_entry(&before, *format, key, Some(value))
+            // What is there can still have a secret where the setup has none any more.
+            let old = old.into_iter().flat_map(|old| old.secrets.iter().cloned());
+            let places = &places.iter().cloned().chain(old).collect();
+            let wanted = drift::Wanted { format: *format, value, places };
+
+            planner.diff_of_entry(&before, *format, key, Some(wanted))
         });
 
         if step == Step::Theirs {
@@ -743,7 +749,7 @@ impl<'w> Planner<'w> {
             return Ok(());
         }
 
-        self.own(target, part, print);
+        self.own(target, part, print, places);
 
         Ok(())
     }
@@ -802,11 +808,10 @@ impl<'w> Planner<'w> {
         text: &str,
         format: Format,
         key: &[String],
-        value: Option<&Value>,
+        wanted: Option<drift::Wanted<'_>>,
     ) -> Diff {
         let tree = shared::tree(text, format).ok();
         let found = tree.as_ref().and_then(|tree| tree.at(key).ok().flatten());
-        let wanted = value.map(|value| (format, value));
         let fill = |name: &str| self.value_of(name);
 
         found
@@ -849,7 +854,7 @@ impl<'w> Planner<'w> {
                 Some(same) if is_there => {
                     old.remove(same);
                     self.plan.unchanged += 1;
-                    self.own(target, part, print);
+                    self.own(target, part, print, BTreeSet::new());
                 }
 
                 _ if is_there => {
@@ -893,7 +898,7 @@ impl<'w> Planner<'w> {
 
         self.take(file, edited);
         self.change(action, target, &part, secrets_of(output));
-        self.own(target, part, print);
+        self.own(target, part, print, BTreeSet::new());
 
         Ok(())
     }
@@ -1140,13 +1145,14 @@ impl<'w> Planner<'w> {
         self.plan.changes.push(Change { action, target, part, secrets });
     }
 
-    fn own(&mut self, target: &str, part: Part, print: String) {
+    fn own(&mut self, target: &str, part: Part, print: String, secrets: BTreeSet<Vec<String>>) {
         self.plan.owned.push(Owned {
             target: target.to_owned(),
             source: self.source.to_owned(),
             part,
             prints: BTreeSet::from([print]),
             shared_with: BTreeSet::new(),
+            secrets,
         });
     }
 
@@ -1369,27 +1375,45 @@ fn known_secrets(able: &[Able], value_of: &impl Fn(&str) -> Option<String>) -> V
 }
 
 fn secrets_of(output: &Output) -> BTreeSet<String> {
-    fn collect(value: &Value, found: &mut BTreeSet<String>) {
-        match value {
-            Value::Secret(parts) => found.extend(parts.iter().filter_map(|part| match part {
-                TextPart::Secret(name) => Some(name.clone()),
-                TextPart::Text(_) => None,
-            })),
-
-            Value::List(items) => items.iter().for_each(|item| collect(item, found)),
-            Value::Map(entries) => entries.iter().for_each(|(_, value)| collect(value, found)),
-
-            _ => {}
-        }
-    }
-
     let mut found = BTreeSet::new();
 
     if let Output::Entry { value, .. } | Output::Item { value, .. } = output {
-        collect(value, &mut found);
+        collect_secrets(value, &mut found);
     }
 
     found
+}
+
+fn collect_secrets(value: &Value, found: &mut BTreeSet<String>) {
+    match value {
+        Value::Secret(parts) => found.extend(parts.iter().filter_map(|part| match part {
+            TextPart::Secret(name) => Some(name.clone()),
+            TextPart::Text(_) => None,
+        })),
+
+        Value::List(items) => items.iter().for_each(|item| collect_secrets(item, found)),
+        Value::Map(entries) => entries.iter().for_each(|(_, value)| collect_secrets(value, found)),
+
+        _ => {}
+    }
+}
+
+/// The keys that lead to each secret in a value. They end at a list, because an edit can move everything
+/// in it to another place.
+fn places_of(value: &Value) -> BTreeSet<Vec<String>> {
+    let Value::Map(entries) = value else {
+        let mut secrets = BTreeSet::new();
+
+        collect_secrets(value, &mut secrets);
+
+        return secrets.first().map(|_| Vec::new()).into_iter().collect();
+    };
+
+    let inside = entries.iter().flat_map(|(key, value)| {
+        places_of(value).into_iter().map(|rest| [vec![key.clone()], rest].concat())
+    });
+
+    inside.collect()
 }
 
 #[cfg(unix)]

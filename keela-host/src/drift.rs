@@ -3,6 +3,9 @@
 //! Anybody can have written it, so a difference is short, has nothing that moves a cursor, and shows a
 //! value only where the setup has one that is no secret.
 
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fmt::{self, Display, Formatter};
+
 use keela_target::{Format, Value, is_hidden, is_suspect};
 
 use crate::ownership::Part;
@@ -14,11 +17,11 @@ const MOST_LINES: usize = 40;
 
 const MOST_LETTERS: usize = 200;
 
+/// Longer than what follows the name of a secret, so none is shown because its end is far away.
+const MOST_READ: usize = 10_000;
+
 /// Finding what two texts have in common takes as many steps as their lines multiplied.
 const MOST_STEPS: usize = 1_000_000;
-
-/// Begins what comes from a secret. No name of one can have it.
-const MARK: char = '\0';
 
 const COVERED: &str = "[not shown]";
 
@@ -76,21 +79,22 @@ impl Diff {
     pub(crate) fn of_entry(
         key: &[String],
         found: &Tree,
-        wanted: Option<(Format, &Value)>,
+        wanted: Option<Wanted<'_>>,
         value_of: &impl Fn(&str) -> String,
         secrets: &[&str],
     ) -> Self {
         let mut comparison = Comparison { secrets, diff: Self::default() };
-        let name = key.last().map_or("", String::as_str);
+        let name = Name::of(key);
 
         match wanted {
-            None => comparison.all(false, name, found, false),
+            None => comparison.all(false, &name, found, false),
 
-            Some((format, value)) => {
+            Some(Wanted { format, value, places }) => {
                 let real = &whole(format, value, value_of);
-                let shown = &whole(format, value, &marked);
+                let shown = &whole(format, value, &named);
+                let places: Vec<_> = places.iter().map(Vec::as_slice).collect();
 
-                comparison.compare(name, found, Pair { real, shown }, true);
+                comparison.compare(&name, found, Pair { real, shown }, &places);
             }
         }
 
@@ -100,9 +104,8 @@ impl Diff {
     /// An item of the setup that is not there. Nothing says which one it became.
     pub(crate) fn of_item(key: &[String], format: Format, value: &Value, secrets: &[&str]) -> Self {
         let mut comparison = Comparison { secrets, diff: Self::default() };
-        let name = key.last().map_or("", String::as_str);
 
-        comparison.all(true, name, &whole(format, value, &marked), true);
+        comparison.all(true, &Name::of(key), &whole(format, value, &named), true);
         comparison.diff
     }
 
@@ -115,6 +118,53 @@ impl Diff {
     }
 }
 
+/// What the setup has for an entry.
+pub(crate) struct Wanted<'v> {
+    pub format: Format,
+    pub value: &'v Value,
+    /// The places in the entry that have a secret of the setup, or had one when Keela wrote it.
+    pub places: &'v BTreeSet<Vec<String>>,
+}
+
+/// The name of a value, which is only put together for a line that somebody sees.
+struct Name<'n> {
+    around: Option<&'n Name<'n>>,
+    last: Last<'n>,
+}
+
+enum Last<'n> {
+    Key(&'n str),
+    Index(usize),
+}
+
+impl<'n> Name<'n> {
+    fn of(key: &'n [String]) -> Self {
+        Self { around: None, last: Last::Key(key.last().map_or("", String::as_str)) }
+    }
+
+    fn key(&'n self, key: &'n str) -> Self {
+        Self { around: Some(self), last: Last::Key(key) }
+    }
+
+    fn index(&'n self, index: usize) -> Self {
+        Self { around: Some(self), last: Last::Index(index) }
+    }
+}
+
+impl Display for Name<'_> {
+    fn fmt(&self, to: &mut Formatter<'_>) -> fmt::Result {
+        if let Some(around) = self.around {
+            around.fmt(to)?;
+        }
+
+        match self.last {
+            Last::Key(key) if self.around.is_some() => write!(to, ".{key}"),
+            Last::Key(key) => to.write_str(key),
+            Last::Index(index) => write!(to, "[{index}]"),
+        }
+    }
+}
+
 /// Two values that are compared part by part.
 struct Comparison<'s> {
     secrets: &'s [&'s str],
@@ -122,31 +172,44 @@ struct Comparison<'s> {
 }
 
 impl Comparison<'_> {
-    /// Goes through both as long as they are built the same. `is_open` says whether a value of the file
-    /// can be shown when the setup has one in the same place.
-    fn compare(&mut self, name: &str, found: &Tree, wanted: Pair<'_>, is_open: bool) {
+    /// Goes through both as long as they are built the same. A value of the file can be shown when the setup
+    /// has one in the same place. `places` lead from here to what is never shown.
+    fn compare(&mut self, name: &Name<'_>, found: &Tree, wanted: Pair<'_>, places: &[&[String]]) {
         if found.is_same(wanted.real) {
             return;
         }
 
+        let is_secret = places.iter().any(|place| place.is_empty());
+
         match (found, wanted.real, wanted.shown) {
             (Tree::Map(found), Tree::Map(real), Tree::Map(shown)) => {
+                let keys = real
+                    .iter()
+                    .zip(shown)
+                    .map(|((key, real), (_, shown))| (key.as_str(), Pair { real, shown }));
+
+                let wanted: HashMap<_, _> = keys.collect();
+
                 for (key, value) in found {
-                    let name = format!("{name}.{key}");
+                    let name = name.key(key);
 
-                    match real.iter().zip(shown).find(|((other, _), _)| other == key) {
-                        Some(((_, real), (_, shown))) => {
-                            self.compare(&name, value, Pair { real, shown }, is_open);
-                        }
+                    let Some(wanted) = wanted.get(key.as_str()) else {
+                        self.all(false, &name, value, false);
+                        continue;
+                    };
 
-                        None => self.all(false, &name, value, false),
-                    }
+                    let inside = places.iter().filter_map(|place| match place.split_first() {
+                        Some((first, rest)) => (first == key).then_some(rest),
+                        None => Some(*place),
+                    });
+
+                    self.compare(&name, value, *wanted, &inside.collect::<Vec<_>>());
                 }
 
-                let is_missing = |key: &String| found.iter().all(|(other, _)| other != key);
+                let there: HashSet<_> = found.iter().map(|(key, _)| key).collect();
 
-                for (key, value) in shown.iter().filter(|(key, _)| is_missing(key)) {
-                    self.all(true, &format!("{name}.{key}"), value, true);
+                for (key, value) in shown.iter().filter(|(key, _)| !there.contains(key)) {
+                    self.all(true, &name.key(key), value, true);
                 }
             }
 
@@ -155,45 +218,44 @@ impl Comparison<'_> {
             {
                 // A key is often the word after its name, as in `--token abc`.
                 let words: Vec<_> = found.iter().filter_map(Tree::as_text).collect();
-                let is_open = is_open && !is_suspect(&words.join(" "));
+                let is_secret = is_secret || is_suspect(&words.join(" "));
+                let places: &[&[String]] = if is_secret { &[&[]] } else { &[] };
+
                 let wanted = real.iter().zip(shown);
 
                 for (index, (found, (real, shown))) in found.iter().zip(wanted).enumerate() {
-                    let name = format!("{name}[{index}]");
-
-                    self.compare(&name, found, Pair { real, shown }, is_open);
+                    self.compare(&name.index(index), found, Pair { real, shown }, places);
                 }
             }
 
             _ => {
-                let is_secret = wanted.shown.as_text().is_some_and(|text| text.contains(MARK));
-                let is_shown = is_open && !is_secret && wanted.shown.as_text().is_some();
+                let is_single = found.as_text().is_some() && wanted.shown.as_text().is_some();
 
-                self.all(false, name, found, is_shown && found.as_text().is_some());
+                self.all(false, name, found, is_single && !is_secret);
                 self.all(true, name, wanted.shown, true);
             }
         }
     }
 
     /// Everything in a value, one line for each.
-    fn all(&mut self, is_new: bool, name: &str, tree: &Tree, is_shown: bool) {
+    fn all(&mut self, is_new: bool, name: &Name<'_>, tree: &Tree, is_shown: bool) {
         match tree {
             Tree::Map(entries) if !entries.is_empty() => {
                 for (key, value) in entries {
-                    self.all(is_new, &format!("{name}.{key}"), value, is_shown);
+                    self.all(is_new, &name.key(key), value, is_shown);
                 }
             }
 
             Tree::List(items) if !items.is_empty() => {
                 for (index, item) in items.iter().enumerate() {
-                    self.all(is_new, &format!("{name}[{index}]"), item, is_shown);
+                    self.all(is_new, &name.index(index), item, is_shown);
                 }
             }
 
             _ => {
                 let secrets = self.secrets;
 
-                self.diff.push(is_new, || line_of(name, tree, is_shown, secrets));
+                self.diff.push(is_new, || line_of(&name.to_string(), tree, is_shown, secrets));
             }
         }
     }
@@ -204,7 +266,7 @@ fn line_of(name: &str, tree: &Tree, is_shown: bool, secrets: &[&str]) -> String 
     let value = match tree {
         Tree::Map(_) => "{}".to_owned(),
         Tree::List(_) => "[]".to_owned(),
-        Tree::Text(text) => format!("\"{}\"", text.replace(MARK, "")),
+        Tree::Text(text) => format!("\"{text}\""),
         Tree::Plain(text) => text.clone(),
     };
 
@@ -223,12 +285,18 @@ struct Pair<'t> {
     shown: &'t Tree,
 }
 
-fn marked(name: &str) -> String {
-    format!("{MARK}${{{name}}}")
+/// What is shown in the place of a secret.
+fn named(name: &str) -> String {
+    format!("${{{name}}}")
 }
 
 fn is_covered(text: &str, secrets: &[&str]) -> bool {
-    is_suspect(text) || secrets.iter().any(|secret| text.contains(secret))
+    is_suspect(beginning(text)) || secrets.iter().any(|secret| text.contains(secret))
+}
+
+/// As much of a text as can say something about the letters that are shown.
+fn beginning(text: &str) -> &str {
+    text.char_indices().nth(MOST_READ).map_or(text, |(end, _)| &text[..end])
 }
 
 /// The lines of a text, and which of them nobody should see.
@@ -387,6 +455,25 @@ mod tests {
         let diff = Diff::of_text(&"é".repeat(250), None, &[]);
 
         assert_eq!(diff.lines[0].text, format!("{} [50 more letters]", "é".repeat(200)));
+    }
+
+    #[test]
+    fn what_is_left_out_of_a_difference_costs_little() {
+        let start = std::time::Instant::now();
+
+        // Each of these has the long name before its own.
+        let many = (0..200_000).map(|key| (key.to_string(), Tree::Plain("1".to_owned())));
+        let found = Tree::Map(vec![("x".repeat(1_000_000), Tree::Map(many.collect()))]);
+        let value = &Value::Map(Vec::new());
+        let places = &BTreeSet::new();
+
+        for wanted in [None, Some(Wanted { format: Format::Json, value, places })] {
+            let diff = Diff::of_entry(&[], &found, wanted, &|_| String::new(), &[]);
+
+            assert_eq!((diff.lines.len(), diff.more), (MOST_LINES, 200_000 - MOST_LINES));
+        }
+
+        assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
     }
 
     #[test]

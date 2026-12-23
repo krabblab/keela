@@ -64,6 +64,7 @@ fn owned(part: Part) -> Owned {
         part,
         prints: BTreeSet::from(["0".repeat(64)]),
         shared_with: BTreeSet::new(),
+        secrets: BTreeSet::from([vec!["env".to_owned(), "PIN".to_owned()]]),
     }
 }
 
@@ -109,6 +110,17 @@ fn able() -> Vec<Able> {
         ability,
         is_waiting: true,
     }]
+}
+
+#[test]
+fn a_record_that_names_no_secrets_can_have_one_everywhere() {
+    let folder = Folder::new("unnamed-secrets");
+
+    let ownership = folder.changed(|record| {
+        record["owned"][0].as_object_mut().unwrap().remove("secrets");
+    });
+
+    assert_eq!(ownership.unwrap().owned()[0].secrets, BTreeSet::from([Vec::new()]));
 }
 
 #[test]
