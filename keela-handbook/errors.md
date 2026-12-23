@@ -790,3 +790,130 @@ agnet reviewer { description = "Reviews code" }
 ```keela
 agent reviewer { description = "Reviews code" }
 ```
+
+## Working Out Values
+
+What stands at the top of a file is worked out before anything runs, and `keela check` does so too.
+These errors also end a program that is running, except for `K701`.
+
+### K701
+
+A constant, a default, or the name of a block would reach outside, or calls a function that does. All of them
+are worked out before anything runs, also in the setup of a stranger. Do it in `main`.
+
+```keela fails
+fn greet(name: String) -> String {
+  print("Hello {name}")
+  return name
+}
+
+const now = greet("ada")
+```
+
+```keela
+fn greet(name: String) -> String {
+  print("Hello {name}")
+  return name
+}
+
+fn main() {
+  const now = greet("ada")
+
+  print(now)
+}
+```
+
+### K702
+
+A calculation has no result: it divides by zero, or the result is too large for its type.
+
+```keela fails
+const share = 100 / 0
+```
+
+```keela
+const share = 100 / 4
+```
+
+### K703
+
+The constants of a project take too many steps. Most of the time a loop has no end.
+
+```keela fails
+fn count() -> Int {
+  while true {}
+}
+
+const total = count()
+```
+
+```keela
+fn count() -> Int {
+  var number = 0
+
+  while number < 10 { number = number + 1 }
+
+  return number
+}
+
+const total = count()
+```
+
+### K704
+
+This needs too much memory, puts too many values inside of each other, or lets too many functions wait
+for each other. `keela run --memory` gives a program more, and a loop needs less than a function that
+calls itself.
+
+```keela fails
+fn last(number: Int) -> Int { return last(number + 1) }
+
+const end = last(1)
+```
+
+```keela
+fn last(number: Int) -> Int { return if number == 10 { 10 } else { last(number + 1) } }
+
+const end = last(1)
+```
+
+### K705
+
+The program ended with a failure of its own, which `main` passed on with `?` or returned. The error shows
+where the failure began. Handle it with `else` when the program can go on without what failed.
+
+```keela fails
+fn read(name: String) -> Result<String> {
+  if name == "" { return failed("There is no name") }
+
+  return ok(name)
+}
+
+fn main() {
+  print(read("")?)
+}
+```
+
+```keela
+fn read(name: String) -> Result<String> {
+  if name == "" { return failed("There is no name") }
+
+  return ok(name)
+}
+
+fn main() {
+  print(read("") else "nobody")
+}
+```
+
+### K706
+
+`keela run` finds no `fn main()` in the file it was given, or `main` needs a value that nobody gives it.
+
+```keela fails
+fn main(name: String) { print(name) }
+```
+
+```keela
+fn main(name: String = "ada") { print(name) }
+```

@@ -11,14 +11,15 @@ example in it runs as a test: one that must fail shows the exact error.
 | [Expressions](expressions.md) | Values, operators, choices, repetition | Is read and checked |
 | [Types](types.md) | What a value can be, failures, and what is refused | Works |
 | [Files And Projects](modules.md) | How files use each other | Works |
+| [Evaluation](evaluation.md) | What a program does when it runs | Works, except for `ask` |
 
-`keela check` finds the mistakes that these chapters describe, and `keela fmt` lays out a file. Nothing
-runs yet. Chapters on evaluation and permissions arrive with the parts of the compiler
-that make them true. The examples on declarations, statements, and expressions show how something is
+`keela check` finds the mistakes that these chapters describe, `keela fmt` lays out a file, and
+`keela run` runs a program. A chapter on permissions arrives with the part of the runtime that makes it
+true. Until then, `ask` always gives a failure. The examples on declarations, statements, and expressions show how something is
 written, so they use names that they do not declare.
 
-The reasons behind the main choices are in [How Keela Is Written](../decisions/syntax.md) and
-[How Keela Checks Types](../decisions/types.md).
+The reasons behind the main choices are in [How Keela Is Written](../decisions/syntax.md),
+[How Keela Checks Types](../decisions/types.md), and [How Keela Holds Values](../decisions/memory.md).
 
 ## Reading The Grammar
 

@@ -13,6 +13,7 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
+keela-compiler = { path = "../keela-compiler" }
 keela-syntax = { path = "../keela-syntax" }
 keela-types = { path = "../keela-types" }
 libfuzzer-sys = "0.4"

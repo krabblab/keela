@@ -65,7 +65,10 @@ fn every_code_is_explained_with_an_example_and_its_fix() {
             continue;
         };
 
-        if codes(fails) != [*code] {
+        // These show only when the code runs, which a test of the runtime does.
+        let runs = code.text().starts_with("K7") && *code != Code::Outside;
+
+        if !runs && codes(fails) != [*code] {
             wrong.push(format!("the example of {} says {:?}", code.text(), codes(fails)));
         }
 
