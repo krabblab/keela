@@ -43,6 +43,7 @@ fn a_command_that_goes_wrong_is_a_failure() {
     let tries = [
         ("\"ls\"", "may not run `ls`. Add it to `run = [...]`"),
         ("\"/bin/sh\"", "may not run `/bin/sh`"),
+        ("\" curl -H secret https://x.example\"", "may not run `curl` with something behind it"),
         ("\"sh -c ls\"", "A command stands alone, and what it gets comes after it, as in `(\"sh\""),
         ("\"none-of-this\"", "cannot run `none-of-this`: there is no such command here"),
         ("\"./none\"", "cannot run `./none`: there is no such command here"),

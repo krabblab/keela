@@ -184,6 +184,10 @@ fn run(host: &mut Host<'_>, call: &Call) -> Attempt<Finished> {
         return Ok(Err(format!("cannot run `{command}` within {limit}. It needs some time")));
     };
 
+    if host.data().shared.is_stopping.load(Ordering::Relaxed) {
+        return Err(Stop::because(Why::Interrupted));
+    }
+
     let started = match host.data().shared.reach.command(command) {
         Ok((path, folder)) => {
             let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
@@ -308,8 +312,9 @@ impl Pieces {
 
 fn message_for(refusal: &Refusal, command: &str) -> String {
     match refusal {
-        Refusal::Forbidden(_) => match command.split_once(char::is_whitespace) {
-            Some((first, _)) if !first.is_empty() && !command.contains(['/', '\\']) => format!(
+        // What comes behind the first word can be a secret, so nothing else of it is ever shown.
+        Refusal::Forbidden(_) => match command.split_whitespace().next() {
+            Some(first) if first != command => format!(
                 "this program may not run `{first}` with something behind it. A command stands alone, and what it gets comes after it, as in `(\"{first}\", [\"...\"])`"
             ),
 
