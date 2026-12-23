@@ -24,6 +24,8 @@ pub enum Why {
     DividedByZero,
     /// A number has no place in its type.
     TooLarge,
+    /// A Decimal would have to be rounded.
+    TooManyDigits,
     TooManySteps,
     /// With the limit in bytes.
     TooMuchMemory(usize),
@@ -43,6 +45,7 @@ impl Why {
             Self::Failed { message, .. } => message.clone(),
             Self::DividedByZero => "this divides by zero".to_owned(),
             Self::TooLarge => "this number is too large for its type".to_owned(),
+            Self::TooManyDigits => "this Decimal needs more than 28 digits".to_owned(),
             Self::TooManySteps => "working this out takes too many steps".to_owned(),
 
             Self::TooMuchMemory(limit) => {
@@ -62,6 +65,7 @@ impl Why {
         Some(match self {
             Self::DividedByZero => "Look for a zero before this, with `if`",
             Self::TooLarge => "Use smaller numbers",
+            Self::TooManyDigits => "Use smaller numbers, or fewer digits behind the dot",
             Self::TooManySteps => "Look for a loop without an end, or do less here",
             Self::TooMuchMemory(_) => "Keep less at once",
             Self::TooDeep => "Keep the values next to each other, in a list",
@@ -126,6 +130,18 @@ impl Stop {
 
         format!("{place}{}{help}", self.why.message())
     }
+}
+
+/// Returns a text without what would move the cursor, change colors, or reorder letters: it comes
+/// from files that nobody checked.
+pub fn printable(text: &str) -> String {
+    text.chars().map(|c| if is_hidden(c) { char::REPLACEMENT_CHARACTER } else { c }).collect()
+}
+
+/// Whether a character would show as nothing, or as something else than itself.
+pub fn is_hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
 }
 
 impl fmt::Display for Stop {

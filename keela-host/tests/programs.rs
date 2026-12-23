@@ -4,6 +4,7 @@ mod support;
 
 use std::collections::HashMap;
 use std::fmt::Write;
+use std::time::{Duration, Instant};
 
 use keela_compiler::evaluate;
 use keela_types::{Project, checked};
@@ -56,10 +57,33 @@ fn a_program_can_use_only_what_it_may() {
 
     let files = HashMap::from([("main".to_owned(), source.to_owned())]);
 
-    assert_eq!(
-        run(&files, 20_000_000).text,
-        "main.keela:3:22: this needs more than 20 MB of memory. Keep less at once\n"
+    let text = run(&files, 20_000_000).text;
+
+    // Which value has no room any more is chance.
+
+    assert!(text.starts_with("main.keela:3:"), "{text}");
+
+    assert!(
+        text.ends_with(": this needs more than 20 MB of memory. Keep less at once\n"),
+        "{text}"
     );
+}
+
+/// A constant that asks the same again and again, with a text of 65,536 digits at hand.
+fn again(question: &str) -> String {
+    format!(
+        "fn work() -> Int {{
+          var long = \"1\"
+          for i in 1 to 16 {{ long = \"{{long}}{{long}}\" }}
+          const one = [long]
+          const names: Map<String, Int> = {{}}
+          const named = names.set(long, 1)
+          var count = 0
+          for i in 1 to 100000000 {{ if {question} {{ count = count + 1 }} }}
+          return count
+        }}
+        const a = work()"
+    )
 }
 
 #[test]
@@ -97,12 +121,21 @@ const same = pair() == pair()";
                 .to_owned(),
             "too many functions wait",
         ),
+        // What the runtime does by itself counts too.
+        (again("(1 to 100000).contains(0)"), "too many steps"),
+        (again("(1 to 100000).map(n => \"\").join(\"\") == \"a\""), "too many steps"),
+        (again("(long.int() else 1) == 0"), "too many steps"),
+        (again("named.has(\"{long}0\")"), "too many steps"),
+        (again("one == [\"{long}\"]"), "too many steps"),
     ];
 
     for (source, wanted) in cases {
+        let start = Instant::now();
         let found = worked_out(&source);
+        let took = start.elapsed();
 
         assert!(found.contains(wanted), "{source}\nsays: {found}");
+        assert!(took < Duration::from_secs(60), "{source}\ntook {took:?}");
     }
 }
 
@@ -119,6 +152,17 @@ fn source_that_becomes_very_much_code_is_refused() {
     let source = format!(
         "record Large {{\n{fields}}}\nfn make() -> Int {{\n{uses}return 1\n}}\nconst a = make()"
     );
+
+    assert!(worked_out(&source).contains("this needs more code than fits"));
+
+    // Each of these is small, and the engine would keep an eye on all of them at each call.
+    let mut texts = String::new();
+
+    for number in 0..3_000 {
+        let _ = writeln!(texts, "const text{number} = \"{{n}}\"");
+    }
+
+    let source = format!("fn many(n: Int) -> Int {{\n{texts}return 1\n}}\nconst a = many(1)");
 
     assert!(worked_out(&source).contains("this needs more code than fits"));
 }
@@ -155,7 +199,6 @@ fn numbers_stop_at_the_ends_of_their_type() {
         format!("{least} * -1"),
         format!("-1 * {least}"),
         format!("{least} / -1"),
-        "1000000000000000.0 * 1000000000000000.0".to_owned(),
     ];
 
     for calculation in bad {
@@ -167,6 +210,95 @@ fn numbers_stop_at_the_ends_of_their_type() {
             "{calculation}"
         );
     }
+}
+
+#[test]
+fn a_decimal_is_exact_or_the_program_ends() {
+    let good = [
+        ("0.1 + 0.2", "0.3"),
+        ("1.0 / 3.0", "0.3333333333333333333333333333"),
+        ("0.00000000000002 * 0.00000000000005", "0.000000000000000000000000001"),
+    ];
+
+    for (calculation, wanted) in good {
+        let ran = run_main(&format!("fn main() {{ print(\"{{{calculation}}}\") }}"));
+
+        assert_eq!(ran.text, format!("{wanted}\n"), "{calculation}");
+    }
+
+    let bad = [
+        "0.000000000000001 * 0.000000000000001",
+        "8.87749642626621 + 51429193507954312.3791",
+        "1000000000000000.0 * 1000000000000000.0",
+        "1.0 / 100000000000000000000000000.0 / 1000.0",
+    ];
+
+    for calculation in bad {
+        let ran = run_main(&format!("fn main() {{ print(\"{{{calculation}}}\") }}"));
+
+        assert!(ran.text.contains("this Decimal needs more than 28 digits"), "{}", ran.text);
+    }
+}
+
+#[test]
+fn a_return_in_a_small_function_leaves_only_that() {
+    let ran = run_main(
+        "fn count() -> String {
+          const odd = [1, 2, 3].map(x => if x == 2 { return 5 } else { x })
+          return \"end {odd.map(n => \"{n}\").join(\",\")}\"
+        }
+        fn main() {
+          const rest = [1, 2, 3].filter(x => match x { 2 => { return false }, _ => true })
+          print(\"{count()} {rest.length()}\")
+        }",
+    );
+
+    assert_eq!(ran.text, "end 1,5,3 2\n");
+}
+
+#[test]
+fn a_list_never_gets_into_itself_or_deeper_than_it_knows() {
+    let ran = run_main(
+        "record Node { kids: List<Node> = [] }
+        fn main() {
+          for round in 1 to 100000 {
+            var all = [Node {}]
+            all = all.add(Node { kids = all })
+          }
+          var node = Node {}
+          for round in 1 to 30000 {
+            const short = [Node {}]
+            const long = short.add(node)
+            node = Node { kids = short }
+          }
+          print(\"{node.kids.length()}\")
+        }",
+    );
+
+    assert_eq!(ran.text, "1\n");
+
+    // A hundred thousand circles would be far larger.
+    let memory = ran.usage.unwrap().memory;
+
+    assert!(memory < 25_000_000, "{memory} bytes");
+}
+
+#[test]
+fn rounds_do_not_pay_for_what_nobody_needs_any_more() {
+    let source = "fn fill(count: Int) -> Int {
+          var all: List<Int> = []
+          for i in 1 to count { all = all.add(i) }
+          return all.length()
+        }
+        fn main() {
+          print(\"{fill(1500000)}\")
+          const all = parallel for i in 1 to 6 { fill(700000) }
+          print(\"{all.length()}\")
+        }";
+
+    let files = HashMap::from([("main".to_owned(), source.to_owned())]);
+
+    assert_eq!(run(&files, 200_000_000).text, "1500000\n6\n");
 }
 
 #[test]

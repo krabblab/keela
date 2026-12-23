@@ -41,7 +41,7 @@ fn lists(linker: &mut Linker<State>) -> Outcome<()> {
 
     // Puts the items aside, for something that takes them from there.
     linker.func_wrap(MODULE, "spread", |mut host: Host<'_>, whole: Ref| {
-        let items = items(&host, whole)?;
+        let items = items(&mut host, whole)?;
 
         host.data_mut().parts.extend(items.into_iter().rev());
 
@@ -99,10 +99,10 @@ fn lists(linker: &mut Linker<State>) -> Outcome<()> {
     })?;
 
     linker.func_wrap(MODULE, "list_contains", |mut host: Host<'_>, whole: Ref, item: Ref| {
-        let (items, wanted) = (items(&host, whole)?, take(&host, item)?);
+        let (whole, wanted) = (list_in(&host, whole)?, take(&host, item)?);
 
-        for item in &items {
-            if equal(&mut host, item, &wanted)? {
+        for item in whole.of.each() {
+            if equal(&mut host, &item, &wanted)? {
                 return Ok(1);
             }
         }
@@ -126,6 +126,7 @@ fn lists(linker: &mut Linker<State>) -> Outcome<()> {
     linker.func_wrap(MODULE, "list_reverse", |mut host: Host<'_>, whole: Ref| {
         let whole = list_in(&host, whole)?;
 
+        spend(&mut host, whole.of.length)?;
         reserve(&mut host, whole.of.length * size_of::<Value>())?;
 
         let reversed = whole.of.read(|items| items.iter().rev().cloned().collect());
@@ -136,6 +137,9 @@ fn lists(linker: &mut Linker<State>) -> Outcome<()> {
 
     linker.func_wrap(MODULE, "list_join", |mut host: Host<'_>, whole: Ref, mark: Ref| {
         let (whole, mark) = (list_in(&host, whole)?, text_in(&host, mark)?);
+
+        // Each text is taken, measured, and copied, however short it is.
+        spend(&mut host, 4 * whole.of.length)?;
 
         let parts = whole.of.read(|items| {
             let texts = items.iter().map(|item| match item {
@@ -161,9 +165,13 @@ fn lists(linker: &mut Linker<State>) -> Outcome<()> {
 }
 
 /// A list with one more item, written behind the others when nobody did so before.
+///
+/// Whoever holds a shorter list holds the new item too, without knowing. So only an item that is
+/// less deep than the list goes there. That keeps the depth of every list true, and no list can
+/// get into itself, because whatever holds a list is deeper than it.
 fn add(host: &mut Host<'_>, whole: &Arc<Node<List>>, item: Value) -> Outcome<Arc<Node<List>>> {
     let List { buffer, length } = &whole.of;
-    let depth = depth_over([&item])?.max(whole.depth);
+    let fits = item.depth() < whole.depth;
 
     spend(host, 1)?;
 
@@ -172,7 +180,7 @@ fn add(host: &mut Host<'_>, whole: &Arc<Node<List>>, item: Value) -> Outcome<Arc
     let (is_last, count, capacity) = {
         let buffer = buffer.read().unwrap_or_else(PoisonError::into_inner);
 
-        (buffer.items.len() == *length, buffer.items.len(), buffer.items.capacity())
+        (fits && buffer.items.len() == *length, buffer.items.len(), buffer.items.capacity())
     };
 
     if is_last {
@@ -193,7 +201,9 @@ fn add(host: &mut Host<'_>, whole: &Arc<Node<List>>, item: Value) -> Outcome<Arc
             buffer.items.push(item);
             drop(buffer);
 
-            return node(host, List { buffer: whole.of.buffer.clone(), length: length + 1 }, depth);
+            let list = List { buffer: whole.of.buffer.clone(), length: length + 1 };
+
+            return node(host, list, whole.depth);
         }
     }
 
@@ -233,11 +243,14 @@ fn maps(linker: &mut Linker<State>) -> Outcome<()> {
     linker.func_wrap(MODULE, "map_get", |mut host: Host<'_>, whole: Ref, key: Ref| {
         let (whole, key) = (map_in(&host, whole)?, text_in(&host, key)?);
 
+        spend(&mut host, whole.of.steps_to(&key.of))?;
         option(&mut host, whole.of.get(&key.of).cloned())
     })?;
 
-    linker.func_wrap(MODULE, "map_has", |host: Host<'_>, whole: Ref, key: Ref| {
+    linker.func_wrap(MODULE, "map_has", |mut host: Host<'_>, whole: Ref, key: Ref| {
         let (whole, key) = (map_in(&host, whole)?, text_in(&host, key)?);
+
+        spend(&mut host, whole.of.steps_to(&key.of))?;
 
         Ok(u32::from(whole.of.get(&key.of).is_some()))
     })?;
@@ -258,6 +271,7 @@ fn maps(linker: &mut Linker<State>) -> Outcome<()> {
     linker.func_wrap(MODULE, "map_remove", |mut host: Host<'_>, whole: Ref, key: Ref| {
         let (whole, key) = (map_in(&host, whole)?, text_in(&host, key)?);
 
+        spend(&mut host, 2 * whole.of.steps_to(&key.of) + whole.of.steps_of_change())?;
         reserve(&mut host, whole.of.cost_of_change())?;
 
         let entries = whole.of.remove(&key.of, &host.data().shared.meter);
@@ -268,6 +282,7 @@ fn maps(linker: &mut Linker<State>) -> Outcome<()> {
     linker.func_wrap(MODULE, "map_keys", |mut host: Host<'_>, whole: Ref| {
         let whole = map_in(&host, whole)?;
 
+        spend(&mut host, whole.of.len())?;
         reserve(&mut host, whole.of.len() * size_of::<Value>())?;
 
         let keys = whole.of.entries().map(|(key, _)| Value::Text(key.clone())).collect();
@@ -279,6 +294,7 @@ fn maps(linker: &mut Linker<State>) -> Outcome<()> {
     linker.func_wrap(MODULE, "map_values", |mut host: Host<'_>, whole: Ref| {
         let whole = map_in(&host, whole)?;
 
+        spend(&mut host, whole.of.len())?;
         reserve(&mut host, whole.of.len() * size_of::<Value>())?;
 
         let values = whole.of.entries().map(|(_, value)| value.clone()).collect();
@@ -313,10 +329,8 @@ fn map_in(host: &Host<'_>, held: Ref) -> Outcome<Arc<Node<Tree>>> {
 }
 
 fn set(host: &mut Host<'_>, entries: &Tree, key: Text, value: Value) -> Outcome<Tree> {
-    let cost = entries.cost_of_change();
-
-    spend(host, cost / 16 + key.of.len() / 8)?;
-    reserve(host, cost)?;
+    spend(host, entries.steps_to(&key.of) + entries.steps_of_change())?;
+    reserve(host, entries.cost_of_change())?;
 
     Ok(entries.set(key, value, &host.data().shared.meter))
 }

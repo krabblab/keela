@@ -26,7 +26,7 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
         MODULE,
         "parallel",
         |mut host: Host<'_>, function: u32, around: Ref, over: Ref| {
-            let (around, items) = (take(&host, around)?, items(&host, over)?);
+            let (around, items) = (take(&host, around)?, items(&mut host, over)?);
             let shared = host.data().shared.clone();
 
             // The list of results takes as much as the one that is gone through.
@@ -34,13 +34,23 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
 
             let more = if items.len() > 1 { take_threads(&shared, items.len() - 1) } else { 0 };
 
-            let given = if more > 0 {
-                let given = at_the_same_time(&shared, function, &around, &items, more);
+            let mut given = None;
 
+            if more > 0 {
+                // This thread cannot look for its garbage while it waits.
+                host.gc(None)?;
+                shared.running.fetch_add(1, Ordering::Relaxed);
+
+                let ended = at_the_same_time(&shared, function, &around, &items, more);
+
+                shared.running.fetch_sub(1, Ordering::Relaxed);
                 *shared.threads.lock().unwrap_or_else(PoisonError::into_inner) += more;
-                given?
-            } else {
-                one_after_the_other(&mut host, function, &around, items)?
+                given = ended?;
+            }
+
+            let given = match given {
+                Some(given) => given,
+                None => one_after_the_other(&mut host, function, &around, items)?,
             };
 
             let given = list(&mut host, given)?;
@@ -84,13 +94,14 @@ fn one_after_the_other(
     Ok(given)
 }
 
+/// Runs the rounds in threads, or gives nothing when the system lets no thread start.
 fn at_the_same_time(
     shared: &Arc<Shared>,
     function: u32,
     around: &Value,
     items: &[Value],
     threads: usize,
-) -> Outcome<Vec<Value>> {
+) -> Outcome<Option<Vec<Value>>> {
     let next = AtomicUsize::new(0);
     let given = Mutex::new(Vec::new());
 
@@ -121,7 +132,9 @@ fn at_the_same_time(
                 return;
             };
 
-            match run(&mut store, &round, around, item.clone()) {
+            let ended = run(&mut store, &round, around, item.clone());
+
+            match ended.and_then(|value| store.gc(None).map(|()| value)) {
                 Ok(Some(value)) => {
                     given.lock().unwrap_or_else(PoisonError::into_inner).push((index, value));
                 }
@@ -132,22 +145,17 @@ fn at_the_same_time(
         }
     };
 
-    thread::scope(|scope| {
-        // This thread waits, because its own stack may be nearly used up.
-        for _ in 0..=threads {
-            let started = thread::Builder::new().stack_size(STACK_BYTES).spawn_scoped(scope, work);
+    let started = thread::scope(|scope| {
+        let start = || thread::Builder::new().stack_size(STACK_BYTES).spawn_scoped(scope, work);
 
-            // Whoever did start does all of the work.
-            if let Err(error) = started {
-                let error = wrong(&format!("no thread could start: {error}"));
-
-                stopped
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .get_or_insert((usize::MAX, Stop::of(&error, &shared.image)));
-            }
-        }
+        // This thread waits, because its own stack may be nearly used up. Whoever starts does all of
+        // the work.
+        (0..=threads).map_while(|_| start().ok()).count()
     });
+
+    if started == 0 {
+        return Ok(None);
+    }
 
     if let Some((_, stop)) = stopped.into_inner().unwrap_or_else(PoisonError::into_inner) {
         return Err(wasmtime::Error::new(stop));
@@ -157,7 +165,7 @@ fn at_the_same_time(
 
     given.sort_by_key(|(index, _)| *index);
 
-    Ok(given.into_iter().map(|(_, value)| value).collect())
+    Ok(Some(given.into_iter().map(|(_, value)| value).collect()))
 }
 
 fn start(shared: &Arc<Shared>, function: u32) -> Outcome<(Store<State>, Round)> {

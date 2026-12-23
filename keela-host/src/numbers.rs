@@ -1,26 +1,25 @@
 //! Calculating with Decimals.
 //!
-//! They have up to 28 digits and are exact, so `0.1 + 0.2` is `0.3`. An Int is calculated by the
-//! processor, and only turned into other values here.
+//! An Int is calculated by the processor, and only turned into other values here.
 
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use wasmtime::Linker;
 
+use crate::decimal::{self, Calculation};
 use crate::operations::MODULE;
-use crate::state::{Host, Outcome, Ref, State, hold, option, reserve, take, text_in, wrong};
+use crate::state::{Host, Outcome, Ref, State, hold, option, reserve, take, wrong};
 use crate::stop::{Stop, Why};
+use crate::texts::read;
 use crate::value::{Node, Value};
 
-type Calculation = fn(Decimal, Decimal) -> Option<Decimal>;
-
 pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
-    let calculations: [(&str, Calculation); 5] = [
-        ("add", Decimal::checked_add),
-        ("subtract", Decimal::checked_sub),
-        ("multiply", Decimal::checked_mul),
-        ("divide", Decimal::checked_div),
-        ("remainder", Decimal::checked_rem),
+    let calculations = [
+        ("add", decimal::add as Calculation),
+        ("subtract", |a, b| decimal::add(a, -b)),
+        ("multiply", decimal::multiply),
+        ("divide", decimal::divide),
+        ("remainder", decimal::remainder),
     ];
 
     for (name, calculate) in calculations {
@@ -33,7 +32,7 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
                 return Err(Stop::because(Why::DividedByZero));
             }
 
-            let result = calculate(a, b).ok_or_else(|| Stop::because(Why::TooLarge))?;
+            let result = calculate(a, b).ok_or_else(|| Stop::because(Why::TooManyDigits))?;
 
             hold_number(&mut host, result)
         })?;
@@ -62,18 +61,18 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
     })?;
 
     linker.func_wrap(MODULE, "text_int", |mut host: Host<'_>, text: Ref| {
-        let text = text_in(&host, text)?;
+        let text = read(&mut host, text)?;
         let found = Some(&*text.of).filter(|text| is_number(text, false));
 
         option(&mut host, found.and_then(|text| text.parse().ok()).map(Value::Int))
     })?;
 
     linker.func_wrap(MODULE, "text_decimal", |mut host: Host<'_>, text: Ref| {
-        let text = text_in(&host, text)?;
+        let text = read(&mut host, text)?;
         let found = Some(&*text.of).filter(|text| is_number(text, true));
 
-        let value = match found.and_then(|text| Decimal::from_str_exact(text).ok()) {
-            Some(value) => Some(decimal(&mut host, value)?),
+        let value = match found.and_then(decimal::parse) {
+            Some(value) => Some(node(&mut host, value)?),
             None => None,
         };
 
@@ -101,14 +100,14 @@ fn number(host: &Host<'_>, value: Ref) -> Outcome<Decimal> {
     }
 }
 
-fn decimal(host: &mut Host<'_>, value: Decimal) -> Outcome<Value> {
+fn node(host: &mut Host<'_>, value: Decimal) -> Outcome<Value> {
     let charge = reserve(host, size_of::<Node<Decimal>>())?;
 
     Ok(Value::Decimal(Node::new(value, 0, charge)))
 }
 
 fn hold_number(host: &mut Host<'_>, value: Decimal) -> Outcome<Ref> {
-    let value = decimal(host, value)?;
+    let value = node(host, value)?;
 
     hold(host, value)
 }

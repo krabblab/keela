@@ -13,6 +13,9 @@ use crate::value::{Text, Value};
 /// How many times larger one side can be than the other.
 const LEAN: usize = 3;
 
+/// How many steps it counts as to make one part.
+const PART_STEPS: usize = 12;
+
 /// How much larger the inner part of a side can be before turning once is not enough.
 const INNER: usize = 2;
 
@@ -42,12 +45,24 @@ impl Tree {
         count(&self.0)
     }
 
-    /// The most bytes that one change takes.
-    pub fn cost_of_change(&self) -> usize {
-        // The way down is at most this long, and turning makes a few more parts.
-        let way = 3 * (self.len() + 1).ilog2() as usize + 4;
+    /// How many parts are on the longest way down, at most.
+    fn way(&self) -> usize {
+        3 * (self.len() + 1).ilog2() as usize + 4
+    }
 
-        way * size_of::<Part>()
+    /// The most bytes that one change takes. Turning makes a few parts more than the way has.
+    pub fn cost_of_change(&self) -> usize {
+        self.way() * size_of::<Part>()
+    }
+
+    /// The most steps that the parts of one change count as.
+    pub fn steps_of_change(&self) -> usize {
+        self.way() * PART_STEPS
+    }
+
+    /// The most steps that finding a key counts as, which is compared with each one on the way.
+    pub fn steps_to(&self, key: &str) -> usize {
+        self.way() * (1 + key.len() / 8)
     }
 
     pub fn get(&self, key: &str) -> Option<&Value> {
@@ -191,11 +206,11 @@ fn remove(side: &Side, key: &str, meter: &Arc<Meter>) -> Side {
 
         Ordering::Equal => {
             // The next entry takes this place.
-            let Some(next) = first(&right) else {
+            let Some(old) = &right else {
                 return left;
             };
 
-            let right = remove(&right, &next.key.of, meter);
+            let (next, right) = without_first(old, meter);
 
             return Some(balanced(next.key.clone(), next.value.clone(), left, right, meter));
         }
@@ -204,14 +219,16 @@ fn remove(side: &Side, key: &str, meter: &Arc<Meter>) -> Side {
     Some(balanced(here.key.clone(), here.value.clone(), left, right, meter))
 }
 
-fn first(side: &Side) -> Option<&Arc<Part>> {
-    let mut first = side.as_ref()?;
+/// Takes the first entry out, without comparing any keys.
+fn without_first<'t>(part: &'t Arc<Part>, meter: &Arc<Meter>) -> (&'t Arc<Part>, Side) {
+    let Some(left) = &part.left else {
+        return (part, part.right.clone());
+    };
 
-    while let Some(left) = &first.left {
-        first = left;
-    }
+    let (first, left) = without_first(left, meter);
+    let (key, value) = (part.key.clone(), part.value.clone());
 
-    Some(first)
+    (first, Some(balanced(key, value, left, part.right.clone(), meter)))
 }
 
 #[cfg(test)]

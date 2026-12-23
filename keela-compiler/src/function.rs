@@ -5,10 +5,14 @@ use wasm_encoder::{BlockType, Encode, Instruction, ValType};
 
 /// The largest function. The engine would take more, and needs about a thousand bytes of memory for
 /// each byte to compile it.
-const MAX_BYTES: usize = 500_000;
+const MAX_BYTES: usize = 200_000;
 
 /// How many variables a function can have at the same time. The engine takes 50,000.
 const MAX_VARIABLES: usize = 49_000;
+
+/// How many references a function can have at its calls, all of them together. The engine writes down
+/// for each call which ones are in use, and takes much memory to find out.
+const MAX_KEPT: usize = 2_000_000;
 
 /// A file and a place in it, or nothing for code that nobody wrote.
 pub(crate) type Place = Option<(usize, Span)>;
@@ -26,6 +30,10 @@ pub(crate) struct Function {
     /// The locals that nobody needs any more, which the next variable of their type takes.
     free: Vec<(u32, ValType)>,
 
+    /// How many references are in use now, and how many were at all calls together.
+    references: usize,
+    kept: usize,
+
     depth: u32,
 
     /// Where in the code each place begins.
@@ -39,12 +47,18 @@ impl Function {
             parameters: parameters as u32,
             locals: Vec::new(),
             free: Vec::new(),
+            references: 0,
+            kept: 0,
             depth: 0,
             marks: vec![(0, None)],
         }
     }
 
     pub fn emit(&mut self, instruction: &Instruction<'_>) {
+        if matches!(instruction, Instruction::Call(_) | Instruction::CallIndirect { .. }) {
+            self.kept += self.references;
+        }
+
         instruction.encode(&mut self.code);
     }
 
@@ -58,6 +72,8 @@ impl Function {
     }
 
     pub fn local(&mut self, of: ValType) -> u32 {
+        self.references += usize::from(of == ValType::EXTERNREF);
+
         if let Some(found) = self.free.iter().rposition(|(_, free)| *free == of) {
             return self.free.swap_remove(found).0;
         }
@@ -71,7 +87,10 @@ impl Function {
     pub fn release(&mut self, local: u32) {
         // Parameters keep their values.
         if let Some(index) = local.checked_sub(self.parameters) {
-            self.free.push((local, self.locals[index as usize]));
+            let of = self.locals[index as usize];
+
+            self.references -= usize::from(of == ValType::EXTERNREF);
+            self.free.push((local, of));
         }
     }
 
@@ -119,7 +138,7 @@ impl Function {
 
     /// Whether the function is larger than one can be.
     pub fn is_full(&self) -> bool {
-        self.code.len() > MAX_BYTES || self.locals.len() > MAX_VARIABLES
+        self.code.len() > MAX_BYTES || self.locals.len() > MAX_VARIABLES || self.kept > MAX_KEPT
     }
 
     /// The bytes of the code, without what stands before it.

@@ -512,7 +512,7 @@ impl Checker<'_> {
     }
 
     /// Joins what a small function returns in several places.
-    fn gives(&mut self, value: Type, span: Span) {
+    pub(super) fn gives(&mut self, value: Type, span: Span) {
         let Gives::Found { of, .. } = &mut self.frame.gives else {
             return;
         };

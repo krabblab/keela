@@ -108,8 +108,8 @@ const never = count()
 ## Numbers
 
 A result is right or the program ends: nothing is rounded or cut without a word. A `Decimal` has up to
-28 digits and is exact, so tenths and cents add up. Only a division that does not end is rounded, in the last
-digit. A `Decimal` in a text has a dot and no zeros at its end.
+28 digits, all of which can stand behind the dot, and is exact, so tenths and cents add up. Only a
+division is rounded, in the last digit, when its result needs more than those. A `Decimal` in a text has a dot and no zeros at its end.
 
 ```keela runs
 fn main() {

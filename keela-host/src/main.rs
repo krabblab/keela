@@ -2,14 +2,14 @@
 
 use std::{fs::File, io, process::ExitCode};
 
-use keela_host::{ExecutableError, Options, ProgramError, Stop, Why, run, unpack};
+use keela_host::{ExecutableError, Options, ProgramError, Stop, Why, printable, run, unpack};
 
 fn main() -> ExitCode {
     match start() {
         Ok(()) => ExitCode::SUCCESS,
 
         Err(error) => {
-            eprintln!("{error}");
+            eprintln!("{}", printable(&error.to_string()));
             ExitCode::FAILURE
         }
     }

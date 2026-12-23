@@ -108,7 +108,7 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
 }
 
 /// Takes a text that is about to be read from its start to its end.
-fn read(host: &mut Host<'_>, held: Ref) -> Outcome<crate::value::Text> {
+pub(crate) fn read(host: &mut Host<'_>, held: Ref) -> Outcome<crate::value::Text> {
     let text = text_in(host, held)?;
 
     spend(host, text.of.len() / 8)?;

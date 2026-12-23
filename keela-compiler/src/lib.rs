@@ -88,10 +88,6 @@ fn beginning(checked: &Checked<'_>) -> Result<Id, Problem> {
 }
 
 impl Compiled {
-    pub fn wasm(&self) -> &[u8] {
-        &self.0.wasm
-    }
-
     /// Everything that decides what the program does. Two programs with the same bytes are the same.
     pub fn bytes(&self) -> Vec<u8> {
         self.0.image.join(&self.0.wasm)
@@ -138,7 +134,7 @@ fn problem(output: &Output, stop: &Stop) -> Option<Problem> {
     let mut place = stop.mark.and_then(|mark| output.marks[mark]);
 
     let code = match &stop.why {
-        Why::DividedByZero | Why::TooLarge => Code::Calculation,
+        Why::DividedByZero | Why::TooLarge | Why::TooManyDigits => Code::Calculation,
         Why::TooManySteps => Code::Endless,
         Why::TooMuchMemory(_) | Why::TooDeep | Why::TooManyCalls => Code::Memory,
 

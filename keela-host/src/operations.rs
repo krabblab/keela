@@ -16,7 +16,7 @@ use crate::state::{
 };
 
 use crate::stop::{Stop, Why};
-use crate::value::Value;
+use crate::value::{LOOK_STEPS, Value};
 
 /// The name that everything here has as a module.
 pub(crate) const MODULE: &str = "keela";
@@ -346,9 +346,14 @@ fn outside(linker: &mut Linker<State>) -> Outcome<()> {
     Ok(())
 }
 
-pub(crate) fn items(host: &Host<'_>, held: Ref) -> Outcome<Vec<Value>> {
+pub(crate) fn items(host: &mut Host<'_>, held: Ref) -> Outcome<Vec<Value>> {
     match take(host, held)? {
-        Value::List(list) => Ok(list.of.items()),
+        Value::List(list) => {
+            spend(host, list.of.length)?;
+
+            Ok(list.of.items())
+        }
+
         _ => Err(wrong("a list was expected")),
     }
 }
@@ -376,7 +381,7 @@ pub(crate) fn hold_texts<'t>(
 
 /// Whether a value is of a type. There is no answer when no steps are left.
 fn is_of(value: &Value, shape: &Shape, steps: &mut u64) -> Option<bool> {
-    *steps = steps.checked_sub(1)?;
+    *steps = steps.checked_sub(LOOK_STEPS)?;
 
     Some(match (shape, value) {
         (Shape::Any, _)
@@ -391,7 +396,7 @@ fn is_of(value: &Value, shape: &Shape, steps: &mut u64) -> Option<bool> {
         (Shape::Option(inner), Value::Some(value)) => return is_of(&value.of, inner, steps),
 
         (Shape::List(inner), Value::List(list)) => {
-            for item in list.of.items() {
+            for item in list.of.each() {
                 if !is_of(&item, inner, steps)? {
                     return Some(false);
                 }

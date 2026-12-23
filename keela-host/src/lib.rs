@@ -5,6 +5,7 @@
 
 mod cache;
 mod collections;
+mod decimal;
 mod executable;
 mod image;
 mod memory;
@@ -22,4 +23,4 @@ pub use cache::Cache;
 pub use executable::{ExecutableError, MAX_PROGRAM_BYTES, pack, unpack};
 pub use image::{Image, Literal, Mark, Named, Shape};
 pub use program::{MEMORY, Options, ProgramError, Usage, config, execute, run, run_module};
-pub use stop::{Stop, Why};
+pub use stop::{Stop, Why, is_hidden, printable};

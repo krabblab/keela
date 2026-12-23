@@ -26,7 +26,7 @@ const MAX_PROGRAM_BYTES: usize = 64_000_000;
 
 /// How large they can be when a stranger's setup is only checked. Compiling that much takes a few
 /// seconds.
-const MAX_CHECKED_BYTES: usize = 8_000_000;
+const MAX_CHECKED_BYTES: usize = 2_000_000;
 
 /// A function of the program that comes out.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -1,12 +1,14 @@
 //! Running a compiled program.
 
 use std::io::Write;
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
 use rust_decimal::Decimal;
 use wasmtime::{Collector, Config, Engine, Linker, Module, Store};
 
+use crate::decimal;
 use crate::image::{Image, Literal};
 use crate::memory::{Charge, Meter};
 use crate::operations;
@@ -172,6 +174,8 @@ fn start(
         linker: OnceLock::from(linker),
         counts: options.steps.is_some(),
         threads: Mutex::new(threads),
+        running: AtomicUsize::new(0),
+        calls: AtomicUsize::new(0),
     });
 
     let mut store = Store::new(module.engine(), State::new(shared.clone()));
@@ -208,7 +212,7 @@ fn made(literal: &Literal, meter: &Arc<Meter>) -> Outcome<Value> {
         }
 
         Literal::Decimal(digits) => {
-            let value = Decimal::from_str_exact(digits).map_err(|_| wrong("a wrong Decimal"))?;
+            let value = decimal::parse(digits).ok_or_else(|| wrong("a wrong Decimal"))?;
 
             Value::Decimal(Node::new(value, 0, Charge::new(meter, size_of::<Node<Decimal>>())))
         }

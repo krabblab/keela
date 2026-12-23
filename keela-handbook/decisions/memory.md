@@ -21,7 +21,7 @@ The [chapter on evaluation](../language/evaluation.md) holds the rules. These ar
   with tests of its own.
 - **Whoever holds a value is counted, and a value goes with the last one.** Counting misses values that
   hold each other in a circle. Keela has none, because a value never changes and can only hold what was
-  there before it.
+  there before it. Lists that share their memory keep this rule by the depth of what they hold.
 - **The limit counts values, and not what the system gives the process.** So it is the same on every
   machine, and the error names the line that asked for too much instead of ending with a kill by the
   system.
@@ -29,7 +29,8 @@ The [chapter on evaluation](../language/evaluation.md) holds the rules. These ar
   list only shows its own. A loop that fills a list takes time in proportion to it.
 - **A map is a balanced tree in the order of its keys.** A change shares all but a few parts with the map before, and
   going through a map never depends on chance. It is slower than a hash map for a single question.
-- **A `Decimal` is exact, with up to 28 digits.** Budgets are money, and binary fractions cannot hold a cent.
+- **A `Decimal` is exact, with up to 28 digits.** Budgets are money, and binary fractions cannot hold a cent. A
+  result that needs more digits ends the program, except for a division.
   It is slower than what the processor offers.
 - **A number that is too large ends the program.** A wrong number would travel on unseen.
 

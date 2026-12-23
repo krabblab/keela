@@ -169,6 +169,37 @@ fn run_prints_what_the_program_prints_and_nothing_else() {
     assert_eq!(result["ok"], true);
 }
 
+/// The files in a folder and those in it.
+fn files_in(folder: &Path) -> Vec<PathBuf> {
+    let paths = fs::read_dir(folder).unwrap().map(|file| file.unwrap().path());
+
+    paths.flat_map(|path| if path.is_dir() { files_in(&path) } else { vec![path] }).collect()
+}
+
+#[test]
+fn run_uses_the_program_that_it_kept() {
+    let folder = Folder::new(
+        "kept",
+        &[
+            ("one.keela", "fn main() { print(\"one\") }\n"),
+            ("two.keela", "fn main() { print(\"two\") }\n"),
+        ],
+    );
+
+    assert_eq!(folder.run(&["run", "one.keela"]).1, "one\n");
+
+    let one = files_in(&folder.0.join(".cache")).pop().unwrap();
+
+    assert_eq!(folder.run(&["run", "two.keela"]).1, "two\n");
+
+    let two = files_in(&folder.0.join(".cache")).into_iter().find(|path| *path != one).unwrap();
+
+    // Only somebody who looks there can print the wrong word now.
+    fs::copy(two, one).unwrap();
+
+    assert_eq!(folder.run(&["run", "one.keela"]).1, "two\n");
+}
+
 #[test]
 fn run_keeps_the_end_of_a_program_apart_from_its_output() {
     let source = "fn main() -> Result {\n  print(\"before\")\n  return failed(\"No luck\")\n}\n";

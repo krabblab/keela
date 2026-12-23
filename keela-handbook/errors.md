@@ -825,7 +825,8 @@ fn main() {
 
 ### K702
 
-A calculation has no result: it divides by zero, or the result is too large for its type.
+A calculation has no result: it divides by zero, or the result is too large for its type. A Decimal has at most 28
+digits, and Keela does not round one without a word.
 
 ```keela fails
 const share = 100 / 0

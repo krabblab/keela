@@ -1,9 +1,14 @@
 //! What a running program keeps, and how its values get there.
 
 use std::io::Write;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::thread;
+use std::time::Duration;
 
-use wasmtime::{AsContext, AsContextMut, Caller, ExternRef, Linker, Module, Rooted, Trap};
+use wasmtime::{
+    AsContext, AsContextMut, Caller, ExternRef, Linker, Module, Rooted, StoreContextMut, Trap,
+};
 
 use crate::image::Image;
 use crate::memory::{Charge, Meter};
@@ -23,6 +28,9 @@ const HELD: usize = 64;
 /// How many steps it counts as to make such a value. It takes about as long as so many instructions.
 const HELD_STEPS: usize = 60;
 
+/// How many steps it counts as to ask the system for the memory of a text.
+const TEXT_STEPS: usize = 16;
+
 /// How much garbage may gather before anybody looks for it.
 const FIRST_COLLECTION: usize = 16 * 1024 * 1024;
 
@@ -33,7 +41,12 @@ pub(crate) struct State {
     /// Values on their way into a list, a text, or a record, with the first one on top. They get
     /// there without a reference for each, which costs more than most operations.
     pub parts: Vec<Value>,
+    /// How many calls of other threads this one has answered.
+    answered: usize,
 }
+
+/// How long to wait for others to look for garbage, and how often to see whether they did.
+const PATIENCE: (Duration, u32) = (Duration::from_millis(2), 50);
 
 /// What all rounds of a parallel loop use together.
 pub(crate) struct Shared {
@@ -50,6 +63,12 @@ pub(crate) struct Shared {
 
     /// How many more threads may start.
     pub threads: Mutex<usize>,
+
+    /// How many parallel loops are running with threads of their own.
+    pub running: AtomicUsize,
+
+    /// How many times a thread found no memory left, and asked the others to look for garbage.
+    pub calls: AtomicUsize,
 }
 
 /// A value that WebAssembly holds.
@@ -58,9 +77,16 @@ struct Held {
     _charge: Charge,
 }
 
+impl Shared {
+    /// Whether rounds may be running at the same time.
+    fn is_parallel(&self) -> bool {
+        self.running.load(Ordering::Relaxed) > 0
+    }
+}
+
 impl State {
     pub fn new(shared: Arc<Shared>) -> Self {
-        Self { collect_at: FIRST_COLLECTION, parts: Vec::new(), shared }
+        Self { collect_at: FIRST_COLLECTION, parts: Vec::new(), answered: 0, shared }
     }
 }
 
@@ -68,19 +94,41 @@ impl State {
 pub(crate) fn reserve(host: &mut impl AsContextMut<Data = State>, bytes: usize) -> Outcome<Charge> {
     let mut host = host.as_context_mut();
     let meter = host.data().shared.meter.clone();
+    let has_room = meter.has_room(bytes);
+    let calls = host.data().shared.calls.load(Ordering::Relaxed);
 
-    if !meter.has_room(bytes) || meter.used() + bytes > host.data().collect_at {
-        host.gc(None)?;
+    if has_room && meter.used() + bytes <= host.data().collect_at && calls == host.data().answered {
+        return Ok(Charge::new(&meter, bytes));
+    }
 
-        // Looking again only after the program has as much again keeps the cost in proportion.
-        host.data_mut().collect_at = (meter.used() + bytes).saturating_mul(2).max(FIRST_COLLECTION);
+    host.gc(None)?;
+    host.data_mut().answered = calls;
 
-        if !meter.has_room(bytes) {
-            return Err(Stop::because(Why::TooMuchMemory(meter.limit())));
-        }
+    // Looking again only after the program has as much again keeps the cost in proportion.
+    host.data_mut().collect_at = (meter.used() + bytes).saturating_mul(2).max(FIRST_COLLECTION);
+
+    // With hardly anything left, the program would look for garbage again at nearly every value.
+    let is_enough = || meter.has_room(bytes) && (has_room || meter.has_room(meter.limit() / 64));
+
+    if !is_enough() && !(host.data().shared.is_parallel() && others_make_room(&mut host, is_enough))
+    {
+        return Err(Stop::because(Why::TooMuchMemory(meter.limit())));
     }
 
     Ok(Charge::new(&meter, bytes))
+}
+
+/// Waits a moment for other rounds of a parallel loop, because only they can find their garbage.
+fn others_make_room(host: &mut StoreContextMut<'_, State>, is_enough: impl Fn() -> bool) -> bool {
+    let (moment, times) = PATIENCE;
+
+    host.data_mut().answered = host.data().shared.calls.fetch_add(1, Ordering::Relaxed) + 1;
+
+    (0..times).any(|_| {
+        thread::sleep(moment);
+
+        is_enough()
+    })
 }
 
 /// Counts work that WebAssembly does not see, about as much as if it did it itself.
@@ -124,7 +172,7 @@ pub(crate) fn wrong(what: &str) -> wasmtime::Error {
 pub(crate) fn text(host: &mut Host<'_>, text: impl Into<Box<str>>) -> Outcome<Text> {
     let text = text.into();
 
-    spend(host, text.len() / 8)?;
+    spend(host, TEXT_STEPS + text.len() / 8)?;
 
     let charge = reserve(host, size_of::<Node<Box<str>>>() + text.len())?;
 

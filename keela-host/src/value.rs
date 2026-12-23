@@ -2,6 +2,8 @@
 //!
 //! Values never change, so they are shared and never copied, and none can hold itself. Counting
 //! who holds each one therefore finds everything that nobody needs any more.
+//!
+//! Only the memory of a list can get more, and `add` in `collections` keeps the rule there.
 
 use std::fmt::Write;
 use std::sync::{Arc, PoisonError, RwLock};
@@ -14,6 +16,9 @@ use crate::tree::Tree;
 
 /// How many values can be inside of each other. Comparing and dropping them takes stack for each.
 pub(crate) const MAX_DEPTH: u32 = 10_000;
+
+/// How many steps it counts as to look at one value inside of another.
+pub(crate) const LOOK_STEPS: u64 = 4;
 
 #[derive(Debug, Clone)]
 pub(crate) enum Value {
@@ -97,7 +102,7 @@ impl<T> Node<T> {
 
 impl List {
     /// Reads the items. Nothing else may be locked meanwhile, so whoever looks into the items of
-    /// items takes them out with [`items`](Self::items) first.
+    /// items takes them one by one with [`each`](Self::each).
     pub fn read<T>(&self, look: impl FnOnce(&[Value]) -> T) -> T {
         let buffer = self.buffer.read().unwrap_or_else(PoisonError::into_inner);
 
@@ -106,6 +111,10 @@ impl List {
 
     pub fn items(&self) -> Vec<Value> {
         self.read(<[Value]>::to_vec)
+    }
+
+    pub fn each(&self) -> impl Iterator<Item = Value> {
+        (0..self.length).map_while(|index| self.get(index))
     }
 
     pub fn get(&self, index: usize) -> Option<Value> {
@@ -140,7 +149,7 @@ impl Value {
     /// Two values that share their parts can take very much longer to compare than to make, so
     /// each step takes one from `steps`, and there is no answer when none is left.
     pub fn is_equal(&self, other: &Self, steps: &mut u64) -> Option<bool> {
-        *steps = steps.checked_sub(1)?;
+        *steps = steps.checked_sub(LOOK_STEPS)?;
 
         Some(match (self, other) {
             (Self::Nothing, Self::Nothing) | (Self::None, Self::None) => true,
@@ -155,10 +164,7 @@ impl Value {
                 a.of == b.of
             }
 
-            (Self::Some(a), Self::Some(b)) => {
-                return if Arc::ptr_eq(a, b) { Some(true) } else { a.of.is_equal(&b.of, steps) };
-
-            }
+            (Self::Some(a), Self::Some(b)) => Arc::ptr_eq(a, b) || a.of.is_equal(&b.of, steps)?,
 
             (Self::List(a), Self::List(b)) => {
                 if a.of.length != b.of.length {
@@ -169,15 +175,17 @@ impl Value {
                     return Some(true);
                 }
 
-                return all_equal(&a.of.items(), &b.of.items(), steps);
+                for (a, b) in a.of.each().zip(b.of.each()) {
+                    if !a.is_equal(&b, steps)? {
+                        return Some(false);
+                    }
+                }
+
+                true
             }
 
             (Self::Record(a), Self::Record(b)) => {
-                return if Arc::ptr_eq(a, b) {
-                    Some(true)
-                } else {
-                    all_equal(&a.of.fields, &b.of.fields, steps)
-                };
+                Arc::ptr_eq(a, b) || all_equal(&a.of.fields, &b.of.fields, steps)?
             }
 
             (Self::Map(a), Self::Map(b)) => {
@@ -190,6 +198,8 @@ impl Value {
                 }
 
                 for ((key, value), (other_key, other)) in a.of.entries().zip(b.of.entries()) {
+                    *steps = steps.checked_sub(key.of.len() as u64 / 8)?;
+
                     if key.of != other_key.of || !value.is_equal(other, steps)? {
                         return Some(false);
                     }

@@ -168,12 +168,24 @@ mod tests {
         folder
     }
 
+    /// The smallest program there is, which does nothing.
+    fn program() -> Vec<u8> {
+        let module = b"\0asm\x01\0\0\0\x01\x04\x01\x60\0\0\x03\x02\x01\0\x07\x10\x02\x05start\0\0\x04main\0\0\x0a\x04\x01\x02\0\x0b";
+        let engine = wasmtime::Engine::new(&crate::config()).unwrap();
+        let native = wasmtime::Module::new(&engine, module).unwrap().serialize().unwrap();
+
+        crate::Image::default().join(&native)
+    }
+
     #[test]
-    fn a_damaged_program_is_not_run() {
+    fn a_kept_program_runs_again_unless_it_is_damaged() {
         let folder = temporary("damaged");
         let cache = Cache::in_folder(&folder).unwrap();
 
-        cache.keep(b"source", b"program");
+        cache.keep(b"source", &program());
+
+        assert!(matches!(cache.run(b"source", Options::default), Some(Ok(_))));
+        assert!(cache.run(b"another source", Options::default).is_none());
 
         let path = cache.path(b"source");
         let mut file = fs::read(&path).unwrap();

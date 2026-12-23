@@ -380,24 +380,28 @@ impl<'p> Writer<'_, 'p> {
                 writer.name_given(&name.text, value.local, value.of.clone());
             }
 
+            let of = held(want).unwrap_or(ValType::EXTERNREF);
+            let result = Variable { local: writer.code.local(of), of: want.clone() };
+            let end = writer.code.block(None);
+            let leave = Leave::Small { result: result.clone(), end };
+            let around = std::mem::replace(&mut writer.leave, leave);
+
             match body {
-                LambdaBody::Value(value) => writer.write(value, Some(want)),
+                LambdaBody::Value(value) => {
+                    writer.write(value, Some(want));
+                    writer.code.set(result.local);
+                }
 
                 LambdaBody::Body(body) => {
-                    let of = held(want).unwrap_or(ValType::EXTERNREF);
-                    let result = Variable { local: writer.code.local(of), of: want.clone() };
-                    let end = writer.code.block(None);
-                    let leave = Leave::Small { result: result.clone(), end };
-                    let around = std::mem::replace(&mut writer.leave, leave);
-
                     writer.body(body, None);
                     writer.code.emit(&Instruction::Unreachable);
-                    writer.code.close();
-                    writer.leave = around;
-                    writer.code.get(result.local);
-                    writer.release(&result);
                 }
             }
+
+            writer.code.close();
+            writer.leave = around;
+            writer.code.get(result.local);
+            writer.release(&result);
         });
 
         self.loops = loops;

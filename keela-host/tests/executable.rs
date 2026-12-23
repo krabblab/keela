@@ -55,6 +55,14 @@ fn a_program_prints_and_ends_well() {
 }
 
 #[test]
+fn a_failure_cannot_move_the_cursor() {
+    let source = "fn main() -> Result { return failed(\"\\u{1b}[2Jgone\") }";
+    let output = run("control", &compiled(source));
+
+    assert_eq!(error(&output), "main.keela:1:30: \u{fffd}[2Jgone\n");
+}
+
+#[test]
 fn a_failure_ends_the_program_with_its_message_and_place() {
     let source = "fn main() -> Result {\n  print(\"before\")\n  return failed(\"No luck\")\n}";
     let output = run("failure", &compiled(source));
