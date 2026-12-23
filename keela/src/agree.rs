@@ -87,6 +87,7 @@ pub fn list(permissions: &Permissions) -> Vec<String> {
 /// where they lead. It holds the bytes of each path, because two can look the same.
 fn agreement(file: &Path, folder: &Path, asked: &[Asked]) -> Vec<u8> {
     let bytes = |path: &Path| path.as_os_str().as_encoded_bytes().to_vec();
+
     let mut parts = vec![bytes(file), bytes(folder)];
 
     for Asked { what, path, real, .. } in asked {
