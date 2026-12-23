@@ -1815,6 +1815,7 @@ fn what_looks_like_a_secret_needs_a_yes() {
 
     let yes = in_terminal(&folder, &["export", "till"], "y\n");
 
+    assert!(!no.contains("Look at"), "{no}");
     assert!(yes.contains("Exported 1 part"), "{yes}");
     assert!(folder.0.join("till.keela").exists());
 }
@@ -1841,4 +1842,73 @@ fn an_export_without_anything_to_read_says_why() {
         assert!(errors.starts_with("Paper has nothing in "), "{errors}");
         assert!(errors.contains("Add `--home`"), "{errors}");
     }
+}
+
+/// Each of these has something that nobody should see again.
+#[cfg(unix)]
+#[test]
+fn an_error_of_an_export_quotes_nothing() {
+    let till = TILL.replace("WORDS", "Be kind.");
+
+    let answers = [
+        ("form", till.replace(r#"{"text":"a-real-key"}"#, r#""a-real-key""#)),
+        ("key", till.replace("\"TICKETS_TOKEN\"", "\"TOKEN=a-real-key\"")),
+        ("word", till.replace(r#"{"name":"instructions","value":{"text":"Be kind."}}"#,
+            r#"{"name":"tools","value":{"list":[{"text":"a-real-key"}]}}"#)),
+        ("more", till.replace(r#"{"name":"instructions","value":{"text":"Be kind."}}"#,
+            r#"{"name":"tools","value":{"list":[{"text":"read // a-real-key\\n, run"}]}}"#)
+            .replace(r#"{"of":"agent","field":"mcp"}"#,
+                r#"{"of":"agent","field":"mcp"},{"of":"agent","field":"tools"}"#)),
+        ("says", till.replace(r#"echo '{"protocol":1,"answer":{"export""#,
+            r#"echo '{"protocol":1,"answer":{"failed":"token=a-real-key1"}}'; exit; echo '{"a":{"b""#)),
+    ];
+
+    for (name, answer) in answers {
+        assert_ne!(answer, till, "{name}");
+
+        let folder =
+            Folder::new(&format!("quotes-{name}"), &[("till.sh", &answer), (".till/any", "")]);
+
+        assert_eq!(folder.run(&["target", "add", "till.sh", "--allow"]).0, 0, "{name}");
+
+        let (code, result, errors) = folder.run(&["export", "till"]);
+
+        assert_eq!(code, 3, "{name}: {result}{errors}");
+        assert!(errors.contains("the plugin for Till"), "{name}: {errors}");
+        assert!(!format!("{result}{errors}").contains("a-real-key"), "{name}: {result}{errors}");
+        assert!(!folder.0.join("till.keela").exists(), "{name}");
+    }
+}
+
+#[test]
+fn an_export_wants_a_name_that_keela_can_read() {
+    let folder = Folder::new("export-names", &[]);
+
+    for (name, why) in [
+        ("a-b.keela", "Begin it with a small letter"),
+        ("2x.keela", "Begin it with a small letter"),
+        ("missing/x.keela", "the folder missing is not there"),
+    ] {
+        let (code, _, errors) = folder.run(&["export", "till", "--output", name]);
+
+        assert_eq!(code, 3, "{name}");
+        assert!(errors.contains(why), "{name}: {errors}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_export_of_nothing_says_what_it_could_not_read() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new("export-link", &[("notes/a.md", "text")]);
+
+    std::os::unix::fs::symlink("notes", folder.0.join(".paper")).unwrap();
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let (code, _, errors) = folder.run(&["export", "paper"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains(".paper: it is a link to a folder"), "{errors}");
 }

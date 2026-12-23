@@ -153,20 +153,22 @@ pub fn replace(new: &Description, old: &Description) -> bool {
     .unwrap_or(false)
 }
 
-/// Whether somebody looked at what could be secret, and wants to go on. Without a terminal it is a no.
-pub fn review(suspects: &[Suspect]) -> bool {
+/// Whether somebody looked at what could be secret, and wants to go on. `None` means
+/// that nobody could be asked.
+pub fn review(suspects: &[Suspect]) -> Option<bool> {
     if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
-        return false;
+        return None;
     }
 
     let mut out = anstream::stderr();
 
-    writeln!(out, "Some text looks like a secret:")
+    let agreed = writeln!(out, "Some text looks like a secret:")
         .and_then(|()| {
             export::lines(suspects).iter().try_for_each(|line| writeln!(out, "  {line}"))
         })
-        .and_then(|()| is_agreed(&mut out, "Write it anyway?"))
-        .unwrap_or(false)
+        .and_then(|()| is_agreed(&mut out, "Write it anyway?"));
+
+    Some(agreed.unwrap_or(false))
 }
 
 /// Asks one question. Everything but a clear yes is a no.

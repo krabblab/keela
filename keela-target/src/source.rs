@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 use crate::answers::KEYWORDS;
 use crate::names::is_hidden;
-use crate::setup::{Block, Part, Value};
+use crate::setup::{Block, Field, Part, Value};
 use crate::verify::is_permission;
 
 /// The source for a setup, not yet laid out. Each block goes to `target`. `is_taken` says which names
@@ -13,30 +13,86 @@ use crate::verify::is_permission;
 ///
 /// The blocks have to be sound: an export that breaks a rule gives a source that breaks it too.
 pub fn source(blocks: &[Block], target: &str, is_taken: impl Fn(&str) -> bool) -> String {
-    let mut writer = Writer { names: BTreeMap::new(), used: HashSet::new(), items: Vec::new() };
+    let mut writer = Writer {
+        target,
+        offered: blocks.iter().map(key).collect(),
+        names: BTreeMap::new(),
+        used: HashSet::new(),
+        items: Vec::new(),
+    };
 
     for block in blocks {
         writer.name(block, &is_taken);
     }
 
     for block in blocks {
-        writer.item(block, Some(target));
+        writer.item(block);
     }
 
     writer.items.join("\n")
 }
 
+/// Whether the blocks of a source say what they said before, whichever targets they name. A text that
+/// means something in the language could have become more than a text.
+pub fn is_faithful(before: &[Block], after: &[Block]) -> bool {
+    let (before, after): (Vec<_>, Vec<_>) =
+        (before.iter().map(meaning).collect(), after.iter().map(meaning).collect());
+
+    let has = |all: &[Block], one: &Block| all.iter().any(|other| one.is_same(other));
+
+    before.iter().all(|block| has(&after, block)) && after.iter().all(|block| has(&before, block))
+}
+
+/// A block without what can differ in two that say the same.
+fn meaning(block: &Block) -> Block {
+    fn of(value: &Value) -> Value {
+        // An amount of 2.50 is one of 2.5.
+        let short = |digits: &String| {
+            if digits.contains('.') {
+                digits.trim_end_matches('0').trim_end_matches('.').to_owned()
+            } else {
+                digits.clone()
+            }
+        };
+
+        match value {
+            Value::Decimal(digits) => Value::Decimal(short(digits)),
+            Value::Duration(digits) => Value::Duration(short(digits)),
+            Value::Tokens(digits) => Value::Tokens(short(digits)),
+            Value::Usd(digits) => Value::Usd(short(digits)),
+            Value::Eur(digits) => Value::Eur(short(digits)),
+            Value::Gbp(digits) => Value::Gbp(short(digits)),
+            Value::List(items) => Value::List(items.iter().map(of).collect()),
+            Value::Block(block) => Value::Block(meaning(block)),
+
+            Value::Map(entries) => {
+                Value::Map(entries.iter().map(|(key, value)| (key.clone(), of(value))).collect())
+            }
+
+            value => value.clone(),
+        }
+    }
+
+    let fields = block.fields.iter().filter(|field| field.name != "targets");
+    let fields = fields.map(|field| Field { value: of(&field.value), ..field.clone() });
+
+    Block { fields: fields.collect(), ..block.clone() }
+}
+
 /// The kind and the name of a block. Large and small letters are one, as everywhere.
 type Key = (String, String);
 
-struct Writer {
+struct Writer<'t> {
+    target: &'t str,
+    /// What is there by itself, also when another block has it, too.
+    offered: HashSet<Key>,
     /// What each block is called in the source.
     names: BTreeMap<Key, String>,
     used: HashSet<Key>,
     items: Vec<String>,
 }
 
-impl Writer {
+impl Writer<'_> {
     /// Finds a name for a block, and for each one inside of it.
     fn name(&mut self, block: &Block, is_taken: &impl Fn(&str) -> bool) {
         for inner in inner(block) {
@@ -77,9 +133,9 @@ impl Writer {
     }
 
     /// Writes a block after everything that it needs. One that many share is there once.
-    fn item(&mut self, block: &Block, target: Option<&str>) {
+    fn item(&mut self, block: &Block) {
         for inner in inner(block) {
-            self.item(inner, None);
+            self.item(inner);
         }
 
         if !self.used.insert(key(block)) {
@@ -87,7 +143,8 @@ impl Writer {
         }
 
         let name = &self.names[&key(block)];
-        let public = if target.is_some() { "pub " } else { "" };
+        let is_offered = self.offered.contains(&key(block));
+        let public = if is_offered { "pub " } else { "" };
 
         let kind = &block.kind;
 
@@ -98,10 +155,8 @@ impl Writer {
         };
 
         // Only these two can go somewhere by themselves.
-        if let Some(target) = target
-            && matches!(kind.as_str(), "agent" | "setup")
-        {
-            let _ = writeln!(text, "targets = [{target}]");
+        if is_offered && matches!(kind.as_str(), "agent" | "setup") {
+            let _ = writeln!(text, "targets = [{}]", self.target);
         }
 
         self.fields(block, &mut text);

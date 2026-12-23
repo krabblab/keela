@@ -26,8 +26,8 @@ pub use protocol::{
 
 pub use reduce::only_for;
 pub use sample::{differences, samples};
-pub use secrets::{Hidden, Suspect, hide, suspects};
+pub use secrets::{Hidden, Suspect, cover, hide, is_suspect, suspects};
 pub use serve::{Target, serve};
 pub use setup::{Block, Field, Part, Place, Value};
-pub use source::source;
+pub use source::{is_faithful, source};
 pub use verify::{Finding, Omission, PERMISSIONS, Verified, targets_of, verify, verify_for};

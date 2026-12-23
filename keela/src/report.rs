@@ -107,6 +107,8 @@ pub struct Exported {
     pub secrets: Vec<String>,
     /// What looks like a secret, and is in the text.
     pub review: Vec<Suspect>,
+    /// Whether somebody was asked about that, and has seen it.
+    pub is_seen: bool,
 }
 
 /// A mistake with its place, and how that place looks.
@@ -175,7 +177,7 @@ struct JsonSuspect<'a> {
 }
 
 impl<'a> From<&'a Exported> for JsonExported<'a> {
-    fn from(Exported { file, partial, left, secrets, review }: &'a Exported) -> Self {
+    fn from(Exported { file, partial, left, secrets, review, .. }: &'a Exported) -> Self {
         let review = review.iter().map(|Suspect { place, why }| JsonSuspect { place, why });
 
         Self { file, partial: *partial, left, secrets, review: review.collect() }
@@ -349,13 +351,12 @@ impl Report {
             let _ = writeln!(text, "  {DIM}from {}{DIM:#}", printable(from));
         }
 
-        if let Some(Exported { left, review, .. }) = &self.exported {
+        if let Some(Exported { left, review, is_seen, .. }) = &self.exported {
             for Left { what, why } in left {
                 let _ = writeln!(text, "Left out {}: {}", printable(what), printable(why));
             }
 
-            // Whoever was asked has seen them.
-            if self.stopped.is_some() {
+            if self.stopped.is_some() && !is_seen {
                 for line in export::lines(review) {
                     let _ = writeln!(text, "{RED}Look at{RED:#} {line}");
                 }

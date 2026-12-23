@@ -19,7 +19,7 @@ pub use library::{function_of, is_taken};
 
 pub use project::{
     Files, Folder, MAX_FILES, MAX_PROJECT_BYTES, Problem, Project, ProjectError, ReadError,
-    read_file,
+    is_file_name, read_file,
 };
 
 pub use keela_target::PERMISSIONS;

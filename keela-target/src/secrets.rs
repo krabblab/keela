@@ -1,14 +1,16 @@
 //! Keeps the secrets of a person out of what they share.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::mem::take;
 
+use crate::protocol::Left;
 use crate::setup::{Block, Part, Value};
 
 /// Words that say how a header proves something, and are no secret themselves.
 const SCHEMES: [&str; 3] = ["Bearer ", "Basic ", "Token "];
 
 /// How keys of well-known services begin.
-const BEGINNINGS: [&str; 17] = [
+const BEGINNINGS: [&str; 18] = [
     "sk-",
     "sk_",
     "rk_",
@@ -26,14 +28,40 @@ const BEGINNINGS: [&str; 17] = [
     "AIza",
     "npm_",
     "hf_",
+    "eyJ",
 ];
 
-/// Names after which a value is rarely for everybody.
-const TELLING: [&str; 8] =
-    ["token", "secret", "password", "passwd", "api_key", "apikey", "api-key", "access_key"];
+/// Addresses that let everybody in who knows them.
+const OPEN_ADDRESSES: [&str; 2] = ["hooks.slack.com/services/", "discord.com/api/webhooks/"];
+
+/// How names end whose value is rarely for everybody, without `_` and `-`.
+const TELLING: [&str; 13] = [
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "passphrase",
+    "authorization",
+    "apikey",
+    "secretkey",
+    "accesskey",
+    "privatekey",
+    "authkey",
+    "signingkey",
+    "encryptionkey",
+];
+
+/// How code begins that reads a value from elsewhere.
+const LOOKUPS: [&str; 5] = ["process.env", "os.", "env.", "config.", "settings."];
+
+/// What stands in the place of a secret in an example.
+const EXAMPLES: [&str; 5] = ["your", "example", "placeholder", "changeme", "xxxx"];
 
 /// Shorter than any key, but longer than most words.
 const SHORTEST: usize = 12;
+
+/// No shorter value is worth a question.
+const SHORTEST_NAMED: usize = 8;
 
 /// From here on, a word of mixed letters and digits is most likely made by a machine.
 const LONG: usize = 32;
@@ -43,6 +71,8 @@ const LONG: usize = 32;
 pub struct Hidden {
     /// The value behind each name. It must never be shown.
     values: BTreeMap<String, String>,
+    /// Those values that would be a secret in another text, too, and not only a word.
+    private: BTreeSet<String>,
     /// Each name that somebody has to give a value for, also those that were there before.
     names: BTreeSet<String>,
 }
@@ -73,6 +103,10 @@ impl Hidden {
 
         let name = names.find(is_free).expect("there is always another number");
 
+        if value.len() >= SHORTEST_NAMED && is_private(wanted, value) {
+            self.private.insert(value.to_owned());
+        }
+
         self.values.insert(name.clone(), value.to_owned());
         self.names.insert(name.clone());
 
@@ -80,14 +114,17 @@ impl Hidden {
     }
 }
 
-/// Puts a name in the place of each value in an environment or in headers, whatever it is: nobody can
-/// tell for sure that one is no secret.
-pub fn hide(blocks: &mut [Block]) -> Hidden {
+/// Puts a name in the place of each value in an environment, in headers, or in a map that only
+/// `target` knows, whatever it is: nobody can tell for sure that one is no secret.
+pub fn hide(blocks: &mut [Block], target: &str) -> Hidden {
     let mut hidden = Hidden::default();
 
     // A name that is there already means something else than one that is made up.
     blocks.iter().for_each(|block| learn(block, &mut hidden.names));
-    blocks.iter_mut().for_each(|block| hide_in(block, &mut hidden));
+
+    for block in blocks {
+        hide_in(block, &constant(&block.name), target, &mut hidden);
+    }
 
     hidden
 }
@@ -111,41 +148,30 @@ fn learn(block: &Block, names: &mut BTreeSet<String>) {
     block.fields.iter().for_each(|field| look(&field.value, names));
 }
 
-fn hide_in(block: &mut Block, hidden: &mut Hidden) {
-    let around = constant(&block.name);
+/// `around` is the name of the block, or of the one that has it when it has none.
+fn hide_in(block: &mut Block, around: &str, target: &str, hidden: &mut Hidden) {
+    let is_option = block.kind == target;
 
     for field in &mut block.fields {
         let is_header = field.name == "headers";
 
         match &mut field.value {
-            Value::Map(entries) if is_header || field.name == "environment" => {
+            Value::Map(entries) if is_header || is_option || field.name == "environment" => {
                 for (key, value) in entries {
-                    let Value::Text(text) = value else { continue };
-
                     // Many servers have a header with the same name.
                     let wanted = constant(key);
                     let wanted = if is_header { format!("{around}_{wanted}") } else { wanted };
 
-                    let scheme =
-                        SCHEMES.iter().find(|scheme| is_header && text.starts_with(**scheme));
-
-                    let scheme = scheme.copied().unwrap_or_default();
-                    let name = hidden.name(&wanted, &around, &text[scheme.len()..]);
-
-                    let mut parts = vec![Part::Secret(name)];
-
-                    if !scheme.is_empty() {
-                        parts.insert(0, Part::Text(scheme.to_owned()));
-                    }
-
-                    *value = Value::Secret(parts);
+                    hide_value(value, is_header, |text| hidden.name(&wanted, around, text));
                 }
             }
+
+            Value::Block(part) => hide_in(part, around, target, hidden),
 
             Value::List(items) => {
                 for item in items {
                     if let Value::Block(inner) = item {
-                        hide_in(inner, hidden);
+                        hide_in(inner, &constant(&inner.name), target, hidden);
                     }
                 }
             }
@@ -155,8 +181,53 @@ fn hide_in(block: &mut Block, hidden: &mut Hidden) {
     }
 }
 
+fn hide_value(value: &mut Value, is_header: bool, mut name: impl FnMut(&str) -> String) {
+    let parts = match value {
+        Value::Text(text) => vec![Part::Text(take(text))],
+        Value::Secret(parts) => take(parts),
+        _ => return,
+    };
+
+    let mut hidden = Vec::with_capacity(parts.len() + 1);
+
+    for part in parts {
+        let Part::Text(text) = part else {
+            hidden.push(part);
+            continue;
+        };
+
+        let is_first = is_header && hidden.is_empty();
+        let scheme = SCHEMES.iter().find(|scheme| is_first && text.starts_with(**scheme));
+        let scheme = scheme.copied().unwrap_or_default();
+        let rest = &text[scheme.len()..];
+
+        // Between two secrets, a colon or a space says nothing. A whole value is always hidden.
+        let is_between = !hidden.is_empty() && !rest.contains(char::is_alphanumeric);
+
+        if is_between {
+            hidden.push(Part::Text(text));
+            continue;
+        }
+
+        if !scheme.is_empty() {
+            hidden.push(Part::Text(scheme.to_owned()));
+        }
+
+        if !rest.is_empty() || scheme.is_empty() {
+            hidden.push(Part::Secret(name(rest)));
+        }
+    }
+
+    *value = Value::Secret(hidden);
+}
+
 /// A name as the variables of an environment have it.
 fn constant(name: &str) -> String {
+    // It is shown to everybody.
+    if reason(name, &Hidden::default()).is_some() {
+        return "SECRET".to_owned();
+    }
+
     let plain: String = name
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_uppercase() } else { '_' })
@@ -169,33 +240,84 @@ fn constant(name: &str) -> String {
     }
 }
 
-/// Looks for secrets in everything else, so that a person can look at them before anybody gets them.
-pub fn suspects(blocks: &[Block], hidden: &Hidden) -> Vec<Suspect> {
-    let mut found = Vec::new();
+/// Takes what looks like a secret out of the lines about what is missing, since they are always shown.
+pub fn cover(left: &mut [Left], hidden: &Hidden) {
+    for Left { what, why } in left {
+        if reason(what, hidden).is_some() {
+            "something with a name that looks like a secret".clone_into(what);
+        }
 
-    for block in blocks {
-        suspect(block, &format!("the {} `{}`", block.kind, block.name), hidden, &mut found);
+        if reason(why, hidden).is_some() {
+            "the reason has a text that looks like a secret".clone_into(why);
+        }
     }
-
-    found.dedup();
-    found
 }
 
-fn suspect(block: &Block, around: &str, hidden: &Hidden, found: &mut Vec<Suspect>) {
-    fn look(value: &Value, place: &str, hidden: &Hidden, found: &mut Vec<Suspect>) {
-        let mut text = |text: &str| {
-            if let Some(why) = reason(text, hidden) {
-                found.push(Suspect { place: place.to_owned(), why });
-            }
+/// Whether a text looks like it has a secret in it.
+pub fn is_suspect(text: &str) -> bool {
+    reason(text, &Hidden::default()).is_some()
+}
+
+/// Looks for secrets in everything else, so that a person can look at them before anybody gets them.
+pub fn suspects(blocks: &[Block], hidden: &Hidden) -> Vec<Suspect> {
+    let mut search = Search { hidden, found: Vec::new() };
+
+    for block in blocks {
+        search.block(block, "");
+    }
+
+    let mut seen = HashSet::new();
+
+    // One block can be in many others.
+    search.found.retain(|suspect| seen.insert((suspect.place.clone(), suspect.why)));
+    search.found
+}
+
+struct Search<'h> {
+    hidden: &'h Hidden,
+    found: Vec<Suspect>,
+}
+
+impl Search<'_> {
+    /// `around` says where a block is that has no name.
+    fn block(&mut self, block: &Block, around: &str) {
+        let kind = &block.kind;
+
+        let place = if block.name.is_empty() {
+            format!("`{kind}` of {around}")
+        } else if let Some(why) = reason(&block.name, self.hidden) {
+            self.found.push(Suspect { place: format!("the name of one {kind}"), why });
+
+            format!("one {kind}")
+        } else {
+            format!("the {kind} `{}`", block.name)
         };
 
+        for field in &block.fields {
+            self.value(&field.value, &format!("`{}` of {place}", field.name));
+        }
+    }
+
+    fn text(&mut self, text: &str, place: &str) -> bool {
+        let why = reason(text, self.hidden);
+
+        if let Some(why) = why {
+            self.found.push(Suspect { place: place.to_owned(), why });
+        }
+
+        why.is_some()
+    }
+
+    fn value(&mut self, value: &Value, place: &str) {
         match value {
-            Value::Text(whole) => text(whole),
+            Value::Text(text) => {
+                self.text(text, place);
+            }
 
             Value::Secret(parts) => {
                 for part in parts {
-                    if let Part::Text(part) = part {
-                        text(part);
+                    if let Part::Text(text) = part {
+                        self.text(text, place);
                     }
                 }
             }
@@ -204,53 +326,39 @@ fn suspect(block: &Block, around: &str, hidden: &Hidden, found: &mut Vec<Suspect
                 // A key is often the word after its name, as in `--token abc`.
                 let words: Vec<_> = items.iter().filter_map(Value::as_text).collect();
 
-                let is_named = words.windows(2).any(|pair| {
-                    pair[0].starts_with('-') && is_telling(pair[0]) && is_value(pair[1])
-                });
-
-                if is_named {
-                    found.push(Suspect { place: place.to_owned(), why: NAMED });
+                if words.is_empty() || !self.text(&words.join(" "), place) {
+                    items.iter().for_each(|item| self.value(item, place));
                 }
-
-                items.iter().for_each(|item| look(item, place, hidden, found));
             }
 
             Value::Map(entries) => {
                 for (key, value) in entries {
-                    let named = value.as_text().filter(|value| is_telling(key) && is_value(value));
+                    let is_found = match value.as_text() {
+                        Some(text) if !text.contains(char::is_whitespace) => {
+                            self.text(&format!("{key}=\"{text}\""), place)
+                        }
 
-                    if named.is_some() {
-                        found.push(Suspect { place: place.to_owned(), why: NAMED });
-                    } else {
-                        look(value, place, hidden, found);
+                        _ => false,
+                    };
+
+                    if !is_found {
+                        self.text(key, place);
+                        self.value(value, place);
                     }
                 }
             }
 
-            Value::Block(block) if block.name.is_empty() => {
-                let inside = format!("`{}` in {}", block.kind, place);
-
-                suspect(block, &inside, hidden, found);
-            }
-
-            Value::Block(block) => {
-                suspect(block, &format!("the {} `{}`", block.kind, block.name), hidden, found);
-            }
+            Value::Block(block) => self.block(block, place),
 
             _ => {}
         }
-    }
-
-    for field in &block.fields {
-        look(&field.value, &format!("`{}` of {around}", field.name), hidden, found);
     }
 }
 
 const NAMED: &str = "a value follows a word such as `token`";
 
 fn reason(text: &str, hidden: &Hidden) -> Option<&'static str> {
-    // Short ones, such as `1` or `true`, are in many texts.
-    if hidden.values.values().any(|value| value.len() >= 8 && text.contains(value.as_str())) {
+    if hidden.private.iter().any(|value| text.contains(value.as_str())) {
         return Some("it has a value that is a secret somewhere else");
     }
 
@@ -258,9 +366,17 @@ fn reason(text: &str, hidden: &Hidden) -> Option<&'static str> {
         return Some("it has a private key");
     }
 
-    let breaks = |c: char| c.is_whitespace() || "\"'`,;()<>[]{}|".contains(c);
+    let is_open = |address: &&str| {
+        let mut found = text.split(*address).skip(1);
 
-    for word in text.split(breaks) {
+        found.any(|rest| rest.chars().take_while(|c| !ends_a_word(*c)).count() >= SHORTEST)
+    };
+
+    if OPEN_ADDRESSES.iter().any(is_open) {
+        return Some("an address in it lets everybody in who knows it");
+    }
+
+    for word in text.split(ends_a_word) {
         if has_password(word) {
             return Some("an address in it has a password");
         }
@@ -268,9 +384,7 @@ fn reason(text: &str, hidden: &Hidden) -> Option<&'static str> {
         let parts =
             || word.split(['=', ':', '/', '?', '&', '@']).map(|part| part.trim_matches('.'));
 
-        if parts().any(|part| {
-            part.len() >= SHORTEST && BEGINNINGS.iter().any(|begin| part.starts_with(begin))
-        }) {
+        if parts().any(begins_like_a_key) {
             return Some("a word in it begins like a key");
         }
 
@@ -279,42 +393,166 @@ fn reason(text: &str, hidden: &Hidden) -> Option<&'static str> {
         }
     }
 
-    let mut words = text.split(breaks).filter(|word| !word.is_empty()).peekable();
+    has_named_value(text).then_some(NAMED)
+}
 
-    while let Some(word) = words.next() {
-        let named = word.split_once(['=', ':']).is_some_and(|(name, value)| {
-            let value =
-                if value.is_empty() { words.peek().copied().unwrap_or_default() } else { value };
+fn ends_a_word(c: char) -> bool {
+    c.is_whitespace() || "\"'`,;()<>[]{}|\\".contains(c)
+}
 
-            is_telling(name) && is_value(value)
-        });
+/// Whether a value that is in an environment is worth finding in other texts. Most are only settings.
+fn is_private(name: &str, value: &str) -> bool {
+    if is_telling(name) {
+        return !is_example(value);
+    }
 
-        // An address has its values far behind the first colon.
-        let asked = word.split(['?', '&']).skip(1).filter_map(|pair| pair.split_once('='));
+    if value.contains("://") {
+        return is_suspect(value);
+    }
 
-        if named || asked.into_iter().any(|(name, value)| is_telling(name) && is_value(value)) {
-            return Some(NAMED);
+    value.contains(|c: char| c.is_ascii_digit() || c == ' ')
+}
+
+/// Whether a name has a value after it, in any of the ways that settings, commands, addresses, and
+/// headers have: `NAME=value`, `"name": "value"`, `--name value`, and `Bearer value`.
+fn has_named_value(text: &str) -> bool {
+    let is_part = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    let mut rest = text;
+    let mut before = None;
+
+    while let Some(start) = rest.find(is_part) {
+        before = rest[..start].chars().next_back().or(before);
+        rest = &rest[start..];
+
+        let end = rest.find(|c| !is_part(c)).unwrap_or(rest.len());
+        let (name, after) = rest.split_at(end);
+
+        if names_a_value(name, before, after) {
+            return true;
+        }
+
+        before = name.chars().next_back();
+        rest = after;
+    }
+
+    false
+}
+
+fn names_a_value(name: &str, before: Option<char>, after: &str) -> bool {
+    let is_flag = name.starts_with("--");
+    let is_scheme = SCHEMES.iter().any(|scheme| scheme.trim_end().eq_ignore_ascii_case(name));
+
+    if is_scheme && after.starts_with(' ') {
+        let value = value_in(after);
+
+        // In a sentence, words follow these, and not digits.
+        if value.contains(|c: char| c.is_ascii_digit()) && is_value(value, false) {
+            return true;
         }
     }
 
-    None
+    // `key` alone is a word like any other, but not in these places.
+    let is_asked = matches!(before, Some('?' | '&'));
+    let is_key = (is_flag && name == "--key") || (is_asked && name.eq_ignore_ascii_case("key"));
+
+    if !is_key && !is_telling(name) {
+        return false;
+    }
+
+    let unquoted = after.trim_start_matches(['"', '\'', '\\']);
+    let spaced = unquoted.trim_start_matches([' ', '\t']);
+
+    let (value, is_set) = match spaced.strip_prefix(['=', ':']) {
+        // `key := value` and `key => value` are two more ways.
+        Some(rest) => (rest.trim_start_matches(['=', '>']), spaced.starts_with('=')),
+        None if is_flag && spaced.len() < unquoted.len() => (spaced, true),
+        None => return false,
+    };
+
+    let is_quoted = value.trim_start().starts_with(['"', '\'', '\\']);
+    let is_close = is_set && (is_flag || !value.starts_with(' '));
+    let mut value = value_in(value);
+
+    // `Authorization: Bearer abc` has one more word before the value.
+    if SCHEMES.iter().any(|scheme| value.eq_ignore_ascii_case(scheme.trim_end()))
+        && let Some((_, behind)) = after.split_once(value)
+    {
+        value = value_in(behind);
+    }
+
+    let has_digit = value.contains(|c: char| c.is_ascii_digit());
+
+    is_value(value, is_quoted || is_close) && (!is_key || has_digit)
+}
+
+/// The first word of a text, without what is around it.
+fn value_in(text: &str) -> &str {
+    let text = text.trim_start_matches([' ', '\t', '"', '\'', '\\']);
+    let end = text.find(|c| ends_a_word(c) || c == '&').unwrap_or(text.len());
+
+    // A call gives a value and is none.
+    if text[end..].starts_with(['(', '[']) {
+        ""
+    } else {
+        text[..end].trim_end_matches(['.', '!', '?', ':'])
+    }
 }
 
 fn is_telling(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
+    let plain: String =
+        name.chars().filter(|c| !matches!(c, '_' | '-')).map(|c| c.to_ascii_lowercase()).collect();
 
-    TELLING.iter().any(|telling| name.ends_with(telling))
+    // Not `primary_key` or `cache_key`, which are no secrets.
+    let is_variable = name.ends_with("_KEY") && !name.contains("PUBLIC");
+
+    is_variable || TELLING.iter().any(|telling| plain.ends_with(telling))
 }
 
-/// Whether this could be the secret itself, and not where to find it.
-fn is_value(value: &str) -> bool {
-    value.len() >= 8
-        && !value.starts_with(['$', '%', '-', '*'])
-        && !value.chars().all(|c| c.is_ascii_alphabetic())
+/// Whether this could be the secret itself, and not where to find it. `is_exact` says that no
+/// sentence would have it there, so that also a word can be one.
+fn is_value(value: &str, is_exact: bool) -> bool {
+    let is_letters = value.chars().all(|c| c.is_ascii_alphabetic());
+
+    let is_lookup = value.starts_with(['$', '%', '-', '*', '/', '~', '.'])
+        || LOOKUPS.iter().any(|lookup| value.starts_with(lookup))
+        || value.split_once('.').is_some_and(|(object, field)| {
+            let is_word =
+                |word: &str| word.chars().all(|c| c.is_ascii_alphabetic() || "._".contains(c));
+
+            is_word(object) && is_word(field)
+        });
+
+    value.len() >= SHORTEST_NAMED
+        && !is_lookup
+        && !is_example(value)
+        && (!is_letters || is_exact || value.len() >= LONG / 2)
+}
+
+fn is_example(value: &str) -> bool {
+    let value = value.to_ascii_lowercase();
+
+    // `password` and `my-token` stand for one.
+    let is_name = is_telling(&value) && !value.contains(|c: char| c.is_ascii_digit());
+
+    is_name || EXAMPLES.iter().any(|example| value.contains(example))
+}
+
+fn begins_like_a_key(word: &str) -> bool {
+    let has_digit = word.contains(|c: char| c.is_ascii_digit());
+
+    word.len() >= SHORTEST
+        && has_digit
+        && BEGINNINGS.iter().any(|begin| {
+            // Settings and functions begin with these, too, but go on with another `_`.
+            word.strip_prefix(begin).is_some_and(|rest| {
+                !matches!(*begin, "npm_" | "hf_") || rest.chars().all(|c| c.is_ascii_alphanumeric())
+            })
+        })
 }
 
 fn is_random(word: &str) -> bool {
     let has = |fits: fn(&char) -> bool| word.chars().any(|c| fits(&c));
+
     let is_plain = |c: char| c.is_ascii_alphanumeric() || "-_+".contains(c);
 
     word.len() >= LONG
@@ -324,7 +562,7 @@ fn is_random(word: &str) -> bool {
         && word.chars().filter(char::is_ascii_digit).count() >= 3
 }
 
-/// Whether an address has a password in it, as in `https://name:word@example.com`.
+/// Whether an address has a password in it, as in `https://name:word@host`.
 fn has_password(word: &str) -> bool {
     let Some((_, rest)) = word.split_once("://") else {
         return false;
@@ -332,7 +570,7 @@ fn has_password(word: &str) -> bool {
 
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
 
-    host.rsplit_once('@')
-        .and_then(|(person, _)| person.split_once(':'))
-        .is_some_and(|(_, password)| !password.is_empty() && !password.starts_with('$'))
+    host.rsplit_once('@').and_then(|(person, _)| person.split_once(':')).is_some_and(
+        |(_, password)| !password.is_empty() && !password.starts_with('$') && !is_example(password),
+    )
 }

@@ -114,6 +114,23 @@ fn too_many_files_end_in_one_line() {
     assert_eq!(found.left[50].what, "50 more files");
 }
 
+#[test]
+fn a_folder_with_too_much_in_it_is_left_out() {
+    let folder = Folder::new("entries");
+
+    folder.write(".desk/a.md", b"text");
+    folder.write(".desk/big/a/b", b"text");
+
+    for number in 0..10_000 {
+        fs::create_dir(folder.0.join(format!("root/.desk/big/{number}"))).unwrap();
+    }
+
+    let found = folder.gather();
+
+    assert_eq!(paths(&found), [".desk/a.md"]);
+    assert_eq!(left(&found), [".desk/big: there are too many files"]);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_link_reaches_nothing_outside() {

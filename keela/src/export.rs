@@ -5,10 +5,15 @@ use std::fs::{self, File};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use keela_host::{Plugin, Targets, gather, home, printable, working_folder};
-use keela_syntax::{FormatError, Source, format};
-use keela_target::{Block, Description, Hidden, Left, Scope, Suspect, hide, source, suspects};
-use keela_types::{Project, checked, is_taken};
+use keela_host::{Plugin, PluginError, Targets, gather, home, printable, working_folder};
+use keela_syntax::{Code, FormatError, Source, format};
+
+use keela_target::{
+    Block, Description, Hidden, Left, Scope, Suspect, cover, hide, is_faithful, is_suspect, source,
+    suspects,
+};
+
+use keela_types::{Problem, Project, checked, is_file_name, is_taken};
 
 use crate::agree;
 use crate::report::{Exported, Report, count};
@@ -16,9 +21,17 @@ use crate::report::{Exported, Report, count};
 /// How many lines the source has about what is missing. The report has all of them.
 const MOST_NAMED: usize = 50;
 
+/// How many reasons an error has, when nothing at all can be exported.
+const MOST_REASONS: usize = 5;
+
 pub fn run(name: &str, is_home: bool, output: Option<PathBuf>, is_reviewed: bool) -> Report {
     let mut report = Report::new("export");
-    let output = output.unwrap_or_else(|| PathBuf::from(format!("{name}.keela")));
+
+    let output = output.unwrap_or_else(|| {
+        // A target can have a `-` in its name, and a file of Keela cannot.
+        PathBuf::from(format!("{}.keela", name.replace('-', "_")))
+    });
+
     let scope = if is_home { Scope::Home } else { Scope::Project };
 
     if let Err(why) = export(name, scope, &output, is_reviewed, &mut report) {
@@ -37,31 +50,56 @@ fn export(
 ) -> Result<(), String> {
     let shown = printable(&output.display().to_string());
 
+    // Nobody should answer questions first, and hear all this then.
     if output.extension().is_none_or(|ending| ending != "keela") {
         return Err(format!("{shown} is no name for a Keela file. End it with `.keela`"));
     }
 
-    // Nobody should answer questions first, and hear this then.
+    if !output.file_stem().and_then(|stem| stem.to_str()).is_some_and(is_file_name) {
+        return Err(format!(
+            "{shown} is no name for a Keela file. Begin it with a small letter, and use only letters, \
+             digits, and `_`"
+        ));
+    }
+
+    if let Some(folder) = output.parent().filter(|folder| !folder.as_os_str().is_empty())
+        && !folder.is_dir()
+    {
+        let folder = printable(&folder.display().to_string());
+
+        return Err(format!("the folder {folder} is not there. Create it, or choose another one"));
+    }
+
     if fs::symlink_metadata(output).is_ok() {
         return Err(taken(&shown));
     }
 
     let (target, plugin) = installed(name)?;
-    let (mut blocks, left) = read(&target, &plugin, scope)?;
 
-    let hidden = hide(&mut blocks);
+    let (mut blocks, mut left) = read(&target, &plugin, scope)?;
+
+    let hidden = hide(&mut blocks, &target.name);
+
+    cover(&mut left, &hidden);
+
     let review = suspects(&blocks, &hidden);
     let text = written(&target, &blocks, &left)?;
 
-    let exported = Exported {
+    let mut exported = Exported {
         file: output.display().to_string(),
         partial: !left.is_empty(),
         left,
         secrets: hidden.names().map(str::to_owned).collect(),
         review,
+        is_seen: false,
     };
 
-    let is_allowed = is_reviewed || exported.review.is_empty() || agree::review(&exported.review);
+    let is_allowed = is_reviewed || exported.review.is_empty() || {
+        let answer = agree::review(&exported.review);
+
+        exported.is_seen = answer.is_some();
+        answer.unwrap_or(false)
+    };
 
     if is_allowed {
         put(output, &text).map_err(|error| match error.kind() {
@@ -77,8 +115,9 @@ fn export(
     if is_allowed {
         Ok(())
     } else {
-        Err("nothing is written, because some text looks like a secret. Look at it, and move each \
-             secret into `environment` or `headers` of its server. If there is none, add `--reviewed`"
+        Err("nothing is written, because some text looks like a secret. Take each secret out of \
+             the setup that you have, or let its program read it from the environment. If there is \
+             none, add `--reviewed`"
             .to_owned())
     }
 }
@@ -134,20 +173,47 @@ fn read(
         return Err(nothing("has nothing in"));
     }
 
-    let export = plugin
-        .export(target, scope, found.files)
-        .map_err(|error| format!("the plugin for {title} cannot read the setup: {error}"))?;
+    let export = plugin.export(target, scope, found.files).map_err(|error| {
+        format!("the plugin for {title} cannot read the setup: {}", said(&error))
+    })?;
 
-    if export.blocks.is_empty() {
-        return Err(nothing("has nothing that a setup could say in"));
+    let mut left = [found.left, export.left].concat();
+
+    if !export.blocks.is_empty() {
+        return Ok((export.blocks, left));
     }
 
-    Ok((export.blocks, [found.left, export.left].concat()))
+    cover(&mut left, &Hidden::default());
+
+    let mut why = nothing("has nothing that a setup could say in");
+
+    for Left { what, why: reason } in left.iter().take(MOST_REASONS) {
+        why.push_str(&format!("\n{}: {}", printable(what), printable(reason)));
+    }
+
+    Err(why)
+}
+
+/// What went wrong with an answer, without the texts in it: they are from the files of a person.
+fn said(error: &PluginError) -> String {
+    match error {
+        PluginError::Unreadable(_) | PluginError::Wrong(_) => {
+            "its answer breaks a rule of the protocol. `keela target test` shows its author more"
+                .to_owned()
+        }
+
+        PluginError::Failed(why) | PluginError::Ended(why) if is_suspect(why) => {
+            "it says why, but with a text that looks like a secret".to_owned()
+        }
+
+        error => error.to_string(),
+    }
 }
 
 /// The whole file, which is certain to pass `keela check` where this target is installed.
 fn written(target: &Description, blocks: &[Block], left: &[Left]) -> Result<String, String> {
     let Description { name, title, version, .. } = target;
+
     let mut text = format!("// Exported from {title} by its plugin {version}.\n");
 
     if !left.is_empty() {
@@ -165,19 +231,19 @@ fn written(target: &Description, blocks: &[Block], left: &[Left]) -> Result<Stri
     text.push('\n');
     text.push_str(&source(blocks, name, |word| is_taken(word) || word == name));
 
-    let broken = |why: String| {
-        format!(
-            "the plugin for {title} gives a setup with a mistake, which its author can fix: {why}"
-        )
+    // The texts of a person can be in every message about their source, so nobody gets to see one.
+    let broken = |code: Option<Code>| {
+        let code = code.map(|code| format!(" ({})", code.text())).unwrap_or_default();
+
+        format!("the plugin for {title} gives a setup with a mistake{code}. Tell its author")
     };
 
-    let source = Source::new("setup.keela", text).map_err(|error| broken(error.to_string()))?;
+    let first = |problems: &[Problem]| broken(problems.first().map(|one| one.diagnostic.code));
+
+    let source = Source::new("setup.keela", text).map_err(|_| broken(None))?;
 
     let text = format(&source).map_err(|error| match error {
-        FormatError::Mistakes(found) => {
-            broken(found.first().map(|first| first.describe(&source)).unwrap_or_default())
-        }
-
+        FormatError::Mistakes(found) => broken(found.first().map(|first| first.code)),
         FormatError::TooLarge => format!("the setup of {title} is too large for one file"),
 
         FormatError::Changed => {
@@ -186,23 +252,25 @@ fn written(target: &Description, blocks: &[Block], left: &[Left]) -> Result<Stri
     })?;
 
     let files = HashMap::from([("setup".to_owned(), text.clone())]);
-    let project = Project::load(&files, "setup").map_err(|error| broken(error.to_string()))?;
+    let project = Project::load(&files, "setup").map_err(|_| broken(None))?;
     let project = project.for_targets(vec![target.clone()]);
-
-    let first = |problems: &[keela_types::Problem]| {
-        broken(problems.first().map(|problem| project.describe(problem)).unwrap_or_default())
-    };
-
     let checked = checked(&project).map_err(|problems| first(&problems))?;
 
     let setup = keela_compiler::setup(&checked)
-        .map_err(|error| error.to_string())?
+        .map_err(|_| broken(None))?
         .map_err(|problem| first(&[problem]))?;
 
-    match setup.verify(project.targets()) {
-        (mistakes, _) if mistakes.is_empty() => Ok(text),
-        (mistakes, _) => Err(first(&mistakes)),
+    let (mistakes, _) = setup.verify(project.targets());
+
+    if !mistakes.is_empty() {
+        return Err(first(&mistakes));
     }
+
+    if !is_faithful(blocks, &setup.blocks) {
+        return Err(broken(None));
+    }
+
+    Ok(text)
 }
 
 /// Writes a new file, or none.

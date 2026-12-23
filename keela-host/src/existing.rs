@@ -21,6 +21,9 @@ const MOST_TOGETHER: u64 = 8_000_000;
 /// How far folders can be inside of each other.
 const DEEPEST: usize = 16;
 
+/// How many files and folders are looked at, also those that are left out.
+const MOST_ENTRIES: usize = 10_000;
+
 /// How many files are named that are left out. After that, one line stands for the rest.
 const MOST_LEFT: usize = 50;
 
@@ -31,6 +34,7 @@ pub struct Gathered {
     /// What is there and was not read.
     pub left: Vec<Left>,
     bytes: u64,
+    entries: usize,
     /// How many more there are that nobody named.
     more: usize,
 }
@@ -145,14 +149,26 @@ impl Gathered {
             return self.leave(path, "it is too deep inside of other folders");
         };
 
+        // One more than fits shows that there are too many.
+        let room = MOST_ENTRIES.saturating_sub(self.entries);
+
         let names = folder.read_dir(path).and_then(|entries| {
-            entries.map(|entry| Ok(entry?.file_name())).collect::<io::Result<Vec<_>>>()
+            entries
+                .take(room + 1)
+                .map(|entry| Ok(entry?.file_name()))
+                .collect::<io::Result<Vec<_>>>()
         });
 
         let mut names = match names {
             Ok(names) => names,
             Err(error) => return self.leave(path, &error.to_string()),
         };
+
+        self.entries += names.len();
+
+        if names.len() > room {
+            return self.leave(path, "there are too many files");
+        }
 
         names.sort_unstable();
 

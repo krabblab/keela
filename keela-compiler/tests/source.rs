@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use keela_syntax::{Source, format};
-use keela_target::{Block, Description, samples, source};
+use keela_target::{Block, Description, is_faithful, samples, source};
 use keela_types::{Project, checked, is_taken};
 use serde_json::{Value, from_value, json};
 
@@ -36,24 +36,10 @@ fn read_back(blocks: &[Block]) -> (String, Vec<Block>) {
     (text, setup.blocks)
 }
 
-/// The source says itself where everything goes.
-fn without_targets(blocks: &[Block]) -> Vec<Block> {
-    let mut blocks = blocks.to_vec();
-
-    for block in &mut blocks {
-        block.fields.retain(|field| field.name != "targets");
-    }
-
-    blocks
-}
-
 fn assert_same(blocks: &[Block]) {
     let (text, found) = read_back(blocks);
-    let (blocks, found) = (without_targets(blocks), without_targets(&found));
 
-    let same = blocks.iter().all(|block| found.iter().any(|other| block.is_same(other)));
-
-    assert!(same && found.len() == blocks.len(), "{blocks:#?}\n{text}");
+    assert!(is_faithful(blocks, &found) && found.len() == blocks.len(), "{blocks:#?}\n{text}");
 }
 
 fn blocks(blocks: Value) -> Vec<Block> {
@@ -155,7 +141,7 @@ pub const tidy_agent = agent "tidy" {
 #[test]
 fn secrets_and_amounts_come_back() {
     assert_same(&blocks(json!([{ "kind": "agent", "name": "a", "fields": [
-        { "name": "budget", "value": { "usd": "2.5" } },
+        { "name": "budget", "value": { "usd": "2.50" } },
         { "name": "timeout", "value": { "duration": "0.5" } },
         { "name": "mcp", "value": { "list": [{ "block": { "kind": "mcp", "name": "m", "fields": [
             { "name": "run", "value": { "list": [{ "text": "m" }] } },
@@ -166,4 +152,33 @@ fn secrets_and_amounts_come_back() {
             ] } }
         ] } }] } }
     ] }])));
+}
+
+#[test]
+fn a_block_that_another_one_has_is_still_offered() {
+    let helper = json!({ "kind": "agent", "name": "helper", "fields": [
+        { "name": "instructions", "value": { "text": "Help." } }] });
+
+    let lead = json!({ "kind": "agent", "name": "lead", "fields": [
+        { "name": "agents", "value": { "list": [{ "block": helper }] } }] });
+
+    let both = blocks(json!([lead, helper]));
+
+    assert_same(&both);
+
+    assert!(read_back(&both).0.contains("pub agent helper {\n  targets = [desk]"));
+}
+
+#[test]
+fn a_word_that_is_more_than_a_word_is_noticed() {
+    let with = |tool: &str| {
+        blocks(json!([{ "kind": "agent", "name": "a", "fields": [
+            { "name": "tools", "value": { "list": [{ "text": tool }] } }] }]))
+    };
+
+    let before = with("read // more\n, run");
+    let (_, after) = read_back(&before);
+
+    assert!(!is_faithful(&before, &after));
+    assert!(is_faithful(&with("read"), &with("read")));
 }
