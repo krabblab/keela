@@ -5,7 +5,27 @@ this agent keeps its files. It can be written in any language. Keela itself know
 
 A plugin runs with the rights of the user who installs it. Keela checks what it proposes, but does not lock it in.
 
-Today a plugin can be written and tried. Installing one, and `keela plan` and `keela apply`, come next.
+Today a plugin can be installed, tried, and used to check a setup. `keela plan` and `keela apply` come next.
+
+## Install A Plugin
+
+```bash
+keela target add ./keela-paper
+```
+
+Keela shows the checksum of the file and asks whether you trust it. Before you agree, nothing of it runs. Then Keela keeps
+a copy, asks it to describe itself, and knows its target, so a setup can name it in `targets`.
+
+- **It is one file** that can run by itself: an executable, or on Linux and macOS a script whose first line says what runs it.
+- **Get the checksum from its author** and add `--sha256 HEX`, so that nothing else is installed by mistake.
+- **It stays the same.** Keela compares the copy with its checksum each time before it runs, and refuses one that was changed. Another
+  version is only there once you install it.
+- **A setup never installs one.** When it names a target without a plugin, `keela check` says so, and how to add it.
+- **To remove it**, use `keela target remove NAME`. What it wrote for a setup stays.
+
+The plugins are in `$XDG_DATA_HOME/keela/targets` or `~/.local/share/keela/targets` on Linux,
+`~/Library/Application Support/keela/targets` on macOS, and `%LOCALAPPDATA%\keela\targets` on Windows. Only you can open the
+folder, and Keela uses nothing in it when others could write there.
 
 ## How It Is Asked
 

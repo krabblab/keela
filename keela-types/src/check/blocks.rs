@@ -432,7 +432,11 @@ impl<'p> Checker<'p> {
         let noun = words.noun();
 
         let help = self.suggest(name, known.iter().copied()).unwrap_or_else(|| {
-            if known.is_empty() {
+            if words == Words::Target {
+                "Each target needs its plugin, which `keela target add PROGRAM` installs. \
+                 `keela target list` shows what is there"
+                    .to_owned()
+            } else if known.is_empty() {
                 format!("There is no {noun} here yet")
             } else {
                 format!("There is {}", all(known.into_iter()))

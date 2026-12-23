@@ -62,11 +62,16 @@ Examples:
 Examples:
   keela check                  Check main.keela and the files it uses
   keela check team/main.keela  Check another program
+  keela check --target krabb   Check a setup as if it were for this target
   keela check --json           Give the mistakes to another tool")]
     Check {
         /// The file that begins the program.
         #[arg(default_value = "main.keela")]
         file: PathBuf,
+
+        /// Compare everything with this target, whatever `targets` says.
+        #[arg(long, value_name = "NAME")]
+        target: Option<String>,
     },
 
     /// Say what can stand in an agent and everything around it.
@@ -136,6 +141,39 @@ Examples:
 
 #[derive(Subcommand)]
 enum TargetCommand {
+    /// Install a plugin, or another version of it.
+    ///
+    /// A plugin runs with your rights, and Keela does not lock it in, so install only one that you
+    /// trust. Keela keeps a copy, and refuses it once that is not the same any more.
+    #[command(after_help = "\
+Examples:
+  keela target add ./keela-krabb                Show what it is, and ask
+  keela target add ./keela-krabb --sha256 HEX   Take only the file with this checksum
+  keela target add ./keela-krabb --allow        Agree without a question, as in a script")]
+    Add {
+        /// One file that can run by itself.
+        #[arg(value_name = "PROGRAM")]
+        program: PathBuf,
+
+        /// The checksum that its author gives for it.
+        #[arg(long, value_name = "HEX", value_parser = target::checksum)]
+        sha256: Option<String>,
+
+        /// Trust the program without being asked.
+        #[arg(long)]
+        allow: bool,
+    },
+
+    /// Show the plugins that are installed.
+    List,
+
+    /// Remove a plugin. What it wrote for a setup stays.
+    Remove {
+        /// The name of its target, as in `targets`.
+        #[arg(value_name = "NAME")]
+        name: String,
+    },
+
     /// Try a plugin, and say which requirements it meets.
     ///
     /// It runs the plugin with your rights, in an empty folder that it takes for its home. So try only
@@ -161,14 +199,20 @@ fn main() -> ExitCode {
     let report = match cli.command {
         Command::Build { file, output, system } => build::run(&file, output, system.as_deref()),
 
-        Command::Check { file } => check::run(&file),
+        Command::Check { file, target } => check::run(&file, target.as_deref()),
         Command::Explain { name } => explain::run(name.as_deref()),
         Command::Fmt { paths, check } => fmt::run(&paths, check),
         Command::Run { file, memory, allow } => run::run(&file, memory as usize * 1_000_000, allow),
 
-        Command::Target { command: TargetCommand::Test { program, arguments } } => {
-            target::test(program, arguments)
-        }
+        Command::Target { command } => match command {
+            TargetCommand::Add { program, sha256, allow } => {
+                target::add(&program, sha256.as_deref(), allow)
+            }
+
+            TargetCommand::List => target::list(),
+            TargetCommand::Remove { name } => target::remove(&name),
+            TargetCommand::Test { program, arguments } => target::test(program, arguments),
+        },
 
         Command::Version => Report::version(),
     };

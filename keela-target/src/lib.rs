@@ -24,4 +24,4 @@ pub use protocol::{
 pub use sample::{differences, samples};
 pub use serve::{Target, serve};
 pub use setup::{Block, Field, Part, Place, Value};
-pub use verify::{Finding, Omission, PERMISSIONS, Verified, targets_of, verify};
+pub use verify::{Finding, Omission, PERMISSIONS, Verified, targets_of, verify, verify_for};

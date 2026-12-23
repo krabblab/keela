@@ -56,10 +56,11 @@ pub fn verify(blocks: &[Block], targets: &[Description]) -> Verified {
     verifier.found
 }
 
-/// Compares every block with one target, whether it names it or not, and stops at this many mistakes.
-pub(crate) fn verify_all_for(blocks: &[Block], target: &Description, most: usize) -> Vec<Finding> {
-    let mut verifier =
-        Verifier { targets: std::slice::from_ref(target), most: Some(most), ..Verifier::default() };
+/// Compares every block with one target, whether it names it or not. It can stop at some number of
+/// mistakes.
+pub fn verify_for(blocks: &[Block], target: &Description, most: Option<usize>) -> Verified {
+    let targets = std::slice::from_ref(target);
+    let mut verifier = Verifier { targets, most, ..Verifier::default() };
 
     for block in blocks {
         if verifier.has_enough() {
@@ -70,7 +71,7 @@ pub(crate) fn verify_all_for(blocks: &[Block], target: &Description, most: usize
         verifier.compare(block, target);
     }
 
-    verifier.found.mistakes
+    verifier.found
 }
 
 /// The targets that a block names. What is inside of it goes to the same ones.

@@ -109,7 +109,36 @@ fn is_yes(name: &str, lines: &[String], warning: Option<&str>) -> io::Result<boo
         writeln!(out, "{warning}")?;
     }
 
-    write!(out, "Allow this? [y/N] ")?;
+    is_agreed(&mut out, "Allow this?")
+}
+
+/// Makes sure that the user trusts a program that nothing holds back.
+pub fn trust(file: &Path, sha256: &str) -> Result<(), String> {
+    let name = printable(&file.display().to_string());
+
+    if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
+        return Err(format!(
+            "{name} would run with your rights. Nobody is here to agree, so add `--allow` if you trust it"
+        ));
+    }
+
+    let mut out = anstream::stderr();
+
+    let asked = writeln!(out, "{name} is a program that can do everything that you can.")
+        .and_then(|()| writeln!(out, "Keela runs it for setups, and does not lock it in."))
+        .and_then(|()| writeln!(out, "  sha256 {sha256}"))
+        .and_then(|()| is_agreed(&mut out, "Trust and install it?"));
+
+    match asked {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(format!("{name} is not installed, because you did not agree")),
+        Err(error) => Err(format!("cannot ask about {name}: {error}")),
+    }
+}
+
+/// Asks one question. Everything but a clear yes is a no.
+fn is_agreed(out: &mut impl Write, question: &str) -> io::Result<bool> {
+    write!(out, "{question} [y/N] ")?;
     out.flush()?;
 
     let mut answer = String::new();

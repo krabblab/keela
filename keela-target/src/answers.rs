@@ -6,7 +6,7 @@ use crate::describe::{Description, OptionType};
 use crate::names::{Together, is_hidden, is_inside, is_name, is_variable};
 use crate::protocol::{Export, Format, Location, Output, Scope};
 use crate::setup::{Block, Part, Value};
-use crate::verify::{PERMISSIONS, verify_all_for};
+use crate::verify::{PERMISSIONS, verify_for};
 
 /// The fields of each kind of block. The checker gives them their types.
 pub const FIELDS: [(&str, &[&str]); 5] = [
@@ -260,7 +260,7 @@ impl Description {
 
         // What follows expects blocks that are at least well formed.
         if found.is_empty() {
-            let mistakes = verify_all_for(&export.blocks, self, MOST_TOLD);
+            let mistakes = verify_for(&export.blocks, self, Some(MOST_TOLD)).mistakes;
 
             found.extend(mistakes.into_iter().map(|mistake| mistake.message));
         }

@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anstyle::{AnsiColor, Style};
-use keela_host::{Requirement, printable};
+use keela_host::{Installed, Requirement, printable};
 use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
-use keela_target::PROTOCOL;
+use keela_target::{Description, Omission, PROTOCOL};
 use serde::Serialize;
 
 use crate::explain::Explained;
@@ -38,6 +38,10 @@ pub struct Report {
     pub explained: Option<Explained>,
     /// What a plugin has to do, and whether it does.
     pub requirements: Vec<Requirement>,
+    /// What a target has nothing for, and may leave out.
+    pub omitted: Vec<Omission>,
+    /// The plugins that are installed, or were just now.
+    pub targets: Option<Vec<Installed>>,
     /// The files that were changed, or would be.
     pub changed: Vec<PathBuf>,
     pub unformatted: bool,
@@ -96,6 +100,10 @@ struct Json<'a> {
     explained: Option<&'a Explained>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     requirements: Vec<JsonRequirement<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    omitted: Vec<JsonOmission<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    targets: Option<Vec<JsonTarget<'a>>>,
 }
 
 #[derive(Serialize)]
@@ -115,6 +123,21 @@ struct JsonRequirement<'a> {
     met: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     failure: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct JsonOmission<'a> {
+    target: &'a str,
+    what: &'a str,
+}
+
+#[derive(Serialize)]
+struct JsonTarget<'a> {
+    name: &'a str,
+    title: &'a str,
+    version: &'a str,
+    sha256: &'a str,
+    from: &'a str,
 }
 
 #[derive(Serialize)]
@@ -152,6 +175,8 @@ impl Report {
             built: None,
             explained: None,
             requirements: Vec::new(),
+            omitted: Vec::new(),
+            targets: None,
             changed: Vec::new(),
             unformatted: false,
             is_cut: false,
@@ -221,6 +246,18 @@ impl Report {
 
         if !self.requirements.is_empty() {
             text.push('\n');
+        }
+
+        for Omission { target, what, .. } in &self.omitted {
+            let _ = writeln!(text, "`{target}` leaves out {}.", printable(what));
+        }
+
+        for Installed { description, sha256, from, .. } in self.targets.iter().flatten() {
+            let Description { name, title, version, .. } = description;
+
+            let _ = writeln!(text, "{BOLD}{name}{BOLD:#}  {title} {version}");
+            let _ = writeln!(text, "  {DIM}sha256 {sha256}{DIM:#}");
+            let _ = writeln!(text, "  {DIM}from {}{DIM:#}", printable(from));
         }
 
         for file in &self.changed {
@@ -294,6 +331,19 @@ impl Report {
 
         let requirements = requirements.collect();
 
+        let omitted =
+            self.omitted.iter().map(|left| JsonOmission { target: &left.target, what: &left.what });
+
+        let targets = self.targets.as_ref().map(|targets| {
+            targets.iter().map(|installed| JsonTarget {
+                name: &installed.description.name,
+                title: &installed.description.title,
+                version: &installed.description.version,
+                sha256: &installed.sha256,
+                from: &installed.from,
+            })
+        });
+
         // Each of them changes on its own.
         let is_version = self.command == "version";
 
@@ -311,6 +361,8 @@ impl Report {
             built: self.built.as_ref(),
             explained: self.explained.as_ref(),
             requirements,
+            omitted: omitted.collect(),
+            targets: targets.map(Iterator::collect),
         };
 
         serde_json::to_string(&json).expect("a report has only text and numbers")

@@ -12,7 +12,7 @@ anywhere, and scripts the work agents do. Its programs can be checked, formatted
 | `keela-syntax/` | Source files, tokens, the syntax tree, error codes, and the formatter |
 | `keela-types/` | The files of a project, type checking, and the fields of agents and what belongs to them |
 | `keela-compiler/` | Compilation to WebAssembly and from there to native code, and working out constants |
-| `keela-host/` | The runtime with its values and their memory, the cache, and the one place that enforces permissions, and runs target plugins |
+| `keela-host/` | The runtime with its values and their memory, the cache, and the one place that enforces permissions, and installs and runs target plugins |
 | `keela-target/` | The protocol for target plugins, what a target can take, and what is wrong with a setup, without vendor names |
 | `keela-fuzz/` | The search for source that breaks Keela, outside of the workspace |
 | `keela-scripts/` | Checks that the Makefile and CI run, and what packs a release |

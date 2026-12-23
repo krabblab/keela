@@ -12,6 +12,10 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela build --output FILE` | Chooses where the executable goes, instead of this folder and the name of the program |
 | `keela build --system NAME` | Builds for another system |
 | `keela explain [NAME]` | Shows what can stand in an agent and everything around it, such as `agent` or `agent.tools`, with what each field takes. Editors get the same with `--json` |
+| `keela check --target NAME` | Compares the whole setup with one target, whatever its `targets` say. The target needs its plugin, and nothing is applied |
+| `keela target add PROGRAM` | Installs a [target plugin](plugins.md#install-a-plugin), once you agree to trust it. `--sha256 HEX` takes only the file with this checksum, and `--allow` agrees without a question |
+| `keela target list` | Shows the installed plugins with their checksums |
+| `keela target remove NAME` | Removes a plugin. What it wrote for a setup stays |
 | `keela target test PROGRAM [ARGUMENT]...` | Tries a [target plugin](plugins.md), and says which requirements it meets |
 | `keela fmt [PATH]...` | Lays out files in the one style of Keela, in place. Looks through this folder unless it is given files or other folders |
 | `keela fmt --check` | Changes nothing, and lists the files that are not formatted |
@@ -78,9 +82,9 @@ Every command uses the same ones:
 | Code | Means |
 | --- | --- |
 | 0 | All is well |
-| 1 | The source has mistakes, `fmt --check` found a file that is not formatted, or a program ended with a failure |
+| 1 | The source has mistakes, a plugin misses a requirement of `target test`, `fmt --check` found a file that is not formatted, or a program ended with a failure |
 | 2 | The command was called in a wrong way |
-| 3 | A file could not be read or written, nobody agreed to what a program asks for, its output had no place, or the runtime for `keela build` is not there, so the work is not complete |
+| 3 | A file could not be read or written, nobody agreed to what a program asks for or to trust a plugin, a plugin is missing or not what was installed, its output had no place, or the runtime for `keela build` is not there, so the work is not complete |
 
 ## Output
 
@@ -130,6 +134,8 @@ command that was called in a wrong way prints plain text, to standard error.
 | `built` | Only for `build`, once it worked: the `file`, its `system`, its size in `bytes`, and what it `allows`, in words for people |
 | `keela`, `language`, `protocol` | Only for `version`: the version of Keela, and the numbers of the language and of the [protocol for plugins](plugins.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
+| `omitted` | Only for `check`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
+| `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, and the file it came `from` |
 | `requirements` | Only for `target test`: each one with its `name`, whether it is `met`, and the `failure` |
 
 With `keela run`, this line comes last, after what the program printed.
