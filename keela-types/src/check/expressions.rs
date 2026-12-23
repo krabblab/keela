@@ -75,6 +75,14 @@ impl Checker<'_> {
 
     /// Checks any expression, and gives `Nothing` for a call that returns nothing.
     pub(super) fn raw(&mut self, expression: &Expression, expected: Option<&Type>) -> Type {
+        let of = self.look(expression, expected);
+
+        self.types.insert(std::ptr::from_ref(expression), of.clone());
+
+        of
+    }
+
+    fn look(&mut self, expression: &Expression, expected: Option<&Type>) -> Type {
         let span = expression.span;
 
         match &expression.kind {
@@ -178,7 +186,11 @@ impl Checker<'_> {
         }
 
         match self.meaning(name) {
-            Some(Meaning::Item(id)) => self.item(id),
+            Some(Meaning::Item(id)) => {
+                self.outside_uses.mention(id, span);
+                self.item(id)
+            }
+
             Some(Meaning::Unknown) => Type::Invalid,
 
             Some(Meaning::File(_)) => {
@@ -226,6 +238,8 @@ impl Checker<'_> {
 
     pub(super) fn number(&mut self, digits: &str, span: Span) -> Type {
         if digits.contains('.') {
+            self.fraction(digits, span);
+
             return Type::Decimal;
         }
 
@@ -240,6 +254,24 @@ impl Checker<'_> {
                 span,
                 format!("an Int goes from {} to {}", i64::MIN, i64::MAX),
                 "Write a smaller number, or a Decimal with a dot",
+            );
+        }
+    }
+
+    pub(super) fn fraction(&mut self, digits: &str, span: Span) {
+        const MOST: usize = 28;
+
+        let written = digits.trim_start_matches(['-', '0', '.']);
+
+        // Zeros after the dot take a place, although they stand before the first other digit.
+        let after_dot = digits.split_once('.').map_or(0, |(_, part)| part.len());
+
+        if written.bytes().filter(u8::is_ascii_digit).count().max(after_dot) > MOST {
+            self.report(
+                Code::NumberRange,
+                span,
+                format!("a Decimal has at most {MOST} digits"),
+                "Write fewer of them",
             );
         }
     }

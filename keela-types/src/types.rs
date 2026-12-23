@@ -5,13 +5,13 @@ use std::rc::Rc;
 
 /// Where a record or an enum is declared: the file, and its place in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct Id {
+pub struct Id {
     pub file: usize,
     pub item: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Type {
+pub enum Type {
     /// Something with an error that was reported. It fits everywhere, so one mistake is told once.
     Invalid,
     /// Not known yet, such as the items of `[]`. What is around it decides.
@@ -44,15 +44,16 @@ pub(crate) enum Type {
 
 /// What a block with a name describes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
+pub enum Kind {
     Agent,
     Skill,
     Hook,
     Mcp,
 }
 
+/// What a function takes and gives.
 #[derive(Debug, PartialEq)]
-pub(crate) struct Signature {
+pub struct Signature {
     pub parameters: Vec<Type>,
     /// How many of them have no default.
     pub needed: usize,

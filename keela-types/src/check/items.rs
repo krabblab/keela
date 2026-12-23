@@ -391,6 +391,14 @@ impl<'p> Checker<'p> {
 
     /// What a type in the source stands for.
     pub(super) fn type_of(&mut self, written: &tree::Type) -> Type {
+        let of = self.meant(written);
+
+        self.written.insert(std::ptr::from_ref(written), of.clone());
+
+        of
+    }
+
+    fn meant(&mut self, written: &tree::Type) -> Type {
         let name = written.name.text.as_str();
         let count = written.arguments.len();
 
@@ -575,6 +583,7 @@ impl<'p> Checker<'p> {
 
         match &self.tree().items[item].kind {
             ItemKind::Const(binding) => {
+                self.constants.push(id);
                 self.frame = Frame::constant();
 
                 let mut of = self.binding(binding);
@@ -600,6 +609,10 @@ impl<'p> Checker<'p> {
             ItemKind::Function(function) => self.function(function, id),
 
             ItemKind::Block(block) => {
+                if block.label.is_some() {
+                    self.constants.push(id);
+                }
+
                 if let Some(Label::Text(text)) = &block.label {
                     self.frame = Frame::constant();
                     self.check(text, &Type::Text);

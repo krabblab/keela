@@ -126,6 +126,11 @@ pub(super) fn all_names(expression: &Expression, found: &mut dyn FnMut(&str, usi
     names(expression, &mut Look { found, blocks: true });
 }
 
+/// Finds every name that some statements read, also in the blocks inside of them.
+pub fn names_in(body: &Body, found: &mut dyn FnMut(&str)) {
+    in_body(body, &mut Look { found: &mut |name, _| found(name), blocks: true });
+}
+
 /// Finds every name in some fields, also in the blocks inside of them.
 pub(super) fn all_names_of(fields: &[Field], found: &mut dyn FnMut(&str, usize)) {
     in_fields(fields, &mut Look { found, blocks: true });

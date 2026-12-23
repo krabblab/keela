@@ -296,6 +296,8 @@ impl Checker<'_> {
         match (name, expected) {
             ("print", _) => {
                 self.shown(argument);
+                self.outside_uses.reach("print", span);
+
                 Type::Nothing
             }
 

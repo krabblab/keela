@@ -168,6 +168,7 @@ const v = list.filter(x => 1)
 12:11: `map` takes 1 value, and this gives 0. Write it as in `.map(item => ...)`
 13:15: `join` puts strings together, and this list holds Int. Turn the items into strings first, as in `.map(item => "{item}")`
 14:15: two values cannot be compared as a function. Look for something in them, with `.any(...)`
+15:27: `print` reaches outside, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
 15:36: this can end here without returning a value. Add a `return`, or use a `for` loop when there is none
 17:10: this returns a String, and an earlier line Int. Return the same type everywhere
 19:11: `print` takes 1 value, and this gives 2. Give it exactly one
@@ -510,3 +511,25 @@ fn h(r: Result<Int>, s: Result<Int>, t: Result<Int>) {
 6:13: there is no `nope` here. Give it a value with `const nope = ...`, or bring it with `use`
 7:13: there is no `nope` here. Give it a value with `const nope = ...`, or bring it with `use`
 8:21: this gets 1 value, and names 2. Write `item => ...`
+---
+const first = shown("a")
+const second = ["a"].map(shown)
+fn shown(text: String) -> String {
+  return deeper(text)
+}
+fn deeper(text: String) -> String {
+  print(text)
+  return again(text)
+}
+fn again(text: String) -> String { return if text == "" { shown(text) } else { text } }
+fn fine(text: String = shown("b")) -> String { return shown(text) }
+record Page { text: String = asked() }
+fn asked() -> String { return ask reviewer "Is this fine?" else "" }
+agent reviewer { description = "Reviews" }
+agent "{shown("c")}" { description = "Reviews" }
+=>
+1:15: `shown` uses `print`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
+2:26: `shown` uses `print`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
+11:24: `shown` uses `print`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
+12:30: `asked` uses `ask`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
+15:9: `shown` uses `print`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls

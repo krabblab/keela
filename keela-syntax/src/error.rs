@@ -116,6 +116,16 @@ codes! {
     // Blocks.
     BlockName => "K601",
     BlockKind => "K602",
+
+    // Working out values, before a program runs and while it does.
+    Outside => "K701",
+    Calculation => "K702",
+    Endless => "K703",
+    Memory => "K704",
+    /// A program that ends itself.
+    Failure => "K705",
+    /// A program that has no beginning.
+    Start => "K706",
 }
 
 impl Code {

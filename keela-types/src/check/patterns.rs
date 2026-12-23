@@ -158,7 +158,12 @@ impl Checker<'_> {
                     plain_number(digits)
                 }
 
-                (Type::Decimal, true) | (Type::Invalid | Type::Never, _) => plain_number(digits),
+                (Type::Decimal, true) => {
+                    self.fraction(digits, pattern.span);
+                    plain_number(digits)
+                }
+
+                (Type::Invalid | Type::Never, _) => plain_number(digits),
                 (other, true) => return self.never_fits(pattern, "a Decimal", other),
                 (other, false) => return self.never_fits(pattern, "an Int", other),
             },

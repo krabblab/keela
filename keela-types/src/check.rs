@@ -12,20 +12,25 @@ mod items;
 mod mentions;
 mod messages;
 mod operators;
+mod outside;
 mod patterns;
 mod records;
 
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use keela_syntax::tree::{File, ItemKind, Name};
+use keela_syntax::tree::{self, Expression, File, ItemKind, Name};
 use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Span};
 
+use crate::checked::Checked;
 use crate::graph;
 use crate::project::{Problem, Project};
 use crate::types::{Id, Kind, Signature, Type};
 
+pub use mentions::names_in;
+
 use bodies::{Frame, Local};
+use outside::{Outside, Part};
 
 /// How many types can be inside of each other. A long row of constants could otherwise build one
 /// that no later step can walk.
@@ -38,8 +43,17 @@ const MAX_PARAMETERS: usize = 50;
 ///
 /// Types are checked once every file can be read, because the errors of half a file mislead.
 pub fn check(project: &Project) -> Vec<Problem> {
+    checked(project).err().unwrap_or_default()
+}
+
+/// Checks a project, and gives what is known about it when it has no mistake.
+///
+/// # Errors
+///
+/// Gives every mistake, like [`check`].
+pub fn checked(project: &Project) -> Result<Checked<'_>, Vec<Problem>> {
     if !project.problems.is_empty() {
-        return project.problems.clone();
+        return Err(project.problems.clone());
     }
 
     let mut checker = Checker {
@@ -54,23 +68,42 @@ pub fn check(project: &Project) -> Vec<Problem> {
         outside: 0,
         clock: 0,
         rewritten: Vec::new(),
+        types: HashMap::new(),
+        written: HashMap::new(),
+        constants: Vec::new(),
+        outside_uses: Outside::default(),
     };
 
     for &file in &project.order {
         checker.file = file;
+        checker.outside_uses.open(file);
         checker.declare();
         checker.check_items();
     }
 
+    checker.report_outside();
+
     let mut problems = checker.problems;
 
+    if problems.is_empty() {
+        return Ok(Checked {
+            project,
+            names: checker.names,
+            known: checker.known,
+            types: checker.types,
+            written: checker.written,
+            constants: checker.constants,
+        });
+    }
+
     problems.sort_by_key(|problem| (problem.file, problem.diagnostic.span.start));
-    problems
+
+    Err(problems)
 }
 
 /// What a name at the top of a file stands for.
 #[derive(Debug, Clone, Copy)]
-enum Meaning {
+pub enum Meaning {
     Item(Id),
     /// A file, after `use team.reviewer`.
     File(usize),
@@ -80,7 +113,7 @@ enum Meaning {
 
 /// What is known about a declaration.
 #[derive(Debug, Clone)]
-enum Known {
+pub(crate) enum Known {
     /// A constant or a named block, by the type of its value.
     Value(Type),
     Function(Rc<Signature>),
@@ -89,9 +122,9 @@ enum Known {
 }
 
 #[derive(Debug)]
-struct Record {
-    fields: Vec<Field>,
-    by_name: HashMap<String, usize>,
+pub(crate) struct Record {
+    pub fields: Vec<Field>,
+    pub by_name: HashMap<String, usize>,
     /// How many of them have no default.
     needed: usize,
     /// Whether two of them can be compared.
@@ -101,16 +134,16 @@ struct Record {
 }
 
 #[derive(Debug)]
-struct Field {
-    name: String,
-    of: Type,
+pub(crate) struct Field {
+    pub name: String,
+    pub of: Type,
     has_default: bool,
 }
 
 #[derive(Debug)]
-struct Enum {
+pub(crate) struct Enum {
     /// In the order of the source.
-    values: Vec<String>,
+    pub values: Vec<String>,
     known: std::collections::HashSet<String>,
 }
 
@@ -134,6 +167,18 @@ struct Checker<'p> {
     clock: usize,
     /// The variables with a result that got a new one inside of the open loops, in that order.
     rewritten: Vec<String>,
+
+    /// What each expression gives, by its place in memory. The project keeps the trees where they
+    /// are for as long as this lives.
+    types: HashMap<*const Expression, Type>,
+
+    /// What each type in the source stands for, in the same way.
+    written: HashMap<*const tree::Type, Type>,
+
+    /// The constants and named blocks, each after the ones it needs.
+    constants: Vec<Id>,
+
+    outside_uses: Outside,
 }
 
 impl<'p> Checker<'p> {
@@ -215,8 +260,10 @@ impl<'p> Checker<'p> {
 
         for node in groups.into_iter().flatten() {
             if node < count {
+                self.outside_uses.enter(Part::Item(Id { file: self.file, item: node }));
                 self.check_item(node);
             } else {
+                self.outside_uses.enter(Part::Defaults);
                 self.check_defaults(node - count);
             }
         }
