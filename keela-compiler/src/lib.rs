@@ -20,7 +20,8 @@ mod units;
 mod write;
 
 use keela_host::{Image, Options, ProgramError, Stop, Usage, Why};
-use keela_syntax::{Code, Diagnostic};
+use keela_syntax::tree::ItemKind;
+use keela_syntax::{Code, Diagnostic, Span};
 use keela_types::{Checked, Id, Meaning, Problem};
 use wasmtime::{Engine, Module};
 
@@ -41,20 +42,48 @@ pub struct Native {
     image: Image,
 }
 
-/// Compiles a program that begins with this function.
+/// Compiles a program that begins with `fn main()` of its main file.
 ///
 /// # Errors
 ///
-/// Fails when a part of the program is too large.
-pub fn compile(checked: &Checked<'_>, main: Id) -> Result<Compiled, Problem> {
+/// Fails when nothing can begin the program, and when a part of it is too large.
+pub fn compile(checked: &Checked<'_>) -> Result<Compiled, Problem> {
+    let main = beginning(checked)?;
+
     Program::new(checked).finish(Some(main)).map(Compiled).map_err(|part| too_large(&part))
 }
 
-/// The function that a program begins with, if it has one.
-pub fn main_of(checked: &Checked<'_>) -> Option<Id> {
-    match checked.meaning(0, "main") {
-        Some(Meaning::Item(id)) if id.file == 0 => checked.signature(id).map(|_| id),
+fn beginning(checked: &Checked<'_>) -> Result<Id, Problem> {
+    let problem = |span, message: &str, help: &str| Problem {
+        file: 0,
+        diagnostic: Diagnostic::new(Code::Start, span, message).with_help(help),
+    };
+
+    let main = match checked.meaning(0, "main") {
+        Some(Meaning::Item(id)) if id.file == 0 => match &checked.item(id).kind {
+            ItemKind::Function(function) => Some((id, function)),
+            _ => None,
+        },
+
         _ => None,
+    };
+
+    let Some((id, function)) = main else {
+        return Err(problem(
+            Span::new(0, 0),
+            "nothing here says where the program begins",
+            "Write it, as in `fn main() { ... }`",
+        ));
+    };
+
+    match function.parameters.iter().find(|slot| slot.default.is_none()) {
+        None => Ok(id),
+
+        Some(slot) => Err(problem(
+            slot.name.span,
+            "nobody gives `main` a value",
+            "Remove it, or give it a default",
+        )),
     }
 }
 
@@ -184,7 +213,7 @@ mod tests {
         let build = || {
             let project = Project::load(&files, "main").unwrap();
             let checked = checked(&project).unwrap();
-            let compiled = compile(&checked, main_of(&checked).unwrap()).unwrap();
+            let compiled = compile(&checked).unwrap();
 
             (compiled.bytes(), compiled.native().unwrap().bytes().unwrap())
         };

@@ -20,9 +20,8 @@ fn compile(text: &str) {
 
     let Ok(checked) = checked(&project) else { return };
 
-    let Some(main) = keela_compiler::main_of(&checked) else { return };
 
-    if let Ok(compiled) = keela_compiler::compile(&checked, main)
+    if let Ok(compiled) = keela_compiler::compile(&checked)
         && let Err(error) = compiled.native()
     {
         panic!("{error}");

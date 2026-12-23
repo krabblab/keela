@@ -38,9 +38,8 @@ fn compiled(source: &str) -> Vec<u8> {
     let files = HashMap::from([("main".to_owned(), source.to_owned())]);
     let project = Project::load(&files, "main").unwrap();
     let checked = checked(&project).unwrap();
-    let main = keela_compiler::main_of(&checked).unwrap();
 
-    keela_compiler::compile(&checked, main).unwrap().native().unwrap().bytes().unwrap()
+    keela_compiler::compile(&checked).unwrap().native().unwrap().bytes().unwrap()
 }
 
 fn error(output: &Output) -> String {

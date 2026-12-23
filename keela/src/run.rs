@@ -1,10 +1,7 @@
 use std::path::Path;
 
-use keela_compiler::{Compiled, compile, main_of};
+use keela_compiler::{Compiled, compile};
 use keela_host::{Cache, Options, ProgramError, Usage, Why};
-use keela_syntax::tree::ItemKind;
-use keela_syntax::{Code, Diagnostic, Span};
-use keela_types::{Checked, Id, Problem};
 
 use crate::check;
 use crate::report::Report;
@@ -27,9 +24,7 @@ pub fn run(file: &Path, memory: usize) -> Report {
         }
     };
 
-    let compiled = main(&checked).and_then(|main| compile(&checked, main));
-
-    let compiled = match compiled {
+    let compiled = match compile(&checked) {
         Ok(compiled) => compiled,
 
         Err(problem) => {
@@ -56,34 +51,6 @@ pub fn run(file: &Path, memory: usize) -> Report {
     report.has_run = true;
 
     report
-}
-
-/// Finds the function that a program begins with.
-fn main(checked: &Checked<'_>) -> Result<Id, Problem> {
-    let problem = |span, message: &str, help: &str| Problem {
-        file: 0,
-        diagnostic: Diagnostic::new(Code::Start, span, message).with_help(help),
-    };
-
-    let Some(id) = main_of(checked) else {
-        return Err(problem(
-            Span::new(0, 0),
-            "nothing here says where the program begins",
-            "Write it, as in `fn main() { ... }`",
-        ));
-    };
-
-    if let ItemKind::Function(function) = &checked.item(id).kind
-        && let Some(slot) = function.parameters.iter().find(|slot| slot.default.is_none())
-    {
-        return Err(problem(
-            slot.name.span,
-            "nobody gives `main` a value",
-            "Remove it, or give it a default",
-        ));
-    }
-
-    Ok(id)
 }
 
 fn start(compiled: &Compiled, memory: usize) -> Result<Usage, ProgramError> {

@@ -4,8 +4,9 @@ use std::collections::HashMap;
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
-use keela_compiler::{compile, main_of};
+use keela_compiler::compile;
 use keela_host::{Options, ProgramError, Usage};
+use keela_syntax::Code;
 use keela_types::{Project, checked};
 
 /// Keeps what a program prints.
@@ -39,8 +40,11 @@ pub fn compiles(files: &HashMap<String, String>) -> Option<Vec<u8>> {
         panic!("{}", problems.join("\n"));
     });
 
-    let compiled = compile(&checked, main_of(&checked)?)
-        .unwrap_or_else(|problem| panic!("{}", project.describe(&problem)));
+    let compiled = match compile(&checked) {
+        Ok(compiled) => compiled,
+        Err(problem) if problem.diagnostic.code == Code::Start => return None,
+        Err(problem) => panic!("{}", project.describe(&problem)),
+    };
 
     Some(compiled.native().unwrap().bytes().unwrap())
 }

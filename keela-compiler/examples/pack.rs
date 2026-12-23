@@ -16,8 +16,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let files = HashMap::from([("main".to_owned(), include_str!("hello.keela").to_owned())]);
     let project = Project::load(&files, "main")?;
     let checked = checked(&project).map_err(|_| "the example has a mistake")?;
-    let main = keela_compiler::main_of(&checked).ok_or("the example has no main")?;
-    let compiled = keela_compiler::compile(&checked, main).map_err(|_| "it is too large")?;
+    let compiled = keela_compiler::compile(&checked).map_err(|_| "the example has a mistake")?;
     let program = compiled.native()?.bytes()?;
 
     fs::copy(&runtime, &output)?;
