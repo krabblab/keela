@@ -1,6 +1,6 @@
 //! Functions, statements, and the names in them.
 
-use keela_syntax::Span;
+use keela_syntax::{Code, Span};
 
 use keela_syntax::tree::{
     self, Binding, Body, Expression, ExpressionKind, Fallback, For, Name, Statement, StatementKind,
@@ -103,6 +103,7 @@ impl Checker<'_> {
             let span = function.returns.as_ref().map_or(name.span, |returns| returns.span);
 
             self.report(
+                Code::Declaration,
                 span,
                 format!("nobody can use what `main` returns, and it says {of}"),
                 "Leave it out, or write `Result` when the program can fail",
@@ -121,6 +122,7 @@ impl Checker<'_> {
 
         if ends != Type::Never && !of.may_end() {
             self.report(
+                Code::NoValue,
                 last_brace(&function.body),
                 format!("`{}` can end here without returning its {of}", name.text),
                 "Add a `return`",
@@ -148,6 +150,7 @@ impl Checker<'_> {
                 && local.of.can_fail()
             {
                 self.report(
+                    Code::Ignored,
                     local.span,
                     format!("`{name}` can hold a failure, and nothing looks at it"),
                     handling(&local.of),
@@ -176,6 +179,7 @@ impl Checker<'_> {
             let line = self.line(earlier);
 
             self.report(
+                Code::Taken,
                 name.span,
                 format!("`{text}` is taken already, on line {line}"),
                 "Choose another name",
@@ -198,6 +202,7 @@ impl Checker<'_> {
 
         if of.depth() > MAX_TYPE_DEPTH {
             self.report(
+                Code::TooMuch,
                 name.span,
                 format!("the type of `{}` is nested too deeply", name.text),
                 "Put the inner values into a record",
@@ -210,6 +215,7 @@ impl Checker<'_> {
             let example = filled(&of);
 
             self.report(
+                Code::Unclear,
                 name.span,
                 format!("nothing shows the whole type of `{}`", name.text),
                 format!("Write it, as in `{}: {example} = ...`", name.text),
@@ -271,6 +277,7 @@ impl Checker<'_> {
 
         if let Want::Value(_) = want {
             self.report(
+                Code::NoValue,
                 last_brace(body),
                 "a value is expected from these statements, and the last line gives none",
                 "End them with the value, or leave with `return`",
@@ -381,6 +388,7 @@ impl Checker<'_> {
         let Some(local) = self.locals.get(text) else {
             if self.names[self.file].contains_key(text.as_str()) {
                 self.report(
+                    Code::Fixed,
                     name.span,
                     format!("`{text}` never changes, because it stands at the top of a file"),
                     "Copy it into a variable first, as in `var changed = ...`",
@@ -396,6 +404,7 @@ impl Checker<'_> {
 
         match role {
             Role::Var if outside < self.outside => self.report(
+                Code::Fixed,
                 name.span,
                 format!("`{text}` cannot change inside of a small function or a `parallel for`"),
                 "Give back a value, and collect the values outside",
@@ -405,6 +414,7 @@ impl Checker<'_> {
 
             Role::Const => {
                 self.report(
+                    Code::Fixed,
                     name.span,
                     format!("`{text}` never changes"),
                     "Declare it with `var` instead of `const`",
@@ -412,6 +422,7 @@ impl Checker<'_> {
             }
 
             Role::Parameter | Role::Part => self.report(
+                Code::Fixed,
                 name.span,
                 format!("`{text}` was given from outside and never changes"),
                 format!("Copy it into a variable first, as in `var changed = {text}`"),
@@ -424,6 +435,7 @@ impl Checker<'_> {
     fn leave(&mut self, value: Option<&Expression>, span: Span) {
         if self.frame.in_parallel() {
             self.report(
+                Code::Leave,
                 span,
                 "`return` cannot leave a `parallel for`, whose other rounds still run",
                 "End the round with a value, and return after the loop",
@@ -439,6 +451,7 @@ impl Checker<'_> {
         let expected = match &self.frame.gives {
             Gives::Nowhere => {
                 return self.report(
+                    Code::Leave,
                     span,
                     "there is no function to return from",
                     "Give the value as the last line",
@@ -454,6 +467,7 @@ impl Checker<'_> {
                 let what = expected.map_or("a value".to_owned(), |of| format!("a value: {of}"));
 
                 self.report(
+                    Code::NoValue,
                     span,
                     format!("this function returns {what}"),
                     "Write it after `return`",
@@ -486,7 +500,7 @@ impl Checker<'_> {
 
             let message = format!("`{name}` does not say that it returns something");
 
-            return self.report(value.span, message, help);
+            return self.report(Code::Declaration, value.span, message, help);
         }
 
         let of = match &expected {
@@ -509,7 +523,7 @@ impl Checker<'_> {
             None => {
                 let message = format!("this returns {}, and an earlier line {of}", a(&value));
 
-                self.report(span, message, "Return the same type everywhere");
+                self.report(Code::Mismatch, span, message, "Return the same type everywhere");
             }
         }
     }
@@ -519,6 +533,7 @@ impl Checker<'_> {
             None => self.report_no_loop(span, word),
 
             Some(around) if around.parallel => self.report(
+                Code::Leave,
                 span,
                 "`break` cannot leave a `parallel for`, whose other rounds still run",
                 "Leave out `parallel`, or end this round with `continue`",
@@ -530,6 +545,7 @@ impl Checker<'_> {
 
     fn report_no_loop(&mut self, span: Span, word: &str) {
         self.report(
+            Code::Leave,
             span,
             format!("`{word}` stands only in a loop"),
             "Leave a function with `return`",
@@ -588,6 +604,7 @@ impl Checker<'_> {
                 };
 
                 self.report(
+                    Code::Unsuited,
                     each.items.span,
                     format!("`for` goes through a list, and this is {}", a(other)),
                     help,
@@ -663,14 +680,19 @@ impl Checker<'_> {
                 _ => "Give it a name, return it, or remove it",
             };
 
-            self.report(expression.span, "this value is not used", help);
+            self.report(Code::Unused, expression.span, "this value is not used", help);
         }
 
         of
     }
 
     fn report_lost(&mut self, span: Span, of: &Type) {
-        self.report(span, "this can fail, and nothing looks at the failure", handling(of));
+        self.report(
+            Code::Ignored,
+            span,
+            "this can fail, and nothing looks at the failure",
+            handling(of),
+        );
     }
 
     pub(super) fn report_unknown(&mut self, name: &str, span: Span, otherwise: &str) {
@@ -681,7 +703,7 @@ impl Checker<'_> {
             .suggest(name, locals.chain(items).chain(["print"]).chain(MAKERS))
             .unwrap_or_else(|| otherwise.replace("{}", name));
 
-        self.report(span, format!("there is no `{name}` here"), help);
+        self.report(Code::UnknownName, span, format!("there is no `{name}` here"), help);
     }
 
     /// What a name at the top of this file stands for.

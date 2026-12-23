@@ -1,0 +1,105 @@
+# Commands
+
+How the command line of Keela behaves, for people and for the tools that call it.
+
+| Command | Does |
+| --- | --- |
+| `keela check [FILE]` | Finds the mistakes in a program and every file it uses, without running it. Begins with `main.keela` unless it is given another file. Types are checked once every file can be read |
+| `keela fmt [PATH]...` | Lays out files in the one style of Keela, in place. Looks through this folder unless it is given files or other folders |
+| `keela fmt --check` | Changes nothing, and lists the files that are not formatted |
+| `keela version` | Shows the installed version |
+
+`keela run` and `keela build` arrive with the parts of the compiler they need.
+
+## Exit Codes
+
+Every command uses the same ones:
+
+| Code | Means |
+| --- | --- |
+| 0 | All is well |
+| 1 | The source has mistakes, or `fmt --check` found a file that is not formatted |
+| 2 | The command was called in a wrong way |
+| 3 | A file could not be read or written, so the work is not complete |
+
+## Output
+
+The result goes to standard output, and what kept a command from its work to standard error. Colors
+follow the terminal. `NO_COLOR=1` turns them off, and `CLICOLOR_FORCE=1` keeps them in a pipe. No
+meaning is only in a color.
+
+Each mistake has a code, which [Errors](errors.md) explains.
+
+## JSON
+
+With `--json`, every command prints one line of JSON to standard output, also when it fails. Only a
+command that was called in a wrong way prints plain text, to standard error.
+
+```json
+{
+  "version": 1,
+  "command": "check",
+  "ok": false,
+  "complete": true,
+  "errors": [
+    {
+      "code": "K301",
+      "message": "expected a String, found an Int",
+      "help": "Put it into a string, as in `\"{...}\"`",
+      "file": "main.keela",
+      "start": { "line": 1, "column": 19 },
+      "end": { "line": 1, "column": 20 },
+      "explanation": "https://github.com/krabblab/keela/blob/main/keela-handbook/errors.md#k301"
+    }
+  ]
+}
+```
+
+| Field | Holds |
+| --- | --- |
+| `version` | The version of this format. It changes when a field goes away or gets another meaning, and not when one is added |
+| `command` | The command that ran |
+| `ok` | Whether the exit code is 0 |
+| `complete` | Whether everything was looked at. It is false when types were not checked yet, when a file could not be read or written, and when there can be more than the 100 mistakes |
+| `errors` | At most 100 mistakes for each program or file, with lines and columns that count characters from 1. `help` can be `null`, and so can `start` and `end` when the error is about a whole file |
+| `changed` | Only for `fmt`: the files it formatted, or would format with `--check` |
+| `keela` | Only for `version`: the version of Keela |
+
+## Style
+
+`keela fmt` decides about the space in a line, how far it is indented, empty lines, and commas at
+the end of a line. Where a line ends is up to the author: nothing is wrapped or put together. The
+result always means the same, which Keela checks before it writes a file, and formatting it again
+changes nothing.
+
+```keela
+fn total(prices: List<Int>) -> Int {
+  var sum = 0
+
+  // What a bracket opens is indented by two spaces.
+  for price in prices {
+    sum = sum + price
+  }
+
+  return sum
+}
+```
+
+- A brace opens on the line it belongs to, and `else` follows its closing one.
+- A list with its closing bracket on a line of its own has a comma after the last entry. Between
+  braces, a line ends its entry, and has no comma.
+- A line that goes on with the one before is indented once more, except after an operator in
+  parentheses of its own.
+- A body closes where its statement began, however many lines a condition takes.
+- Comments stay where they are, and several empty lines become one.
+
+A file with a mistake is left as it is. In a folder, so are hidden folders and links. A link that is
+named itself is followed, and what it points to is formatted.
+
+A file is replaced at once and keeps its permissions and its owner. One with several names is
+written in place instead, and so is one whose owner cannot be kept or whose folder takes no new file.
+
+## Privacy
+
+Keela sends nothing anywhere and has no telemetry. A test runs every command without a network, and
+the code may not open a connection.

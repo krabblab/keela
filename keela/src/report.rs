@@ -1,0 +1,235 @@
+//! What a command found, for people and for other tools.
+
+use std::fmt::Write;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use anstyle::{AnsiColor, Style};
+use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Position, Source};
+use serde::Serialize;
+
+use crate::snippet;
+
+const RED: Style = AnsiColor::Red.on_default().bold();
+const BOLD: Style = Style::new().bold();
+const DIM: Style = Style::new().dimmed();
+
+/// The version of the JSON. It changes when a field goes away or means something else, and not when
+/// one is added.
+const VERSION: u32 = 1;
+
+/// The result of one command.
+pub struct Report {
+    command: &'static str,
+    /// What is wrong in the source.
+    pub mistakes: Vec<Mistake>,
+    /// What kept the command from doing its work.
+    failures: Vec<Failure>,
+    /// The files that were changed, or would be.
+    pub changed: Vec<PathBuf>,
+    pub unformatted: bool,
+    /// Whether a program or a file can have more mistakes than are shown.
+    pub is_cut: bool,
+    /// Whether everything was looked at, so that nothing more can be wrong.
+    pub is_complete: bool,
+    /// One sentence for people about how it went.
+    pub summary: String,
+}
+
+/// A mistake with its place, and how that place looks.
+pub struct Mistake {
+    file: String,
+    start: Position,
+    end: Position,
+    snippet: String,
+    diagnostic: Diagnostic,
+}
+
+struct Failure {
+    file: String,
+    code: Code,
+    message: String,
+}
+
+#[derive(Serialize)]
+struct Json<'a> {
+    version: u32,
+    command: &'a str,
+    ok: bool,
+    complete: bool,
+    errors: Vec<JsonError<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    changed: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    keela: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct JsonError<'a> {
+    code: &'a str,
+    message: &'a str,
+    help: Option<&'a str>,
+    file: &'a str,
+    start: Option<JsonPlace>,
+    end: Option<JsonPlace>,
+    explanation: String,
+}
+
+#[derive(Serialize)]
+struct JsonPlace {
+    line: usize,
+    column: usize,
+}
+
+impl From<Position> for JsonPlace {
+    fn from(position: Position) -> Self {
+        Self { line: position.line, column: position.column }
+    }
+}
+
+impl Mistake {
+    pub fn new(file: &Path, source: &Source, diagnostic: Diagnostic) -> Self {
+        Self {
+            file: file.display().to_string(),
+            start: source.position(diagnostic.span.start),
+            end: source.position(diagnostic.span.end),
+            snippet: snippet::draw(source, diagnostic.span, RED, DIM),
+            diagnostic,
+        }
+    }
+}
+
+impl Report {
+    pub fn new(command: &'static str) -> Self {
+        Self {
+            command,
+            mistakes: Vec::new(),
+            failures: Vec::new(),
+            changed: Vec::new(),
+            unformatted: false,
+            is_cut: false,
+            is_complete: true,
+            summary: String::new(),
+        }
+    }
+
+    pub fn version() -> Self {
+        let summary = format!("keela {}", env!("CARGO_PKG_VERSION"));
+
+        Self { summary, ..Self::new("version") }
+    }
+
+    pub fn fail(&mut self, file: &Path, code: Code, message: String) {
+        self.failures.push(Failure { file: file.display().to_string(), code, message });
+    }
+
+    pub fn is_good(&self) -> bool {
+        self.mistakes.is_empty() && self.failures.is_empty() && !self.unformatted
+    }
+
+    /// 0 when all is well, 1 for mistakes in the source, and 3 when a file cannot be read or
+    /// written. 2 is for a command that was called wrongly.
+    pub fn exit_code(&self) -> ExitCode {
+        match self {
+            _ if !self.failures.is_empty() => ExitCode::from(3),
+            _ if !self.is_good() => ExitCode::from(1),
+            _ => ExitCode::SUCCESS,
+        }
+    }
+
+    /// What was found, for people.
+    pub fn result(&self) -> String {
+        let mut text = String::new();
+
+        for Mistake { file, start, snippet, diagnostic, .. } in &self.mistakes {
+            let file = snippet::printable(file);
+            let message = snippet::printable(&diagnostic.message);
+            let code = diagnostic.code.text();
+
+            let _ = writeln!(text, "{file}:{start}: {BOLD}{message}{BOLD:#} {RED}[{code}]{RED:#}");
+            let _ = write!(text, "{snippet}");
+
+            if let Some(help) = &diagnostic.help {
+                let _ = writeln!(text, "{}.", snippet::printable(help));
+            }
+
+            text.push('\n');
+        }
+
+        for file in &self.changed {
+            let _ = writeln!(text, "{}", snippet::printable(&file.display().to_string()));
+        }
+
+        if let Some(first) = self.mistakes.first() {
+            let found = count(self.mistakes.len(), "mistake");
+            let page = first.diagnostic.code.explanation();
+
+            let _ =
+                writeln!(text, "{found}. Read about {} on {page}", first.diagnostic.code.text());
+        }
+
+        if self.is_cut {
+            let _ = writeln!(text, "No more than {MAX_ERRORS} are shown for a program or file.");
+        }
+
+        if !self.summary.is_empty() {
+            let _ = writeln!(text, "{}", self.summary);
+        }
+
+        text
+    }
+
+    /// What kept the command from its work, for people.
+    pub fn failures(&self) -> String {
+        let mut text = String::new();
+
+        for Failure { code, message, .. } in &self.failures {
+            let message = snippet::printable(message);
+
+            let _ = writeln!(text, "{BOLD}{message}.{BOLD:#} {RED}[{}]{RED:#}", code.text());
+        }
+
+        text
+    }
+
+    pub fn json(&self) -> String {
+        let mistakes = self.mistakes.iter().map(|mistake| JsonError {
+            code: mistake.diagnostic.code.text(),
+            message: &mistake.diagnostic.message,
+            help: mistake.diagnostic.help.as_deref(),
+            file: &mistake.file,
+            start: Some(mistake.start.into()),
+            end: Some(mistake.end.into()),
+            explanation: mistake.diagnostic.code.explanation(),
+        });
+
+        let failures = self.failures.iter().map(|failure| JsonError {
+            code: failure.code.text(),
+            message: &failure.message,
+            help: None,
+            file: &failure.file,
+            start: None,
+            end: None,
+            explanation: failure.code.explanation(),
+        });
+
+        let changed = self.changed.iter().map(|file| file.display().to_string()).collect();
+
+        let json = Json {
+            version: VERSION,
+            command: self.command,
+            ok: self.is_good(),
+            complete: self.is_complete && self.failures.is_empty(),
+            errors: mistakes.chain(failures).collect(),
+            changed: (self.command == "fmt").then_some(changed),
+            keela: (self.command == "version").then_some(env!("CARGO_PKG_VERSION")),
+        };
+
+        serde_json::to_string(&json).expect("a report has only text and numbers")
+    }
+}
+
+/// A number with its noun, as in `3 files`.
+pub fn count(number: usize, noun: &str) -> String {
+    format!("{number} {noun}{}", if number == 1 { "" } else { "s" })
+}

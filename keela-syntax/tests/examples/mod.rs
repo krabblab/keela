@@ -8,6 +8,7 @@ pub struct Fence {
     pub text: String,
     /// Where it is, for whoever has to fix it.
     pub place: String,
+    #[allow(dead_code, reason = "not every test needs it")]
     pub section: String,
 }
 

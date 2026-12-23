@@ -1,14 +1,14 @@
-use super::{Parser, Result};
-use crate::Diagnostic;
+use super::{Mark, Parser, Result};
 use crate::token::{Keyword, Symbol, TokenKind};
+use crate::{Code, Diagnostic};
 
 use crate::tree::{
     Body, Expression, ExpressionKind, Fallback, Name, Statement, StatementKind, Target,
 };
 
 impl Parser {
-    /// Reads the body that belongs to a condition, or to the list of a loop.
-    pub(super) fn body_after(&mut self, head: &Expression) -> Result<Body> {
+    /// Reads the body of a word, after its condition or list.
+    pub(super) fn body_after(&mut self, word: usize, head: &Expression) -> Result<Body> {
         let named = matches!(head.kind, ExpressionKind::Else(_, Fallback::Body(Some(_), _)));
 
         if named && !self.is(Symbol::OpenBrace) {
@@ -19,7 +19,18 @@ impl Parser {
             ));
         }
 
+        self.body_of(word)
+    }
+
+    /// Reads the body that belongs to the word at a place among the tokens.
+    pub(super) fn body_of(&mut self, word: usize) -> Result<Body> {
+        self.mark_body(word);
         self.body()
+    }
+
+    pub(super) fn mark_body(&mut self, word: usize) {
+        self.marks.push((self.tokens[word].span.start, Mark::Word));
+        self.mark(Mark::Body);
     }
 
     pub(super) fn body(&mut self) -> Result<Body> {
@@ -64,11 +75,13 @@ impl Parser {
             }
 
             TokenKind::Keyword(Keyword::While) => {
+                let word = self.at;
+
                 self.advance();
 
                 let condition = self.expression()?;
 
-                let body = self.body_after(&condition)?;
+                let body = self.body_after(word, &condition)?;
 
                 StatementKind::While(condition, body)
             }
@@ -82,7 +95,7 @@ impl Parser {
             TokenKind::Name(ref word)
                 if word == "let" && matches!(self.token_after(1).kind, TokenKind::Name(_)) =>
             {
-                let error = Diagnostic::new(start, "`let` has no meaning in Keela");
+                let error = Diagnostic::new(Code::Foreign, start, "`let` has no meaning in Keela");
 
                 return Err(self.report(error.with_help(
                     "Write `const` for a value that never changes, or `var` for one that does",
@@ -103,13 +116,21 @@ impl Parser {
         }
 
         if matches!(left.kind, ExpressionKind::Text(_)) {
-            let error = Diagnostic::new(left.span, "these braces hold statements, not a map");
+            let error = Diagnostic::new(
+                Code::Misplaced,
+                left.span,
+                "these braces hold statements, not a map",
+            );
 
             return Err(self.report(error.with_help("Put the map in parentheses")));
         }
 
         let Some(path) = path_of(&left) else {
-            let error = Diagnostic::new(left.span, "only a variable or a field of one can change");
+            let error = Diagnostic::new(
+                Code::Misplaced,
+                left.span,
+                "only a variable or a field of one can change",
+            );
 
             return Err(self.report(error.with_help("Compare two values with `==`")));
         };

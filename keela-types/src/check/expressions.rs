@@ -1,7 +1,7 @@
 //! Values: what each expression gives, and whether it is what its place expects.
 
-use keela_syntax::Span;
 use keela_syntax::tree::{Body, Expression, ExpressionKind, Name, Piece};
+use keela_syntax::{Code, Span};
 
 use super::bodies::{Want, value_span};
 use super::messages::a;
@@ -65,7 +65,7 @@ impl Checker<'_> {
         if of == Type::Nothing {
             let message = "this returns nothing, and a value is expected";
 
-            self.report(expression.span, message, help);
+            self.report(Code::NoValue, expression.span, message, help);
 
             return Type::Invalid;
         }
@@ -89,7 +89,12 @@ impl Checker<'_> {
                         _ => format!("Make one, as in `{name} {{ ... }}`"),
                     };
 
-                    self.report(span, format!("`{name}` is a type and not a value"), help);
+                    self.report(
+                        Code::NotAValue,
+                        span,
+                        format!("`{name}` is a type and not a value"),
+                        help,
+                    );
                 }
 
                 Type::Invalid
@@ -142,6 +147,7 @@ impl Checker<'_> {
                 let name = parameters.first().map_or("it", |name| name.text.as_str());
 
                 self.report(
+                    Code::Unclear,
                     span,
                     format!("nothing here says what `{name}` can be"),
                     "Write a function with `fn`, or put this into a call such as `.map(...)`",
@@ -177,6 +183,7 @@ impl Checker<'_> {
 
             Some(Meaning::File(_)) => {
                 self.report(
+                    Code::NotAValue,
                     span,
                     format!("`{name}` is a file and not a value"),
                     format!("Take something from it, as in `{name}.other`"),
@@ -187,6 +194,7 @@ impl Checker<'_> {
 
             None if name == "print" || super::items::MAKERS.contains(&name) => {
                 self.report(
+                    Code::NotAValue,
                     span,
                     format!("`{name}` is a function of the language, and has to be called here"),
                     format!("Write `{name}(...)`"),
@@ -228,6 +236,7 @@ impl Checker<'_> {
     pub(super) fn whole_number(&mut self, digits: &str, span: Span) {
         if digits.parse::<i64>().is_err() {
             self.report(
+                Code::NumberRange,
                 span,
                 format!("an Int goes from {} to {}", i64::MIN, i64::MAX),
                 "Write a smaller number, or a Decimal with a dot",
@@ -256,7 +265,7 @@ impl Checker<'_> {
             _ => "Show a String, a number, a Bool, or a value of an enum",
         };
 
-        self.report(value.span, format!("{} cannot stand in a text", a(&of)), help);
+        self.report(Code::Unsuited, value.span, format!("{} cannot stand in a text", a(&of)), help);
     }
 
     pub(super) fn list(&mut self, items: &[Expression], expected: Option<&Type>) -> Type {
@@ -285,7 +294,12 @@ impl Checker<'_> {
                 && let [Piece::Text(text, _)] = pieces.as_slice()
                 && !seen.insert(text.as_str())
             {
-                self.report(key.span, format!("the key {text:?} is there already"), "Remove one");
+                self.report(
+                    Code::Fields,
+                    key.span,
+                    format!("the key {text:?} is there already"),
+                    "Remove one",
+                );
             }
         }
 
@@ -318,6 +332,7 @@ impl Checker<'_> {
                 Some(joined) => shared = joined,
 
                 None => self.report(
+                    Code::Mismatch,
                     value.span,
                     format!("this is {}, and the first {what} is {}", a(&of), a(&shared)),
                     "Give all of them one type",
@@ -349,6 +364,7 @@ impl Checker<'_> {
 
             (None, Want::Value(_)) => {
                 self.report(
+                    Code::NoValue,
                     span,
                     "this has no value when the condition does not hold",
                     "Add an `else { ... }` that gives one",

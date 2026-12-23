@@ -1,5 +1,6 @@
 //! Texts that several errors share.
 
+use keela_syntax::Code;
 use keela_syntax::tree::{Expression, ExpressionKind};
 
 use super::Checker;
@@ -65,7 +66,12 @@ impl Checker<'_> {
             wanted += &self.origin(expected);
         }
 
-        self.report(expression.span, format!("expected {wanted}, found {found}"), help);
+        self.report(
+            Code::Mismatch,
+            expression.span,
+            format!("expected {wanted}, found {found}"),
+            help,
+        );
     }
 
     pub(super) fn origin(&self, of: &Type) -> String {

@@ -1,7 +1,7 @@
 //! Calculations and comparisons.
 
-use keela_syntax::Span;
 use keela_syntax::tree::{BinaryOperator, Expression, ExpressionKind, UnaryOperator};
+use keela_syntax::{Code, Span};
 
 use super::Checker;
 use super::messages::{a, as_decimal};
@@ -29,6 +29,7 @@ impl Checker<'_> {
 
             other => {
                 self.report(
+                    Code::Operands,
                     inner.span,
                     format!("only a number can have a sign, and this is {}", a(&other)),
                     "Remove the `-`",
@@ -93,6 +94,7 @@ impl Checker<'_> {
             };
 
             return self.report(
+                Code::Comparison,
                 right.span,
                 format!("this is {}, and it is compared with {}", a(second), a(first)),
                 help,
@@ -107,7 +109,12 @@ impl Checker<'_> {
                 _ => "Compare something in them",
             };
 
-            self.report(span, format!("two values cannot be compared as {shared}"), help);
+            self.report(
+                Code::Comparison,
+                span,
+                format!("two values cannot be compared as {shared}"),
+                help,
+            );
         }
     }
 
@@ -135,6 +142,7 @@ impl Checker<'_> {
                 let whole = if first == Type::Int { left } else { right };
 
                 self.report(
+                    Code::Operands,
                     whole.span,
                     format!("this {verb} an Int and a Decimal"),
                     as_decimal(whole),
@@ -162,7 +170,12 @@ impl Checker<'_> {
             _ => "Use an Int or a Decimal",
         };
 
-        self.report(side.span, format!("this {verb} numbers, and here is {}", a(&of)), help);
+        self.report(
+            Code::Operands,
+            side.span,
+            format!("this {verb} numbers, and here is {}", a(&of)),
+            help,
+        );
 
         None
     }

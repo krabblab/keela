@@ -7,7 +7,7 @@ use crate::tree::{
     PatternKind, Piece, UnaryOperator,
 };
 
-use crate::{Diagnostic, Span};
+use crate::{Code, Diagnostic, Span};
 
 /// How tightly `not` holds what follows: looser than a comparison, tighter than `and`.
 const NOT: u8 = 3;
@@ -46,7 +46,7 @@ impl Parser {
         let height = kind.inner_height() + 1;
 
         if height > MAX_HEIGHT {
-            let error = Diagnostic::new(span, "this expression has too many parts");
+            let error = Diagnostic::new(Code::TooMuch, span, "this expression has too many parts");
 
             return Err(self.report(error.with_help("Give some of them names with `const`")));
         }
@@ -55,22 +55,31 @@ impl Parser {
     }
 
     pub(super) fn expression(&mut self) -> Result<Expression> {
+        let value = self.whole_expression()?;
+
+        self.value_end = self.at;
+
+        Ok(value)
+    }
+
+    fn whole_expression(&mut self) -> Result<Expression> {
         self.deeper(|parser| {
             let start = parser.token().span;
             let value = parser.operation(0)?;
 
             // `else` never begins a statement, so it may stand on the next line.
-            if !parser.eat_word(Keyword::Else) {
+            if !parser.eat_else() {
                 return Ok(value);
             }
 
+            let word = parser.at - 1;
             let named = matches!(parser.token().kind, TokenKind::Name(_)) && parser.brace_follows();
 
             let fallback = if named {
                 let name = parser.name("the name of an error")?;
-                Fallback::Body(Some(name), parser.body()?)
+                Fallback::Body(Some(name), parser.body_of(word)?)
             } else if parser.is(Symbol::OpenBrace) {
-                Fallback::Body(None, parser.body()?)
+                Fallback::Body(None, parser.body_of(word)?)
             } else {
                 Fallback::Value(Box::new(parser.expression()?))
             };
@@ -84,7 +93,7 @@ impl Parser {
         let start = self.token().span;
 
         if least > NOT && self.is_word(Keyword::Not) {
-            let error = Diagnostic::new(start, "`not` cannot follow this operator");
+            let error = Diagnostic::new(Code::Order, start, "`not` cannot follow this operator");
 
             return Err(self.report(error.with_help("Put `not` and its value in parentheses")));
         }
@@ -125,8 +134,11 @@ impl Parser {
         }
 
         let written = self.token().kind.describe();
-        let error =
-            Diagnostic::new(self.token().span, format!("{written} cannot follow another one"));
+        let error = Diagnostic::new(
+            Code::Order,
+            self.token().span,
+            format!("{written} cannot follow another one"),
+        );
 
         Err(self.report(error.with_help(if strength == COMPARISON {
             "Join two comparisons with `and`"
@@ -176,7 +188,8 @@ impl Parser {
             } else if whole && self.eat_word(Keyword::With) {
                 ExpressionKind::With(Box::new(value), self.fields()?)
             } else if self.is(Symbol::OpenBracket) {
-                let error = Diagnostic::new(self.token().span, "brackets only make lists");
+                let error =
+                    Diagnostic::new(Code::Misplaced, self.token().span, "brackets only make lists");
 
                 return Err(self.report(error.with_help("Take one item with `.get(0)`")));
             } else {
@@ -240,7 +253,8 @@ impl Parser {
             }
 
             TokenKind::Symbol(Symbol::OpenBrace) => {
-                ExpressionKind::Map(self.braced(Self::entry)?.0)
+                // It begins with its brace, so that stays on its line.
+                ExpressionKind::Map(self.entries(Self::entry)?.0)
             }
 
             TokenKind::Keyword(keyword) => self.keyword_expression(keyword)?,
@@ -296,6 +310,7 @@ impl Parser {
 
         if continues {
             let error = Diagnostic::new(
+                Code::Order,
                 token.span,
                 format!("a line cannot start with {}", token.kind.describe()),
             );
@@ -430,36 +445,48 @@ impl Parser {
     fn condition(&mut self) -> Result<ExpressionKind> {
         let mut branches = Vec::new();
 
-        while self.eat_word(Keyword::If) {
+        while self.is_word(Keyword::If) {
+            let word = self.at;
+
+            self.advance();
+
             let condition = self.expression()?;
 
             if self.same_line() && self.is(Symbol::Equal) {
-                let error = Diagnostic::new(self.token().span, "`=` gives a value a name");
+                let error =
+                    Diagnostic::new(Code::Misplaced, self.token().span, "`=` gives a value a name");
 
                 return Err(self.report(error.with_help("Compare two values with `==`")));
             }
 
-            let body = self.body_after(&condition)?;
+            let body = self.body_after(word, &condition)?;
 
             branches.push((condition, body));
 
-            if !self.eat_word(Keyword::Else) {
+            if !self.eat_else() {
                 return Ok(ExpressionKind::If(branches, None));
             }
         }
+
+        let word = self.at - 1;
 
         if !self.is(Symbol::OpenBrace) {
             return Err(self
                 .expected_with_help("`{` or `if`", "Both sides of an `if` stand between braces"));
         }
 
-        Ok(ExpressionKind::If(branches, Some(self.body()?)))
+        Ok(ExpressionKind::If(branches, Some(self.body_of(word)?)))
     }
 
     fn choice(&mut self) -> Result<ExpressionKind> {
+        let word = self.at;
+
         self.advance();
 
         let value = self.expression()?;
+
+        self.mark_body(word);
+
         let (arms, _) = self.braced(Self::arm)?;
 
         Ok(ExpressionKind::Match(Box::new(value), arms))
@@ -561,8 +588,11 @@ impl Parser {
 
         for piece in pieces {
             let Piece::Text(part, _) = piece else {
-                let error =
-                    Diagnostic::new(text.span, "a pattern is fixed, so it cannot hold `{...}`");
+                let error = Diagnostic::new(
+                    Code::Misplaced,
+                    text.span,
+                    "a pattern is fixed, so it cannot hold `{...}`",
+                );
 
                 return Err(self.report(error.with_help("Compare the strings with `if` and `==`")));
             };
@@ -574,6 +604,7 @@ impl Parser {
     }
 
     fn each(&mut self) -> Result<ExpressionKind> {
+        let word = self.at;
         let parallel = self.eat_word(Keyword::Parallel);
 
         if !self.eat_word(Keyword::For) {
@@ -588,7 +619,7 @@ impl Parser {
 
         let items = self.expression()?;
 
-        let body = self.body_after(&items)?;
+        let body = self.body_after(word, &items)?;
 
         Ok(ExpressionKind::For(Box::new(For { parallel, item, items, body })))
     }

@@ -36,12 +36,18 @@ panic = "abort"
 strip = true
 
 [workspace.dependencies]
+anstream = "1"
+anstyle = "1"
 clap = { version = "4", features = ["derive"] }
 keela-compiler = { path = "keela-compiler" }
 keela-host = { path = "keela-host" }
 keela-syntax = { path = "keela-syntax" }
+keela-types = { path = "keela-types" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 target-lexicon = "0.13"
 thiserror = "2"
+unicode-width = "0.2"
 # A long-term support release: every twelfth version gets fixes for two years.
 wasmtime = { version = "48", default-features = false, features = ["runtime", "std"] }
 wat = "1"

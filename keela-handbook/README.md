@@ -7,6 +7,13 @@ How Keela is built, and why it is built that way.
 The [language specification](language/README.md) grows with the implementation. Each rule has an
 example, and every example runs as a test.
 
+## Using Keela
+
+| Page | Covers |
+| --- | --- |
+| [Commands](commands.md) | Each command, its exit codes and JSON, and the style of `keela fmt` |
+| [Errors](errors.md) | What each error means, with an example and its fix |
+
 ## Decisions
 
 Each record states one choice that would be costly to change, what was measured, and what would
