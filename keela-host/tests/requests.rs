@@ -60,7 +60,8 @@ impl Server {
     }
 
     fn start(answers: Answers, encryption: Option<Arc<ServerConfig>>) -> Self {
-        let listener = TcpListener::bind("localhost:0").unwrap();
+        // `localhost` leads to IPv6 first on some machines, and a test asks for this address by number.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let server = Self { port: listener.local_addr().unwrap().port(), seen: Arc::default() };
         let itself = server.clone();
 
