@@ -513,8 +513,9 @@ impl<'p> Checker<'p> {
             "Dict" | "Object" | "Hash" => Some("Map"),
             "Optional" | "Maybe" => Some("Option"),
             "Time" | "Timeout" | "Timespan" => Some("Duration"),
-            "Money" | "Dollar" | "Dollars" => Some("Usd"),
-            "Euro" | "Euros" => Some("Eur"),
+            "Money" | "Dollar" | "Dollars" | "USD" => Some("Usd"),
+            "Euro" | "Euros" | "EUR" => Some("Eur"),
+            "Pound" | "Pounds" | "GBP" => Some("Gbp"),
             _ => None,
         };
 

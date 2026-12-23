@@ -288,11 +288,7 @@ impl<'p> Writer<'_, 'p> {
     fn amount(&mut self, number: &'p Expression, unit: &Measured, span: Span) -> Type {
         self.scalable(number, span);
 
-        if unit.size != "1" {
-            self.literal(Literal::Decimal(unit.size.to_owned()), span);
-            self.operate(Operation::Multiply, span);
-        }
-
+        self.literal(Literal::Decimal(unit.size.to_owned()), span);
         self.code.emit(&Instruction::I32Const(measured(unit.measure) as i32));
         self.operate(Operation::Amount, span);
 

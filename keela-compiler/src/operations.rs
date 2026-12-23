@@ -68,7 +68,7 @@ operations! {
     Divide "divide" (REF, REF) -> REF;
     Remainder "remainder" (REF, REF) -> REF;
     Negate "negate" (REF) -> REF;
-    Amount "amount" (REF, I32) -> REF;
+    Amount "amount" (REF, REF, I32) -> REF;
     Compare "compare" (REF, REF) -> I32;
     IntDecimal "int_decimal" (I64) -> REF;
     DecimalRound "decimal_round" (REF) -> I64;

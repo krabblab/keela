@@ -25,7 +25,7 @@ impl Checker<'_> {
                 "Write a whole number, or leave out its fraction with `.round()`".to_owned()
             }
 
-            (Type::Int | Type::Decimal, Type::Amount(amount)) => with_unit(expression, *amount),
+            (Type::Int | Type::Decimal, Type::Amount(amount)) => with_unit(expression, of, *amount),
 
             (Type::Amount(amount), Type::Int) => {
                 format!("Count its units, as in `(... / 1.{}).round()`", amount.usual_unit())

@@ -91,8 +91,15 @@ impl Checker<'_> {
     pub(super) fn compared(&mut self, first: &Type, second: &Type, right: &Expression, span: Span) {
         let Some(shared) = first.join(second) else {
             let help = match (first, second) {
-                (Type::Option(inner), other) if other.fits(inner) => "Write it as `some(...)`",
-                _ => "Compare two values of one type",
+                (Type::Option(inner), other) if other.fits(inner) => {
+                    "Write it as `some(...)`".to_owned()
+                }
+
+                (Type::Amount(amount), Type::Int | Type::Decimal) => {
+                    with_unit(right, second, *amount)
+                }
+
+                _ => "Compare two values of one type".to_owned(),
             };
 
             return self.report(
@@ -142,8 +149,14 @@ impl Checker<'_> {
         };
 
         match (&first, &second) {
-            // An amount and something unknown can become an amount or a number.
+            // What is not known could be an amount, and then so is the result.
             (Type::Invalid, Type::Amount(_)) | (Type::Amount(_), Type::Invalid) => Type::Invalid,
+
+            (Type::Invalid, _) | (_, Type::Invalid) if operator == BinaryOperator::Multiply => {
+                Type::Invalid
+            }
+
+            (Type::Invalid, _) if operator == BinaryOperator::Divide => Type::Invalid,
 
             (Type::Invalid, of) | (of, Type::Invalid) => of.clone(),
 
@@ -204,8 +217,8 @@ impl Checker<'_> {
             (Type::Amount(_), Type::Amount(_)) => "Use two amounts of one kind".to_owned(),
             _ if operator == Is::Divide => "Only an amount can be divided by an amount".to_owned(),
 
-            (Type::Amount(amount), _) => with_unit(right, *amount),
-            (_, Type::Amount(amount)) => with_unit(left, *amount),
+            (Type::Amount(amount), of) => with_unit(right, of, *amount),
+            (of, Type::Amount(amount)) => with_unit(left, of, *amount),
             _ => return,
         };
 
@@ -248,10 +261,14 @@ impl Checker<'_> {
 }
 
 /// How a plain number gets the unit of what it stands next to.
-pub(super) fn with_unit(number: &Expression, amount: Measure) -> String {
+pub(super) fn with_unit(number: &Expression, of: &Type, amount: Measure) -> String {
     let unit = amount.usual_unit();
 
     match &unwrapped(number).kind {
+        _ if amount == Measure::Tokens && *of == Type::Decimal => {
+            "Tokens are counted. Write a whole number of them, as in `1_000.tokens`".to_owned()
+        }
+
         ExpressionKind::Number(digits) => format!("Give it a unit, as in `{digits}.{unit}`"),
         _ => format!("Give it a unit, as in `(...).{unit}`"),
     }
