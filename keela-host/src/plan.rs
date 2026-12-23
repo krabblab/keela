@@ -114,18 +114,24 @@ pub fn plan(
         source == request.source && request.only.is_none_or(|only| only == target)
     };
 
-    let (mine, others): (Vec<_>, Vec<_>) =
-        ownership.owned().iter().cloned().partition(|one| is_mine(&one.target, &one.source));
-
     let mut planner = Planner {
         folder: Dir::open_ambient_dir(request.root, ambient_authority())?,
         source: request.source,
         section: request.section,
+        is_only: request.only.is_some(),
         salt: ownership.salt(),
         secrets: BTreeMap::new(),
-        sharing: BTreeSet::new(),
-        plan: Plan { owned: others.clone(), made: ownership.made().clone(), ..Plan::default() },
+        shared: Vec::new(),
+        plan: Plan { made: ownership.made().clone(), ..Plan::default() },
     };
+
+    for output in request.wanted.iter().flat_map(|wanted| &wanted.outputs) {
+        planner.fill(output, &value_of);
+    }
+
+    let (mine, others) = planner.sides_of(ownership.owned(), request);
+
+    planner.plan.owned.clone_from(&others);
 
     let mut paths: BTreeMap<&str, Sides<'_>> = BTreeMap::new();
 
@@ -135,7 +141,6 @@ pub fn plan(
 
     for wanted in request.wanted {
         for output in &wanted.outputs {
-            planner.fill(output, &value_of);
             paths.entry(output.path()).or_default().wanted.push((&wanted.target, output));
         }
     }
@@ -148,8 +153,9 @@ pub fn plan(
 
         let compared = match gone.iter().find(is_moved) {
             Some(old) => Err(format!(
-                "Keela wrote {old} for this setup, and both cannot be there. Take this target out of \
-                 the setup, apply that, and then add it again"
+                "Keela wrote {old} for this setup, and both cannot be there. Take the target `{}` out of \
+                 the setup, apply that, and then add it again",
+                wanted[0].0
             )),
 
             None => planner.compare(path, &mine, &wanted, &others),
@@ -162,6 +168,7 @@ pub fn plan(
         }
     }
 
+    planner.share(&mine);
     planner.compare_abilities(request.wanted, ownership.able(), is_mine);
 
     let mut plan = planner.plan;
@@ -189,11 +196,13 @@ struct Planner<'a> {
     folder: Dir,
     source: &'a str,
     section: &'a str,
+    /// Whether the other targets of the setup are left alone.
+    is_only: bool,
     salt: &'a str,
     /// The values of the secrets that somebody needs. One without a value has none here.
     secrets: BTreeMap<String, Option<String>>,
-    /// The targets that use a part which another one has, too.
-    sharing: BTreeSet<String>,
+    /// The targets that need a part which another one of the setup has.
+    shared: Vec<(&'a Output, &'a str)>,
     plan: Plan,
 }
 
@@ -222,7 +231,68 @@ struct Need<'k> {
     is_item: bool,
 }
 
-impl<'w> Planner<'_> {
+impl<'w> Planner<'w> {
+    /// What this plan is about, and everything else. A part that another target still needs is only
+    /// about this one while this one needs it as it is.
+    fn sides_of(&self, all: &[Owned], request: &Request<'_>) -> (Vec<Owned>, Vec<Owned>) {
+        let (mut mine, mut others) = (Vec::new(), Vec::new());
+
+        for one in all {
+            let mut one = one.clone();
+
+            let Some(only) = request.only.filter(|_| one.source == request.source) else {
+                if one.source == request.source { &mut mine } else { &mut others }.push(one);
+
+                continue;
+            };
+
+            let mut wanted = request.wanted.iter().flat_map(|wanted| &wanted.outputs);
+
+            if one.target != only {
+                one.shared_with.remove(only);
+                others.push(one);
+            } else if one.shared_with.is_empty() || wanted.any(|output| self.is_same(&one, output))
+            {
+                mine.push(one);
+            } else if let Some(next) = one.shared_with.pop_first() {
+                one.target = next;
+                others.push(one);
+            }
+        }
+
+        (mine, others)
+    }
+
+    /// Writes down who else needs a part, from this plan and from before when it is not about them.
+    fn share(&mut self, mine: &[Owned]) {
+        let mut sharing: Vec<(usize, String)> = Vec::new();
+
+        for (index, owned) in self.plan.owned.iter().enumerate() {
+            if owned.source != self.source {
+                continue;
+            }
+
+            let now = self.shared.iter().filter(|(output, _)| self.is_same(owned, output));
+            let now = now.map(|(_, target)| (*target).to_owned());
+
+            let before = mine.iter().filter(|old| {
+                self.is_only && old.part == owned.part && !old.prints.is_disjoint(&owned.prints)
+            });
+
+            let before = before.flat_map(|old| old.shared_with.iter().cloned());
+
+            sharing.extend(now.chain(before).map(|target| (index, target)));
+        }
+
+        for (index, target) in sharing {
+            let owned = &mut self.plan.owned[index];
+
+            if owned.target != target {
+                owned.shared_with.insert(target);
+            }
+        }
+    }
+
     fn fill(&mut self, output: &Output, value_of: &impl Fn(&str) -> Option<String>) {
         for name in secrets_of(output) {
             if self.secrets.contains_key(&name) {
@@ -251,12 +321,13 @@ impl<'w> Planner<'_> {
         others: &[Owned],
     ) -> Result<(), String> {
         let others: Vec<_> = others.iter().filter(|other| other.part.path() == path).collect();
-        let wanted = self.settle(path, wanted, &others)?;
 
         let (text, is_executable) = match self.read(path)? {
             Some((text, is_executable)) => (Some(text), is_executable),
             None => (None, false),
         };
+
+        let wanted = self.settle(path, wanted, &others, is_executable)?;
 
         let before = text.clone();
         let was_executable = is_executable;
@@ -274,11 +345,16 @@ impl<'w> Planner<'_> {
             .into_iter()
             .partition(|owned| wanted.iter().any(|(_, output)| self.is_for(&owned.part, output)));
 
+        // First, because an item of Keela's own entry is not one that somebody else put there.
+        for owned in &gone {
+            if self.remove(&mut file, owned)? {
+                self.change(Action::Remove, &owned.target, &owned.part, BTreeSet::new());
+            }
+        }
+
         let (mut new, old) = self.compare_items(&file, items, &wanted)?;
 
-        gone.extend(old);
-
-        for owned in &gone {
+        for owned in &old {
             if !self.remove(&mut file, owned)? {
                 continue;
             }
@@ -293,6 +369,8 @@ impl<'w> Planner<'_> {
                 None => self.change(Action::Remove, &owned.target, &owned.part, BTreeSet::new()),
             }
         }
+
+        gone.extend(old);
 
         let coming: Vec<_> = wanted.iter().map(|(_, output)| self.part_of(output)).collect();
         let staying = self.plan.owned.iter().filter(|owned| owned.part.path() == path);
@@ -359,23 +437,29 @@ impl<'w> Planner<'_> {
         path: &str,
         wanted: &[(&'w str, &'w Output)],
         others: &[&Owned],
+        can_run: bool,
     ) -> Result<Vec<(&'w str, &'w Output)>, String> {
+        let is_right = |output: &Output| match output {
+            Output::File { is_executable, .. } => *is_executable == can_run || cfg!(not(unix)),
+            _ => true,
+        };
+
         let mut settled: Vec<(&str, &Output)> = Vec::new();
 
         for (target, output) in wanted {
             let same = settled.iter().find(|(_, other)| other == output).map(|(target, _)| *target);
 
             let same = same.or_else(|| {
-                let same = others
-                    .iter()
-                    .find(|other| other.source == self.source && self.is_same(other, output));
+                let same = others.iter().find(|other| {
+                    other.source == self.source && is_right(output) && self.is_same(other, output)
+                });
 
                 same.map(|other| other.target.as_str())
             });
 
             if let Some(other) = same {
                 if other != *target {
-                    self.sharing.insert((*target).to_owned());
+                    self.shared.push((*output, *target));
                     self.note(path, &format!("`{other}` and `{target}` share a part of it"));
                 }
 
@@ -462,6 +546,11 @@ impl<'w> Planner<'_> {
 
             _ => false,
         }
+    }
+
+    /// Whether a target of this setup has a part, alone or with others.
+    fn is_of(&self, one: &Owned, target: &str) -> bool {
+        one.source == self.source && (one.target == target || one.shared_with.contains(target))
     }
 
     fn whole(
@@ -725,12 +814,9 @@ impl<'w> Planner<'_> {
 
         for Wanted { target, abilities, .. } in wanted {
             // With everything there already, the setup gives this target nothing.
-            let has_part = self.sharing.contains(target)
-                || self
-                    .plan
-                    .owned
-                    .iter()
-                    .any(|one| one.target == *target && one.source == self.source);
+            // While something is in the way, nobody knows.
+            let has_part = !self.plan.conflicts.is_empty()
+                || self.plan.owned.iter().any(|one| self.is_of(one, target));
 
             if !has_part {
                 continue;
@@ -776,7 +862,12 @@ impl<'w> Planner<'_> {
         // Without a part of the setup, there is nothing that could do it.
         let owned = &self.plan.owned;
 
-        self.plan.able.retain(|able| owned.iter().any(|owned| owned.source == able.source));
+        self.plan.able.retain(|able| {
+            owned.iter().any(|one| {
+                one.source == able.source
+                    && (one.target == able.target || one.shared_with.contains(&able.target))
+            })
+        });
     }
 
     /// Reads a file that is in the folder itself, and not somewhere a link leads.
@@ -851,6 +942,7 @@ impl<'w> Planner<'_> {
             source: self.source.to_owned(),
             part,
             prints: BTreeSet::from([print]),
+            shared_with: BTreeSet::new(),
         });
     }
 

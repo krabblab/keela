@@ -63,6 +63,7 @@ fn owned(part: Part) -> Owned {
         source: "/setups/main.keela".to_owned(),
         part,
         prints: BTreeSet::from(["0".repeat(64)]),
+        shared_with: BTreeSet::new(),
     }
 }
 

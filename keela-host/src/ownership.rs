@@ -55,6 +55,9 @@ pub struct Owned {
     pub part: Part,
     /// Its salted checksum. While Keela changes it, also the one that it will have.
     pub prints: BTreeSet<String>,
+    /// The other targets of the same setup that need exactly this, too. It stays until none does.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub shared_with: BTreeSet<String>,
 }
 
 /// Where it is, below the folder of a project or a person.
@@ -381,14 +384,20 @@ fn salt_for(path: &Path, root: &str) -> io::Result<String> {
     Ok(checksum(format!("{key} {root}").as_bytes()))
 }
 
-/// Whether everything that a setup lets a target do is there once, and something of that setup is, too.
-/// Two targets can share a part that only one of them owns.
+/// Whether everything that a setup lets a target do is there once, and has a part of that setup.
 fn is_of(owned: &[Owned], able: &[Able]) -> bool {
-    let setups: HashSet<_> = owned.iter().map(|one| &one.source).collect();
+    let of = |one| {
+        let Owned { target, source, shared_with, .. }: &Owned = one;
+
+        shared_with.iter().chain([target]).map(move |target| (target, source))
+    };
+
+    let setups: HashSet<_> = owned.iter().flat_map(of).collect();
     let mut seen = HashSet::new();
 
     able.iter().all(|Able { target, source, ability }| {
-        setups.contains(source) && seen.insert((target, source, ability.kind, &ability.name))
+        setups.contains(&(target, source))
+            && seen.insert((target, source, ability.kind, &ability.name))
     })
 }
 
@@ -409,6 +418,8 @@ impl Record {
         let is_owned = |owned: &Owned| {
             owned.part.is_sound()
                 && is_name(&owned.target)
+                && owned.shared_with.iter().all(|target| is_name(target))
+                && !owned.shared_with.contains(&owned.target)
                 && !owned.source.is_empty()
                 && matches!(owned.prints.len(), 1 | 2)
                 && owned.prints.iter().all(|print| is_checksum(print))

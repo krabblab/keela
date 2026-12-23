@@ -12,7 +12,8 @@ Nobody should find out after an apply what a setup did. `keela plan` shows every
   applied. When it says by chance what the setup needs, it stays and does not become Keela's.
 - **What is old goes first.** In each file, Keela removes its old parts, then what it made around them, and only then adds what is
   new. So nothing that Keela wrote is in its own way, whatever kind of part it becomes.
-- **Two targets can share a part** when both need exactly the same. It has one owner, and stays until neither needs it.
+- **Two targets can share a part** when both need exactly the same. The record names both, and the part stays until neither needs
+  it. With `--target`, one of them cannot change it for the other.
 - **What can run is a list of its own.** Hooks, MCP servers with their environment and headers, the files of skills, permissions,
   and options of one target come from the setup itself, and not from the files that a plugin makes. The record keeps this list for each setup, so a plan can say what is new, what is
   different, and what goes away. It has the names of secrets and no values.

@@ -506,6 +506,11 @@ fn a_part_can_become_one_of_another_kind() {
     let folder = Folder::new("kinds");
     let path = ".desk/settings.json";
 
+    // An item that was inside of a whole entry of Keela is not one of the person.
+    let list = json!({ "entry": {
+        "path": path, "format": "json", "key": ["m"], "value": { "list": [{ "text": "3" }, { "text": "4" }] }
+    } });
+
     let whole = json!({ "file": { "path": path, "text": "{}" } });
     let note = json!({ "section": { "path": path, "text": "x" } });
 
@@ -515,6 +520,7 @@ fn a_part_can_become_one_of_another_kind() {
         item(&["m"], "3"),
         item(&["m", "x"], "4"),
         entry(&["m", "x", "y"], "5"),
+        list,
         whole,
         note,
     ];
@@ -568,6 +574,22 @@ fn two_targets_can_share_a_part_and_not_a_place() {
     let plan = folder.plan_of("/team.keela", &both[1..], Some("paper"));
 
     assert_eq!((plan.changes.len(), plan.conflicts.len()), (0, 0));
+
+    // Alone, the first one can neither take it away nor change it for the other one.
+    let rude = [able(wanted(json!([section("Be rude."), server("files"), hook("a")])))];
+    let plan = folder.plan_of("/team.keela", &rude, Some("desk"));
+
+    assert!(plan.conflicts[0].why.contains("this setup has it for `paper` already"));
+    assert_eq!(plan.abilities, [], "nobody knows while something is in the way");
+
+    let plan = folder.plan_of("/team.keela", &[], Some("desk"));
+
+    assert_eq!((plan.changes.len(), plan.files.len(), plan.abilities.len()), (0, 0, 1));
+    assert!(plan.owned.iter().all(|one| one.target == "paper" && one.shared_with.is_empty()));
+
+    let plan = folder.plan_of("/team.keela", &both[..1], Some("desk"));
+
+    assert_eq!(plan.owned, folder.1.borrow().owned());
 
     // What only the second one still needs stays, and is its own from now on.
     let plan = folder.plan(&both[1..]);
