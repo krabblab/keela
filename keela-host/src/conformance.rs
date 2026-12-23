@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use keela_target::{Block, Description, Existing, PROTOCOL, Scope, differences, samples, verify};
@@ -206,18 +206,25 @@ impl Folder {
     }
 
     fn is_empty(&self) -> Result<(), String> {
-        let first = fs::read_dir(&self.0).ok().and_then(|mut entries| entries.next());
+        const SHOWN: usize = 5;
 
-        match first {
-            None => Ok(()),
-            Some(Ok(entry)) => Err(format!("it wrote {}", shown(&entry.path(), &self.0))),
-            Some(Err(error)) => Err(error.to_string()),
+        let entries = fs::read_dir(&self.0).map_err(|error| error.to_string())?;
+
+        let mut names: Vec<_> = entries
+            .filter_map(|entry| Some(entry.ok()?.file_name().to_string_lossy().into_owned()))
+            .collect();
+
+        if names.is_empty() {
+            return Ok(());
         }
-    }
-}
 
-fn shown(path: &Path, folder: &Path) -> String {
-    format!("`{}`", path.strip_prefix(folder).unwrap_or(path).display())
+        names.sort();
+
+        let shown: Vec<_> = names.iter().take(SHOWN).map(|name| format!("`{name}`")).collect();
+        let more = if names.len() > SHOWN { ", and more" } else { "" };
+
+        Err(format!("it wrote {}{more}", shown.join(", ")))
+    }
 }
 
 impl Drop for Folder {

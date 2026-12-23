@@ -106,7 +106,11 @@ fn failures(plugin: &Plugin) -> Vec<(&'static str, String)> {
 
     assert!(requirements.len() >= 4);
 
-    requirements.into_iter().filter_map(|one| Some((one.name, one.failure?))).collect()
+    // While coverage is measured, every program leaves such a file where it runs.
+    let is_ours = |failure: &String| !failure.starts_with("it wrote `default_");
+    let failed = requirements.into_iter().filter_map(|one| Some((one.name, one.failure?)));
+
+    failed.filter(|(_, failure)| is_ours(failure)).collect()
 }
 
 #[test]

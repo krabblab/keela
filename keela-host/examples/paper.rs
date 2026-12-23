@@ -196,7 +196,7 @@ fn broken(how: &str) -> io::Result<()> {
         }
 
         "writes" => {
-            std::fs::write("notes.txt", "mine")?;
+            std::fs::write("a.txt", "mine")?;
             write!(answer, "{sound}")
         }
 
