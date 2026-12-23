@@ -1529,3 +1529,70 @@ pub agent guest {
     assert_eq!(code, 0);
     assert!(result.starts_with("No plugin is installed."), "{result}");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_damaged_plugin_stops_only_who_needs_it() {
+    let main = "fn main() { print(\"hi\") }\n";
+    let setup = "pub agent a { targets = [desk], instructions = \"b\" }\n";
+    let files = [("main.keela", main), ("setup.keela", setup), ("desk.sh", DESK)];
+    let folder = Folder::new("damaged-plugin", &files);
+
+    assert_eq!(folder.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
+    let listed = folder.run(&["target", "list"]);
+    let record = find(&folder.0, "desk.json").unwrap();
+
+    fs::write(&record, "{").unwrap();
+
+    assert_eq!(folder.run(&["run"]), (0, "hi\n".to_owned(), String::new()));
+    assert_eq!(folder.run(&["check"]).0, 0);
+
+    for arguments in [&["check", "setup.keela"][..], &["check", "--target", "desk"]] {
+        let (code, _, said) = folder.run(arguments);
+
+        assert_eq!(code, 3);
+        assert!(said.contains("is damaged. Run `keela target remove desk`"), "{said}");
+    }
+
+    assert_eq!(folder.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+    assert_eq!(folder.run(&["target", "list"]), listed);
+}
+
+/// A file somewhere in a folder, because each system has another place for data.
+#[cfg(unix)]
+fn find(folder: &Path, name: &str) -> Option<PathBuf> {
+    fs::read_dir(folder).unwrap().flatten().find_map(|entry| match entry.path() {
+        path if path.is_dir() => find(&path, name),
+        path => (entry.file_name() == name).then_some(path),
+    })
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_plugin_is_installed_and_replaced_only_after_a_yes() {
+    let newer = DESK.replace("1.2", "1.3");
+
+    let folder = Folder::new("asks-to-trust", &[("old.sh", DESK), ("new.sh", &newer)]);
+
+    let no = in_terminal(&folder, &["target", "add", "old.sh"], "\n");
+
+    assert!(no.contains("old.sh is a program that can do everything that you can."), "{no}");
+    assert!(no.contains("is not installed, because you did not agree"), "{no}");
+    assert!(folder.run(&["target", "list"]).1.starts_with("No plugin"));
+
+    let yes = in_terminal(&folder, &["target", "add", "old.sh"], "y\n");
+
+    assert!(yes.contains("It is installed."), "{yes}");
+
+    // To trust a program is not to let it take the place of another one.
+    let no = in_terminal(&folder, &["target", "add", "new.sh"], "y\nn\n");
+
+    assert!(no.contains("It is Desk 1.3, and it replaces Desk 1.2 for `desk`."), "{no}");
+    assert!(folder.run(&["target", "list"]).1.starts_with("desk  Desk 1.2\n"));
+
+    let (_, replaced, _) = folder.run(&["target", "add", "new.sh", "--allow", "--json"]);
+
+    assert!(replaced.contains(r#""replaced":{"name":"desk","title":"Desk","version":"1.2""#));
+    assert!(folder.run(&["target", "list"]).1.starts_with("desk  Desk 1.3\n"));
+}

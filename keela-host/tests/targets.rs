@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use keela_host::{Candidate, Installed, Targets, TargetsError};
+use keela_target::Description;
 
 /// A folder that goes away again, with the plugins of nobody.
 struct Home(PathBuf);
@@ -28,12 +29,13 @@ impl Home {
         let mut names: Vec<_> =
             entries.map(|entry| entry.file_name().into_string().unwrap()).collect();
 
+        names.retain(|name| name != ".lock");
         names.sort();
         names
     }
 
     fn install(&self) -> Installed {
-        self.targets().install(&paper()).unwrap().0
+        self.targets().install(&paper(), never).unwrap().0
     }
 
     fn record(&self) -> PathBuf {
@@ -45,6 +47,11 @@ impl Drop for Home {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+/// For where nobody should be asked.
+fn never(_: &Description, _: &Description) -> bool {
+    panic!("nothing is replaced here")
 }
 
 fn paper() -> Candidate {
@@ -59,7 +66,7 @@ fn a_plugin_is_kept_as_it_was_trusted() {
     assert_eq!(targets.list().unwrap(), []);
     assert_eq!(home.files(), [""; 0], "looking makes no folder");
 
-    let (installed, before) = targets.install(&paper()).unwrap();
+    let (installed, before) = targets.install(&paper(), never).unwrap();
 
     assert_eq!(installed.description.name, "paper");
     assert_eq!(before, None);
@@ -68,11 +75,16 @@ fn a_plugin_is_kept_as_it_was_trusted() {
 
     // The same one again changes nothing, and is told as what was there before.
 
-    assert_eq!(targets.install(&paper()).unwrap(), (installed.clone(), Some(installed.clone())));
+    assert_eq!(
+        targets.install(&paper(), never).unwrap(),
+        (installed.clone(), Some(installed.clone()))
+    );
+
     assert_eq!(home.files().len(), 2);
 
     assert_eq!(targets.remove("other").unwrap(), None);
-    assert_eq!(targets.remove("paper").unwrap(), Some(installed));
+    assert_eq!(targets.remove("../targets/paper").unwrap(), None);
+    assert_eq!(targets.remove("paper").unwrap().as_deref(), Some("Paper"));
     assert_eq!(home.files(), [""; 0]);
 }
 
@@ -85,13 +97,13 @@ fn a_program_that_is_no_plugin_leaves_nothing() {
 
     let candidate = Candidate::read(&file).unwrap();
 
-    assert!(matches!(home.targets().install(&candidate), Err(TargetsError::Plugin(_))));
+    assert!(matches!(home.targets().install(&candidate, never), Err(TargetsError::Plugin(_))));
     assert_eq!(home.files(), [""; 0]);
 
     // One that is there already stays.
     home.install();
 
-    assert!(home.targets().install(&candidate).is_err());
+    assert!(home.targets().install(&candidate, never).is_err());
     assert_eq!(home.files().len(), 2);
     assert!(matches!(Candidate::read(&home.0.join("gone")), Err(TargetsError::File { .. })));
 }
@@ -144,6 +156,30 @@ fn a_record_is_read_as_if_a_stranger_wrote_it() {
     fs::write(home.record(), "{\"version\": 2, \"later\": true}").unwrap();
 
     assert!(matches!(home.targets().list(), Err(TargetsError::Later(_))));
+
+    // The way out is what the error says.
+
+    assert_eq!(home.targets().remove("paper").unwrap().as_deref(), Some("paper"));
+
+    fs::write(home.record(), "{").unwrap();
+    home.install();
+
+    assert_eq!(home.targets().list().unwrap().len(), 1);
+}
+
+#[test]
+fn nothing_stays_that_nobody_finished() {
+    let home = Home::new("part");
+
+    home.install();
+
+    let folder = home.0.join("targets");
+
+    fs::write(folder.join("desk.1.part"), "{").unwrap();
+    fs::write(folder.join(format!("{}.1.part", "a".repeat(64))), "").unwrap();
+    home.install();
+
+    assert_eq!(home.files().len(), 2);
 }
 
 #[cfg(unix)]
@@ -159,5 +195,78 @@ fn a_folder_that_others_can_change_is_not_trusted() {
 
     assert!(matches!(home.targets().list(), Err(TargetsError::Open(_))));
     assert!(matches!(home.targets().plugin(&installed), Err(TargetsError::Open(_))));
-    assert!(matches!(home.targets().install(&paper()), Err(TargetsError::Open(_))));
+    assert!(matches!(home.targets().install(&paper(), never), Err(TargetsError::Open(_))));
+}
+
+/// Plugins that are scripts, for what needs more than one.
+#[cfg(unix)]
+mod scripts {
+    use super::*;
+
+    fn script(home: &Home, name: &str, version: &str, first: &str) -> Candidate {
+        let file = home.0.join(format!("{name}-{version}"));
+
+        let text = format!(
+            r#"#!/bin/sh
+cat > /dev/null
+{first}
+echo '{{"protocol":1,"answer":{{"description":{{"name":"{name}","title":"{name}","version":"{version}",
+"features":[],"options":[],"places":[{{"scope":"home","path":".{name}/"}}]}}}}}}'
+"#
+        );
+
+        fs::write(&file, text).unwrap();
+
+        Candidate::read(&file).unwrap()
+    }
+
+    #[test]
+    fn another_plugin_for_the_same_target_needs_a_yes() {
+        let home = Home::new("replaced");
+        let targets = home.targets();
+        let (old, new) = (script(&home, "desk", "1", ""), script(&home, "desk", "2", ""));
+
+        targets.install(&old, never).unwrap();
+
+        let kept = targets.install(&new, |_, _| false);
+
+        assert!(matches!(kept, Err(TargetsError::Kept(name)) if name == "desk"));
+        assert_eq!(targets.list().unwrap()[0].description.version, "1");
+        assert_eq!(home.files().len(), 2);
+
+        let (_, before) =
+            targets.install(&new, |new, old| new.version == "2" && old.version == "1").unwrap();
+
+        assert_eq!(before.unwrap().description.version, "1");
+        assert_eq!(targets.list().unwrap()[0].description.version, "2");
+        assert_eq!(home.files().len(), 2);
+    }
+
+    #[test]
+    fn two_installations_at_once_keep_both() {
+        let home = Home::new("both");
+        let slow = script(&home, "slow", "1", "sleep 1");
+        let fast = script(&home, "fast", "1", "");
+
+        std::thread::scope(|scope| {
+            scope.spawn(|| home.targets().install(&slow, never).unwrap());
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            scope.spawn(|| home.targets().install(&fast, never).unwrap());
+        });
+
+        let targets = home.targets();
+        let installed = targets.list().unwrap();
+
+        assert_eq!(installed.len(), 2);
+        assert!(installed.iter().all(|one| targets.plugin(one).is_ok()));
+    }
+
+    #[test]
+    fn a_pipe_is_no_program() {
+        let home = Home::new("pipe");
+        let pipe = home.0.join("pipe");
+
+        assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        assert!(matches!(Candidate::read(&pipe), Err(TargetsError::File { .. })));
+    }
 }

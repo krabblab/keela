@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 use keela_host::{Candidate, Plugin, Targets, examine, is_checksum};
 
+use keela_target::Description;
+
 use crate::agree;
 use crate::report::{Report, count};
 
@@ -51,13 +53,16 @@ fn install(
         agree::trust(program, &candidate.sha256)?;
     }
 
+    // Somebody who trusts a program does not expect that it takes the place of another one.
+    let replaces = |new: &Description, old: &Description| is_trusted || agree::replace(new, old);
+
     let (installed, old) = Targets::open()
-        .and_then(|targets| targets.install(&candidate))
+        .and_then(|targets| targets.install(&candidate, replaces))
         .map_err(|error| error.to_string())?;
 
     let name = &installed.description.name;
 
-    let instead = old.map_or_else(String::new, |old| {
+    let instead = old.as_ref().map_or_else(String::new, |old| {
         format!(" instead of {} {}", old.description.title, old.description.version)
     });
 
@@ -65,6 +70,7 @@ fn install(
         format!("It is installed{instead}. A setup names it as in `targets = [{name}]`.");
 
     report.targets = Some(vec![installed]);
+    report.replaced = old;
 
     Ok(())
 }
@@ -105,9 +111,7 @@ pub fn remove(name: &str) -> Report {
     let mut report = Report::new("target remove");
 
     match Targets::open().and_then(|targets| targets.remove(name)) {
-        Ok(Some(gone)) => {
-            report.summary = format!("{} is removed.", gone.description.title);
-        }
+        Ok(Some(title)) => report.summary = format!("{title} is removed."),
 
         Ok(None) => report.stop(format!(
             "no plugin for the target `{name}` is installed. `keela target list` shows what is there"

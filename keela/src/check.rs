@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use keela_compiler::{Setup, setup};
-use keela_host::{Targets, TargetsError};
+use keela_host::Targets;
 use keela_syntax::MAX_ERRORS;
 use keela_target::Description;
 use keela_types::{Problem, Project, checked};
@@ -17,6 +17,15 @@ pub fn run(file: &Path, target: Option<&str>) -> Report {
     let Some(project) = open(file, &mut report) else {
         return report;
     };
+
+    // Then it needs the plugins, whatever the source says.
+    if target.is_some()
+        && let Err(error) = Targets::open().and_then(|targets| targets.list())
+    {
+        report.stop(error.to_string());
+
+        return report;
+    }
 
     let target = match target.map(|name| named(name, &project)).transpose() {
         Ok(target) => target,
@@ -75,6 +84,13 @@ fn named<'p>(name: &str, project: &'p Project) -> Result<&'p Description, String
     })
 }
 
+/// Whether a project can have something for a target. It may say yes too often, but never no by mistake.
+fn names_targets(project: &Project) -> bool {
+    let mut sources = (0..project.files()).filter_map(|file| project.source(file));
+
+    sources.any(|source| source.text().contains("targets") || source.text().contains("Target"))
+}
+
 /// Reads a project, or says why it cannot be read.
 pub fn open(file: &Path, report: &mut Report) -> Option<Project> {
     match Project::open(file) {
@@ -85,8 +101,8 @@ pub fn open(file: &Path, report: &mut Report) -> Option<Project> {
                 Some(project.for_targets(targets))
             }
 
-            // Only a setup needs them, and that one says what is missing.
-            Err(TargetsError::Homeless) => Some(project),
+            // Whatever is wrong with the plugins, only a setup needs them.
+            Err(_) if !names_targets(&project) => Some(project),
 
             Err(error) => {
                 report.stop(error.to_string());

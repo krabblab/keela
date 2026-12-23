@@ -26,6 +26,11 @@ const MOST_RECORD_BYTES: u64 = 40_000_000;
 
 const RECORD: &str = "json";
 
+/// How the name of a file ends that is not finished.
+const PART: &str = "part";
+
+const LOCK: &str = ".lock";
+
 const CHECKSUM_DIGITS: usize = 64;
 
 /// The plugins of this user.
@@ -57,21 +62,26 @@ pub struct Candidate {
 pub enum TargetsError {
     #[error("this computer has no folder for the data of programs. Set `HOME`")]
     Homeless,
-    #[error("other people can write in {}, so what is in there cannot be trusted", .0.display())]
+    #[error("{} is not closed to other people, so what is in there cannot be trusted. {}", .0.display(), how_to_close(.0))]
     Open(PathBuf),
     #[error("cannot use {}: {error}", path.display())]
     File { path: PathBuf, error: io::Error },
     #[error("{} is no plugin: it has more than {MOST_PROGRAM_BYTES} bytes", .0.display())]
     Large(PathBuf),
-    #[error("{} is damaged. Remove the file, and install the plugin again", .0.display())]
+    #[error("{} is damaged. Run `keela target remove {}`, and install the plugin again", .0.display(), stem(.0))]
     Damaged(PathBuf),
-    #[error("a later Keela wrote {}. Update Keela, or remove the file", .0.display())]
+    #[error("a later Keela wrote {}. Update Keela, or run `keela target remove {}`", .0.display(), stem(.0))]
     Later(PathBuf),
     #[error("the plugin for `{0}` is not what you installed any more. Install it again")]
     Changed(String),
     #[error("this program is no plugin for a target: {0}")]
     Plugin(#[from] PluginError),
+    #[error("the plugin for `{0}` stays as it was, because you did not agree")]
+    Kept(String),
 }
+
+/// The name of a record, and what it says unless something is wrong with it.
+type Record = (String, Result<Installed, TargetsError>);
 
 impl Candidate {
     /// Reads a program. What is installed later is exactly this, whatever happens to the file.
@@ -113,43 +123,66 @@ impl Targets {
     ///
     /// Fails when a record cannot be read or trusted, because a setup could need just that one.
     pub fn list(&self) -> Result<Vec<Installed>, TargetsError> {
-        let entries = match fs::read_dir(&self.folder) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(error) => return Err(self.failed(error)),
-        };
+        if !self.is_there()? {
+            return Ok(Vec::new());
+        }
 
-        self.stay_private()?;
+        self.records()?.into_iter().map(|(_, installed)| installed).collect()
+    }
 
+    /// Every record, also those with something wrong.
+    fn records(&self) -> Result<Vec<Record>, TargetsError> {
         let mut found = Vec::new();
 
-        for entry in entries {
+        for entry in fs::read_dir(&self.folder).map_err(|error| self.failed(error))? {
             let path = entry.map_err(|error| self.failed(error))?.path();
 
-            if path.extension().is_some_and(|ending| ending == RECORD) {
-                found.push(read_record(&path)?);
+            if path.extension().is_none_or(|ending| ending != RECORD) {
+                continue;
+            }
+
+            match read_record(&path) {
+                // Somebody removed it just now.
+                Err(TargetsError::File { error, .. }) if error.kind() == ErrorKind::NotFound => {}
+
+                record => found.push((stem(&path), record)),
             }
         }
 
-        found.sort_by(|one, other| one.description.name.cmp(&other.description.name));
+        found.sort_by(|(one, _), (other, _)| one.cmp(other));
 
         Ok(found)
     }
 
-    /// Runs a program for the first time to hear what it is, and keeps it. An older one for the same
-    /// target makes room, and comes back.
+    /// Runs a program for the first time to hear what it is, and keeps it. When there is another one
+    /// for the same target, `replaces` decides between the new and the old one, which comes back.
     ///
     /// # Errors
     ///
-    /// Fails when the program is no plugin, or cannot be kept. Everything is as before then.
+    /// Fails when the program is no plugin, may not replace another one, or cannot be kept. Everything
+    /// is as before then.
     pub fn install(
         &self,
         candidate: &Candidate,
+        replaces: impl FnOnce(&Description, &Description) -> bool,
     ) -> Result<(Installed, Option<Installed>), TargetsError> {
         folders::make_private(&self.folder).map_err(|error| self.failed(error))?;
-        self.stay_private()?;
+        self.is_there()?;
 
-        let before = self.list()?;
+        let _lock = self.lock()?;
+        let installed = self.replace(candidate, replaces);
+
+        // Whatever happened, the programs without a record would stay forever.
+        self.clean();
+
+        installed
+    }
+
+    fn replace(
+        &self,
+        candidate: &Candidate,
+        replaces: impl FnOnce(&Description, &Description) -> bool,
+    ) -> Result<(Installed, Option<Installed>), TargetsError> {
         let program = self.program(&candidate.sha256);
 
         // Some systems refuse to replace a program that runs right now.
@@ -158,28 +191,21 @@ impl Targets {
                 .map_err(|error| TargetsError::File { path: program.clone(), error })?;
         }
 
-        let installed = self.introduce(candidate, &program);
+        let description = Plugin::new(&program, Vec::new()).describe()?;
 
-        // Nobody knows the copy without a record, so it would stay forever.
-        if installed.is_err() {
-            self.clean(&before);
+        // A damaged record is no reason to keep it.
+        let old = self
+            .records()?
+            .into_iter()
+            .find(|(name, _)| *name == description.name)
+            .and_then(|(_, installed)| installed.ok());
+
+        if let Some(old) = &old
+            && old.sha256 != candidate.sha256
+            && !replaces(&description, &old.description)
+        {
+            return Err(TargetsError::Kept(description.name));
         }
-
-        let installed = installed?;
-        let name = &installed.description.name;
-        let old = before.iter().find(|old| old.description.name == *name).cloned();
-
-        let mut now: Vec<_> =
-            before.into_iter().filter(|old| old.description.name != *name).collect();
-
-        now.push(installed.clone());
-        self.clean(&now);
-
-        Ok((installed, old))
-    }
-
-    fn introduce(&self, candidate: &Candidate, program: &Path) -> Result<Installed, TargetsError> {
-        let description = Plugin::new(program, Vec::new()).describe()?;
 
         let installed = Installed {
             version: VERSION,
@@ -189,35 +215,39 @@ impl Targets {
         };
 
         let record = self.record(&installed.description.name);
+        let failed = |error| TargetsError::File { path: record.clone(), error };
+        let text = serde_json::to_vec_pretty(&installed).map_err(|error| failed(error.into()))?;
 
-        let text = serde_json::to_vec_pretty(&installed)
-            .map_err(|error| TargetsError::File { path: record.clone(), error: error.into() })?;
+        write_whole(&record, &text, false).map_err(failed)?;
 
-        write_whole(&record, &text, false)
-            .map_err(|error| TargetsError::File { path: record, error })?;
-
-        Ok(installed)
+        Ok((installed, old))
     }
 
-    /// Removes a plugin, and gives what it was. What it wrote for a setup stays.
+    /// Removes a plugin, also a damaged one, and gives its title. What it wrote for a setup stays.
     ///
     /// # Errors
     ///
-    /// Fails when its record cannot be read or removed.
-    pub fn remove(&self, name: &str) -> Result<Option<Installed>, TargetsError> {
-        let (gone, stay): (Vec<_>, Vec<_>) =
-            self.list()?.into_iter().partition(|installed| installed.description.name == name);
+    /// Fails when its record cannot be removed.
+    pub fn remove(&self, name: &str) -> Result<Option<String>, TargetsError> {
+        if !self.is_there()? {
+            return Ok(None);
+        }
 
-        let Some(gone) = gone.into_iter().next() else {
+        let _lock = self.lock()?;
+
+        // Only a name that is really there becomes a path.
+        let found = self.records()?.into_iter().find(|(found, _)| found == name);
+
+        let Some((_, installed)) = found else {
             return Ok(None);
         };
 
         let record = self.record(name);
 
         fs::remove_file(&record).map_err(|error| TargetsError::File { path: record, error })?;
-        self.clean(&stay);
+        self.clean();
 
-        Ok(Some(gone))
+        Ok(Some(installed.map_or_else(|_| name.to_owned(), |gone| gone.description.title)))
     }
 
     /// The program of a plugin, once it is certain that it is still the same.
@@ -226,7 +256,7 @@ impl Targets {
     ///
     /// Fails when it is gone, or somebody changed it.
     pub fn plugin(&self, installed: &Installed) -> Result<Plugin, TargetsError> {
-        self.stay_private()?;
+        self.is_there()?;
 
         let program = self.program(&installed.sha256);
 
@@ -237,24 +267,47 @@ impl Targets {
         }
     }
 
-    /// Removes the programs that no record needs. It is no failure when one stays.
-    fn clean(&self, installed: &[Installed]) {
+    /// Removes the programs that no record needs, and what nobody finished writing. It is no failure when
+    /// something stays. Whoever calls this holds the lock.
+    fn clean(&self) {
+        let records: Result<Vec<_>, _> = match self.records() {
+            Ok(records) => records.into_iter().map(|(_, installed)| installed).collect(),
+            Err(error) => Err(error),
+        };
+
+        // A record that cannot be read could need any of them.
+        let Ok(installed) = records else { return };
+
         let needed: Vec<_> = installed.iter().map(|one| self.program(&one.sha256)).collect();
 
         for entry in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
             let path = entry.path();
+            let ending = path.extension().and_then(|ending| ending.to_str());
 
-            // Also a part of one, when nobody finished writing it.
-            let is_program = entry
-                .file_name()
-                .to_str()
-                .and_then(|name| name.get(..CHECKSUM_DIGITS))
-                .is_some_and(is_checksum);
+            let is_program = ending != Some(RECORD)
+                && entry
+                    .file_name()
+                    .to_str()
+                    .and_then(|name| name.get(..CHECKSUM_DIGITS))
+                    .is_some_and(is_checksum);
 
-            if is_program && !needed.contains(&path) {
+            if (is_program || ending == Some(PART)) && !needed.contains(&path) {
                 let _ = fs::remove_file(path);
             }
         }
+    }
+
+    /// Two that change the folder at once would remove what the other one is about to need.
+    fn lock(&self) -> Result<File, TargetsError> {
+        let path = self.folder.join(LOCK);
+        let failed = |error| TargetsError::File { path: path.clone(), error };
+
+        let mut options = File::options();
+        let file = options.write(true).create(true).truncate(false).open(&path).map_err(failed)?;
+
+        file.lock().map_err(failed)?;
+
+        Ok(file)
     }
 
     fn record(&self, name: &str) -> PathBuf {
@@ -265,11 +318,13 @@ impl Targets {
         self.folder.join(format!("{sha256}{}", std::env::consts::EXE_SUFFIX))
     }
 
-    fn stay_private(&self) -> Result<(), TargetsError> {
-        if folders::is_private(&self.folder) {
-            Ok(())
-        } else {
-            Err(TargetsError::Open(self.folder.clone()))
+    /// Whether there is a folder yet. One that is open to others is an error.
+    fn is_there(&self) -> Result<bool, TargetsError> {
+        match fs::metadata(&self.folder) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(self.failed(error)),
+            Ok(_) if folders::is_private(&self.folder) => Ok(true),
+            Ok(_) => Err(TargetsError::Open(self.folder.clone())),
         }
     }
 
@@ -298,27 +353,53 @@ fn read_record(path: &Path) -> Result<Installed, TargetsError> {
     }
 
     let installed: Installed = serde_json::from_slice(&text).map_err(|_| damaged())?;
-    let name = path.file_stem().and_then(|stem| stem.to_str());
 
-    let is_sound = name == Some(installed.description.name.as_str())
+    let is_sound = stem(path) == installed.description.name
         && is_checksum(&installed.sha256)
         && installed.description.mistakes().is_empty();
 
     if is_sound { Ok(installed) } else { Err(damaged()) }
 }
 
+/// The name of the target that a record is for.
+fn stem(path: &Path) -> String {
+    path.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+fn how_to_close(folder: &Path) -> String {
+    if cfg!(unix) {
+        format!("It has to be yours. Then run `chmod 700 '{}'`", folder.display())
+    } else {
+        "It has to be yours alone".to_owned()
+    }
+}
+
 /// Nothing, when there is more than that.
 fn read_up_to(path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> {
+    let mut options = File::options();
+
+    options.read(true);
+
+    // A pipe would wait for somebody who writes, even before it shows what it is.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+
+    let file = options.open(path)?;
+
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("it is no file"));
+    }
+
     let mut bytes = Vec::new();
 
-    File::open(path)?.take(most + 1).read_to_end(&mut bytes)?;
+    file.take(most + 1).read_to_end(&mut bytes)?;
 
     Ok((bytes.len() as u64 <= most).then_some(bytes))
 }
 
 /// Writes a file that is either there completely or not at all.
 fn write_whole(path: &Path, bytes: &[u8], is_program: bool) -> io::Result<()> {
-    let part = path.with_extension(format!("{}.part", std::process::id()));
+    let part = path.with_extension(format!("{}.{PART}", std::process::id()));
 
     let mut options = File::options();
 

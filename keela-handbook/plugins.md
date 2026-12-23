@@ -19,13 +19,13 @@ a copy, asks it to describe itself, and knows its target, so a setup can name it
 - **It is one file** that can run by itself: an executable, or on Linux and macOS a script whose first line says what runs it.
 - **Get the checksum from its author** and add `--sha256 HEX`, so that nothing else is installed by mistake.
 - **It stays the same.** Keela compares the copy with its checksum each time before it runs, and refuses one that was changed. Another
-  version is only there once you install it.
+  version is only there once you install it, and Keela asks before one takes the place of another.
 - **A setup never installs one.** When it names a target without a plugin, `keela check` says so, and how to add it.
 - **To remove it**, use `keela target remove NAME`. What it wrote for a setup stays.
 
 The plugins are in `$XDG_DATA_HOME/keela/targets` or `~/.local/share/keela/targets` on Linux,
 `~/Library/Application Support/keela/targets` on macOS, and `%LOCALAPPDATA%\keela\targets` on Windows. Only you can open the
-folder, and Keela uses nothing in it when others could write there.
+folder, and Keela uses nothing in it when it is not closed to others.
 
 ## How It Is Asked
 

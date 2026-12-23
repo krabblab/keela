@@ -42,6 +42,8 @@ pub struct Report {
     pub omitted: Vec<Omission>,
     /// The plugins that are installed, or were just now.
     pub targets: Option<Vec<Installed>>,
+    /// The plugin that one of them took the place of.
+    pub replaced: Option<Installed>,
     /// The files that were changed, or would be.
     pub changed: Vec<PathBuf>,
     pub unformatted: bool,
@@ -104,6 +106,8 @@ struct Json<'a> {
     omitted: Vec<JsonOmission<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     targets: Option<Vec<JsonTarget<'a>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replaced: Option<JsonTarget<'a>>,
 }
 
 #[derive(Serialize)]
@@ -138,6 +142,15 @@ struct JsonTarget<'a> {
     version: &'a str,
     sha256: &'a str,
     from: &'a str,
+}
+
+impl<'a> From<&'a Installed> for JsonTarget<'a> {
+    fn from(installed: &'a Installed) -> Self {
+        let Installed { description, sha256, from, .. } = installed;
+        let Description { name, title, version, .. } = description;
+
+        Self { name, title, version, sha256, from }
+    }
 }
 
 #[derive(Serialize)]
@@ -177,6 +190,7 @@ impl Report {
             requirements: Vec::new(),
             omitted: Vec::new(),
             targets: None,
+            replaced: None,
             changed: Vec::new(),
             unformatted: false,
             is_cut: false,
@@ -334,15 +348,7 @@ impl Report {
         let omitted =
             self.omitted.iter().map(|left| JsonOmission { target: &left.target, what: &left.what });
 
-        let targets = self.targets.as_ref().map(|targets| {
-            targets.iter().map(|installed| JsonTarget {
-                name: &installed.description.name,
-                title: &installed.description.title,
-                version: &installed.description.version,
-                sha256: &installed.sha256,
-                from: &installed.from,
-            })
-        });
+        let targets = self.targets.as_ref();
 
         // Each of them changes on its own.
         let is_version = self.command == "version";
@@ -362,7 +368,8 @@ impl Report {
             explained: self.explained.as_ref(),
             requirements,
             omitted: omitted.collect(),
-            targets: targets.map(Iterator::collect),
+            targets: targets.map(|targets| targets.iter().map(JsonTarget::from).collect()),
+            replaced: self.replaced.as_ref().map(JsonTarget::from),
         };
 
         serde_json::to_string(&json).expect("a report has only text and numbers")

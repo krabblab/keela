@@ -69,7 +69,8 @@ Examples:
         #[arg(default_value = "main.keela")]
         file: PathBuf,
 
-        /// Compare everything with this target, whatever `targets` says.
+        /// Compare everything with this one, also what is for others. Every target that the source
+        /// names still needs its plugin.
         #[arg(long, value_name = "NAME")]
         target: Option<String>,
     },
@@ -147,7 +148,7 @@ enum TargetCommand {
     /// trust. Keela keeps a copy, and refuses it once that is not the same any more.
     #[command(after_help = "\
 Examples:
-  keela target add ./keela-krabb                Show what it is, and ask
+  keela target add ./keela-krabb                Show its checksum, and ask
   keela target add ./keela-krabb --sha256 HEX   Take only the file with this checksum
   keela target add ./keela-krabb --allow        Agree without a question, as in a script")]
     Add {
@@ -159,7 +160,7 @@ Examples:
         #[arg(long, value_name = "HEX", value_parser = target::checksum)]
         sha256: Option<String>,
 
-        /// Trust the program without being asked.
+        /// Trust the program, and let it replace another one, without being asked.
         #[arg(long)]
         allow: bool,
     },
