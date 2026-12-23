@@ -72,6 +72,9 @@ pub(crate) struct Shared {
     /// Whether a round stopped the program. The others end as soon as they can.
     pub is_stopping: AtomicBool,
 
+    /// How many requests are open, with those that nobody waits for any more.
+    pub requests: Arc<AtomicUsize>,
+
     /// How many times a thread found no memory left, and asked the others to look for garbage.
     pub calls: AtomicUsize,
 }

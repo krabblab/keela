@@ -1,8 +1,10 @@
 //! Asking other machines over HTTP, within what a program may.
 
-use std::env;
+mod connection;
+
 use std::io::{self, ErrorKind, Read};
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::thread;
 use std::time::Instant;
@@ -13,10 +15,12 @@ use ureq::config::AutoHeaderValue;
 use ureq::http::header::{ACCEPT, ACCEPT_LANGUAGE, CONTENT_TYPE, LOCATION, USER_AGENT};
 use ureq::http::{HeaderMap, HeaderName, HeaderValue, Method, Response, StatusCode, Uri};
 use ureq::tls::TlsConfig;
-use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
-use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
-use ureq::{Agent, Body, Proxy, ProxyProtocol};
+use ureq::unversioned::resolver::DefaultResolver;
+use ureq::unversioned::transport::DefaultConnector;
+use ureq::{Agent, Body};
 use wasmtime::Linker;
+
+use self::connection::{Lookup, Through, proxy_for};
 
 use crate::amounts::{Amount, Measure};
 use crate::collections::map;
@@ -47,9 +51,8 @@ const MOST_REDIRECTS: usize = 10;
 const MOST_HEADERS: usize = 100;
 const MOST_HEADER_BYTES: usize = 32_000;
 
-/// Where a computer says which proxy it uses, in the order in which the library looks.
-const PROXIES: [&str; 6] =
-    ["ALL_PROXY", "all_proxy", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"];
+/// How many requests can be open at once, with those that a program waits for no more.
+const MOST_REQUESTS: usize = 100;
 
 /// What a program can ask for. Others open a way through a machine, or show what was sent.
 const METHODS: [Method; 7] = [
@@ -87,6 +90,25 @@ struct Request {
     headers: HeaderMap,
     /// Nothing, when it is empty.
     body: String,
+    /// The memory for the headers and the body, which a slow host can need for longer than the program.
+    charges: Vec<Charge>,
+}
+
+/// A request that is open, for as long as this lives.
+struct Open(Arc<AtomicUsize>);
+
+impl Open {
+    fn new(count: &Arc<AtomicUsize>) -> Option<Self> {
+        let open = Self(count.clone());
+
+        (count.fetch_add(1, Ordering::Relaxed) < MOST_REQUESTS).then_some(open)
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 /// What arrives from the thread that waits for the network.
@@ -252,7 +274,7 @@ fn ask(
 
     let body = if body.is_none() { Value::None } else { take(host, body)? };
 
-    let (body, _charge) = match body {
+    let (body, body_charge) = match body {
         Value::None => (String::new(), None),
 
         Value::Text(body) => {
@@ -270,7 +292,7 @@ fn ask(
         )));
     }
 
-    let (headers, _headers_charge) = match headers_in(host, headers)? {
+    let (headers, headers_charge) = match headers_in(host, headers)? {
         Ok(headers) => headers,
         Err(problem) => return Ok(Err(problem)),
     };
@@ -279,13 +301,21 @@ fn ask(
         return Err(Stop::because(Why::Interrupted));
     }
 
+    let Some(open) = Open::new(&host.data().shared.requests) else {
+        return Ok(Err(format!(
+            "cannot ask `{site}`: {MOST_REQUESTS} other requests are still open. A longer limit leaves fewer of them behind"
+        )));
+    };
+
     let first = site.clone();
-    let request = Request { method, address, site, headers, body };
+    let charges = body_charge.into_iter().chain(headers_charge).collect();
+    let request = Request { method, address, site, headers, body, charges };
     let (give, events) = sync_channel(WAITING);
 
     // Nothing else can end a wait for the network. Once nobody takes what it gives, the thread ends
-    // with its next piece, or at the limit.
+    // with its next piece, or soon after the limit.
     let started = thread::Builder::new().spawn(move || {
+        let _open = open;
         let ended = exchange(&hosts, request, limit, until, &give);
         let _ = give.send(Event::Ended(ended));
     });
@@ -380,7 +410,7 @@ fn receive(
             return Err(Stop::because(Why::Interrupted));
         }
 
-        // The library counts from the start again each time that a slow host takes a part of a body.
+        // A lookup has no limit, and one for a body starts again each time that a slow host takes a part.
         if Instant::now() >= until {
             return Ok(Err(too_slow(asked, limit)));
         }
@@ -415,13 +445,15 @@ fn exchange(
 ) -> Result<(), String> {
     for _ in 0..=MOST_REDIRECTS {
         let site = request.site.clone();
-        let failed = |error: &ureq::Error| message_for(error, &site, limit);
         let verify = hosts.verify(&site);
 
-        let proxy = proxy_for(&request.address, verify)
+        let through = proxy_for(&request.address, verify)
             .map_err(|why| format!("cannot ask `{site}`: {why}"))?;
 
-        let answer = send(&request, verify, proxy, until).map_err(|error| failed(&error))?;
+        let failed = |error: &ureq::Error| message_for(error, &site, through.as_ref(), limit);
+
+        let answer =
+            send(&request, verify, through.as_ref(), until).map_err(|error| failed(&error))?;
 
         let Some(target) = target_of(&answer) else {
             return pass_on(answer, &site, give, failed);
@@ -467,70 +499,17 @@ fn pass_on(
     Ok(())
 }
 
-/// The proxy that this computer is set up with. The library would go around one that it cannot use, and
-/// then a host sees who asks.
-fn proxy_for(address: &Uri, verify: bool) -> Result<Option<Proxy>, String> {
-    let set = |name: &&str| env::var_os(name).is_some_and(|value| !value.is_empty());
-
-    let Some(name) = PROXIES.into_iter().find(|name| set(name)) else {
-        return Ok(None);
-    };
-
-    let is_proxy = env::var(name).is_ok_and(|value| Proxy::new(&value).is_ok());
-
-    let Some(proxy) = Proxy::try_from_env().filter(|_| is_proxy) else {
-        return Err(format!("`{name}` in the environment is no address of a proxy"));
-    };
-
-    if proxy.is_no_proxy(address) {
-        return Ok(None);
-    }
-
-    match proxy.protocol() {
-        ProxyProtocol::Http => Ok(Some(proxy)),
-
-        // The library would leave out the check of the proxy too, which can get a password.
-        ProxyProtocol::Https if !verify => Err(format!(
-            "it is in `connect_unverified`, which does not work through the encrypted proxy in `{name}`. `NO_PROXY` can name this host"
-        )),
-
-        ProxyProtocol::Https => Ok(Some(proxy)),
-
-        _ => Err(format!(
-            "`{name}` in the environment is a kind of proxy that Keela cannot use. It can use `http://` and `https://`"
-        )),
-    }
-}
-
-/// Looks up hosts, and says so when there is none. The library calls that an error of the system.
-#[derive(Debug)]
-struct Lookup(DefaultResolver);
-
-impl Resolver for Lookup {
-    fn resolve(
-        &self,
-        address: &Uri,
-        config: &ureq::config::Config,
-        timeout: NextTimeout,
-    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
-        self.0.resolve(address, config, timeout).map_err(|error| match error {
-            ureq::Error::Io(_) => ureq::Error::HostNotFound,
-            error => error,
-        })
-    }
-}
-
 fn send(
     request: &Request,
     verify: bool,
-    proxy: Option<Proxy>,
+    through: Option<&Through>,
     until: Instant,
 ) -> Result<Response<Body>, ureq::Error> {
     let tls = TlsConfig::builder().disable_verification(!verify).build();
 
     let config = Agent::config_builder()
         .tls_config(tls)
-        .proxy(proxy)
+        .proxy(through.map(|through| through.proxy.clone()))
         .timeout_global(Some(until.saturating_duration_since(Instant::now())))
         .http_status_as_error(false)
         // Each of them is a new request, which needs a permission of its own.
@@ -627,6 +606,7 @@ impl Request {
             address,
             site,
             headers,
+            charges: self.charges,
         })
     }
 }
@@ -678,7 +658,16 @@ fn without_dots(path: &str) -> String {
 
 /// What went wrong, without anything of the address but its host. The library puts more into its own
 /// words, so those are never used.
-fn message_for(error: &ureq::Error, site: &Site, limit: Amount) -> String {
+fn message_for(
+    error: &ureq::Error,
+    site: &Site,
+    through: Option<&Through>,
+    limit: Amount,
+) -> String {
+    if let Some(why) = through.and_then(|through| about_proxy(error, through)) {
+        return format!("cannot ask `{site}`: {why}");
+    }
+
     let why = match error {
         ureq::Error::Timeout(_) => {
             return too_slow(site, limit);
@@ -689,7 +678,7 @@ fn message_for(error: &ureq::Error, site: &Site, limit: Amount) -> String {
             let inner = error.get_ref();
 
             if let Some(inner) = inner.and_then(|inner| inner.downcast_ref::<ureq::Error>()) {
-                return message_for(inner, site, limit);
+                return message_for(inner, site, through, limit);
             }
 
             match inner.and_then(|inner| inner.downcast_ref::<rustls::Error>()) {
@@ -702,16 +691,63 @@ fn message_for(error: &ureq::Error, site: &Site, limit: Amount) -> String {
         ureq::Error::HostNotFound => "there is no such host, or no network".to_owned(),
         ureq::Error::ConnectionFailed => "nobody answers there".to_owned(),
 
-        ureq::Error::InvalidProxyUrl | ureq::Error::ConnectProxyFailed(_) => {
-            "the proxy that this computer is set up with does not let it through".to_owned()
-        }
-
         ureq::Error::LargeResponseHeader(..) => "its answer has too many headers".to_owned(),
         ureq::Error::BodyStalled => "it stopped in the middle of its answer".to_owned(),
         _ => "it answered with something that is no HTTP".to_owned(),
     };
 
-    format!("cannot ask `{site}`: {why}")
+    // Nobody can tell which of the two it was.
+    match through {
+        Some(Through { name, .. }) => {
+            format!("cannot ask `{site}` through the proxy in `{name}`: {why}")
+        }
+
+        None => format!("cannot ask `{site}`: {why}"),
+    }
+}
+
+/// What went wrong with the proxy, if it was that. Nothing that is said about the host would help then.
+fn about_proxy(error: &ureq::Error, through: &Through) -> Option<String> {
+    let name = through.name;
+
+    // The library hides some errors in one of the system.
+    let (is_away, encryption) = match error {
+        ureq::Error::Io(error) => (
+            matches!(
+                error.kind(),
+                ErrorKind::ConnectionRefused
+                    | ErrorKind::HostUnreachable
+                    | ErrorKind::NetworkUnreachable
+            ),
+            error.get_ref().and_then(|inner| inner.downcast_ref::<rustls::Error>()),
+        ),
+
+        ureq::Error::Rustls(error) => (false, Some(error)),
+        error => (matches!(error, ureq::Error::ConnectionFailed), None),
+    };
+
+    if is_away {
+        return Some(format!("the proxy in `{name}` does not answer"));
+    }
+
+    // Both can have a certificate, and the library does not say whose it is.
+    if through.is_encrypted && matches!(encryption, Some(rustls::Error::InvalidCertificate(_))) {
+        return Some(format!(
+            "the certificate of the proxy in `{name}`, or that of the host behind it, cannot be trusted"
+        ));
+    }
+
+    match error {
+        ureq::Error::HostNotFound => {
+            Some(format!("there is no such host as the proxy in `{name}`, or no network"))
+        }
+
+        ureq::Error::InvalidProxyUrl | ureq::Error::ConnectProxyFailed(_) => {
+            Some(format!("the proxy in `{name}` does not let it through"))
+        }
+
+        _ => None,
+    }
 }
 
 fn too_slow(site: &Site, limit: Amount) -> String {
@@ -795,6 +831,73 @@ mod tests {
     }
 
     #[test]
+    fn a_failure_of_the_proxy_does_not_blame_the_host() {
+        let through = |is_encrypted| Through {
+            proxy: ureq::Proxy::new("http://me:secret@proxy.example").unwrap(),
+            name: "HTTPS_PROXY",
+            is_encrypted,
+        };
+
+        let untrusted = || {
+            ureq::Error::Rustls(rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer))
+        };
+
+        let tries = [
+            (ureq::Error::HostNotFound, true, "no such host as the proxy in `HTTPS_PROXY`"),
+            (ureq::Error::ConnectionFailed, false, "the proxy in `HTTPS_PROXY` does not answer"),
+            (
+                ureq::Error::ConnectProxyFailed("secret".to_owned()),
+                false,
+                "the proxy in `HTTPS_PROXY` does not let it through",
+            ),
+            (
+                untrusted(),
+                true,
+                "the certificate of the proxy in `HTTPS_PROXY`, or that of the host",
+            ),
+            (
+                ureq::Error::Rustls(rustls::Error::HandshakeNotComplete),
+                true,
+                "through the proxy in `HTTPS_PROXY`: no encrypted connection came about",
+            ),
+            (
+                io::Error::from(ErrorKind::NetworkUnreachable).into(),
+                false,
+                "the proxy in `HTTPS_PROXY` does not answer",
+            ),
+            (
+                io::Error::from(ErrorKind::ConnectionReset).into(),
+                false,
+                "through the proxy in `HTTPS_PROXY`: it ended the connection too early",
+            ),
+            // Without encryption on the way to the proxy, only the host has a certificate.
+            (untrusted(), false, "`connect_unverified`"),
+        ];
+
+        let (_, site) = parsed("https://a.example/secret").unwrap();
+
+        for (error, is_encrypted, wanted) in tries {
+            let text = message_for(&error, &site, Some(&through(is_encrypted)), USUAL_LIMIT);
+
+            assert!(text.contains(wanted), "{text}");
+            assert!(!text.contains("secret"), "{text}");
+        }
+    }
+
+    #[test]
+    fn only_so_many_requests_are_open() {
+        let count = Arc::default();
+        let mut open: Vec<_> = (0..MOST_REQUESTS).map_while(|_| Open::new(&count)).collect();
+
+        assert_eq!(open.len(), MOST_REQUESTS);
+        assert!(Open::new(&count).is_none());
+
+        open.pop();
+
+        assert!(Open::new(&count).is_some());
+    }
+
+    #[test]
     fn another_host_gets_no_secrets() {
         let hosts = Hosts::new(&["a.example".to_owned(), "b.example".to_owned()], &[]);
 
@@ -815,6 +918,7 @@ mod tests {
                 site,
                 headers: headers.into_iter().collect(),
                 body: "a,b".to_owned(),
+                charges: Vec::new(),
             };
 
             request.redirected(status, target, &hosts).map(|request| {

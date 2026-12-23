@@ -1067,7 +1067,8 @@ fn main() {
         let ran = command
             .args(["run", "--allow"])
             .env(name, value)
-            .env("NO_PROXY", except)
+            .env("NO_PROXY", "")
+            .env("no_proxy", except)
             .current_dir(&folder.0)
             .output()
             .unwrap();
@@ -1089,11 +1090,14 @@ fn main() {
     let encrypted = run("HTTPS_PROXY", "https://me:secret@localhost:1", "");
 
     assert!(encrypted.contains("does not work through the encrypted proxy"), "{encrypted}");
-    assert_eq!(encrypted.matches("nobody answers there").count(), 1, "{encrypted}");
+    assert!(encrypted.contains("the proxy in `HTTPS_PROXY` does not answer"), "{encrypted}");
 
-    let direct = run("ALL_PROXY", "socks5://localhost:1", "localhost");
+    // Nobody looks at a proxy that is not used.
+    for value in ["socks5://localhost:1", "htp://localhost:1"] {
+        let direct = run("ALL_PROXY", value, "none.example, localhost");
 
-    assert_eq!(direct.matches("nobody answers there").count(), 2, "{direct}");
+        assert_eq!(direct.matches("nobody answers there").count(), 2, "{direct}");
+    }
 }
 
 #[test]

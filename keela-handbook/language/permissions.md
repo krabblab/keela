@@ -180,9 +180,12 @@ fn main() -> Result {
   a header that came several times has its values between commas.
 - **The limit is for all of it,** from looking up the host to the last byte, with every redirect.
 - **An answer is text in UTF-8,** and at most 10 MB.
+- **At most 100 requests are open at once.** One that reached its limit still counts, and its body still takes memory,
+  until the lookup or the connection of a slow host has ended.
 - **Nothing is sent twice.** A request that fails is not tried again, because it can have arrived.
 - **A proxy is used** for all requests when the environment has one in `ALL_PROXY`, `HTTPS_PROXY`, or `HTTP_PROXY`. The
-  first of them counts, except for the hosts in `NO_PROXY`. It sees which hosts a program asks, and everything that is not
+  first of them counts, except for the hosts in `NO_PROXY`, which have commas between them. There, `*.example.com` means
+  every host below `example.com`, and `*` means all. The proxy sees which hosts a program asks, and everything that is not
   encrypted. Keela can use `http://` and `https://` proxies. With another kind a request fails, instead of going around it.
   What is in `connect_unverified` does not go through an `https://` proxy, because nobody would check that one either.
 
