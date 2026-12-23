@@ -95,7 +95,8 @@ class Coverage(unittest.TestCase):
                 self.assertIn('Skipping docs: it has no functions yet.', result.stdout)
 
                 self.assertEqual(self.gated(), [
-                    f'llvm-cov --no-clean --no-fail-fast --fail-under-lines {threshold} --locked -p {name}'
+                    'llvm-cov --no-clean --no-fail-fast '
+                    f'--fail-under-lines {threshold} --locked -p {name}'
                     for name in ('one', 'two')
                 ])
 
