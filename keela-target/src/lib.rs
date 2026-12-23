@@ -8,6 +8,7 @@ mod names;
 mod protocol;
 mod reduce;
 mod sample;
+mod secrets;
 mod serve;
 mod setup;
 mod source;
@@ -25,6 +26,7 @@ pub use protocol::{
 
 pub use reduce::only_for;
 pub use sample::{differences, samples};
+pub use secrets::{Hidden, Suspect, hide, suspects};
 pub use serve::{Target, serve};
 pub use setup::{Block, Field, Part, Place, Value};
 pub use source::source;
