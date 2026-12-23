@@ -30,7 +30,36 @@ else
     again=("${install[@]}")
 fi
 
+# Runs the installer where it has to refuse, and nothing may change.
+refuses() {
+    local status=0
+
+    "${install[@]}" || status=$?
+    [[ "$status" == 2 ]] || { printf '[ERROR] It ended with %s, not 2.\n' "$status" >&2; exit 1; }
+}
+
+# A file that changed on its way.
+cp -R "$1" "$work/changed"
+
+for archive in "$work"/changed/keela-v*; do
+    printf 'more' >> "$archive"
+done
+
+changed="$work/changed"
+[[ -z "$suffix" ]] || changed="/$(cygpath -m "$changed")"
+
+export KEELA_RELEASE_BASE="file://$changed"
+refuses
+[[ ! -e "$work/keela" ]]
+
 export KEELA_RELEASE_BASE="file://$release"
+
+# Another program with the same name.
+mkdir -p "$work/keela/bin"
+cp "$(command -v "whoami$suffix")" "$work/keela/bin/keela$suffix"
+refuses
+cmp "$(command -v "whoami$suffix")" "$work/keela/bin/keela$suffix"
+rm -r "$work/keela"
 
 "${install[@]}"
 

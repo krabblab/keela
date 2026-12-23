@@ -107,7 +107,8 @@ A release starts by itself, and only from `main`:
 A version that is released already is never released again. Nothing at all is released as long as the
 repository variable `KEELA_RELEASES` is not `on`.
 
-A run of the Release workflow by hand is a dry run: it does everything except publishing.
+A run of the Release workflow by hand is a dry run, which does everything except publishing. With its
+option `publish`, it tries a release again that failed on the way.
 
 ## Pull Requests
 

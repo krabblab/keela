@@ -29,7 +29,9 @@ permissions:
 
 # Releases take turns. One that waits is replaced by a newer one, which has the same head of main.
 concurrency:
-  group: ${{ (github.event_name == 'workflow_run' || inputs.publish) && 'release' || github.run_id }}
+  group: >-
+    ${{ (inputs.publish || github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push') && 'release' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -123,7 +125,7 @@ jobs:
   publish:
     name: Publish
     needs: [plan, collect]
-    if: needs.plan.outputs.publish == 'true'
+    if: needs.plan.outputs.publish == 'true' && vars.KEELA_RELEASES == 'on'
     runs-on: ubuntu-latest
 
     permissions:

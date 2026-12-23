@@ -94,8 +94,18 @@ class Install(unittest.TestCase):
         other.write_text('#!/bin/sh\necho "something else"\n', encoding='utf-8')
         other.chmod(0o755)
 
-        self.assert_refused(self.install(), 'it is not Keela')
+        self.assert_refused(self.install(), 'does not answer as Keela')
         self.assertIn('something else', other.read_text(encoding='utf-8'))
+
+    def test_a_runtime_without_keela_belongs_to_somebody_else(self):
+        self.bin.mkdir(parents=True)
+        (self.bin / 'keela-runtime').write_text('mine', encoding='utf-8')
+
+        self.assert_refused(self.install(), 'has no Keela beside it')
+        self.assertEqual((self.bin / 'keela-runtime').read_text(encoding='utf-8'), 'mine')
+
+    def test_a_folder_that_moves_with_the_shell_is_refused(self):
+        self.assert_refused(self.install(KEELA_PREFIX='here'), 'has to be a full path')
 
     def test_a_version_that_is_none_or_not_there_is_refused(self):
         for version in ('latest', '1.0', '1.0.0/../..', '1.0.0\n2.0.0'):

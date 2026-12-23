@@ -41,12 +41,27 @@ main() {
             ;;
     esac
 
-    for command in awk curl mkdir mktemp mv tar uname; do
+    for command in awk chmod cp curl mkdir mktemp mv rm tar uname; do
         command -v "$command" >/dev/null 2>&1 || die "The $command command is required."
     done
 
+    if command -v sha256sum >/dev/null 2>&1; then
+        sum='sha256sum'
+    elif command -v shasum >/dev/null 2>&1; then
+        sum='shasum -a 256'
+    else
+        die 'The sha256sum or shasum command is required.'
+    fi
+
     system=$(system_name)
     prefix=$(prefix_path)
+
+    # It goes into PATH, where a path that depends on the folder would find other programs.
+    case "$prefix" in
+        /*) ;;
+        *) die "KEELA_PREFIX has to be a full path, and '$prefix' is not." ;;
+    esac
+
     bin="$prefix/bin"
     releases=https://github.com/krabblab/keela/releases
 
@@ -71,8 +86,10 @@ main() {
     if [ -e "$bin/keela" ]; then
         case "$("$bin/keela" version 2>/dev/null </dev/null || true)" in
             'keela '[0-9]*) ;;
-            *) die "$bin/keela is there already, and it is not Keela. Choose another KEELA_PREFIX." ;;
+            *) die "$bin/keela does not answer as Keela. Remove it, or choose another KEELA_PREFIX." ;;
         esac
+    elif [ -e "$bin/keela-runtime" ]; then
+        die "$bin/keela-runtime has no Keela beside it. Remove it, or choose another KEELA_PREFIX."
     fi
 
     folder=$(mktemp -d)
@@ -102,7 +119,11 @@ main() {
     info "Downloading $archive."
     download "$archive" || die "Cannot download $base/$archive."
 
-    [ "$(checksum "$folder/$archive")" = "$expected" ] ||
+    # The command can have an option of its own.
+    # shellcheck disable=SC2086
+    actual=$($sum "$folder/$archive" | awk '{ print $1 }')
+
+    [ "$actual" = "$expected" ] ||
         die "$archive is not the file that was released, so nothing was installed. Try again."
 
     tar -xzf "$folder/$archive" -C "$folder"
@@ -160,18 +181,8 @@ check_version() {
 }
 
 download() {
-    curl --fail --silent --show-error --location --retry 3 --connect-timeout 10 --max-time 300 \
+    curl --fail --silent --show-error --location --retry 3 --connect-timeout 10 --max-time 300 --proto-redir =https \
         "$base/$1" --output "$folder/$1"
-}
-
-checksum() {
-    if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$1" | awk '{ print $1 }'
-    elif command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "$1" | awk '{ print $1 }'
-    else
-        die 'The sha256sum or shasum command is required.'
-    fi
 }
 
 # A move replaces a program at once, also while it runs.

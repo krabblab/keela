@@ -162,6 +162,8 @@ class Notes(unittest.TestCase):
 GH = """#!/bin/sh
 case "$*" in
     *commits/main*) echo "$HEAD_OF_MAIN" ;;
+    *matching-refs*) [ -z "$TAGGED" ] && echo 0 || echo 1 ;;
+    *commits/v*) echo "$TAGGED" ;;
     *releases/tags/*) [ "$RELEASED" = yes ] || { echo 'gh: Not Found (HTTP 404)'; exit 1; } ;;
     'run list'*) echo "$RUNS" ;;
     *) exit 9 ;;
@@ -182,7 +184,7 @@ class Plan(Folder):
             'PATH': f'{tools}{os.pathsep}{os.environ["PATH"]}', 'GH_REPO': 'krabblab/keela',
             'GITHUB_OUTPUT': str(self.folder / 'output'), 'EVENT': 'workflow_run',
             'COMMIT': 'a' * 40, 'GITHUB_SHA': 'a' * 40, 'HEAD_OF_MAIN': 'a' * 40,
-            'PUBLISH': 'true', 'SWITCH': 'on', 'RELEASED': 'no', 'RUNS': '1',
+            'PUBLISH': 'true', 'SWITCH': 'on', 'RELEASED': 'no', 'RUNS': '1', 'TAGGED': '',
         } | changes
 
         # The version of the workspace may not be in the changelog until it is released.
@@ -205,7 +207,7 @@ class Plan(Folder):
         return output.splitlines()[1:], result.stdout
 
     def test_a_new_version_on_a_green_main_is_released(self):
-        self.assertEqual(self.plan()[0], ['build=true', 'publish=true'])
+        self.assertEqual(self.plan(TAGGED='a' * 40)[0], ['build=true', 'publish=true'])
         self.assertIn('- New.', (self.folder / 'release-notes.md').read_text(encoding='utf-8'))
 
     def test_a_run_by_hand_tries_everything_and_publishes_nothing(self):
@@ -226,6 +228,7 @@ class Plan(Folder):
                 ({'RELEASED': 'yes'}, 'is released already'),
                 ({'COMMIT': 'b' * 40}, 'Main moved past bbbbbbb'),
                 ({'GITHUB_SHA': 'b' * 40}, 'Main moved past'),
+                ({'TAGGED': 'b' * 40}, 'is on another commit'),
                 ({'EVENT': 'workflow_dispatch', 'RUNS': '0'}, 'Main has not passed')):
             with self.subTest(reason=reason):
                 self.setUp()

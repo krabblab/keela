@@ -40,6 +40,14 @@ elif [[ "$answer" != *'HTTP 404'* ]]; then
     exit 1
 fi
 
+# GitHub would keep a tag that is there, and the release would show other source than it was built from.
+tagged=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v$version" \
+    --jq "map(select(.ref == \"refs/tags/v$version\")) | length")
+
+if [[ "$tagged" != 0 && "$(gh api "repos/$GH_REPO/commits/v$version" --jq .sha)" != "$head" ]]; then
+    decide false false 'No Release' "The tag v$version is on another commit already."
+fi
+
 # A run that followed Main knows this already, and one by hand does not.
 if [[ "$EVENT" == workflow_dispatch ]]; then
     passed=$(gh run list -R "$GH_REPO" --workflow main.yml --branch main --commit "$head" \
