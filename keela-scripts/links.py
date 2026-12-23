@@ -15,7 +15,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SKIPPED = {'.git', 'target'}
-LINK = re.compile(r'!?\[[^\]]*\]\(([^)\s]+)\)')
+LINK = re.compile(r'''!?\[[^\]]*\]\(([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\)''')
 HEADING = re.compile(r'#{1,6}\s+(.*)')
 SCHEME = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*:')
 
