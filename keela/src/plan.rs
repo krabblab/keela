@@ -9,8 +9,8 @@ use keela_compiler::Setup;
 
 use keela_host::{
     AbilityChange, Action, Change, Drift, Note, Ownership, Part, Plan, PlanRequest, Wanted,
-    checksum, home, plan, print_text, printable, read_up_to, real, recover, working_folder,
-    write_whole,
+    checksum, count_blanks, home, plan, print_text, printable, read_up_to, real, recover,
+    working_folder, write_whole,
 };
 
 use keela_target::{Description, Scope, abilities};
@@ -478,29 +478,7 @@ fn brief(text: &str, most: usize) -> String {
     const MOST_BLANKS: usize = 2;
     const END: usize = 100;
 
-    // One of them is a letter of Braille without a dot.
-    let is_blank = |letter: char| letter.is_whitespace() || letter == '\u{2800}';
-    let mut short = String::new();
-    let mut rest = text;
-
-    while let Some(start) = rest.find(is_blank) {
-        let blanks = &rest[start..];
-        let end = blanks.find(|letter| !is_blank(letter)).unwrap_or(blanks.len());
-        let number = blanks[..end].chars().count();
-
-        short.push_str(&rest[..start]);
-
-        if number > MOST_BLANKS {
-            let _ = write!(short, " [{number} blanks] ");
-        } else {
-            short.push_str(&blanks[..end]);
-        }
-
-        rest = &blanks[end..];
-    }
-
-    short.push_str(rest);
-
+    let short = count_blanks(text, MOST_BLANKS);
     let letters: Vec<char> = short.chars().collect();
 
     if letters.len() <= most {

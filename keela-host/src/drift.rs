@@ -4,9 +4,11 @@
 //! value only where the setup has one that is no secret.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::fmt::{self, Display, Formatter};
+use std::fmt::{self, Display, Formatter, Write};
 
-use keela_target::{Format, Value, is_hidden, is_suspect};
+use keela_target::{
+    Format, Value, asked_value, has_private_key, is_hidden, is_suspect, names_secret,
+};
 
 use crate::ownership::Part;
 use crate::plan::Action;
@@ -16,6 +18,9 @@ use crate::shared::{Tree, whole};
 const MOST_LINES: usize = 40;
 
 const MOST_LETTERS: usize = 200;
+
+/// More than most code is indented.
+const MOST_BLANKS: usize = 8;
 
 /// Longer than what follows the name of a secret, so none is shown because its end is far away.
 const MOST_READ: usize = 10_000;
@@ -216,15 +221,18 @@ impl Comparison<'_> {
             (Tree::List(found), Tree::List(real), Tree::List(shown))
                 if found.len() == real.len() =>
             {
-                // A key is often the word after its name, as in `--token abc`.
                 let words: Vec<_> = found.iter().filter_map(Tree::as_text).collect();
                 let is_secret = is_secret || is_suspect(&words.join(" "));
-                let places: &[&[String]] = if is_secret { &[&[]] } else { &[] };
-
                 let wanted = real.iter().zip(shown);
+                let mut before = None;
 
                 for (index, (found, (real, shown))) in found.iter().zip(wanted).enumerate() {
+                    let is_secret = is_secret || before.is_some_and(names_secret);
+                    let places: &[&[String]] = if is_secret { &[&[]] } else { &[] };
+
                     self.compare(&name.index(index), found, Pair { real, shown }, places);
+
+                    before = found.as_text();
                 }
             }
 
@@ -255,14 +263,15 @@ impl Comparison<'_> {
             _ => {
                 let secrets = self.secrets;
 
-                self.diff.push(is_new, || line_of(&name.to_string(), tree, is_shown, secrets));
+                self.diff
+                    .push(is_new, || line_of(is_new, &name.to_string(), tree, is_shown, secrets));
             }
         }
     }
 }
 
 /// One value with its name, or without what nobody should see.
-fn line_of(name: &str, tree: &Tree, is_shown: bool, secrets: &[&str]) -> String {
+fn line_of(is_new: bool, name: &str, tree: &Tree, is_shown: bool, secrets: &[&str]) -> String {
     let value = match tree {
         Tree::Map(_) => "{}".to_owned(),
         Tree::List(_) => "[]".to_owned(),
@@ -275,7 +284,14 @@ fn line_of(name: &str, tree: &Tree, is_shown: bool, secrets: &[&str]) -> String 
 
     let line = format!("{name} = {value}");
 
-    if is_shown && !is_covered(&line, secrets) { line } else { format!("{name} = {COVERED}") }
+    // The setup has a text that everybody can read, and the file can have a real one in its place.
+    let is_asked = !is_new && asked_value(beginning(&line)).is_some();
+
+    if is_shown && !is_asked && !is_covered(&line, secrets) {
+        line
+    } else {
+        format!("{name} = {COVERED}")
+    }
 }
 
 /// What the setup has, with the values of its secrets and with their names.
@@ -303,7 +319,7 @@ fn beginning(text: &str) -> &str {
 #[derive(Default)]
 struct Side<'t> {
     lines: Vec<&'t str>,
-    /// The lines inside of a private key or of a secret with several lines.
+    /// The lines of a private key, of a secret with several lines, or with the value of a telling name.
     covered: Vec<bool>,
     secrets: &'t [&'t str],
 }
@@ -312,19 +328,43 @@ impl<'t> Side<'t> {
     fn new(text: &'t str, secrets: &'t [&'t str]) -> Self {
         let lines: Vec<_> = text.split('\n').collect();
         let mut is_key = false;
+        let mut is_asked = false;
+        let mut block = None;
+        let mut covered = Vec::with_capacity(lines.len());
 
-        let mut covered: Vec<_> = lines
-            .iter()
-            .map(|line| {
-                let was_key = is_key;
+        for line in &lines {
+            let was_key = is_key;
 
-                if line.contains("PRIVATE KEY-----") {
-                    is_key = line.contains("BEGIN") && !line.contains("-----END");
-                }
+            if has_private_key(line) {
+                is_key = line.contains("BEGIN") && !line.contains("-----END");
+            }
 
-                was_key || is_key
-            })
-            .collect();
+            let is_blank = line.trim().is_empty();
+            let indent = line.len() - line.trim_start().len();
+
+            // Everything that is further in belongs to the name above it, as in YAML.
+            block = block.filter(|outer| is_blank || indent > *outer);
+
+            let value = asked_value(line);
+
+            // `|` and `>` say in YAML that the value is on the next lines, as nothing at all does.
+            let is_sign = |value: &str| {
+                value.is_empty()
+                    || value.starts_with(['|', '>']) && !value.contains(char::is_alphabetic)
+            };
+
+            let has_value = value.is_some_and(|value| !is_sign(value));
+
+            covered.push(was_key || is_key || is_asked || block.is_some() || has_value);
+
+            // Behind a comment, an anchor, or a type, it is there, too.
+            is_asked =
+                value.is_some_and(|value| is_sign(value) || value.starts_with(['#', '&', '!']));
+
+            if is_asked {
+                block = block.or(Some(indent));
+            }
+        }
 
         for secret in secrets.iter().filter(|secret| secret.contains('\n')) {
             for (start, _) in text.match_indices(secret) {
@@ -340,13 +380,8 @@ impl<'t> Side<'t> {
 
     fn shown(&self, index: usize) -> String {
         let line = self.lines[index];
-        let before = index.checked_sub(1).map(|before| self.lines[before]);
 
-        // A value can be on the line after its name.
-        let is_value = before
-            .is_some_and(|before| !is_suspect(before) && is_suspect(&format!("{before}\n{line}")));
-
-        if self.covered[index] || is_value || is_covered(line, self.secrets) {
+        if self.covered[index] || is_covered(line, self.secrets) {
             COVERED.to_owned()
         } else {
             line.to_owned()
@@ -409,13 +444,16 @@ fn changed(old: &[&str], new: &[&str]) -> Vec<(bool, usize)> {
 
 /// A short line in which every letter shows as itself.
 fn visible(text: &str) -> String {
+    // Enough blanks make a line look like two, and the second one like a question of Keela.
+    let text = count_blanks(text, MOST_BLANKS);
     let mut shown = String::new();
 
     for letter in text.chars().take(MOST_LETTERS) {
-        if is_hidden(letter) {
-            shown.extend(letter.escape_debug());
-        } else {
-            shown.push(letter);
+        match letter {
+            '\t' | '\r' | '\n' => shown.extend(letter.escape_debug()),
+            // Rust takes some of them for letters that can be seen.
+            letter if is_hidden(letter) => shown.extend(letter.escape_unicode()),
+            letter => shown.push(letter),
         }
     }
 
@@ -423,6 +461,32 @@ fn visible(text: &str) -> String {
         0 => shown,
         more => format!("{shown} [{more} more letters]"),
     }
+}
+
+/// Says how many blanks are in a row when there are more than some.
+pub fn count_blanks(text: &str, most: usize) -> String {
+    // One of them is a letter of Braille without a dot.
+    let is_blank = |letter: char| letter.is_whitespace() || letter == '\u{2800}';
+    let mut short = String::new();
+    let mut rest = text;
+
+    while let Some(start) = rest.find(is_blank) {
+        let blanks = &rest[start..];
+        let end = blanks.find(|letter| !is_blank(letter)).unwrap_or(blanks.len());
+        let number = blanks[..end].chars().count();
+
+        short.push_str(&rest[..start]);
+
+        if number > most {
+            let _ = write!(short, " [{number} blanks] ");
+        } else {
+            short.push_str(&blanks[..end]);
+        }
+
+        rest = &blanks[end..];
+    }
+
+    short + rest
 }
 
 #[cfg(test)]
@@ -484,7 +548,55 @@ mod tests {
     }
 
     #[test]
+    fn a_letter_that_nobody_sees_and_a_row_of_blanks_show() {
+        for (text, shown) in [
+            ("a\u{3164}b", "- a\\u{3164}b"),
+            ("\u{115f}\u{1160}\u{ffa0}", "- \\u{115f}\\u{1160}\\u{ffa0}"),
+            ("\u{34f}\u{200b}", "- \\u{34f}\\u{200b}"),
+            ("        if", "-         if"),
+            ("a         Overwrite it? [y/N]", "- a [9 blanks] Overwrite it? [y/N]"),
+            ("a\u{2800}\u{a0}\u{3000}\t      b", "- a [10 blanks] b"),
+        ] {
+            assert_eq!(lines(&Diff::of_text(text, None, &[])), [shown], "{text}");
+        }
+
+        // The blanks push nothing out of the line, either.
+        let text = format!("a{}b", " ".repeat(5_000));
+
+        assert_eq!(lines(&Diff::of_text(&text, None, &[])), ["- a [5000 blanks] b"]);
+    }
+
+    #[test]
+    fn a_value_on_the_lines_after_its_name_is_covered() {
+        let covered = format!("- {COVERED}");
+        let covered = covered.as_str();
+
+        for (text, shown) in [
+            (
+                "password: |\n  hunter2\n\n  b\nc",
+                vec!["- password: |", covered, covered, covered, "- c"],
+            ),
+            ("  token: >-\n    a\n  b", vec!["-   token: >-", covered, "-   b"]),
+            ("password: # mine\n  hunter2\nc", vec![covered, covered, "- c"]),
+            ("password: !!str |\n  hunter2\nc", vec![covered, covered, "- c"]),
+            ("\"--password\",\n\"hunter2\",\n\"c\"", vec!["- \"--password\",", covered, "- \"c\""]),
+            ("- --token\n- hunter2\n- c", vec!["- - --token", covered, "- - c"]),
+            ("\"secret\": {\n  \"a\": 1\n}", vec!["- \"secret\": {", covered, "- }"]),
+            ("password: hunter2", vec![covered]),
+            ("Tokens and passwords are fine\nb", vec!["- Tokens and passwords are fine", "- b"]),
+        ] {
+            assert_eq!(lines(&Diff::of_text(text, None, &[])), shown, "{text}");
+        }
+    }
+
+    #[test]
     fn what_looks_like_a_secret_is_covered() {
+        let pgp =
+            "a\n-----BEGIN PGP PRIVATE KEY BLOCK-----\nabc\n-----END PGP PRIVATE KEY BLOCK-----\nb";
+        let shown = lines(&Diff::of_text(pgp, None, &[]));
+
+        assert_eq!((shown.len(), shown.join("").matches(COVERED).count()), (5, 3), "{shown:?}");
+
         let key = "-----BEGIN PRIVATE KEY-----\nabc\ndef\n-----END PRIVATE KEY-----\nafter";
         let covered = format!("- {COVERED}");
         let covered = covered.as_str();

@@ -47,7 +47,7 @@ mod value;
 pub use amounts::Measure;
 pub use cache::Cache;
 pub use conformance::{Requirement, examine};
-pub use drift::{Diff, DiffLine, Drift};
+pub use drift::{Diff, DiffLine, Drift, count_blanks};
 pub use executable::{ExecutableError, MAX_PROGRAM_BYTES, pack, unpack};
 pub use existing::{Gathered, gather};
 pub use folders::home;

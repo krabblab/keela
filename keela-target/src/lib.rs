@@ -30,7 +30,11 @@ pub use protocol::{
 
 pub use reduce::only_for;
 pub use sample::{differences, samples};
-pub use secrets::{Hidden, Suspect, cover, hide, is_suspect, suspects};
+
+pub use secrets::{
+    Hidden, Suspect, asked_value, cover, has_private_key, hide, is_suspect, names_secret, suspects,
+};
+
 pub use serve::{Target, serve};
 pub use setup::{Block, Field, Part, Place, Value};
 pub use source::{is_faithful, source};

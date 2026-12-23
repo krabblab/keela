@@ -609,6 +609,44 @@ fn a_place_that_got_a_secret_is_never_shown() {
 }
 
 #[test]
+fn a_secret_that_somebody_typed_in_is_not_shown() {
+    let folder = Folder::new("drift-typed");
+    let path = ".desk/settings.json";
+    let words = |words: &[&str]| words.iter().map(|word| json!({ "text": word })).collect();
+
+    let setup = |args: Vec<Value>| {
+        let value = json!({ "map": [["args", { "list": args }], ["PASSWORD", { "text": "x" }]] });
+
+        let entry = json!({ "entry": {
+            "path": path, "format": "json", "key": ["mcp"], "value": value
+        } });
+
+        [wanted(json!([entry]))]
+    };
+
+    let setup = setup(words(&["--name", "one", "two"]));
+
+    folder.apply(folder.plan(&setup));
+
+    for args in [
+        ["--token", "abcdefghij", "two"],
+        ["--password", "hunter2", "two"],
+        ["--key", "hunter2", "two"],
+        ["--password=hunter2", "one", "two"],
+        ["--header", "X-Token: hunter2", "two"],
+    ] {
+        let text = json!({ "mcp": { "args": args, "PASSWORD": "hunter2" } }).to_string();
+
+        folder.write(path, &text);
+
+        let lines = &drifts(&folder.plan(&setup))[0].2;
+
+        assert!(!lines.contains("hunter2") && !lines.contains("abcdefghij"), "{lines}");
+        assert!(lines.contains("- mcp.args[0] = "), "{lines}");
+    }
+}
+
+#[test]
 fn a_hook_that_somebody_changed_is_not_there_twice() {
     let folder = Folder::new("drift-item");
 
