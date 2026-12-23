@@ -12,9 +12,17 @@ use crate::export;
 pub const COMMANDS: &str =
     "A command can do everything that you can, also what is not in this list.";
 
+/// Code of others that is a part of a program.
+pub struct Origin {
+    /// Where it comes from, for people.
+    pub shown: String,
+    /// What it is. Somebody can change the checksum in a project, and then the same place has other code.
+    pub sha256: String,
+}
+
 /// Makes sure that the user agreed to what a program asks for, or says why it cannot run. The code of others
 /// that is a part of it may do the same, so another version of that needs another answer.
-pub fn ask(file: &Path, permissions: &Permissions, origins: &[String]) -> Result<(), String> {
+pub fn ask(file: &Path, permissions: &Permissions, origins: &[Origin]) -> Result<(), String> {
     if permissions.is_empty() {
         return Ok(());
     }
@@ -85,7 +93,7 @@ pub fn list(permissions: &Permissions) -> Vec<String> {
 
 /// Everything an answer is about: the program, the folder its paths begin in, what they allow, and
 /// where they lead. It holds the bytes of each path, because two can look the same.
-fn agreement(file: &Path, folder: &Path, asked: &[Asked], origins: &[String]) -> Vec<u8> {
+fn agreement(file: &Path, folder: &Path, asked: &[Asked], origins: &[Origin]) -> Vec<u8> {
     let bytes = |path: &Path| path.as_os_str().as_encoded_bytes().to_vec();
 
     let mut parts = vec![bytes(file), bytes(folder)];
@@ -96,7 +104,10 @@ fn agreement(file: &Path, folder: &Path, asked: &[Asked], origins: &[String]) ->
         parts.push(real.as_ref().map(|real| bytes(real)).unwrap_or_default());
     }
 
-    parts.extend(origins.iter().map(|origin| origin.as_bytes().to_vec()));
+    for Origin { shown, sha256 } in origins {
+        parts.push(shown.as_bytes().to_vec());
+        parts.push(sha256.as_bytes().to_vec());
+    }
 
     // The length before each part keeps two different rows of parts from looking the same.
     parts.iter().flat_map(|part| [&part.len().to_le_bytes()[..], part].concat()).collect()
@@ -106,7 +117,7 @@ fn is_yes(
     name: &str,
     lines: &[String],
     warning: Option<&str>,
-    origins: &[String],
+    origins: &[Origin],
 ) -> io::Result<bool> {
     let mut out = anstream::stderr();
 
@@ -121,7 +132,7 @@ fn is_yes(
     }
 
     for origin in origins {
-        writeln!(out, "The same goes for the code of {origin}.")?;
+        writeln!(out, "The same goes for the code of {}.", origin.shown)?;
     }
 
     is_agreed(&mut out, "Allow this?")

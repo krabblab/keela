@@ -14,10 +14,12 @@ use keela_syntax::{MAX_SOURCE_BYTES, Source, parse};
 use keela_target::{KEYWORDS, Left};
 
 use keela_types::{
-    Files, Folder, MAX_FILES, MAX_PROJECT_BYTES, ProjectError, ReadError, Repository, Unfetched,
-    is_file_name, is_revision, is_usable, read_file, repositories, wrong_address,
+    Files, Folder, MAX_FILES, MAX_PROJECT_BYTES, Project, ProjectError, ReadError, Repository,
+    Unfetched, is_file_name, is_revision, is_usable, main_name, read_file, repositories,
+    wrong_address,
 };
 
+use crate::agree::Origin;
 use crate::fmt::replace;
 use crate::plan::quoted;
 use crate::report::{Imported, Mistake, Report, count};
@@ -57,24 +59,24 @@ impl Files for Local {
     }
 
     fn repository(&self, wanted: &Repository) -> Result<Box<dyn Files>, Unfetched> {
-        let mut again = "keela import fetch".to_owned();
-
-        if self.file != Path::new("main.keela") {
-            let _ = write!(again, " {}", quoted(&self.file.display().to_string()));
-        }
-
+        let again = again(&self.file);
+        let run = format!("Run `{again}`");
         let not_here = |why: &str, help: String| Unfetched { why: why.to_owned(), help };
 
-        let pins = Pins::read(folder_of(&self.file))
-            .map_err(|error| not_here("cannot be compared with its checksum", error.to_string()))?;
+        let pins = Pins::read(folder_of(&self.file)).map_err(|error| {
+            let why = format!("cannot be compared with its checksum, because {error}");
 
-        let run = format!("Run `{again}`");
+            Unfetched { why, help: error.help(&again) }
+        })?;
 
         let Some(sha256) = pins.find(&wanted.git, &wanted.revision) else {
             return Err(not_here("is not fetched yet", run));
         };
 
-        match Imports::open().and_then(|imports| imports.texts(sha256)) {
+        let kept = Imports::open()
+            .and_then(|imports| imports.texts(&wanted.git, &wanted.revision, sha256));
+
+        match kept {
             Ok(Kept::Same(texts)) => Ok(Box::new(Texts(texts))),
             Ok(Kept::Missing) => Err(not_here("is not fetched on this computer yet", run)),
 
@@ -106,6 +108,13 @@ impl Main {
     /// Reads a file, or says in the report why it cannot be used.
     fn read(file: &Path, report: &mut Report) -> Option<Self> {
         let name = file.display().to_string();
+
+        // Every other command refuses it, so nothing may be written into it either.
+        if let Err(error) = main_name(file) {
+            report.fail(file, error.code(), error.to_string());
+
+            return None;
+        }
 
         let text = match read_file(file) {
             Ok(text) => text,
@@ -153,7 +162,12 @@ impl Main {
                 one.name == wanted.name && one.git == wanted.git && one.revision == wanted.revision
             };
 
-            parsed.errors.is_empty() && wrong.is_empty() && found.iter().any(same)
+            let is_new = self.repositories.iter().all(|one| one.name != wanted.name);
+
+            parsed.errors.is_empty()
+                && wrong.is_empty()
+                && found.iter().any(same)
+                && parsed.file.items.len() == self.items.len() + usize::from(is_new)
         });
 
         if !is_right {
@@ -180,22 +194,33 @@ impl Main {
             _ => false,
         });
 
-        let at = last.map_or(text.len(), |item| {
-            text[item.span.end..].find('\n').map_or(text.len(), |line| item.span.end + line)
+        // Everything that is there stays as it is, on both sides.
+        let at = last.map_or(text.trim_end().len(), |item| {
+            let end = item.span.end;
+
+            text[end..].find(['\r', '\n']).map_or(text.len(), |line| end + line)
         });
 
-        let (before, after) = (text[..at].trim_end(), text[at..].trim_start());
+        let (before, after) = text.split_at(at);
+        let new_line = if text.contains("\r\n") { "\r\n" } else { "\n" };
+
         let Repository { name, git, revision, .. } = repository;
 
-        let block =
-            format!("import {name} {{\n  git = \"{git}\"\n  revision = \"{revision}\"\n}}\n");
+        let block = [
+            format!("import {name} {{"),
+            format!("  git = \"{git}\""),
+            format!("  revision = \"{revision}\""),
+            "}".to_owned(),
+        ]
+        .join(new_line);
 
-        match (before.is_empty(), after.is_empty()) {
-            (true, true) => block,
-            (true, false) => format!("{block}\n{after}"),
-            (false, true) => format!("{before}\n\n{block}"),
-            (false, false) => format!("{before}\n\n{block}\n{after}"),
-        }
+        let is_close = after.lines().nth(1).is_some_and(|line| !line.trim().is_empty());
+
+        let over = if before.is_empty() { String::new() } else { new_line.repeat(2) };
+
+        let under = if after.is_empty() || is_close { new_line } else { "" };
+
+        format!("{before}{over}{block}{under}{after}")
     }
 }
 
@@ -271,7 +296,7 @@ pub fn update(name: &str, file: &Path, revision: Option<&str>) -> Report {
             "{shown} has no import `{}`. {}",
             printable(name),
             if names.is_empty() {
-                "Add one with `keela import add ADDRESS`".to_owned()
+                format!("Add one with `keela import add ADDRESS{}`", file_part(file))
             } else {
                 format!("It has {}", names.join(", "))
             }
@@ -325,16 +350,28 @@ pub fn fetch(file: &Path) -> Report {
 
     let mut imported = Vec::new();
 
-    let fetched = Fetcher::new(file).and_then(|fetching| {
-        main.repositories.iter().try_for_each(|repository| {
-            imported.push(fetching.bring(repository)?);
+    let mut wrong: Vec<String> = Vec::new();
 
-            Ok(())
-        })
-    });
+    // One that cannot be had keeps none of the others away.
+    match Fetcher::new(file) {
+        Err(why) => wrong.push(why),
 
-    if let Err(why) = fetched {
-        report.stop(why);
+        Ok(fetching) => {
+            for repository in &main.repositories {
+                match fetching.bring(repository) {
+                    Ok(one) => imported.push(one),
+
+                    Err(why) if wrong.contains(&why) => {}
+                    Err(why) => wrong.push(why),
+                }
+            }
+        }
+    }
+
+    if let Some((first, more)) = wrong.split_first() {
+        let more = more.iter().map(|why| format!(". {}", sentence(why)));
+
+        report.stop(first.clone() + &more.collect::<String>());
     }
 
     let new = imported.iter().filter(|one| one.fetched).count();
@@ -359,14 +396,14 @@ struct Chosen {
 /// Fetches for one project.
 struct Fetcher {
     imports: Imports,
-    folder: PathBuf,
+    file: PathBuf,
 }
 
 impl Fetcher {
     fn new(file: &Path) -> Result<Self, String> {
         let imports = Imports::open().map_err(|error| error.to_string())?;
 
-        Ok(Self { imports, folder: folder_of(file).to_owned() })
+        Ok(Self { imports, file: file.to_owned() })
     }
 
     fn begin(&self) -> Result<Fetching<'_>, String> {
@@ -375,8 +412,11 @@ impl Fetcher {
 
     /// The commit that somebody means. Only the ID of one needs no question to the repository.
     fn commit(&self, address: &str, name: Option<&str>) -> Result<Chosen, String> {
-        if let Some(name) = name.filter(|name| is_revision(name)) {
-            return Ok(Chosen { revision: name.to_owned(), reference: None });
+        // Capital letters mean the same digits.
+        let id = name.map(str::to_ascii_lowercase).filter(|name| is_revision(name));
+
+        if let Some(revision) = id {
+            return Ok(Chosen { revision, reference: None });
         }
 
         say(&format!("Asking {address}"));
@@ -397,12 +437,9 @@ impl Fetcher {
     /// know one that is new.
     fn bring(&self, repository: &Repository) -> Result<Imported, String> {
         let Repository { name, git, revision, .. } = repository;
-        let fetching = self.begin()?;
-        let mut pins = Pins::read(&self.folder).map_err(|error| error.to_string())?;
-        let known = pins.find(git, revision).map(str::to_owned);
 
         let imported =
-            |texts: BTreeMap<String, String>, sha256: String, left: Vec<Left>| Imported {
+            |texts: BTreeMap<String, String>, sha256: String, left: Option<Vec<Left>>| Imported {
                 name: name.clone(),
                 git: git.clone(),
                 revision: revision.clone(),
@@ -414,19 +451,25 @@ impl Fetcher {
                 left,
             };
 
-        if let Some(sha256) = &known
-            && let Ok(Kept::Same(texts)) = self.imports.texts(sha256)
+        if let Some(sha256) = pins(&self.file)?.find(git, revision)
+            && let Ok(Kept::Same(texts)) = self.imports.texts(git, revision, sha256)
         {
-            return Ok(imported(texts, sha256.clone(), Vec::new()));
+            return Ok(imported(texts, sha256.to_owned(), None));
         }
 
         say(&format!("Fetching {git} at {revision}"));
 
-        let fetched = fetching
+        let fetched = self
+            .begin()?
             .fetch(git, revision, &TAKE)
             .map_err(|error| format!("cannot fetch `{name}` from {git}: {error}"))?;
 
-        if let Some(known) = known.filter(|known| *known != fetched.sha256) {
+        // Another Keela can have written into the same file while Git was at work.
+        let changing = self.imports.change().map_err(|error| error.to_string())?;
+        let mut pins = pins(&self.file)?;
+        let known = pins.find(git, revision).map(str::to_owned);
+
+        if let Some(known) = known.as_ref().filter(|known| **known != fetched.sha256) {
             return Err(format!(
                 "`{name}` is not what it was, so it was not kept. {LOCK_FILE} has the checksum {known} for \
                  {git} at {revision}, and now its files have {}. A commit never changes, so somebody changed \
@@ -449,16 +492,19 @@ impl Fetcher {
             ));
         }
 
-        fetching.keep(&fetched).map_err(|error| error.to_string())?;
+        changing.keep(git, revision, &fetched).map_err(|error| error.to_string())?;
 
-        if pins.find(git, revision).is_none() {
+        if known.is_none() {
             pins.add(git, revision, &fetched.sha256);
 
             write(pins.path(), &pins.text())
                 .map_err(|error| format!("cannot write {}: {error}", pins.path().display()))?;
         }
 
-        Ok(Imported { fetched: true, ..imported(fetched.texts, fetched.sha256, fetched.left) })
+        Ok(Imported {
+            fetched: true,
+            ..imported(fetched.texts, fetched.sha256, Some(fetched.left))
+        })
     }
 }
 
@@ -494,8 +540,9 @@ fn named(address: &str, name: Option<String>, main: &Main) -> Result<String, Str
 
     if main.repositories.iter().any(|repository| repository.name == name) {
         return Err(format!(
-            "`{name}` is imported already. Take another commit with `keela import update {name}`, or \
-             choose another name with `--name`"
+            "`{name}` is imported already. Take another commit with `keela import update {name}{}`, or \
+             choose another name with `--name`",
+            file_part(&main.file)
         ));
     }
 
@@ -534,6 +581,24 @@ pub fn origin(repository: &Repository) -> String {
     format!("`{name}`, {git} at {revision}")
 }
 
+/// The repositories that the code of a program comes from, with the checksums that they have in the project.
+pub fn origins(file: &Path, project: &Project) -> Result<Vec<Origin>, String> {
+    let mut repositories = project.repositories().peekable();
+
+    if repositories.peek().is_none() {
+        return Ok(Vec::new());
+    }
+
+    let pins = pins(file)?;
+
+    let origins = repositories.map(|repository| Origin {
+        shown: origin(repository),
+        sha256: pins.find(&repository.git, &repository.revision).unwrap_or_default().to_owned(),
+    });
+
+    Ok(origins.collect())
+}
+
 /// A repository that is here, for people.
 pub fn shown(imported: &Imported, bold: Style, dim: Style) -> String {
     let Imported { name, git, revision, sha256, reference, before, files, left, .. } = imported;
@@ -557,6 +622,8 @@ pub fn shown(imported: &Imported, bold: Style, dim: Style) -> String {
 
     let _ = writeln!(text, "  has {}{more}", some.join(", "));
 
+    let left = left.as_deref().unwrap_or_default();
+
     for Left { what, why } in left.iter().take(MOST_SHOWN) {
         let _ = writeln!(text, "  left out {}: {}", printable(what), printable(why));
     }
@@ -571,6 +638,25 @@ pub fn shown(imported: &Imported, bold: Style, dim: Style) -> String {
 /// Says what takes a while. It is no part of the result.
 fn say(what: &str) {
     let _ = writeln!(anstream::stderr(), "{what}");
+}
+
+/// The checksums beside a main file, or what is wrong with them and what to do.
+fn pins(file: &Path) -> Result<Pins, String> {
+    Pins::read(folder_of(file)).map_err(|error| format!("{error}. {}", error.help(&again(file))))
+}
+
+/// The command that gets everything that a project imports.
+fn again(file: &Path) -> String {
+    format!("keela import fetch{}", file_part(file))
+}
+
+/// What a command needs to find a project, which is nothing for `main.keela`.
+fn file_part(file: &Path) -> String {
+    if file == Path::new("main.keela") {
+        String::new()
+    } else {
+        format!(" {}", quoted(&file.display().to_string()))
+    }
 }
 
 fn folder_of(file: &Path) -> &Path {

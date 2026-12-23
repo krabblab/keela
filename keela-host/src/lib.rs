@@ -57,7 +57,7 @@ pub use folders::home;
 pub use generated::{Generated, GeneratedError, RECORD};
 pub use git::{Commit, GitError, Take};
 pub use image::{BlockNote, FieldNote, Image, Literal, Mark, Named, Shape};
-pub use imports::{Fetched, Fetching, Imports, ImportsError, Kept};
+pub use imports::{Changing, Fetched, Fetching, Imports, ImportsError, Kept};
 pub use keela_target::is_hidden;
 pub use ownership::{Able, Made, Owned, Ownership, OwnershipError, Part, STATE};
 pub use permissions::{Asked, Permissions, real, working_folder};

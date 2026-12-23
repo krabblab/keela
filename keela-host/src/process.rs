@@ -39,6 +39,8 @@ pub(crate) enum Event {
 #[derive(Debug)]
 pub(crate) struct Limits {
     pub until: Instant,
+    /// How many bytes of memory it can have. It is only for a command that began with the same limit.
+    pub most_memory: Option<u64>,
     pub most_output: usize,
     /// How much is kept of what it says beside its output. The rest goes nowhere.
     pub most_said: usize,
@@ -57,6 +59,7 @@ pub(crate) struct Ended {
 pub(crate) enum Unended {
     Slow,
     Long,
+    Large,
     /// Whoever started it wants no more of it.
     Refused,
     /// The system does not know how it ended.
@@ -78,18 +81,22 @@ impl Running {
 
         command.args(arguments).current_dir(folder).stdin(Stdio::null());
 
-        Self::begin(&mut command, Vec::new())
+        Self::begin(&mut command, Vec::new(), None)
     }
 
     /// Starts a command that reads all of this, and then the end of its input.
-    pub fn start_with(command: &mut Command, input: Vec<u8>) -> io::Result<Self> {
-        Self::begin(command.stdin(Stdio::piped()), input)
+    pub fn start_with(
+        command: &mut Command,
+        input: Vec<u8>,
+        most_memory: Option<u64>,
+    ) -> io::Result<Self> {
+        Self::begin(command.stdin(Stdio::piped()), input, most_memory)
     }
 
-    fn begin(command: &mut Command, input: Vec<u8>) -> io::Result<Self> {
+    fn begin(command: &mut Command, input: Vec<u8>, most_memory: Option<u64>) -> io::Result<Self> {
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
 
-        let (mut child, group) = Group::start(command)?;
+        let (mut child, group) = Group::start(command, most_memory)?;
         let to_command = child.stdin.take();
         let (send, events) = sync_channel(WAITING);
         let (output, errors) = (child.stdout.take(), child.stderr.take());
@@ -154,11 +161,15 @@ impl Running {
             let now = Instant::now();
 
             if now >= look {
-                look = now + BETWEEN_LOOKS;
-
                 if !is_fine() {
                     return Err(Unended::Refused);
                 }
+
+                if limits.most_memory.is_some_and(|most| !self.group.is_within(most)) {
+                    return Err(Unended::Large);
+                }
+
+                look = Instant::now() + BETWEEN_LOOKS;
             }
 
             match event {

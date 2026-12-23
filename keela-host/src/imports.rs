@@ -1,7 +1,8 @@
 //! The files of repositories that somebody fetched.
 //!
-//! All files of one commit are in one file here, whose name is their checksum. So no name from a
-//! repository becomes a path on this computer, and what is used is what was compared.
+//! All files of one commit are in one file here. Its name is a checksum of the address, the commit, and the
+//! checksum of the files. So no name from a repository becomes a path on this computer, and what one
+//! repository gave never passes for what another one has.
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -26,7 +27,10 @@ const PART: &str = "part";
 
 const LOCK: &str = ".lock";
 
-/// How long another Keela can take to begin.
+/// The folder for Git, beside the lock.
+const WORK: &str = "work";
+
+/// How long another Keela can take to write something down.
 const MOST_WAITING: Duration = Duration::from_secs(10);
 
 /// What this user fetched.
@@ -36,9 +40,18 @@ pub struct Imports {
     git: PathBuf,
 }
 
-/// The same while nobody else changes it.
+/// A folder for Git, which only this Keela uses.
 #[derive(Debug)]
 pub struct Fetching<'a> {
+    imports: &'a Imports,
+    folder: PathBuf,
+    /// Shows others that somebody still works here. It goes before the folder does.
+    lock: Option<File>,
+}
+
+/// What was fetched while nobody else changes it, or a file with checksums. It is only held for a moment.
+#[derive(Debug)]
+pub struct Changing<'a> {
     imports: &'a Imports,
     _lock: File,
 }
@@ -69,7 +82,7 @@ pub enum ImportsError {
     Open(PathBuf),
     #[error("cannot use {}: {error}", path.display())]
     File { path: PathBuf, error: io::Error },
-    #[error("another Keela fetches something right now. Try again once it is done")]
+    #[error("another Keela writes down what it fetched right now. Try again once it is done")]
     Busy,
     #[error("{0}")]
     Git(#[from] GitError),
@@ -92,18 +105,19 @@ impl Imports {
         Self { folder, git }
     }
 
-    /// The files with this checksum, compared with it again.
+    /// The files that a repository gave for a commit, compared with their checksum again. A checksum alone
+    /// says nothing about where they come from, and anybody can write one down for a repository that they
+    /// want to look like.
     ///
     /// # Errors
     ///
     /// Fails when somebody else could have written them, or they cannot be read.
-    pub fn texts(&self, sha256: &str) -> Result<Kept, ImportsError> {
-        // Only a checksum becomes a path.
+    pub fn texts(&self, git: &str, revision: &str, sha256: &str) -> Result<Kept, ImportsError> {
         if !is_checksum(sha256) || !self.is_there()? {
             return Ok(Kept::Missing);
         }
 
-        let path = self.path(sha256);
+        let path = self.path(git, revision, sha256);
 
         let text = match read_up_to(&path, MOST_BYTES) {
             Ok(text) => text.unwrap_or_default(),
@@ -117,14 +131,36 @@ impl Imports {
         })
     }
 
-    /// Begins to fetch, which only one Keela does at a time.
+    /// Begins to fetch. Others can do the same at any time.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the folder cannot be used.
+    pub fn begin(&self) -> Result<Fetching<'_>, ImportsError> {
+        // Nobody may take the new folder for an old one before it has its lock.
+        let _changing = self.change()?;
+
+        self.clean();
+
+        let folder = self.folder.join(format!("{}.{PART}", std::process::id()));
+        let failed = |error| ImportsError::File { path: folder.clone(), error };
+
+        fs::create_dir_all(folder.join(WORK)).map_err(failed)?;
+
+        let lock = folders::lock(&folder.join(LOCK), Duration::ZERO)
+            .map_err(failed)?
+            .ok_or(ImportsError::Busy)?;
+
+        Ok(Fetching { imports: self, folder, lock: Some(lock) })
+    }
+
+    /// Waits until nobody else changes anything.
     ///
     /// # Errors
     ///
     /// Fails when the folder cannot be used, or another Keela takes long.
-    pub fn begin(&self) -> Result<Fetching<'_>, ImportsError> {
+    pub fn change(&self) -> Result<Changing<'_>, ImportsError> {
         folders::make_private(&self.folder).map_err(|error| self.failed(error))?;
-
         self.is_there()?;
 
         let path = self.folder.join(LOCK);
@@ -133,20 +169,39 @@ impl Imports {
             .map_err(|error| ImportsError::File { path, error })?
             .ok_or(ImportsError::Busy)?;
 
-        // Somebody ended the last one in the middle.
+        Ok(Changing { imports: self, _lock: lock })
+    }
+
+    /// Removes what others left behind when somebody ended them in the middle. Whoever calls this keeps
+    /// everybody else from changing anything.
+    fn clean(&self) {
         for entry in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
             let path = entry.path();
 
-            if path.extension().is_some_and(|ending| ending == PART) {
-                let _ = fs::remove_dir_all(&path).or_else(|_| fs::remove_file(&path));
+            if path.extension().is_none_or(|ending| ending != PART) {
+                continue;
+            }
+
+            if !path.is_dir() {
+                let _ = fs::remove_file(&path);
+
+                continue;
+            }
+
+            // The system lets go of a lock with the process that had it.
+            if let Ok(Some(lock)) = folders::lock(&path.join(LOCK), Duration::ZERO) {
+                drop(lock);
+
+                let _ = fs::remove_dir_all(&path);
             }
         }
-
-        Ok(Fetching { imports: self, _lock: lock })
     }
 
-    fn path(&self, sha256: &str) -> PathBuf {
-        self.folder.join(sha256).with_extension(ENDING)
+    fn path(&self, git: &str, revision: &str, sha256: &str) -> PathBuf {
+        // None of the three has a new line in it.
+        let name = checksum(format!("{git}\n{revision}\n{sha256}\n").as_bytes());
+
+        self.folder.join(name).with_extension(ENDING)
     }
 
     /// Whether there is a folder yet. One that is open to others is an error.
@@ -191,38 +246,43 @@ impl Fetching<'_> {
         Ok(Fetched { sha256: sum_of(&texts), texts, left })
     }
 
-    /// Keeps files for every later command.
-    ///
-    /// # Errors
-    ///
-    /// Fails when they cannot be written.
-    pub fn keep(&self, fetched: &Fetched) -> Result<(), ImportsError> {
-        let path = self.imports.path(&fetched.sha256);
-
-        serde_json::to_vec(&fetched.texts)
-            .map_err(io::Error::from)
-            .and_then(|text| write_whole(&path, &text, false))
-            .map_err(|error| ImportsError::File { path, error })
-    }
-
     /// Lets Git work in an empty folder, which goes away afterwards.
     fn with_git<T>(
         &self,
         work: impl FnOnce(&Git<'_>) -> Result<T, GitError>,
     ) -> Result<T, ImportsError> {
-        let Imports { folder, git } = self.imports;
+        let folder = self.folder.join(WORK);
+        let failed = |error| ImportsError::File { path: folder.clone(), error };
 
-        let folder = folder.join(format!("{}.{PART}", std::process::id()));
+        fs::remove_dir_all(&folder).and_then(|()| fs::create_dir(&folder)).map_err(failed)?;
 
-        fs::create_dir(&folder)
-            .map_err(|error| ImportsError::File { path: folder.clone(), error })?;
+        Ok(work(&Git { program: &self.imports.git, folder: &folder })?)
+    }
+}
 
-        let done = work(&Git { program: git, folder: &folder });
+impl Drop for Fetching<'_> {
+    fn drop(&mut self) {
+        // Windows removes no file that somebody has open.
+        self.lock.take();
 
         // What stays goes away the next time.
-        let _ = fs::remove_dir_all(&folder);
+        let _ = fs::remove_dir_all(&self.folder);
+    }
+}
 
-        Ok(done?)
+impl Changing<'_> {
+    /// Keeps the files that a repository gave for a commit, for every later command.
+    ///
+    /// # Errors
+    ///
+    /// Fails when they cannot be written.
+    pub fn keep(&self, git: &str, revision: &str, fetched: &Fetched) -> Result<(), ImportsError> {
+        let path = self.imports.path(git, revision, &fetched.sha256);
+
+        serde_json::to_vec(&fetched.texts)
+            .map_err(io::Error::from)
+            .and_then(|text| write_whole(&path, &text, false))
+            .map_err(|error| ImportsError::File { path, error })
     }
 }
 

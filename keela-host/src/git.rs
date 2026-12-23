@@ -27,7 +27,10 @@ const MOST_BYTES: u64 = 100_000_000;
 
 /// How much Git can take at once in memory. What comes is packed, and a small pack can hold something
 /// huge.
-const MOST_MEMORY: &str = "200m";
+const MOST_AT_ONCE: &str = "200m";
+
+/// How much memory one process of Git can have, because a server decides how long its answers are.
+const MOST_MEMORY: u64 = 1_000_000_000;
 
 /// The names of about 200,000 files.
 const MOST_LIST_BYTES: usize = 20_000_000;
@@ -43,7 +46,7 @@ const MOST_LEFT: usize = 100;
 const MOST_NAME_BYTES: usize = 200;
 
 /// Settings that nothing in a repository can change, and nobody elsewhere on this computer.
-const SETTINGS: [&str; 14] = [
+const SETTINGS: [&str; 15] = [
     "core.askPass=",
     // A larger one passes through piece by piece, however much a small pack makes of it.
     "core.bigFileThreshold=10m",
@@ -58,6 +61,8 @@ const SETTINGS: [&str; 14] = [
     "http.followRedirects=false",
     "http.sslVerify=true",
     "maintenance.auto=false",
+    // Each thread takes room for itself, and a computer with many processors would have none left.
+    "pack.threads=1",
     "protocol.version=2",
     "submodule.recurse=false",
     // Another address, which the server would choose.
@@ -122,6 +127,8 @@ pub enum GitError {
     Unknown(String),
     #[error("it has a branch and a tag `{0}`. Write `refs/heads/{0}` or `refs/tags/{0}`")]
     Both(String),
+    #[error("its answers need more than {} MB of memory. Keep the setup in a repository of its own", MOST_MEMORY / 1_000_000)]
+    Memory,
     #[error("it has no commit yet")]
     Empty,
     #[error("Git says: {said}. {help}")]
@@ -175,7 +182,7 @@ struct Entry<'a> {
 impl Git<'_> {
     /// Finds the commit that a branch or a tag stands for, or the one that a repository begins with.
     pub fn find(&self, address: &str, name: Option<&str>) -> Result<Commit, GitError> {
-        let Some(name) = name else {
+        let Some(name) = name.filter(|name| *name != "HEAD") else {
             return self.first(address);
         };
 
@@ -197,7 +204,17 @@ impl Git<'_> {
 
         // A tag can be an object of its own, and then this is the commit that it is about.
         let peeled = |name: &str| format!("{name}^{{}}");
-        let mut arguments = vec!["ls-remote", "--quiet", "--", address];
+        let mut arguments = vec!["ls-remote", "--quiet"];
+
+        // Without these, a server sends all that it has, and Git looks for the name afterwards.
+        for (start, only) in [("refs/heads/", "--heads"), ("refs/tags/", "--tags")] {
+            if names.iter().any(|name| name.starts_with(start)) {
+                arguments.push(only);
+            }
+        }
+
+        arguments.extend(["--", address]);
+
         let all: Vec<_> = names.iter().flat_map(|name| [name.clone(), peeled(name)]).collect();
 
         arguments.extend(all.iter().map(String::as_str));
@@ -330,7 +347,7 @@ impl Git<'_> {
             .env("GCM_INTERACTIVE", "never")
             .env("GIT_SSH_COMMAND", SSH)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_ALLOC_LIMIT", MOST_MEMORY)
+            .env("GIT_ALLOC_LIMIT", MOST_AT_ONCE)
             // The words of an error decide about the advice.
             .env("LC_ALL", "C");
 
@@ -344,14 +361,17 @@ impl Git<'_> {
 
         let limits = Limits {
             until: Instant::now() + PATIENCE,
+            most_memory: Some(MOST_MEMORY),
             most_output: most,
             most_said: MOST_SAID_BYTES,
         };
 
         let running =
-            Running::start_with(&mut command, input).map_err(|error| match error.kind() {
-                ErrorKind::NotFound => GitError::Missing,
-                _ => GitError::Start(error),
+            Running::start_with(&mut command, input, limits.most_memory).map_err(|error| {
+                match error.kind() {
+                    ErrorKind::NotFound => GitError::Missing,
+                    _ => GitError::Start(error),
+                }
             })?;
 
         let ended = running.finish(&limits, || size_of(self.folder) <= MOST_BYTES);
@@ -360,6 +380,7 @@ impl Git<'_> {
             Unended::Slow => GitError::Slow,
             Unended::Long => GitError::Unreadable,
             Unended::Refused => GitError::Large,
+            Unended::Large => GitError::Memory,
             Unended::Lost(error) => GitError::Start(error),
         })?;
 
@@ -460,6 +481,10 @@ fn failed(said: &[u8]) -> GitError {
     let said = String::from_utf8_lossy(said);
 
     let has = |words: &[&str]| words.iter().any(|word| said.contains(word));
+
+    if has(&["Out of memory", "out of memory", "Cannot allocate memory"]) {
+        return GitError::Memory;
+    }
 
     let help = if has(&["could not read Username", "Authentication failed"]) {
         "There is no public repository at this address. For a private one, use its address with `ssh://`"

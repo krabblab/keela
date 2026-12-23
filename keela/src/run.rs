@@ -19,9 +19,14 @@ pub fn run(file: &Path, memory: usize, is_allowed: bool) -> Report {
         return report;
     };
 
-    let origins: Vec<_> = project.repositories().map(import::origin).collect();
+    let agreed = if is_allowed {
+        Ok(())
+    } else {
+        import::origins(file, &project)
+            .and_then(|origins| agree::ask(file, compiled.permissions(), &origins))
+    };
 
-    if !is_allowed && let Err(why) = agree::ask(file, compiled.permissions(), &origins) {
+    if let Err(why) = agreed {
         report.stop(why);
 
         return report;

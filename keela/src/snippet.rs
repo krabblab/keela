@@ -97,8 +97,13 @@ fn can_hold_secret(source: &Source, line: usize) -> bool {
 /// Whether an address in this line can have a password or a token. Only the name of a user alone before a
 /// host for SSH, as in `ssh://git@github.com`, says nothing.
 fn can_hold_login(line: &str) -> bool {
-    line.split('"').filter_map(|text| text.rsplit_once('@')).any(|(before, _)| {
-        before.trim_start().strip_prefix("ssh://").unwrap_or(before).contains(':')
+    let addresses = line.split('"').filter_map(|text| text.rsplit_once('@'));
+
+    addresses.map(|(before, _)| before).any(|before| match before.rsplit_once("://") {
+        Some((scheme, user)) => !scheme.ends_with("ssh") || user.contains(':'),
+
+        // Without a scheme, it is one word, and other text can have both signs, too.
+        None => before.rsplit(char::is_whitespace).next().is_some_and(|word| word.contains(':')),
     })
 }
 

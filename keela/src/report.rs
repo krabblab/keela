@@ -121,8 +121,9 @@ pub struct Imported {
     /// Whether it came from the network just now.
     pub fetched: bool,
     pub files: Vec<String>,
-    /// What looks like source, and cannot be used.
-    pub left: Vec<Left>,
+    /// What looks like source, and cannot be used. Nobody knows it when nothing was fetched.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left: Option<Vec<Left>>,
 }
 
 /// A setup as source.

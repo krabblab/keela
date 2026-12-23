@@ -16,6 +16,8 @@ struct Place {
     imports: Imports,
 }
 
+const ADDRESS: &str = "https://git.test/ada";
+
 const TAKE: Take = Take {
     is_usable: |path| !path.contains(['-', ' ', '\\', '\u{fffd}']) && !path.contains(".."),
     ending: ".keela",
@@ -108,27 +110,45 @@ fn what_is_kept_is_compared_each_time() {
     let ada = place.repositories.add("ada");
     let revision = ada.commit(&[("main.keela", "")]);
 
-    assert_eq!(place.imports.texts(&checksum(b"")).unwrap(), Kept::Missing);
+    assert_eq!(place.imports.texts(ADDRESS, "b", &checksum(b"")).unwrap(), Kept::Missing);
     assert!(!place.folder().exists(), "looking makes no folder");
 
     let fetched = place.fetch("ada", &revision).unwrap();
 
-    place.imports.begin().unwrap().keep(&fetched).unwrap();
+    place.imports.change().unwrap().keep(ADDRESS, &revision, &fetched).unwrap();
 
-    assert_eq!(place.imports.texts(&fetched.sha256).unwrap(), Kept::Same(fetched.texts.clone()));
-    assert_eq!(place.imports.texts("../imports").unwrap(), Kept::Missing);
+    assert_eq!(
+        place.imports.texts(ADDRESS, &revision, &fetched.sha256).unwrap(),
+        Kept::Same(fetched.texts.clone())
+    );
 
-    let path = place.folder().join(format!("{}.json", fetched.sha256));
+    assert_eq!(place.imports.texts(ADDRESS, &revision, "../imports").unwrap(), Kept::Missing);
+
+    // The same files say nothing about another repository, or another commit of this one.
+    let other = "https://git.test/bob";
+
+    assert_eq!(place.imports.texts(other, &revision, &fetched.sha256).unwrap(), Kept::Missing);
+
+    assert_eq!(
+        place.imports.texts(ADDRESS, &"a".repeat(40), &fetched.sha256).unwrap(),
+        Kept::Missing
+    );
+
+    let path = place.folder().join(&place.files()[0]);
 
     for changed in ["{\"main.keela\":\"allow {}\"}", "{}", "{\"main.keela\":", ""] {
         fs::write(&path, changed).unwrap();
 
-        assert_eq!(place.imports.texts(&fetched.sha256).unwrap(), Kept::Changed, "{changed}");
+        assert_eq!(
+            place.imports.texts(ADDRESS, &revision, &fetched.sha256).unwrap(),
+            Kept::Changed,
+            "{changed}"
+        );
     }
 
     fs::set_permissions(place.folder(), fs::Permissions::from_mode(0o755)).unwrap();
 
-    let error = place.imports.texts(&fetched.sha256).unwrap_err().to_string();
+    let error = place.imports.texts(ADDRESS, &revision, &fetched.sha256).unwrap_err().to_string();
 
     assert!(error.contains("is not closed to other people"), "{error}");
 }
@@ -149,6 +169,7 @@ fn a_name_becomes_the_commit_that_it_stands_for_now() {
     let found = |revision: &str, name: &str| Ok((revision.to_owned(), name.to_owned()));
 
     assert_eq!(place.find("ada", None), found(&second, "refs/heads/main"));
+    assert_eq!(place.find("ada", Some("HEAD")), found(&second, "refs/heads/main"));
     assert_eq!(place.find("ada", Some("main")), found(&second, "refs/heads/main"));
     assert_eq!(place.find("ada", Some("old/main")), found(&first, "refs/heads/old/main"));
     assert_eq!(place.find("ada", Some("v1")), found(&first, "refs/tags/v1"));
@@ -245,9 +266,10 @@ fn two_names_that_only_some_systems_tell_apart_are_two_files_everywhere() {
 
     let fetched = place.fetch("ada", &revision).unwrap();
 
-    place.imports.begin().unwrap().keep(&fetched).unwrap();
+    place.imports.change().unwrap().keep(ADDRESS, &revision, &fetched).unwrap();
 
-    let Kept::Same(texts) = place.imports.texts(&fetched.sha256).unwrap() else {
+    let Kept::Same(texts) = place.imports.texts(ADDRESS, &revision, &fetched.sha256).unwrap()
+    else {
         panic!("it was kept just now")
     };
 
@@ -256,7 +278,7 @@ fn two_names_that_only_some_systems_tell_apart_are_two_files_everywhere() {
         ("// One.\n", "// Two.\n")
     );
 
-    assert_eq!(place.files(), [format!("{}.json", fetched.sha256)]);
+    assert_eq!(place.files().len(), 1, "no name of a file from the repository is there");
 }
 
 /// Writes a tree that Git would not make itself.
@@ -371,6 +393,9 @@ fn git_gets_fixed_settings_and_nothing_else() {
 
     place.fetch("ada", &revision).unwrap();
 
+    // Another server would send all of its names otherwise.
+    place.find("ada", Some("main")).unwrap();
+
     let log = fs::read_to_string(log).unwrap();
 
     for wanted in [
@@ -382,6 +407,7 @@ fn git_gets_fixed_settings_and_nothing_else() {
         "-c credential.helper= ",
         "-c http.followRedirects=false ",
         "--no-recurse-submodules -- https://git.test/ada ",
+        "ls-remote --quiet --heads --tags -- https://git.test/ada ",
     ] {
         assert!(log.contains(wanted), "{wanted} is missing in {log}");
     }
@@ -440,10 +466,68 @@ fn a_git_that_goes_wrong_leaves_nothing_behind() {
     );
 
     // Somebody ended Keela in the middle, and the next one cleans up.
-    fs::create_dir_all(place.folder().join("1.part/objects")).unwrap();
+    fs::create_dir_all(place.folder().join("1.part/work/objects")).unwrap();
     drop(place.imports.begin().unwrap());
 
     assert_eq!(place.files(), [""; 0]);
+}
+
+#[test]
+fn two_can_fetch_at_the_same_time() {
+    let place = Place::new("together");
+
+    drop(place.imports.begin().unwrap());
+
+    // Another Keela is still at work.
+    let other = place.folder().join("1.part");
+
+    fs::create_dir_all(other.join("work")).unwrap();
+
+    let lock = fs::File::create(other.join(".lock")).unwrap();
+
+    lock.lock().unwrap();
+
+    let fetching = place.imports.begin().unwrap();
+
+    assert!(other.join("work").exists(), "nobody takes it away from somebody else");
+    assert!(place.imports.change().is_ok(), "Git takes long, and nobody waits for it");
+
+    drop(fetching);
+    drop(lock);
+    drop(place.imports.begin().unwrap());
+
+    assert_eq!(place.files(), [""; 0]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_server_cannot_fill_the_memory() {
+    let place = Place::new("memory");
+    let ada = place.repositories.add("ada");
+    let revision = ada.commit(&[("main.keela", "")]);
+
+    // What Git calls keeps the limit, too. This reads two gigabytes into one line.
+    let log = place.repositories.0.join("log");
+
+    place.repositories.set_git(&format!(
+        "ulimit -v > '{}'\nhead -c 2000000000 /dev/zero | sort > /dev/null || exit 1\n\
+         echo 'fatal: it had room for all of it' >&2\nexit 1",
+        log.display()
+    ));
+
+    let error = place.error("ada", &revision);
+
+    assert_eq!(fs::read_to_string(log).unwrap(), "976562\n");
+    assert!(!error.contains("room for all"), "{error}");
+
+    place.repositories.set_git(
+        "echo 'fatal: Out of memory, malloc failed (tried to allocate 90 bytes)' >&2\nexit 128",
+    );
+
+    assert_eq!(
+        place.error("ada", &revision),
+        "its answers need more than 1000 MB of memory. Keep the setup in a repository of its own"
+    );
 }
 
 #[test]
@@ -482,14 +566,19 @@ fn a_lock_file_is_read_as_if_a_stranger_wrote_it() {
     ] {
         fs::write(&path, &damaged).unwrap();
 
-        let error = Pins::read(folder).unwrap_err().to_string();
+        let error = Pins::read(folder).unwrap_err();
 
-        assert!(error.ends_with("is damaged. Take the version of it that worked last, or remove it and run `keela import fetch`"), "{error}");
+        assert!(error.to_string().ends_with("keela.lock is damaged"), "{error}");
+
+        assert_eq!(
+            error.help("keela import fetch team.keela"),
+            "Take the version of it that worked last, or remove it and run `keela import fetch team.keela`"
+        );
     }
 
     fs::write(&path, r#"{ "version": 2, "imports": {} }"#).unwrap();
 
     let error = Pins::read(folder).unwrap_err().to_string();
 
-    assert!(error.starts_with("a later Keela wrote "), "{error}");
+    assert!(error.ends_with("keela.lock comes from a later Keela"), "{error}");
 }

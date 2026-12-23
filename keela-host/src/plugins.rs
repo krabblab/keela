@@ -204,14 +204,15 @@ impl Plugin {
 
         let limits = Limits {
             until: Instant::now() + self.patience,
+            most_memory: None,
             most_output: MAX_MESSAGE_BYTES,
             most_said: MAX_SAID_BYTES,
         };
 
-        let ended = Running::start_with(&mut command, question)?.finish(&limits, || true);
+        let ended = Running::start_with(&mut command, question, None)?.finish(&limits, || true);
 
         let Ended { status, output: answer, said } = ended.map_err(|error| match error {
-            Unended::Slow | Unended::Refused => PluginError::Slow(self.patience),
+            Unended::Slow | Unended::Large | Unended::Refused => PluginError::Slow(self.patience),
             Unended::Long => PluginError::Long,
             Unended::Lost(error) => PluginError::Start(error),
         })?;

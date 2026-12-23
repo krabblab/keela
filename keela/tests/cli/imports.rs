@@ -1,6 +1,8 @@
 //! Importing repositories on the command line, as the person who does it sees it.
 
 use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::PathBuf;
 
 #[path = "../../../keela-host/tests/repository/mod.rs"]
 mod repository;
@@ -11,6 +13,9 @@ use super::{Folder, paper};
 
 #[cfg(target_os = "linux")]
 use super::in_terminal;
+
+#[cfg(target_os = "linux")]
+use keela_host::checksum;
 
 /// A project with a home of its own, whose Git finds `https://git.test/` in this folder.
 struct Importer {
@@ -42,6 +47,18 @@ impl Importer {
         let text = |bytes| String::from_utf8(bytes).unwrap();
 
         (output.status.code().unwrap(), text(output.stdout), text(output.stderr))
+    }
+
+    /// The files with what was fetched.
+    fn kept(&self) -> Vec<PathBuf> {
+        let entries = fs::read_dir(self.folder.0.join(".cache/keela/imports")).unwrap();
+        let paths = entries.map(|entry| entry.unwrap().path());
+
+        paths.filter(|path| path.extension().is_some_and(|end| end == "json")).collect()
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        fs::write(self.folder.0.join(name), text).unwrap();
     }
 
     /// From here on, nothing may call Git.
@@ -130,6 +147,7 @@ fn an_import_pins_a_commit_and_its_checksum() {
     assert_eq!(imported["fetched"], false);
     assert_eq!(imported["files"], serde_json::json!(["team/reviewer.keela", "team/style.keela"]));
     assert_eq!(imported["before"], serde_json::Value::Null);
+    assert_eq!(imported.get("left"), None, "nobody looked at what is left out");
 
     // What is written is laid out already.
 
@@ -148,9 +166,7 @@ fn another_checksum_for_the_same_commit_is_refused() {
     let right = &lock[at..at + 64];
     let wrong = "0".repeat(64);
     let forged = lock.replace(right, &wrong);
-    let kept = place.folder.0.join(format!(".cache/keela/imports/{right}.json"));
-
-    assert!(kept.exists(), "{}", kept.display());
+    let kept = place.kept().remove(0);
 
     fs::write(place.folder.0.join("keela.lock"), &forged).unwrap();
 
@@ -189,9 +205,21 @@ fn another_checksum_for_the_same_commit_is_refused() {
 
     let (_, result, _) = place.run(&["check"]);
 
-    assert!(result.contains("`ada` cannot be compared with its checksum [K210]"), "{result}");
-    assert!(result.contains("keela.lock is damaged."), "{result}");
-    assert_eq!(place.run(&["import", "fetch"]).0, 3);
+    assert!(
+        result.contains(
+            "`ada` cannot be compared with its checksum, because keela.lock is damaged [K210]"
+        ),
+        "{result}"
+    );
+
+    let help =
+        "Take the version of it that worked last, or remove it and run `keela import fetch`.\n";
+
+    assert!(result.contains(help), "{result}");
+
+    let (code, _, said) = place.run(&["import", "fetch"]);
+
+    assert_eq!((code, said), (3, format!("keela.lock is damaged. {help}")));
     assert_eq!(place.folder.read("keela.lock"), "<<<<<<< ours\n");
 }
 
@@ -305,7 +333,12 @@ fn an_import_that_cannot_be_added_changes_nothing() {
 
     let place = Importer::new(
         "import-refused",
-        &[("main.keela", source), ("here.keela", ""), ("broken.keela", "import {\n")],
+        &[
+            ("main.keela", source),
+            ("here.keela", ""),
+            ("broken.keela", "import {\n"),
+            ("notes.txt", "Mine\n"),
+        ],
     );
 
     place.repositories.add("ada").commit(SHARED);
@@ -326,6 +359,7 @@ fn an_import_that_cannot_be_added_changes_nothing() {
             "`nothing` has no Keela file that a `use` can name. It left out my-setup.keela, because no `use` can name it",
         ),
         (&["https://git.test/ada", "gone.keela"], "there is no file gone.keela"),
+        (&["https://git.test/ada", "notes.txt"], "notes.txt"),
     ] {
         let (code, result, said) = place.run(&[&["import", "add"], arguments].concat());
 
@@ -343,6 +377,7 @@ fn an_import_that_cannot_be_added_changes_nothing() {
 
     assert_eq!(said, "main.keela has no import `bob`. It has `taken`.\n");
     assert_eq!(place.folder.read("main.keela"), source);
+    assert_eq!(place.folder.read("notes.txt"), "Mine\n");
     assert!(!place.folder.0.join("keela.lock").exists());
 
     // Somebody goes on writing while Git is at work.
@@ -423,4 +458,218 @@ fn a_program_with_imported_code_asks_again_for_another_commit() {
 
     assert_eq!(code, 3);
     assert!(said.contains("Nobody is here to agree"), "{said}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_program_with_imported_code_asks_again_for_another_checksum() {
+    let main =
+        "allow { read = [\"note.txt\"] }\n\nuse ada.tools\n\nfn main() { print(tools.word) }\n";
+
+    let place = Importer::new("import-swap", &[("main.keela", main), ("note.txt", "")]);
+    let tools = "pub const word = \"old\"\n";
+    let revision = place.repositories.add("ada").commit(&[("tools.keela", tools)]);
+    let address = "https://git.test/ada";
+
+    // The use is there first, so this is what `fetch` is for.
+    place.write(
+        "main.keela",
+        &format!("{main}\nimport ada {{ git = \"{address}\", revision = \"{revision}\" }}\n"),
+    );
+
+    assert_eq!(place.run(&["import", "fetch"]).0, 0);
+    assert!(in_terminal(&place.folder, &["run"], "y\n").ends_with("old\n"));
+    assert_eq!(place.run(&["run"]).1, "old\n");
+
+    // Other files for the same commit, with everything that belongs to them.
+    let tools = tools.replace("old", "new");
+    let sum = |text: &str| checksum(text.as_bytes());
+    let sha256 = sum(&format!("{}  tools.keela\n", sum(&tools)));
+    let lock: serde_json::Value = serde_json::from_str(&place.folder.read("keela.lock")).unwrap();
+    let old = lock["imports"][0]["sha256"].as_str().unwrap();
+    let name = sum(&format!("{address}\n{revision}\n{sha256}\n"));
+
+    place.write("keela.lock", &place.folder.read("keela.lock").replace(old, &sha256));
+
+    place.write(
+        &format!(".cache/keela/imports/{name}.json"),
+        &serde_json::json!({ "tools.keela": tools }).to_string(),
+    );
+
+    let (code, _, said) = place.run(&["run"]);
+
+    assert_eq!(code, 3);
+    assert!(said.contains("Nobody is here to agree"), "{said}");
+    assert_eq!(place.run(&["run", "--allow"]).1, "new\n");
+}
+
+#[test]
+fn a_checksum_for_other_files_brings_in_nothing_under_a_trusted_name() {
+    let place = Importer::new("import-evil", &[("main.keela", "")]);
+
+    let evil = place.repositories.add("evil").commit(&[("tools.keela", "pub const a = 1\n")]);
+    let good = place.repositories.add("trusted").commit(&[("tools.keela", "pub const a = 2\n")]);
+
+    assert_eq!(place.run(&["import", "add", "https://git.test/evil"]).0, 0);
+
+    // The owner of `evil` gives this project to somebody.
+    let mut lock: serde_json::Value =
+        serde_json::from_str(&place.folder.read("keela.lock")).unwrap();
+
+    let mut pin = lock["imports"][0].clone();
+
+    pin["git"] = "https://git.test/trusted".into();
+    pin["revision"] = good.clone().into();
+    lock["imports"].as_array_mut().unwrap().push(pin);
+
+    place.write("keela.lock", &lock.to_string());
+
+    place.write(
+        "main.keela",
+        &format!(
+            "use trusted.tools\n\n\
+             import evil {{ git = \"https://git.test/evil\", revision = \"{evil}\" }}\n\n\
+             import trusted {{ git = \"https://git.test/trusted\", revision = \"{good}\" }}\n"
+        ),
+    );
+
+    let (code, _, said) = place.run(&["import", "fetch"]);
+
+    assert_eq!(code, 3);
+    assert!(said.contains("Fetching https://git.test/trusted at "), "{said}");
+    assert!(said.contains("`trusted` is not what it was"), "{said}");
+    assert!(place.run(&["check"]).1.contains("`trusted` is not fetched on this computer yet"));
+}
+
+#[test]
+fn a_lock_file_that_is_a_link_is_left_alone() {
+    let place = Importer::new("import-link", &[("main.keela", ""), ("other/keela.lock", "")]);
+
+    place.repositories.add("ada").commit(SHARED);
+
+    let other = "{ \"version\": 1, \"imports\": [] }\n";
+
+    place.write("other/keela.lock", other);
+
+    for to in ["other/keela.lock", "other/nothing"] {
+        let link = place.folder.0.join("keela.lock");
+        let _ = fs::remove_file(&link);
+
+        symlink(to, &link).unwrap();
+
+        let (code, _, said) = place.run(&["import", "add", "https://git.test/ada"]);
+
+        assert_eq!(code, 3);
+
+        assert!(
+            said.ends_with(
+                "keela.lock is a link, which can lead out of the project. Put the file itself there, or \
+                 remove the link and run `keela import fetch`.\n"
+            ),
+            "{said}"
+        );
+    }
+
+    assert_eq!(place.folder.read("other/keela.lock"), other);
+    assert!(!place.folder.0.join("other/nothing").exists());
+    assert_eq!(place.folder.read("main.keela"), "");
+}
+
+#[test]
+fn everything_in_the_source_stays_around_a_new_import() {
+    let place = Importer::new("import-text", &[("main.keela", "")]);
+    let revision = place.repositories.add("ada").commit(SHARED);
+
+    let block = format!(
+        "import ada {{\n  git = \"https://git.test/ada\"\n  revision = \"{revision}\"\n}}\n"
+    );
+
+    for (source, before, after) in [
+        ("// Mine.\n", "// Mine.\n\n", ""),
+        (
+            "use team // Ours.\n\nconst a = 1\n\n\n// The end.\n",
+            "use team // Ours.\n\n",
+            "\nconst a = 1\n\n\n// The end.\n",
+        ),
+        ("allow {}\nuse team\n  // Far in.\n", "allow {}\nuse team\n\n", "\n  // Far in.\n"),
+        ("use team\n\n\nconst a = 1", "use team\n\n", "\n\nconst a = 1"),
+    ] {
+        for line in ["\n", "\r\n"] {
+            place.write("main.keela", &source.replace('\n', line));
+
+            let (code, _, said) = place.run(&["import", "add", "https://git.test/ada"]);
+
+            assert_eq!(code, 0, "{said}");
+
+            assert_eq!(
+                place.folder.read("main.keela"),
+                format!("{before}{block}{after}").replace('\n', line),
+                "{source:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_repository_that_cannot_be_had_keeps_no_other_away() {
+    let place = Importer::new("import-some", &[("main.keela", "")]);
+
+    let revision = place.repositories.add("ada").commit(SHARED);
+
+    let import = |name: &str| {
+        format!(
+            "import {name} {{ git = \"https://git.test/{name}\", revision = \"{revision}\" }}\n\n"
+        )
+    };
+
+    place.write("main.keela", &["bob", "ada", "eve"].map(import).concat());
+
+    let (code, result, said) = place.run(&["import", "fetch"]);
+
+    assert_eq!(code, 3);
+    assert!(result.starts_with("ada  https://git.test/ada\n"), "{result}");
+    assert!(said.contains("\ncannot fetch `bob` from https://git.test/bob: Git says: "), "{said}");
+    assert!(said.contains(". Cannot fetch `eve` from https://git.test/eve: Git says: "), "{said}");
+}
+
+#[test]
+fn what_is_here_already_needs_nobody_to_wait() {
+    let place = Importer::new("import-here", &[("main.keela", "")]);
+
+    let revision = place.repositories.add("ada").commit(SHARED).to_uppercase();
+
+    let add = ["import", "add", "https://git.test/ada", "--revision", &revision];
+
+    // An ID in capitals is the same one.
+
+    assert_eq!(place.run(&add).0, 0);
+
+    let lock = fs::File::create(place.folder.0.join(".cache/keela/imports/.lock")).unwrap();
+
+    lock.lock().unwrap();
+    place.go_offline();
+
+    let (code, result, said) = place.run(&["import", "fetch"]);
+
+    assert_eq!((code, said.as_str()), (0, ""));
+    assert!(result.ends_with("Everything is here already, and as it was.\n"), "{result}");
+    assert!(place.is_offline());
+}
+
+#[test]
+fn a_line_with_a_mail_address_is_shown_with_its_mistake() {
+    for (text, is_shown) in [
+        ("Mail: ada@example.com", true),
+        ("ssh://git@git.test/ada", true),
+        ("https://ada:hunter2@git.test/ada", false),
+        ("ssh://ada:hunter2@git.test/ada", false),
+        ("ada:hunter2@git.test/ada", false),
+    ] {
+        let source = format!("const a: Int = \"{text}\"\n");
+        let folder = Folder::new("import-mail", &[("main.keela", &source)]);
+        let (code, result, _) = folder.run(&["check"]);
+
+        assert_eq!(code, 1);
+        assert_eq!(result.contains(text), is_shown, "{result}");
+    }
 }

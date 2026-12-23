@@ -45,12 +45,33 @@ struct Written {
 
 #[derive(Debug, thiserror::Error)]
 pub enum PinsError {
-    #[error("cannot read {}: {error}", path.display())]
+    #[error("{} cannot be read: {error}", path.display())]
     File { path: PathBuf, error: io::Error },
-    #[error("{} is damaged. Take the version of it that worked last, or remove it and run `keela import fetch`", .0.display())]
+    #[error("{} is damaged", .0.display())]
     Damaged(PathBuf),
-    #[error("a later Keela wrote {}. Update Keela", .0.display())]
+    #[error("{} comes from a later Keela", .0.display())]
     Later(PathBuf),
+    #[error("{} is a link, which can lead out of the project", .0.display())]
+    Link(PathBuf),
+}
+
+impl PinsError {
+    /// What somebody can do, with the command that writes the file anew.
+    pub fn help(&self, again: &str) -> String {
+        match self {
+            Self::File { .. } => "Look whether you may open it".to_owned(),
+
+            Self::Damaged(_) => {
+                format!("Take the version of it that worked last, or remove it and run `{again}`")
+            }
+
+            Self::Later(_) => "Update Keela".to_owned(),
+
+            Self::Link(_) => {
+                format!("Put the file itself there, or remove the link and run `{again}`")
+            }
+        }
+    }
 }
 
 impl Pins {
@@ -67,6 +88,11 @@ impl Pins {
 
         let path = folder.join(LOCK_FILE);
         let damaged = || PinsError::Damaged(path.clone());
+
+        // It would be written through to where it leads, also when nothing is there.
+        if path.is_symlink() {
+            return Err(PinsError::Link(path));
+        }
 
         let text = match read_up_to(&path, MOST_BYTES) {
             Ok(text) => text.ok_or_else(damaged)?,
