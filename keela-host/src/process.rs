@@ -18,6 +18,9 @@ const WAITING: usize = 4;
 /// How long a command gets to end by itself after it was asked to.
 const PATIENCE: Duration = Duration::from_secs(2);
 
+/// How often somebody looks at what a command does elsewhere.
+const BETWEEN_LOOKS: Duration = Duration::from_millis(100);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Stream {
     Output,
@@ -30,6 +33,34 @@ pub(crate) enum Event {
     /// Nothing more comes from one of both.
     Closed,
     Ended(io::Result<ExitStatus>),
+}
+
+/// How long and how much a command can go on.
+#[derive(Debug)]
+pub(crate) struct Limits {
+    pub until: Instant,
+    pub most_output: usize,
+    /// How much is kept of what it says beside its output. The rest goes nowhere.
+    pub most_said: usize,
+}
+
+/// What came out of a command that ended.
+#[derive(Debug)]
+pub(crate) struct Ended {
+    pub status: ExitStatus,
+    pub output: Vec<u8>,
+    pub said: Vec<u8>,
+}
+
+/// Why a command was stopped.
+#[derive(Debug)]
+pub(crate) enum Unended {
+    Slow,
+    Long,
+    /// Whoever started it wants no more of it.
+    Refused,
+    /// The system does not know how it ended.
+    Lost(io::Error),
 }
 
 /// It stops when nobody holds this any more.
@@ -105,6 +136,62 @@ impl Running {
 
             Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => None,
         }
+    }
+
+    /// Waits for the end and takes everything that comes out. A look at what it does elsewhere can stop it
+    /// earlier.
+    pub fn finish(
+        mut self,
+        limits: &Limits,
+        mut is_fine: impl FnMut() -> bool,
+    ) -> Result<Ended, Unended> {
+        let (mut output, mut said) = (Vec::new(), Vec::new());
+        let (mut open, mut status) = (2, None);
+        let mut look = Instant::now() + BETWEEN_LOOKS;
+
+        while open > 0 || status.is_none() {
+            let event = self.next(limits.until.min(look));
+            let now = Instant::now();
+
+            if now >= look {
+                look = now + BETWEEN_LOOKS;
+
+                if !is_fine() {
+                    return Err(Unended::Refused);
+                }
+            }
+
+            match event {
+                None if now >= limits.until => return Err(Unended::Slow),
+
+                None => {}
+                Some(Event::Closed) => open -= 1,
+                Some(Event::Ended(ended)) => status = Some(ended.map_err(Unended::Lost)?),
+
+                Some(Event::Piece(Stream::Output, piece)) => {
+                    if output.len() + piece.len() > limits.most_output {
+                        return Err(Unended::Long);
+                    }
+
+                    output.extend(piece);
+                }
+
+                Some(Event::Piece(Stream::Errors, piece)) => {
+                    let room = limits.most_said.saturating_sub(said.len());
+
+                    said.extend(piece.into_iter().take(room));
+                }
+            }
+        }
+
+        // A fast one can be over before anybody looked.
+        if !is_fine() {
+            return Err(Unended::Refused);
+        }
+
+        let status = status.expect("the loop ends only with one");
+
+        Ok(Ended { status, output, said })
     }
 }
 
