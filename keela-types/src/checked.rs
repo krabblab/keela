@@ -1,0 +1,105 @@
+//! What is known about a project without mistakes, for whoever compiles it.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use keela_syntax::Source;
+use keela_syntax::tree::{self, Expression, File, Item};
+
+use crate::Project;
+use crate::check::{Known, Meaning, Record};
+use crate::types::{Id, Signature, Type};
+
+/// A project without mistakes, with the types of everything in it.
+///
+/// Its questions are about parts of this project's own trees. What the checker never met, such as
+/// the fields of a block, has the type `Invalid`.
+#[derive(Debug)]
+pub struct Checked<'p> {
+    pub(crate) project: &'p Project,
+    pub(crate) names: Vec<HashMap<&'p str, (Meaning, keela_syntax::Span)>>,
+    pub(crate) known: HashMap<Id, Known>,
+    pub(crate) types: HashMap<*const Expression, Type>,
+    pub(crate) written: HashMap<*const tree::Type, Type>,
+    pub(crate) constants: Vec<Id>,
+}
+
+impl<'p> Checked<'p> {
+    pub fn project(&self) -> &'p Project {
+        self.project
+    }
+
+    pub fn file(&self, file: usize) -> &'p File {
+        &self.project.modules[file].file
+    }
+
+    pub fn source(&self, file: usize) -> &'p Source {
+        &self.project.modules[file].source
+    }
+
+    pub fn item(&self, id: Id) -> &'p Item {
+        &self.file(id.file).items[id.item]
+    }
+
+    /// What a name at the top of a file stands for.
+    pub fn meaning(&self, file: usize, name: &str) -> Option<Meaning> {
+        self.names[file].get(name).map(|(meaning, _)| *meaning)
+    }
+
+    /// What an expression gives.
+    pub fn type_of(&self, expression: &Expression) -> Type {
+        self.types.get(&std::ptr::from_ref(expression)).cloned().unwrap_or(Type::Invalid)
+    }
+
+    /// What a type in the source stands for.
+    pub fn written(&self, written: &tree::Type) -> Type {
+        self.written.get(&std::ptr::from_ref(written)).cloned().unwrap_or(Type::Invalid)
+    }
+
+    /// The type of a constant or a block with a name.
+    pub fn value(&self, id: Id) -> Type {
+        match self.known.get(&id) {
+            Some(Known::Value(of)) => of.clone(),
+            _ => Type::Invalid,
+        }
+    }
+
+    pub fn signature(&self, id: Id) -> Option<Rc<Signature>> {
+        match self.known.get(&id) {
+            Some(Known::Function(signature)) => Some(signature.clone()),
+            _ => None,
+        }
+    }
+
+    /// The names and types of a record's fields, in the order of the source.
+    pub fn fields(&self, id: Id) -> impl ExactSizeIterator<Item = (&str, &Type)> {
+        let fields = self.record(id).map_or(&[][..], |record| &record.fields);
+
+        fields.iter().map(|field| (field.name.as_str(), &field.of))
+    }
+
+    /// The place of a field among those of its record.
+    pub fn field(&self, id: Id, name: &str) -> Option<usize> {
+        self.record(id)?.by_name.get(name).copied()
+    }
+
+    /// The values of an enum, in the order of the source.
+    pub fn values(&self, id: Id) -> &[String] {
+        match self.known.get(&id) {
+            Some(Known::Enum(choices)) => &choices.values,
+            _ => &[],
+        }
+    }
+
+    /// Every constant and every block with a name, each after the ones it needs.
+    pub fn constants(&self) -> &[Id] {
+        &self.constants
+    }
+
+    fn record(&self, id: Id) -> Option<&Record> {
+        match self.known.get(&id) {
+            Some(Known::Record(record)) => Some(record),
+            _ => None,
+        }
+    }
+}

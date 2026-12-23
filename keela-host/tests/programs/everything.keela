@@ -1,0 +1,152 @@
+enum Risk { low, high }
+
+record Point { x: Int, y: Int = twice(4) }
+
+record Report {
+  title: String
+  risk: Risk = Risk.low
+  at: Point = Point { x = 1 }
+  tags: List<String> = []
+  owner: Option<String> = none
+}
+
+agent writer { model = "fast" }
+
+const limit = 10
+const labels = { "b" = 2, "a" = 1 }
+const share: Decimal = 0.1
+
+fn twice(number: Int) -> Int {
+  return number * 2
+}
+
+fn greet(name: String, mark: String = "!", times: Int = 1) -> String {
+  var text = ""
+
+  for round in 1 to times { text = "{text}{name}{mark}" }
+
+  return text
+}
+
+fn divide(total: Int, by: Int) -> Result<Int> {
+  if by == 0 { return failed("Nobody is there") }
+
+  return ok(total / by)
+}
+
+fn both(first: Int, second: Int) -> Result<String> {
+  const left = divide(100, first)?
+  const right = divide(100, second)?
+
+  return ok("{left} and {right}")
+}
+
+fn save(text: String) -> Result {
+  if text == "" { return failed("There is nothing to save") }
+
+  if text == "early" { return }
+
+  print("saved {text}")
+}
+
+fn describe(risk: Risk) -> String {
+  return match risk { Risk.low => "calm", Risk.high => "careful" }
+}
+
+fn grade(points: Int) -> String {
+  return match points {
+    0 or 1 => "low"
+    -5 => "negative"
+    other => "it is {other}"
+  }
+}
+
+fn find(owner: Option<String>) -> String {
+  return match owner {
+    some("ada") => "Ada herself"
+    some(name) => name
+    none => "nobody"
+  }
+}
+
+fn main() {
+  print("Hello {limit}, {labels.length()}, {share + 0.2}")
+  print(labels.keys().join(","))
+  print(greet("ada"))
+  print(greet("bob", "?", 2))
+
+  var report = Report { title = "First", tags = ["x"] }
+  report.at.x = 7
+  report.risk = Risk.high
+  print("{report.title} {report.at.x} {report.at.y} {report.risk} {report.tags.length()}")
+  print(describe(report.risk))
+
+  const copy = report with { title = "Second", owner = some("eve") }
+  print("{copy.title} {copy.owner else "nobody"} {report.owner else "nobody"} {copy == report}")
+
+  print("{grade(0)} {grade(1)} {grade(-5)} {grade(9)}")
+  print("{find(some("ada"))} {find(some("bob"))} {find(none)}")
+
+  const numbers = [3, 1, 2]
+  const large = numbers.filter(number => number > 1)
+  print(large.map(number => "#{number}").join(" "))
+  print("{numbers.fold(0, (sum, number) => sum + number)} {numbers.any(n => n == 2)} {numbers.all(n => n > 1)}")
+  print("{numbers.find(n => n < 3) else 0} {numbers.find(n => n > 9) else -1}")
+  print(numbers.map(twice).map(n => "{n}").join(" "))
+  print(["a", "b"].map(greet).join(" "))
+
+  const chosen = numbers.map(n => {
+    if n == 1 { return "one" }
+
+    return "more"
+  })
+  print(chosen.join(" "))
+
+  const squares = for number in 1 to 5 {
+    if number == 3 { continue }
+    if number == 5 { break }
+
+    number * number
+  }
+  print(squares.map(n => "{n}").join(" "))
+
+  const base = 100
+  const results = parallel for number in 1 to 20 {
+    if number % 2 == 0 { continue }
+
+    number + base
+  }
+  print(results.map(n => "{n}").join(" "))
+
+  print(both(5, 10) else error { "{error.message} at {error.place}" })
+  print(both(5, 0) else error { "{error.message} at {error.place}" })
+
+  save("") else error { print(error.message) }
+  save("early") else { print("never") }
+  save("this") else { print("never") }
+
+  const change = if limit > 5 { twice } else { half }
+  print("{change(21)}")
+
+  var count = 0
+  while true {
+    count = count + 1
+    if count > 3 { break }
+  }
+  print("{count}")
+
+  print("{7 / 2} {-7 / 2} {7 % 3} {7.0 / 2.0} {-share} {1.0 < 2.0} {not true or false}")
+  print("{"Ää".length()} {"a,b".split(",").length()} {"abc".split("").join("-")} {" x ".trim()}|")
+  print("{"12".int() else 0} {"x".int() else 0} {"1.50".decimal() else 0.0} {2.5.round()} {-2.5.round()}")
+
+  const data: Any = 5
+  const number = data as Int
+  const text = data as String
+  print("{number else 0} {text else error { error.message }}")
+  print((ask writer "Hello") else error { error.message })
+  print("{(1 to 4).reverse().map(n => "{n}").join("")}")
+  save("")?
+  print("never")
+}
+
+fn half(number: Int) -> Int { return number / 2 }

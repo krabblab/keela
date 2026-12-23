@@ -29,7 +29,7 @@ and each one is a plugin.
 
 ## A First Look
 
-This is how Keela is written. It can be checked and formatted already, and running it comes next:
+This is how Keela is written. Programs can be checked, formatted, and run already, and agents come next:
 
 ```keela
 pub agent reviewer {
@@ -65,7 +65,7 @@ Every file ends in `.keela`, and the command decides what happens to it:
 | `keela plan` | Shows what applying a setup would change. |
 | `keela apply` | Makes those changes and records what Keela owns. |
 | `keela remove` | Removes an applied setup, touching only what Keela owns. |
-| `keela run` | Runs the file's `main` function as a script. |
+| `keela run` | Runs the file's `main` function as a script. Works today, without agents. |
 
 Evaluating a setup has no access to files, network, or models, so it cannot touch your
 machine. Applying one can, so review its hooks, commands, MCP servers, and instructions in the

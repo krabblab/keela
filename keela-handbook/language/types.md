@@ -371,9 +371,13 @@ fn greet(name: String, times: Int = 1) -> String {
   return name
 }
 
-const once = greet("ada")
-const twice = greet("ada", 2)
-const all = ["ada", "bob"].map(greet)
+fn main() {
+  const once = greet("ada")
+  const twice = greet("ada", 2)
+  const all = ["ada", "bob"].map(greet)
+
+  print("{once}, {twice}, {all.length()}")
+}
 ```
 
 ```keela rejected

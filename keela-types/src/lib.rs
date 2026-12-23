@@ -4,13 +4,17 @@
 //! opens the source files of a project and nothing else, so checking a stranger's setup is safe.
 
 mod check;
+mod checked;
 mod graph;
 mod project;
 mod types;
 
-pub use check::check;
+pub use check::{Meaning, check, checked, names_in};
+pub use checked::Checked;
 
 pub use project::{
     Files, Folder, MAX_FILES, MAX_PROJECT_BYTES, Problem, Project, ProjectError, ReadError,
     read_file,
 };
+
+pub use types::{Id, Kind, Signature, Type};

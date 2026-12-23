@@ -114,6 +114,7 @@ impl Checker<'_> {
     }
 
     pub(super) fn ask(&mut self, agent: &Expression, prompt: &Expression) -> Type {
+        self.outside_uses.reach("ask", agent.span);
         self.check(agent, &Type::Block(Kind::Agent));
         self.check(prompt, &Type::Text);
 

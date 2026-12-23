@@ -1,6 +1,7 @@
 //! The command line's contract: what goes to each stream, and the exit code.
 
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -37,6 +38,11 @@ impl Folder {
             .current_dir(&self.0)
             .env_remove("CLICOLOR_FORCE")
             .env_remove("NO_COLOR");
+
+        // The cache of whoever runs the tests stays as it is.
+        for name in ["XDG_CACHE_HOME", "HOME", "LOCALAPPDATA"] {
+            command.env(name, self.0.join(".cache"));
+        }
 
         command
     }
@@ -127,6 +133,139 @@ fn check_says_when_all_is_well() {
     let folder = Folder::new("well", &[("main.keela", "fn main() {}\n")]);
 
     assert_eq!(folder.run(&["check"]), (0, "No mistakes in 1 file.\n".into(), String::new()));
+}
+
+#[test]
+fn check_works_out_what_stands_at_the_top() {
+    let folder = Folder::new("constants", &[("main.keela", "const none_left = 1 / 0\n")]);
+    let (code, text, _) = folder.run(&["check"]);
+
+    assert_eq!(code, 1);
+    assert!(text.starts_with("main.keela:1:19: this divides by zero [K702]\n"), "{text}");
+}
+
+#[test]
+fn run_prints_what_the_program_prints_and_nothing_else() {
+    let source = "use names.first\n\nfn main() { print(first) }\n";
+
+    let folder = Folder::new(
+        "run",
+        &[("team/main.keela", source), ("team/names.keela", "pub const first = \"ada\"\n")],
+    );
+
+    // The second time it comes from the cache.
+    for _ in 0..2 {
+        let expected = (0, "ada\n".to_owned(), String::new());
+
+        assert_eq!(folder.run(&["run", "team/main.keela"]), expected);
+    }
+
+    let (code, text, _) = folder.run(&["run", "team/main.keela", "--json"]);
+    let (printed, result) = text.split_once('\n').unwrap();
+    let result: serde_json::Value = serde_json::from_str(result).unwrap();
+
+    assert_eq!((code, printed), (0, "ada"));
+    assert_eq!(result["command"], "run");
+    assert_eq!(result["ok"], true);
+}
+
+/// The files in a folder and those in it.
+fn files_in(folder: &Path) -> Vec<PathBuf> {
+    let paths = fs::read_dir(folder).unwrap().map(|file| file.unwrap().path());
+
+    paths.flat_map(|path| if path.is_dir() { files_in(&path) } else { vec![path] }).collect()
+}
+
+#[test]
+fn run_uses_the_program_that_it_kept() {
+    let folder = Folder::new(
+        "kept",
+        &[
+            ("one.keela", "fn main() { print(\"one\") }\n"),
+            ("two.keela", "fn main() { print(\"two\") }\n"),
+        ],
+    );
+
+    assert_eq!(folder.run(&["run", "one.keela"]).1, "one\n");
+
+    let one = files_in(&folder.0.join(".cache")).pop().unwrap();
+
+    assert_eq!(folder.run(&["run", "two.keela"]).1, "two\n");
+
+    let two = files_in(&folder.0.join(".cache")).into_iter().find(|path| *path != one).unwrap();
+
+    // Only somebody who looks there can print the wrong word now.
+    fs::copy(two, one).unwrap();
+
+    assert_eq!(folder.run(&["run", "one.keela"]).1, "two\n");
+}
+
+#[test]
+fn run_keeps_the_end_of_a_program_apart_from_its_output() {
+    let source = "fn main() -> Result {\n  print(\"before\")\n  return failed(\"No luck\")\n}\n";
+    let folder = Folder::new("ended", &[("main.keela", source)]);
+
+    let expected = format!(
+        "main.keela:3:10: No luck [K705]
+  3 |   return failed(\"No luck\")
+    |          ^^^^^^^^^^^^^^^^^
+
+1 mistake. Read about K705 on {PAGE}#k705
+"
+    );
+
+    assert_eq!(folder.run(&["run"]), (1, "before\n".to_owned(), expected));
+}
+
+#[test]
+fn run_does_not_begin_with_a_mistake_or_without_a_beginning() {
+    let cases = [
+        ("fn main() {\n  print(\"before\")\n  print(nmae)\n}\n", "main.keela:3:9: ", "[K201]"),
+        ("fn other() {}\n", "main.keela:1:1: nothing here says where", "[K706]"),
+        ("fn main(name: String) { print(name) }\n", "main.keela:1:9: nobody gives", "[K706]"),
+    ];
+
+    for (source, start, code) in cases {
+        let folder = Folder::new("beginning", &[("main.keela", source)]);
+        let (exit, text, errors) = folder.run(&["run"]);
+
+        assert_eq!((exit, errors.as_str()), (1, ""), "{source}");
+        assert!(text.starts_with(start) && text.contains(code), "{text}");
+    }
+}
+
+#[test]
+fn run_takes_no_more_memory_than_it_may() {
+    let source = "fn main() {
+  var all = [\"\"]
+  while true { all = all.add(\"{all.length()}\") }
+}
+";
+
+    let folder = Folder::new("memory", &[("main.keela", source)]);
+    let (code, _, errors) = folder.run(&["run", "--memory", "5"]);
+
+    assert_eq!(code, 1);
+    assert!(errors.contains("this needs more than 5 MB of memory [K704]"), "{errors}");
+    assert_eq!(folder.run(&["run", "--memory", "0"]).0, 2);
+}
+
+#[test]
+fn a_program_ends_quietly_when_nobody_reads_any_more() {
+    let source = "fn main() { while true { print(\"again\") } }\n";
+    let folder = Folder::new("unread", &[("main.keela", source)]);
+    let mut command = folder.command(&["run"]);
+
+    let mut running = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+
+    let mut start = [0; 6];
+
+    running.stdout.take().unwrap().read_exact(&mut start).unwrap();
+
+    let ended = running.wait_with_output().unwrap();
+
+    assert_eq!(&start, b"again\n");
+    assert_eq!((ended.status.code(), ended.stderr), (Some(0), Vec::new()));
 }
 
 #[test]
@@ -375,7 +514,7 @@ fn every_command_works_without_a_network() {
         return;
     };
 
-    for command in [&["check"][..], &["fmt"], &["fmt", "--check"], &["version"]] {
+    for command in [&["check"][..], &["fmt"], &["fmt", "--check"], &["run"], &["version"]] {
         let command = [&[env!("CARGO_BIN_EXE_keela")], command].concat();
 
         assert!(alone(way, &command), "{command:?} needs a network");

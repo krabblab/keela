@@ -19,9 +19,17 @@ name = "keela-runtime"
 path = "src/main.rs"
 
 [dependencies]
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 wasmtime.workspace = true
 
 [dev-dependencies]
 keela-compiler.workspace = true
-wat.workspace = true
+keela-syntax.workspace = true
+keela-types.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true

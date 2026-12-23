@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anstyle::{AnsiColor, Style};
+use keela_host::printable;
 use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Position, Source};
 use serde::Serialize;
 
@@ -25,6 +26,10 @@ pub struct Report {
     pub mistakes: Vec<Mistake>,
     /// What kept the command from doing its work.
     failures: Vec<Failure>,
+    /// Why a program ended that did nothing wrong itself, such as when its output has no place.
+    stopped: Option<String>,
+    /// Whether a program ran, and could print something.
+    pub has_run: bool,
     /// The files that were changed, or would be.
     pub changed: Vec<PathBuf>,
     pub unformatted: bool,
@@ -60,6 +65,8 @@ struct Json<'a> {
     errors: Vec<JsonError<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     changed: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stopped: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     keela: Option<&'a str>,
 }
@@ -105,6 +112,8 @@ impl Report {
             command,
             mistakes: Vec::new(),
             failures: Vec::new(),
+            stopped: None,
+            has_run: false,
             changed: Vec::new(),
             unformatted: false,
             is_cut: false,
@@ -123,15 +132,23 @@ impl Report {
         self.failures.push(Failure { file: file.display().to_string(), code, message });
     }
 
+    /// Says why something ended that has no place in the source.
+    pub fn stop(&mut self, why: String) {
+        self.stopped = Some(why);
+    }
+
     pub fn is_good(&self) -> bool {
-        self.mistakes.is_empty() && self.failures.is_empty() && !self.unformatted
+        self.mistakes.is_empty()
+            && self.failures.is_empty()
+            && self.stopped.is_none()
+            && !self.unformatted
     }
 
     /// 0 when all is well, 1 for mistakes in the source, and 3 when a file cannot be read or
     /// written. 2 is for a command that was called wrongly.
     pub fn exit_code(&self) -> ExitCode {
         match self {
-            _ if !self.failures.is_empty() => ExitCode::from(3),
+            _ if !self.failures.is_empty() || self.stopped.is_some() => ExitCode::from(3),
             _ if !self.is_good() => ExitCode::from(1),
             _ => ExitCode::SUCCESS,
         }
@@ -142,22 +159,22 @@ impl Report {
         let mut text = String::new();
 
         for Mistake { file, start, snippet, diagnostic, .. } in &self.mistakes {
-            let file = snippet::printable(file);
-            let message = snippet::printable(&diagnostic.message);
+            let file = printable(file);
+            let message = printable(&diagnostic.message);
             let code = diagnostic.code.text();
 
             let _ = writeln!(text, "{file}:{start}: {BOLD}{message}{BOLD:#} {RED}[{code}]{RED:#}");
             let _ = write!(text, "{snippet}");
 
             if let Some(help) = &diagnostic.help {
-                let _ = writeln!(text, "{}.", snippet::printable(help));
+                let _ = writeln!(text, "{}.", printable(help));
             }
 
             text.push('\n');
         }
 
         for file in &self.changed {
-            let _ = writeln!(text, "{}", snippet::printable(&file.display().to_string()));
+            let _ = writeln!(text, "{}", printable(&file.display().to_string()));
         }
 
         if let Some(first) = self.mistakes.first() {
@@ -184,9 +201,13 @@ impl Report {
         let mut text = String::new();
 
         for Failure { code, message, .. } in &self.failures {
-            let message = snippet::printable(message);
+            let message = printable(message);
 
             let _ = writeln!(text, "{BOLD}{message}.{BOLD:#} {RED}[{}]{RED:#}", code.text());
+        }
+
+        if let Some(why) = &self.stopped {
+            let _ = writeln!(text, "{BOLD}{}.{BOLD:#}", printable(why));
         }
 
         text
@@ -219,9 +240,10 @@ impl Report {
             version: VERSION,
             command: self.command,
             ok: self.is_good(),
-            complete: self.is_complete && self.failures.is_empty(),
+            complete: self.is_complete && self.failures.is_empty() && self.stopped.is_none(),
             errors: mistakes.chain(failures).collect(),
             changed: (self.command == "fmt").then_some(changed),
+            stopped: self.stopped.as_deref(),
             keela: (self.command == "version").then_some(env!("CARGO_PKG_VERSION")),
         };
 

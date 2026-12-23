@@ -14,9 +14,9 @@ workspace = true
 
 [dependencies]
 keela-host.workspace = true
+keela-syntax.workspace = true
+keela-types.workspace = true
 target-lexicon.workspace = true
 thiserror.workspace = true
+wasm-encoder.workspace = true
 wasmtime = { workspace = true, features = ["cranelift"] }
-
-[dev-dependencies]
-wat.workspace = true

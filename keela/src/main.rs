@@ -1,6 +1,7 @@
 mod check;
 mod fmt;
 mod report;
+mod run;
 mod snippet;
 
 use std::io::{self, ErrorKind, Write};
@@ -56,6 +57,25 @@ Examples:
         check: bool,
     },
 
+    /// Run a program.
+    ///
+    /// It begins with `fn main()`. What it prints goes to standard output.
+    #[command(after_help = "\
+Examples:
+  keela run                    Run main.keela
+  keela run tasks/clean.keela  Run another program
+  keela run --memory 4000      Let its values take up to 4 GB")]
+    Run {
+        /// The file that begins the program.
+        #[arg(default_value = "main.keela")]
+        file: PathBuf,
+
+        /// How much memory its values may take, in MB.
+        #[arg(long, value_name = "MB", default_value_t = 1000)]
+        #[arg(value_parser = clap::value_parser!(u32).range(1..=1_000_000))]
+        memory: u32,
+    },
+
     /// Show the installed version.
     Version,
 }
@@ -66,6 +86,7 @@ fn main() -> ExitCode {
     let report = match cli.command {
         Command::Check { file } => check::run(&file),
         Command::Fmt { paths, check } => fmt::run(&paths, check),
+        Command::Run { file, memory } => run::run(&file, memory as usize * 1_000_000),
         Command::Version => Report::version(),
     };
 
@@ -87,8 +108,13 @@ fn show(report: &Report, is_json: bool) -> io::Result<()> {
         return writeln!(io::stdout(), "{}", report.json());
     }
 
-    // The failures come even when nobody takes the rest.
-    let shown = write!(anstream::stdout(), "{}", report.result());
+    // What a program printed is not mixed with what is said about it. The failures come even when nobody
+    // takes the rest.
+    let shown = if report.has_run {
+        write!(anstream::stderr(), "{}", report.result())
+    } else {
+        write!(anstream::stdout(), "{}", report.result())
+    };
 
     write!(anstream::stderr(), "{}", report.failures())?;
 

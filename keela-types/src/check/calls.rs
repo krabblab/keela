@@ -296,6 +296,8 @@ impl Checker<'_> {
         match (name, expected) {
             ("print", _) => {
                 self.shown(argument);
+                self.outside_uses.reach("print", span);
+
                 Type::Nothing
             }
 
@@ -478,14 +480,18 @@ impl Checker<'_> {
                 checker.name(name, of.clone(), Role::Parameter);
             }
 
-            match (body.as_ref(), expected) {
-                (LambdaBody::Value(value), Some(expected)) => checker.check(value, expected),
+            match body.as_ref() {
+                LambdaBody::Value(value) => {
+                    let of = match expected {
+                        Some(expected) => checker.check(value, expected),
+                        None => checker.value_or(value, None, "Use a `for` loop"),
+                    };
 
-                (LambdaBody::Value(value), None) => {
-                    checker.value_or(value, None, "Use a `for` loop")
+                    // A `return` inside of the value gives something too.
+                    checker.gives(of, value.span);
                 }
 
-                (LambdaBody::Body(body), _) => {
+                LambdaBody::Body(body) => {
                     if checker.body(body, Want::Nothing) != Type::Never {
                         let end = Span::new(body.span.end - 1, body.span.end);
 
@@ -498,12 +504,12 @@ impl Checker<'_> {
 
                         return Type::Invalid;
                     }
-
-                    match &checker.frame.gives {
-                        Gives::Found { of, .. } => of.clone(),
-                        _ => Type::Invalid,
-                    }
                 }
+            }
+
+            match &checker.frame.gives {
+                Gives::Found { of, .. } => of.clone(),
+                _ => Type::Invalid,
             }
         });
 

@@ -3,6 +3,7 @@
 use std::fmt::Write;
 
 use anstyle::Style;
+use keela_host::is_hidden;
 use keela_syntax::{Source, Span};
 use unicode_width::UnicodeWidthChar;
 
@@ -10,17 +11,6 @@ use unicode_width::UnicodeWidthChar;
 const WIDTH: usize = 90;
 /// How much of a long line stands before the mistake.
 const BEFORE: usize = 30;
-
-/// Returns a text without what would move the cursor, change colors, or reorder letters: it comes
-/// from files that nobody checked.
-pub fn printable(text: &str) -> String {
-    text.chars().map(|c| if is_hidden(c) { char::REPLACEMENT_CHARACTER } else { c }).collect()
-}
-
-fn is_hidden(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
-}
 
 pub fn draw(source: &Source, span: Span, mark: Style, dim: Style) -> String {
     let place = source.position(span.start);

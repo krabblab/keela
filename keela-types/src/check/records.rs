@@ -200,7 +200,10 @@ impl Checker<'_> {
             ExpressionKind::Name(text) if self.file_named(text).is_some() => {
                 let id = self.file_named(text).and_then(|file| self.exported(file, name));
 
-                id.map_or(Type::Invalid, |id| self.item(id))
+                id.map_or(Type::Invalid, |id| {
+                    self.outside_uses.mention(id, name.span);
+                    self.item(id)
+                })
             }
 
             _ => {

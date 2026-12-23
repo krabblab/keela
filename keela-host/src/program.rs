@@ -1,16 +1,68 @@
 //! Running a compiled program.
 
-use std::io::{self, Write};
+use std::io::Write;
+use std::sync::atomic::AtomicUsize;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread;
 
-use wasmtime::{Caller, Config, Engine, Extern, Linker, Module, Store};
+use rust_decimal::Decimal;
+use wasmtime::{Collector, Config, Engine, Linker, Module, Store};
+
+use crate::decimal;
+use crate::image::{Image, Literal};
+use crate::memory::{Charge, Meter};
+use crate::operations;
+use crate::state::{Outcome, Shared, State, wrong};
+use crate::stop::{Stop, Why};
+use crate::value::{Node, Value};
+
+/// How much memory the values of a program may take, unless somebody says otherwise.
+pub const MEMORY: usize = 1_000_000_000;
+
+/// How much stack the functions of a program get, before too many wait for each other.
+const PROGRAM_STACK_BYTES: usize = 2 * 1024 * 1024;
+
+/// The room for references before the engine looks for some that nobody holds. Its own choice is so
+/// small that it would do little else.
+const FIRST_HEAP_BYTES: u64 = 4 * 1024 * 1024;
+
+/// The stack of each thread that runs a program. Beyond what the program gets, it has to hold the
+/// deepest value while that is compared or dropped.
+pub(crate) const STACK_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProgramError {
-    #[error("This program was built for another Keela runtime or system. Build it again. ({0:#})")]
-    Incompatible(wasmtime::Error),
+    #[error("This program was built for another Keela runtime or system. Build it again. ({0})")]
+    Incompatible(String),
 
-    #[error("The program stopped: {0:#}")]
-    Failed(wasmtime::Error),
+    #[error("The runtime could not start: {0}")]
+    Start(String),
+
+    /// The program ended early, with everything about it in one line.
+    #[error("{line}")]
+    Stopped { stop: Stop, line: String },
+}
+
+/// What a program may use, and where its output goes.
+pub struct Options {
+    /// How many bytes its values may take.
+    pub memory: usize,
+    /// How many steps it may take. It needs an engine that counts them.
+    pub steps: Option<u64>,
+    pub output: Box<dyn Write + Send>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self { memory: MEMORY, steps: None, output: Box::new(std::io::stdout()) }
+    }
+}
+
+/// What was measured while a program ran.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Usage {
+    /// The most bytes that its values took.
+    pub memory: usize,
 }
 
 /// The settings that both the compiler and the runtime use.
@@ -18,10 +70,21 @@ pub enum ProgramError {
 /// Native code loads only into an engine with the settings it was compiled with, so they have
 /// one definition.
 pub fn config() -> Config {
-    Config::new()
+    let mut config = Config::new();
+
+    // Values are held by counting, which is all they need, because none can hold itself.
+    config.collector(Collector::DeferredReferenceCounting);
+    config.gc_heap_initial_size(FIRST_HEAP_BYTES);
+    config.max_wasm_stack(PROGRAM_STACK_BYTES);
+
+    config
 }
 
-/// Runs native code that `keela-compiler` produced, and returns the program's exit code.
+/// Runs a program that `keela-compiler` produced.
+///
+/// # Errors
+///
+/// Fails when the program is not for this runtime, and when it ends with a failure.
 ///
 /// # Safety
 ///
@@ -29,44 +92,129 @@ pub fn config() -> Config {
 /// checks for its version and settings but cannot check for harm. A packed executable meets
 /// this as any executable does: whoever can change its program can change its runtime too.
 #[allow(unsafe_code)]
-pub unsafe fn run(native: &[u8]) -> Result<i32, ProgramError> {
-    let engine = Engine::new(&config()).map_err(ProgramError::Failed)?;
+pub unsafe fn run(program: &[u8], options: Options) -> Result<Usage, ProgramError> {
+    let incompatible = |cause: String| ProgramError::Incompatible(cause);
+    let (image, native) = Image::split(program).map_err(|error| incompatible(error.to_string()))?;
+
+    let engine =
+        Engine::new(&config()).map_err(|error| ProgramError::Start(format!("{error:#}")))?;
 
     // SAFETY: the caller upholds this function's contract, which is the same one.
-    let module =
-        unsafe { Module::deserialize(&engine, native) }.map_err(ProgramError::Incompatible)?;
+    let module = unsafe { Module::deserialize(&engine, native) }
+        .map_err(|error| incompatible(format!("{error:#}")))?;
 
-    start(&engine, &module).map_err(ProgramError::Failed)
+    run_module(&module, image, options)
 }
 
-fn start(engine: &Engine, module: &Module) -> wasmtime::Result<i32> {
-    let mut linker = Linker::new(engine);
-    let mut store = Store::new(engine, ());
+/// Runs a program that is in memory already.
+///
+/// # Errors
+///
+/// Fails when the program ends with a failure.
+pub fn run_module(module: &Module, image: Image, options: Options) -> Result<Usage, ProgramError> {
+    execute(module, image, &["start", "main"], options)
+}
 
-    linker.func_wrap("keela", "print", print)?;
+/// Calls some functions of a program one after the other.
+///
+/// # Errors
+///
+/// Fails when the program ends with a failure.
+pub fn execute(
+    module: &Module,
+    image: Image,
+    functions: &[&str],
+    options: Options,
+) -> Result<Usage, ProgramError> {
+    let image = Arc::new(image);
 
+    // The main thread has a small stack on some systems, and nobody can make it larger.
+    let ended = thread::scope(|scope| {
+        let run = || start(module, &image, functions, options);
+        let started = thread::Builder::new().stack_size(STACK_BYTES).spawn_scoped(scope, run);
+
+        match started {
+            Ok(running) => running.join().unwrap_or_else(|_| Err(wrong("the runtime crashed"))),
+            Err(error) => Err(wrong(&format!("no thread could start: {error}"))),
+        }
+    });
+
+    ended.map_err(|error| {
+        let stop = Stop::of(&error, &image);
+        let line = stop.describe(&image);
+
+        ProgramError::Stopped { stop, line }
+    })
+}
+
+fn start(
+    module: &Module,
+    image: &Arc<Image>,
+    functions: &[&str],
+    options: Options,
+) -> Outcome<Usage> {
+    let mut linker = Linker::new(module.engine());
+
+    operations::add_to(&mut linker)?;
+
+    let meter = Arc::new(Meter::new(options.memory));
+
+    let literals = image.literals.iter().map(|literal| made(literal, &meter));
+
+    // One thread of its own for each processor is enough for work, and waiting needs a few.
+    let threads = thread::available_parallelism().map_or(1, usize::from).clamp(4, 16);
+
+    let shared = Arc::new(Shared {
+        literals: literals.collect::<Outcome<_>>()?,
+        constants: (0..image.constants).map(|_| OnceLock::new()).collect(),
+        image: image.clone(),
+        meter: meter.clone(),
+        output: Mutex::new(options.output),
+        module: module.clone(),
+        linker: OnceLock::from(linker),
+        counts: options.steps.is_some(),
+        threads: Mutex::new(threads),
+        running: AtomicUsize::new(0),
+        calls: AtomicUsize::new(0),
+    });
+
+    let mut store = Store::new(module.engine(), State::new(shared.clone()));
+
+    if let Some(steps) = options.steps {
+        store.set_fuel(steps)?;
+    }
+
+    let linker = shared.linker.get().ok_or_else(|| wrong("nothing is linked"))?;
     let instance = linker.instantiate(&mut store, module)?;
 
-    let result = instance.get_typed_func::<(), i32>(&mut store, "main")?.call(&mut store, ());
+    let ended = functions.iter().try_for_each(|name| {
+        instance.get_typed_func::<(), ()>(&mut store, name)?.call(&mut store, ())
+    });
 
     // Text without a final newline is still waiting here, and an error at exit would be lost.
-    let flushed = io::stdout().flush();
-    let code = result?;
+    let flushed = shared.output.lock().map_or(Ok(()), |mut output| output.flush());
 
-    flushed?;
+    ended?;
+    flushed.map_err(|error| Stop::because(Why::Output(error.to_string())))?;
 
-    Ok(code)
+    Ok(Usage { memory: meter.peak() })
 }
 
-fn print(mut caller: Caller<'_, ()>, start: u32, length: u32) -> wasmtime::Result<()> {
-    let memory = caller.get_export("memory").and_then(Extern::into_memory);
-    let memory = memory.ok_or_else(|| wasmtime::Error::msg("the program has no memory"))?;
+fn made(literal: &Literal, meter: &Arc<Meter>) -> Outcome<Value> {
+    Ok(match literal {
+        Literal::Nothing => Value::Nothing,
+        Literal::None => Value::None,
 
-    let start = start as usize;
-    let text = memory.data(&caller).get(start..start.saturating_add(length as usize));
-    let text = text.ok_or_else(|| wasmtime::Error::msg("the text is outside the memory"))?;
+        Literal::Text(text) => {
+            let charge = Charge::new(meter, text.len());
 
-    io::stdout().write_all(text)?;
+            Value::Text(Node::new(text.as_str().into(), 0, charge))
+        }
 
-    Ok(())
+        Literal::Decimal(digits) => {
+            let value = decimal::parse(digits).ok_or_else(|| wrong("a wrong Decimal"))?;
+
+            Value::Decimal(Node::new(value, 0, Charge::new(meter, size_of::<Node<Decimal>>())))
+        }
+    })
 }

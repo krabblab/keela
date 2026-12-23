@@ -44,7 +44,7 @@ fn every_example_does_what_it_says() {
     let mut wrong = Vec::new();
     let mut count = 0;
 
-    for chapter in ["types.md", "modules.md"] {
+    for chapter in ["types.md", "modules.md", "evaluation.md"] {
         let fences = fences(&handbook().join(chapter));
         let mut around = HashMap::new();
         let mut section = String::new();
@@ -71,6 +71,14 @@ fn every_example_does_what_it_says() {
             let mut files = around.clone();
 
             files.insert("main".to_owned(), text);
+
+            // The text is what it prints, or shows only once the constants are worked out. A test
+            // of the runtime looks at both.
+            if fence.section.starts_with("evaluation.md") && !fence.text.contains("greet(") {
+                assert_eq!(errors(&files, inside), "", "{}", fence.place);
+
+                continue;
+            }
 
             let wanted = if info.ends_with("rejected") {
                 let next = fences.get(index + 1).filter(|next| next.info == "text");

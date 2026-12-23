@@ -43,11 +43,14 @@ keela-compiler = { path = "keela-compiler" }
 keela-host = { path = "keela-host" }
 keela-syntax = { path = "keela-syntax" }
 keela-types = { path = "keela-types" }
+rustix = { version = "1", default-features = false, features = ["process", "std"] }
+rust_decimal = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
 target-lexicon = "0.13"
 thiserror = "2"
 unicode-width = "0.2"
+wasm-encoder = "0.264"
 # A long-term support release: every twelfth version gets fixes for two years.
-wasmtime = { version = "48", default-features = false, features = ["runtime", "std"] }
-wat = "1"
+wasmtime = { version = "48", default-features = false, features = ["backtrace", "gc-drc", "runtime", "std"] }
