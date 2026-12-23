@@ -393,7 +393,13 @@ format_file() {
 
     temporary=$(mktemp "${path}.spacing.XXXXXX")
     cp -p "$path" "$temporary"
-    printf '%s\n' "${formatted[@]}" > "$temporary"
+
+    # An empty file stays empty: printf with no arguments would still write one new line.
+    if ((${#formatted[@]} == 0)); then
+        : > "$temporary"
+    else
+        printf '%s\n' "${formatted[@]}" > "$temporary"
+    fi
 
     if cmp -s "$path" "$temporary"; then
         rm -f "$temporary"
