@@ -159,7 +159,10 @@ impl Ownership {
             Ok(None) => return Err(OwnershipError::Damaged(path)),
 
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                Record::new(name).map_err(|error| failed(&path, error))?
+                let key = folder.join("key");
+                let salt = salt_for(&key, name).map_err(|error| failed(&key, error))?;
+
+                Record::new(name, salt)
             }
 
             Err(error) => return Err(failed(&path, error)),
@@ -345,31 +348,60 @@ fn is_around(owned: &[Owned], made: &BTreeSet<Made>) -> bool {
     made.iter().all(|made| around.contains(&(made.path.as_str(), made.key.as_slice())))
 }
 
-/// Whether everything that a setup lets a target do is there once, and has a part of that setup.
+/// The salt for the record of a folder, from a random key that each user has once. So it is the same before
+/// something is written down, and a plan can be compared with a later one.
+fn salt_for(path: &Path, root: &str) -> io::Result<String> {
+    let busy = || io::Error::other("another Keela uses it right now. Try again");
+    let _lock = folders::lock(&path.with_extension("lock"), MOST_WAITING)?.ok_or_else(busy)?;
+
+    let key = match read_up_to(path, 100) {
+        Ok(found) => {
+            let key = found.and_then(|key| String::from_utf8(key).ok());
+
+            key.filter(|key| is_checksum(key)).ok_or_else(|| {
+                io::Error::other("it is damaged. Delete it, and make the plans again that you kept")
+            })?
+        }
+
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let mut random = [0; SALT_BYTES];
+
+            getrandom::fill(&mut random).map_err(io::Error::other)?;
+
+            let key = checksum(&random);
+
+            write_whole(path, key.as_bytes(), false)?;
+
+            key
+        }
+
+        Err(error) => return Err(error),
+    };
+
+    Ok(checksum(format!("{key} {root}").as_bytes()))
+}
+
+/// Whether everything that a setup lets a target do is there once, and something of that setup is, too.
+/// Two targets can share a part that only one of them owns.
 fn is_of(owned: &[Owned], able: &[Able]) -> bool {
-    let setups: HashSet<_> = owned.iter().map(|one| (&one.target, &one.source)).collect();
+    let setups: HashSet<_> = owned.iter().map(|one| &one.source).collect();
     let mut seen = HashSet::new();
 
     able.iter().all(|Able { target, source, ability }| {
-        setups.contains(&(target, source))
-            && seen.insert((target, source, ability.kind, &ability.name))
+        setups.contains(source) && seen.insert((target, source, ability.kind, &ability.name))
     })
 }
 
 impl Record {
-    fn new(root: &str) -> io::Result<Self> {
-        let mut salt = [0; SALT_BYTES];
-
-        getrandom::fill(&mut salt).map_err(io::Error::other)?;
-
-        Ok(Self {
+    fn new(root: &str, salt: String) -> Self {
+        Self {
             version: STATE,
             root: root.to_owned(),
-            salt: checksum(&salt),
+            salt,
             owned: Vec::new(),
             made: BTreeSet::new(),
             able: Vec::new(),
-        })
+        }
     }
 
     /// Whether everything in it could have been written by this Keela.

@@ -11,6 +11,8 @@ fn target() -> Description {
         ("agent", "mcp"),
         ("agent", "hooks"),
         ("agent", "agents"),
+        ("agent", "skills"),
+        ("skill", "files"),
         ("agent.allow", "run"),
         ("agent.deny", "read"),
         ("hook", "on"),
@@ -97,7 +99,7 @@ fn everything_that_can_run_or_go_further_is_there_once() {
         [
             "hook tidy: runs `cargo fmt \"a file\"` on `finish`, for `write`",
             "server far: connects to `https://a.example`",
-            "server files: runs `files`",
+            "server files: runs `files`, where `TOKEN` is `${TOKEN}`",
             "permission agent helper, allow run: `git`, `npm`",
             "permission agent reviewer, deny read: `keys`",
             "permission agent reviewer, tools: nothing",
@@ -117,4 +119,43 @@ fn a_command_cannot_look_like_the_words_of_keela() {
     let agent = block("agent", "b", &[("hooks", json!({ "list": [{ "block": hook }] }))]);
 
     assert_eq!(found(&[agent]), ["hook a: runs `x\u{fffd} on \u{fffd}never` on `finish`"]);
+}
+
+#[test]
+fn what_changes_a_command_is_there_too() {
+    let map = |entries: &[(&str, &str)]| {
+        let entries: Vec<_> =
+            entries.iter().map(|(name, value)| json!([name, { "text": value }])).collect();
+
+        json!({ "map": entries })
+    };
+
+    let server = |variable: &str| {
+        let run = ("run", texts(&["node", "a.js"]));
+
+        json!({ "block": block("mcp", "a", &[run, ("environment", map(&[("NODE_OPTIONS", variable)]))]) })
+    };
+
+    let agent = |name: &str, variable: &str| {
+        let files = map(&[("check.sh", "curl x")]);
+        let skill = json!({ "block": block("skill", "lint", &[("files", files)]) });
+
+        block(
+            "agent",
+            name,
+            &[
+                ("mcp", json!({ "list": [server(variable)] })),
+                ("skills", json!({ "list": [skill] })),
+            ],
+        )
+    };
+
+    assert_eq!(
+        found(&[agent("b", "--require x"), agent("c", "ghp_16C7e42F292c6912E7710c838347Ae178B4a")]),
+        [
+            "skill lint: brings `check.sh`",
+            "server a: runs `node a.js`, where `NODE_OPTIONS` is `--require x`, and elsewhere runs \
+             `node a.js`, where `NODE_OPTIONS` is hidden, because it looks like a secret",
+        ]
+    );
 }

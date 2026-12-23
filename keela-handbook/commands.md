@@ -162,12 +162,12 @@ What it can do then
 ```
 
 - **It changes nothing,** and asks no agent and no model. Only the plugins of the targets run.
-- **Read the second list first.** It has every hook, MCP server, permission, and option of a target that the setup adds or changes.
+- **Read the second list first.** It has every hook, MCP server, permission, option of a target, and skill with files that the setup adds or changes.
   A command in it can do everything that you can.
 - **What you wrote stays.** Something of yours in the way is named, and then there is nothing to apply until you move it. The
   same goes for what you changed after Keela wrote it. What is not in the way is left alone.
 - **A secret gets its value from the environment variable with its name.** The plan names each entry that gets one, and never
-  shows a value. Without one, it says which is missing.
+  shows a value. Without one, it says which is missing. The plan is still there to read, with exit code 0, and cannot be applied yet.
 - **What a setup no longer has is removed,** when it is still as Keela wrote it.
 - **A link is not followed.** When a target's folder is one, Keela says so and stops.
 

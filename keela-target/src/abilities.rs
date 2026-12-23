@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::describe::Description;
 use crate::reduce::only_for;
+use crate::secrets::is_suspect;
 use crate::setup::{Block, Part, Value};
 use crate::verify::is_permission;
 
@@ -25,6 +26,8 @@ pub struct Ability {
 pub enum AbilityKind {
     /// A command that the target runs by itself.
     Hook,
+    /// Files that come with a skill, which an agent can run.
+    Skill,
     /// An MCP server, which is a command or an address.
     Server,
     /// What an agent may do, or never does.
@@ -37,6 +40,7 @@ impl AbilityKind {
     pub fn text(self) -> &'static str {
         match self {
             Self::Hook => "hook",
+            Self::Skill => "skill",
             Self::Server => "server",
             Self::Permission => "permission",
             Self::Option => "option",
@@ -53,7 +57,20 @@ pub fn abilities(blocks: &[Block], target: &Description) -> Vec<Ability> {
         look(&block, target, &mut found);
     }
 
-    found.into_iter().collect()
+    let mut abilities: Vec<Ability> = Vec::new();
+
+    // Two agents can have different things with one name, and nobody may see only the first.
+    for ability in found {
+        match abilities.last_mut() {
+            Some(last) if (last.kind, &last.name) == (ability.kind, &ability.name) => {
+                last.does = format!("{}, and elsewhere {}", last.does, ability.does);
+            }
+
+            _ => abilities.push(ability),
+        }
+    }
+
+    abilities
 }
 
 fn look(block: &Block, target: &Description, found: &mut BTreeSet<Ability>) {
@@ -66,6 +83,19 @@ fn look(block: &Block, target: &Description, found: &mut BTreeSet<Ability>) {
 
         "mcp" => {
             add(AbilityKind::Server, block.name.clone(), server(block));
+        }
+
+        "skill" => {
+            if let Some(Value::Map(files)) = block.field("files").map(|field| &field.value) {
+                let files: Vec<_> =
+                    files.iter().map(|(path, _)| format!("`{}`", quoted(path))).collect();
+
+                if !files.is_empty() {
+                    let does = format!("brings {}", files.join(", "));
+
+                    add(AbilityKind::Skill, block.name.clone(), does);
+                }
+            }
         }
 
         _ => {}
@@ -118,9 +148,28 @@ fn hook(block: &Block) -> String {
 }
 
 fn server(block: &Block) -> String {
-    match block.field("url") {
-        Some(url) => format!("connects to `{}`", quoted(&text(&url.value))),
-        None => format!("runs `{}`", command(block)),
+    let (does, more) = match block.field("url") {
+        Some(url) => (format!("connects to `{}`", quoted(&text(&url.value))), "headers"),
+        None => (format!("runs `{}`", command(block)), "environment"),
+    };
+
+    // A variable can make a harmless command run something else, and a header can send a secret away.
+    match block.field(more).map(|field| &field.value) {
+        Some(Value::Map(entries)) if !entries.is_empty() => {
+            let entries = entries.iter().map(|(name, value)| {
+                let value = text(value);
+
+                if is_suspect(&value) {
+                    format!("`{}` is hidden, because it looks like a secret", quoted(name))
+                } else {
+                    format!("`{}` is `{}`", quoted(name), quoted(&value))
+                }
+            });
+
+            format!("{does}, where {}", entries.collect::<Vec<_>>().join(" and "))
+        }
+
+        _ => does,
     }
 }
 
@@ -133,7 +182,8 @@ fn command(block: &Block) -> String {
         None => return String::new(),
     };
 
-    let is_plain = |word: &str| !word.is_empty() && !word.contains([' ', '\t', '\n', '"', '\\']);
+    let is_odd = |letter: char| letter.is_whitespace() || matches!(letter, '"' | '\\');
+    let is_plain = |word: &str| !word.is_empty() && !word.contains(is_odd);
     let word = |word: &String| if is_plain(word) { word.clone() } else { format!("{word:?}") };
 
     quoted(&words.iter().map(word).collect::<Vec<_>>().join(" "))

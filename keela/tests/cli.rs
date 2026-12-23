@@ -1647,6 +1647,14 @@ fn paper() -> Option<PathBuf> {
     let program = PathBuf::from(env!("CARGO_BIN_EXE_keela"));
     let paper = program.with_file_name(format!("keela-paper{}", std::env::consts::EXE_SUFFIX));
 
+    // Where somebody promised to build it, a test must not leave itself out.
+
+    assert!(
+        paper.exists() || std::env::var_os("KEELA_NEEDS_PLUGIN").is_none(),
+        "{} is not there. Build it with `cargo build --bin keela-paper`",
+        paper.display()
+    );
+
     paper.exists().then_some(paper)
 }
 
@@ -1722,7 +1730,7 @@ fn a_plan_shows_every_change_and_makes_none() {
         "`paper` leaves out `hooks` of the agent `reviewer`.",
         "  + add     .paper/reviewer.md  for paper\n",
         "  + add     .paper/settings.json, `servers.tickets`  for paper, gets `TICKETS_TOKEN`\n",
-        "What it can do then\n  + add     server tickets: runs `tickets`  for paper\n",
+        "What it can do then\n  + add     server tickets: runs `tickets`, where `TOKEN` is `${TICKETS_TOKEN}`  for paper\n",
         "Missing the value of `TICKETS_TOKEN`.",
         "2 to add, 0 to change, 0 to remove. Nothing is changed yet.",
     ] {
@@ -1742,7 +1750,7 @@ fn a_plan_shows_every_change_and_makes_none() {
     assert_eq!(planned["missing"], serde_json::json!([]));
     assert_eq!(planned["changes"][1]["key"], serde_json::json!(["servers", "tickets"]));
     assert_eq!(planned["changes"][1]["secrets"], serde_json::json!(["TICKETS_TOKEN"]));
-    assert_eq!(planned["abilities"][0]["does"], "runs `tickets`");
+    assert_eq!(planned["abilities"][0]["name"], "tickets");
     assert_eq!(planned["file"], "team.plan");
 
     let kept = folder.read("team.plan");

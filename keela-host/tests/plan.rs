@@ -439,3 +439,278 @@ fn a_file_that_can_no_longer_run_is_a_change() {
 
     assert_eq!(folder.plan(&script(true)).unchanged, 1);
 }
+
+fn entry(key: &[&str], value: &str) -> Value {
+    json!({ "entry": {
+        "path": ".desk/settings.json", "format": "json", "key": key, "value": { "text": value }
+    } })
+}
+
+fn item(key: &[&str], value: &str) -> Value {
+    json!({ "item": {
+        "path": ".desk/settings.json", "format": "json", "key": key, "value": { "text": value }
+    } })
+}
+
+fn for_paper(outputs: Value) -> Wanted {
+    Wanted { target: "paper".to_owned(), ..wanted(outputs) }
+}
+
+#[test]
+fn a_part_that_somebody_took_or_changed_does_not_hold_up_the_rest() {
+    let folder = Folder::new("taken");
+
+    let path = ".desk/settings.json";
+
+    // The part is gone, and what Keela made around it is still there.
+    for (left, after) in [
+        ("{ \"mcp\": {} }", None),
+        ("{ \"mcp\": { \"files\": \"mine\" } }", Some("{ \"mcp\": { \"files\": \"mine\" } }")),
+        ("{ \"other\": 1 }", Some("{ \"other\": 1 }")),
+    ] {
+        folder.apply(folder.plan(&[wanted(json!([server("files")]))]));
+        folder.write(path, left);
+
+        let plan = folder.plan(&[]);
+
+        assert_eq!(plan.changes.is_empty(), plan.files.is_empty(), "every change is shown: {left}");
+
+        folder.apply(plan);
+
+        assert_eq!(folder.read(path).as_deref(), after, "{left}");
+        assert_eq!(folder.1.borrow().owned(), []);
+
+        let _ = fs::remove_file(folder.0.join("project").join(path));
+    }
+
+    // Without the whole file, everything is made again.
+    folder.apply(folder.plan(&[wanted(json!([hook("a"), hook("c")]))]));
+
+    fs::remove_file(folder.0.join("project").join(path)).unwrap();
+
+    let plan = folder.plan(&[wanted(json!([hook("c")]))]);
+
+    assert_eq!(changes(&plan), [(Action::Add, path)]);
+
+    folder.apply(plan);
+
+    assert!(folder.read(path).unwrap().contains("\"c\""));
+
+    folder.apply(folder.plan(&[]));
+
+    assert_eq!(folder.read(path), None);
+}
+
+#[test]
+fn a_part_can_become_one_of_another_kind() {
+    let folder = Folder::new("kinds");
+    let path = ".desk/settings.json";
+
+    let whole = json!({ "file": { "path": path, "text": "{}" } });
+    let note = json!({ "section": { "path": path, "text": "x" } });
+
+    let kinds = [
+        entry(&["m", "x"], "1"),
+        entry(&["m"], "2"),
+        item(&["m"], "3"),
+        item(&["m", "x"], "4"),
+        entry(&["m", "x", "y"], "5"),
+        whole,
+        note,
+    ];
+
+    for first in &kinds {
+        for second in &kinds {
+            for is_deleted in [false, true] {
+                folder.apply(folder.plan(&[wanted(json!([first]))]));
+
+                if is_deleted {
+                    fs::remove_file(folder.0.join("project").join(path)).unwrap();
+                }
+
+                folder.apply(folder.plan(&[wanted(json!([second]))]));
+
+                assert_eq!(folder.plan(&[wanted(json!([second]))]).unchanged, 1);
+
+                folder.apply(folder.plan(&[]));
+
+                assert_eq!(folder.read(path), None, "{first} {second}");
+            }
+        }
+    }
+}
+
+#[test]
+fn two_targets_can_share_a_part_and_not_a_place() {
+    let folder = Folder::new("share");
+    let parts = || json!([section("Be kind."), server("files"), hook("a")]);
+
+    let able = |wanted: Wanted| {
+        let ability =
+            Ability { kind: AbilityKind::Hook, name: "a".to_owned(), does: "runs `a`".to_owned() };
+
+        Wanted { abilities: vec![ability], ..wanted }
+    };
+
+    let both = [able(wanted(parts())), able(for_paper(parts()))];
+    let plan = folder.plan(&both);
+
+    assert_eq!((plan.changes.len(), plan.abilities.len()), (3, 2));
+    assert!(plan.notes[0].why.contains("`desk` and `paper` share a part of it"));
+
+    folder.apply(plan);
+
+    let plan = folder.plan(&both);
+
+    assert_eq!((plan.changes.len(), plan.abilities.len(), plan.unchanged), (0, 0, 3));
+
+    // Another plan for one of them alone sees what the other has.
+    let plan = folder.plan_of("/team.keela", &both[1..], Some("paper"));
+
+    assert_eq!((plan.changes.len(), plan.conflicts.len()), (0, 0));
+
+    // What only the second one still needs stays, and is its own from now on.
+    let plan = folder.plan(&both[1..]);
+
+    assert_eq!((plan.changes.len(), plan.files.len(), plan.unchanged), (0, 0, 3));
+
+    folder.apply(plan);
+
+    assert!(folder.1.borrow().owned().iter().all(|owned| owned.target == "paper"));
+
+    let plan = folder
+        .plan(&[wanted(json!([section("Be kind.")])), for_paper(json!([section("Be rude.")]))]);
+
+    assert!(plan.conflicts[0].why.contains("need something else in the same place"));
+
+    // An item of another setup is not the person's.
+    let plan = folder.plan_of("/other.keela", &[wanted(json!([hook("a")]))], None);
+
+    assert!(plan.conflicts[0].why.starts_with("the setup /team.keela has it for `paper`"));
+}
+
+#[test]
+fn a_name_that_cannot_be_used_stops_the_plan() {
+    let folder = Folder::new("names");
+    let root = folder.0.join("project");
+    let setup = [wanted(json!([section("Be kind.")]))];
+
+    let request = PlanRequest {
+        root: &root,
+        source: "/con.keela",
+        section: "con",
+        wanted: &setup,
+        only: None,
+    };
+
+    let plan = plan(&request, &folder.1.borrow(), |_| None).unwrap();
+
+    assert!(plan.conflicts[0].why.contains("cannot mark its section"));
+
+    // The same file on some systems, and a file where a folder has to be.
+    folder.apply(folder.plan(&[wanted(json!([file("One.")]))]));
+
+    for path in [".desk/A.md", ".desk/a.md/b.md", ".desk"] {
+        let plan = folder.plan(&[wanted(json!([{ "file": { "path": path, "text": "One." } }]))]);
+
+        assert!(plan.conflicts[0].why.contains("Keela wrote .desk/a.md for this setup"), "{path}");
+    }
+}
+
+/// A small generator, so that a failure comes back with the same number.
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, most: u64) -> u64 {
+        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963);
+        (self.0 >> 33) % most
+    }
+}
+
+#[test]
+fn any_order_of_setups_and_edits_can_be_undone() {
+    let path = ".desk/settings.json";
+    let mine = "{\n  \"mine\": 1,\n  \"m\": { \"z\": [\"own\"] }\n}\n";
+
+    for seed in 0..150 {
+        let folder = Folder::new("random");
+        let mut dice = Dice(seed);
+        let is_there = dice.roll(2) == 0;
+        let is_edited = dice.roll(2) == 0;
+
+        if is_there {
+            folder.write(path, mine);
+            folder.write("DESK.md", "# Mine\n");
+        }
+
+        for _ in 0..6 {
+            let (source, own) =
+                [("/one.keela", "one"), ("/two.keela", "two")][dice.roll(2) as usize];
+
+            let mut pick = || {
+                let value = dice.roll(3).to_string();
+                let text = format!("{own}{value}");
+
+                let all = [
+                    entry(&["m", own], &value),
+                    entry(&["m", own, "deep"], &value),
+                    item(&["m", own], &value),
+                    item(&["m", "z"], &text),
+                    item(&["m", "z"], &format!("{text}b")),
+                    entry(&[own], &value),
+                    json!({ "file": { "path": format!(".desk/{own}.md"), "text": text } }),
+                ];
+
+                let mut chosen: Vec<_> = all.into_iter().filter(|_| dice.roll(2) == 0).collect();
+
+                // The first three are in the way of each other.
+                let is_m = |part: &Value| part.to_string().contains(&format!("[\"m\",\"{own}\""));
+                let mut has_m = false;
+
+                chosen.retain(|part| !is_m(part) || !std::mem::replace(&mut has_m, true));
+                json!(chosen)
+            };
+
+            let setup = [wanted(pick())];
+            let plan = folder.plan_of(source, &setup, None);
+
+            if !is_edited {
+                assert_eq!(plan.conflicts, [], "{seed}");
+            }
+
+            assert_eq!(plan.changes.is_empty(), plan.files.is_empty(), "{seed}");
+
+            if plan.conflicts.is_empty() {
+                folder.apply(plan);
+
+                let again = folder.plan_of(source, &setup, None);
+
+                assert_eq!((again.changes, again.conflicts, again.files), (vec![], vec![], vec![]));
+            }
+
+            if is_edited && dice.roll(2) == 0 {
+                match folder.read(path) {
+                    Some(text) if dice.roll(2) == 0 => {
+                        folder.write(path, &text.replace("\"1\"", "\"edited\""));
+                    }
+
+                    Some(_) => fs::remove_file(folder.0.join("project").join(path)).unwrap(),
+
+                    None => {}
+                }
+            }
+        }
+
+        // Whatever happened, a setup can always go away.
+        for source in ["/one.keela", "/two.keela"] {
+            folder.apply(folder.plan_of(source, &[], None));
+        }
+
+        assert_eq!(folder.1.borrow().owned(), [], "{seed}");
+
+        if !is_edited {
+            assert_eq!(folder.read(path).as_deref(), is_there.then_some(mine), "{seed}");
+            assert_eq!(folder.read("DESK.md").as_deref(), is_there.then_some("# Mine\n"));
+        }
+    }
+}

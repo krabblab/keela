@@ -61,6 +61,18 @@ class Coverage(unittest.TestCase):
 
         self.env.pop('KEELA_COVERAGE_PACKAGES', None)
 
+    def add(self, name):
+        source = self.root / name / 'src'
+
+        source.mkdir(parents=True)
+        (source / 'lib.rs').write_text('fn a() {}')
+
+        listed = self.root / 'metadata.json'
+        packages = json.loads(listed.read_text())['packages']
+
+        packages.append({'name': name, 'manifest_path': str(source.parent / 'Cargo.toml')})
+        listed.write_text(json.dumps({'packages': packages}))
+
     def gate(self, *arguments, **env):
         return subprocess.run(
             ['bash', str(SCRIPT), *arguments], cwd=self.root, env=self.env | env,
@@ -83,7 +95,7 @@ class Coverage(unittest.TestCase):
                 self.assertIn('Skipping docs: it has no functions yet.', result.stdout)
 
                 self.assertEqual(self.gated(), [
-                    f'llvm-cov --no-fail-fast --fail-under-lines {threshold} --locked -p {name}'
+                    f'llvm-cov --no-clean --no-fail-fast --fail-under-lines {threshold} --locked -p {name}'
                     for name in ('one', 'two')
                 ])
 
@@ -101,6 +113,23 @@ class Coverage(unittest.TestCase):
 
         self.assertEqual(result.returncode, 1)
         self.assertEqual(self.gated(), [])
+
+    def test_the_command_line_is_tested_with_the_example_plugin(self):
+        self.add('keela')
+
+        result = self.gate(KEELA_COVERAGE_PACKAGES='one keela')
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        calls = (self.root / 'calls').read_text().splitlines()
+        built = [index for index, call in enumerate(calls) if '--bin keela-paper' in call]
+
+        # After the cleanup, which would take it away, and before the tests.
+        self.assertEqual(len(built), 1)
+        self.assertIn('llvm-cov clean', calls[built[0] - 1])
+        self.assertIn('--fail-under-lines 80 --locked -p keela', calls[built[0] + 1])
+
+        self.assertEqual(self.gate(FAIL='--bin keela-paper').returncode, 1)
 
     def test_a_workspace_that_cannot_be_read_fails_the_gate(self):
         (self.root / 'metadata.json').write_text('')

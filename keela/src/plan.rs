@@ -1,6 +1,6 @@
 //! Shows what a setup would change where agents read it, and changes nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
@@ -55,18 +55,29 @@ pub struct Saved {
     pub setup: String,
     pub target: Option<String>,
     pub home: bool,
-    /// Begins each checksum of a file, because a file can have a short secret.
-    pub salt: String,
     /// The checksum of the setup with every file that it uses.
     pub source: String,
     /// The checksum of each plugin.
     pub plugins: BTreeMap<String, String>,
     /// The checksum of what the plugins propose, in which a secret is only a name.
     pub proposal: String,
-    /// The salted checksum of each file that will change. One that is not there has none.
-    pub files: BTreeMap<String, Option<String>>,
+    /// The files that will change.
+    pub files: BTreeMap<String, SavedFile>,
+    /// The secrets that had no value.
+    pub missing: BTreeSet<String>,
     /// The same lines that people see, so that the file can be read, too.
     pub changes: Vec<String>,
+}
+
+/// A file by its checksums. They begin with a salt that only this user has, because a file can have a
+/// short secret, and somebody else could try them all.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedFile {
+    /// One that is not there has none.
+    pub before: Option<String>,
+    pub after: Option<String>,
+    pub executable: bool,
 }
 
 pub fn run(file: &Path, wish: &Wish) -> Report {
@@ -183,15 +194,20 @@ fn compare(
     let plan = plan(&request, &ownership, |name| std::env::var(name).ok())
         .map_err(|error| format!("cannot open {}: {error}", root.display()))?;
 
-    // A plan can be passed on, and the salt of the record cannot.
-    let salt = checksum(format!("plan {}", ownership.salt()).as_bytes());
     let proposal = wanted.iter().map(|wanted| &wanted.outputs).collect::<Vec<_>>();
     let proposal = serde_json::to_vec(&proposal).map_err(|error| error.to_string())?;
 
     let files = plan.files.iter().map(|file| {
-        let print = file.before.as_ref().map(|text| print_text(text, &salt));
+        let print =
+            |text: &Option<String>| text.as_ref().map(|text| print_text(text, ownership.salt()));
 
-        (file.path.clone(), print)
+        let saved = SavedFile {
+            before: print(&file.before),
+            after: print(&file.after),
+            executable: file.is_executable,
+        };
+
+        (file.path.clone(), saved)
     });
 
     let saved = Saved {
@@ -206,7 +222,7 @@ fn compare(
         proposal: checksum(&proposal),
         files: files.collect(),
         changes: lines(&plan).into_iter().map(|line| line.plain()).collect(),
-        salt,
+        missing: plan.missing.clone(),
     };
 
     Ok(Worked { plan, root, saved, file: None })
