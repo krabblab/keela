@@ -54,11 +54,11 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
         }
     })?;
 
-    linker.func_wrap(MODULE, "amount", |mut host: Host<'_>, value: Ref, of: u32| {
-        let value = number(&host, value)?;
+    linker.func_wrap(MODULE, "amount", |mut host: Host<'_>, count: Ref, unit: Ref, of: u32| {
+        let (count, unit) = (number(&host, count)?, number(&host, unit)?);
         let of = Measure::numbered(of).ok_or_else(|| wrong("no such amount"))?;
 
-        amounts::hold_amount(&mut host, Amount { of, value })
+        amounts::hold_amount(&mut host, Amount { of, value: unit }.times(count)?)
     })?;
 
     // Less than zero, zero, or more, as the first is to the second.

@@ -90,7 +90,10 @@ budget cannot be confused with a timeout, and a price keeps its currency.
 | `Gbp` | `gbp` | `2.50 GBP` |
 
 A unit follows any `Int` or `Decimal`, also one that a name holds. Tokens are counted, so they take only an
-`Int`. A day has 24 hours. Amounts are as exact as a `Decimal`, which they are calculated with.
+`Int`. A day has 24 hours, and a duration is shown in the longest unit that makes it a whole number.
+
+Amounts are decimals and never binary fractions. They have up to 12 digits behind the dot, and what a number
+makes of them is rounded there: a third of 10 USD is 3.333333333333 USD.
 
 | Calculation | Gives |
 | --- | --- |
@@ -139,8 +142,8 @@ const short = 10.min
 4:26: this multiplies a Duration and a Duration. Multiply an amount by a number
 5:29: this multiplies Tokens and a Decimal. Tokens are counted, so use an Int
 6:27: expected a Duration, found an Int. Give it a unit, as in `30.minutes`
-7:18: there is no unit `minuts`. Did you mean `minutes`?
-8:18: there is no unit `min`. Write `minutes`
+7:18: an Int has no field or unit `minuts`. Did you mean `minutes`?
+8:18: an Int has no field or unit `min`. Write `minutes`
 ```
 
 Data from outside holds plain numbers, and nothing in it says which unit they are in. So `as` reads a

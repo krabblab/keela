@@ -564,7 +564,7 @@ const w = Usd
 7:17: this divides a Usd and an Int. Give it a unit, as in `2.usd`
 8:18: expected an Int, found Tokens. Count its units, as in `(... / 1.tokens).round()`
 9:21: there is no `nope` here. Give it a value with `const nope = ...`, or bring it with `use`
-10:15: there is no unit `parsecs`. The units are `milliseconds`, `seconds`, `minutes`, `hours`, `days`, `tokens` and 3 more
+10:15: an Int has no field or unit `parsecs`. The units are milliseconds, seconds, minutes, hours, days, tokens, usd, eur, gbp
 11:18: this is Tokens, and it is compared with a Usd. Compare two values of one type
 12:15: an Int has no function `usd`. Units have no parentheses. Write `.usd`
 13:17: there is no `nope` here. Give it a value with `const nope = ...`, or bring it with `use`
@@ -576,3 +576,23 @@ const w = Usd
 18:43: `g` takes 3 values, and this gives 1. Write it as in `g(..., ..., 1.minutes)`
 19:8: `Duration` is a type of the language. Choose another name
 20:11: `Usd` is a type of the language and not a value. Write a number with its unit, as in `5.usd`
+---
+fn f(u: Usd) {
+  const x: Usd = 3 * nope
+  const y = 3 * nope + u
+  const z = nope / 2 + u
+  const t: Tokens = 2.5
+  const v = 5.tokens + 2.5
+  const w = u == 1
+  const a = 5.name
+  const b: USD = u
+}
+=>
+2:22: there is no `nope` here. Give it a value with `const nope = ...`, or bring it with `use`
+3:17: there is no `nope` here. Give it a value with `const nope = ...`, or bring it with `use`
+4:13: there is no `nope` here. Give it a value with `const nope = ...`, or bring it with `use`
+5:21: expected Tokens, found a Decimal. Tokens are counted. Write a whole number of them, as in `1_000.tokens`
+6:24: this adds Tokens and a Decimal. Tokens are counted. Write a whole number of them, as in `1_000.tokens`
+7:18: this is an Int, and it is compared with a Usd. Give it a unit, as in `1.usd`
+8:15: an Int has no field or unit `name`. The units are milliseconds, seconds, minutes, hours, days, tokens, usd, eur, gbp
+9:12: there is no type `USD`. Write `Usd`

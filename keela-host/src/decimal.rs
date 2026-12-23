@@ -91,6 +91,29 @@ pub(crate) fn divide(a: Decimal, b: Decimal) -> Option<Decimal> {
     exact(sign * whole, scale)
 }
 
+/// Multiplies, and keeps so many digits behind the dot. Gives nothing only when the result is too
+/// large.
+pub(crate) fn multiply_to(a: Decimal, b: Decimal, digits: u32) -> Option<Decimal> {
+    // The library rounds to its own number of digits first, which is far more than are kept.
+    let product = multiply(a, b).or_else(|| a.checked_mul(b))?;
+
+    rounded(product, digits)
+}
+
+/// Divides by something that is not zero, and keeps so many digits behind the dot.
+pub(crate) fn divide_to(a: Decimal, b: Decimal, digits: u32) -> Option<Decimal> {
+    let result = divide(a, b).or_else(|| a.checked_div(b))?;
+
+    rounded(result, digits)
+}
+
+fn rounded(value: Decimal, digits: u32) -> Option<Decimal> {
+    let strategy = rust_decimal::RoundingStrategy::MidpointAwayFromZero;
+    let short = value.round_dp_with_strategy(digits, strategy);
+
+    exact(short.mantissa(), scale(short))
+}
+
 /// What is left of a division by something that is not zero, with the sign of the first number.
 pub(crate) fn remainder(a: Decimal, b: Decimal) -> Option<Decimal> {
     let common = scale(a).max(scale(b));

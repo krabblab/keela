@@ -303,13 +303,19 @@ impl Checker<'_> {
         let names = UNITS.iter().map(|unit| unit.name);
 
         let help = if familiar.is_empty() {
-            self.suggest(&name.text, names.clone())
-                .unwrap_or_else(|| format!("The units are {}", all(names)))
+            self.suggest(&name.text, names.clone()).unwrap_or_else(|| {
+                format!("The units are {}", names.collect::<Vec<_>>().join(", "))
+            })
         } else {
             format!("Write `{familiar}`")
         };
 
-        self.report(Code::NoField, name.span, format!("there is no unit `{}`", name.text), help);
+        self.report(
+            Code::NoField,
+            name.span,
+            format!("{} has no field or unit `{}`", a(of), name.text),
+            help,
+        );
 
         Type::Invalid
     }
