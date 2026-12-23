@@ -6,7 +6,7 @@ footprint.py [--record FILE]
     measure it on this machine: size, startup time, memory, and the time to build it. Prints a
     Markdown table, also to $GITHUB_STEP_SUMMARY when it is set. Exits 1 when the
     program misbehaves or breaks a budget. With --record, FILE gets the result as one line
-    of footprint.csv, which the branch `measurements` keeps for every merge.
+    of footprint.csv, which the branch `measurements` keeps for the runs on main.
 """
 
 import csv

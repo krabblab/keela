@@ -37,7 +37,7 @@ jobs:
 
     steps: &steps
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
         with:
           persist-credentials: false
@@ -63,13 +63,15 @@ jobs:
           python=$(command -v python || command -v python3)
           "$python" -B keela-scripts/footprint.py --record "${{ matrix.target }}.csv"
 
-      # Main adds these lines to the branch that keeps them.
+      # Main adds these lines to the branch that keeps them, also when one breaks a budget.
       - name: Keep the Result
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
 
         with:
           name: footprint-${{ matrix.target }}
           path: ${{ matrix.target }}.csv
+          if-no-files-found: ignore
           retention-days: 7
 
   # These runners can keep a pull request waiting for hours, so they run after each merge, and

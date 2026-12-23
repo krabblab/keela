@@ -29,7 +29,9 @@ class Footprint(unittest.TestCase):
         large = footprint.broken(RESULT | {'size_bytes': 10_000_000})
         slow = footprint.broken(RESULT | {'startup_ms': 50.0})
 
-        self.assertEqual(large, ['10000000 bytes of the executable is over the budget of 10000000.'])
+        self.assertEqual(
+            large, ['10000000 bytes of the executable is over the budget of 10000000.'])
+
         self.assertEqual(slow, ['50.0 ms to start is over the budget of 50.'])
 
     def test_the_table_gives_every_measure_with_its_unit(self):

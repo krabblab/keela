@@ -247,12 +247,17 @@ mod tests {
         for system in &SYSTEMS {
             let program = compiled.build(system).unwrap();
 
-            // The engine keeps native code in one format on every system, which names the processor.
-            let start = program.windows(4).position(|part| part == b"\x7fELF").unwrap();
-            let processor = u16::from_le_bytes([program[start + 18], program[start + 19]]);
-            let expected = if system.name.ends_with("x86_64") { 62 } else { 183 };
+            // The engine writes there which system it is for, and refuses to load it on another.
+            let is_for =
+                |triple: &str| program.windows(triple.len()).any(|part| part == triple.as_bytes());
 
-            assert_eq!(processor, expected, "{}", system.name);
+            let named: Vec<_> = SYSTEMS
+                .iter()
+                .filter(|system| is_for(system.triple))
+                .map(|system| system.name)
+                .collect();
+
+            assert_eq!(named, [system.name]);
         }
     }
 

@@ -1269,25 +1269,25 @@ fn build_takes_only_the_right_runtime() {
         (
             "linux-x86_64",
             format!(
-                "is the runtime of Keela {VERSION} for linux-aarch64. Put the one of Keela {VERSION} for linux-x86_64 there.\n"
+                "is the runtime of Keela {VERSION} for linux-aarch64, and not of Keela {VERSION} for linux-x86_64. Take it from Keela {VERSION} on that system.\n"
             ),
         ),
         (
             "linux-aarch64",
             format!(
-                "is the runtime of Keela 0.0.1 for linux-aarch64. Put the one of Keela {VERSION} for linux-aarch64 there.\n"
+                "is the runtime of Keela 0.0.1 for linux-aarch64, and not of Keela {VERSION} for linux-aarch64. Take it from Keela {VERSION} on that system.\n"
             ),
         ),
-        ("macos-x86_64", "is no runtime of Keela. Install Keela again.\n".to_owned()),
         (
-            "macos-aarch64",
-            format!("is not there. Take it from the same version of Keela, {VERSION}.\n"),
+            "macos-x86_64",
+            format!("is no runtime of Keela. Take it from Keela {VERSION} on that system.\n"),
         ),
+        ("macos-aarch64", format!("is not there. Take it from Keela {VERSION} on that system.\n")),
     ] {
         let (code, result, beside) = system(name);
 
         if name == here() {
-            assert!(beside.contains("is not there"), "{beside}");
+            assert!(beside.ends_with("is not there. Install Keela again.\n"), "{beside}");
         } else {
             assert!(beside.ends_with(&expected), "{beside}");
         }

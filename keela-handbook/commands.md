@@ -47,7 +47,8 @@ It does not ask whoever runs it, and may
   write and remove `cache`
 ```
 
-The list in `allow` is a part of the executable, which can do nothing beyond it. Unlike `keela run`, it asks
+The list in `allow` is a part of the executable, which can do nothing beyond it. Only the commands it runs
+can do whatever the person who started it can. Unlike `keela run`, it asks
 nobody, as with any other program. Its paths begin in the folder where somebody runs it. Whoever can change
 the file can change what it does, so get it from somebody you trust.
 
@@ -61,6 +62,9 @@ The systems are `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, `macos-aarch64`
 
 On Windows, and for it, these names end in `.exe`. `keela build` says so when a runtime is missing, belongs to
 another version, or is for another system, and then it makes nothing.
+
+The folder for `--output` has to be there. Windows runs only a file whose name ends in `.exe`, which
+`--output` does not add.
 
 A file that is there already is replaced only when Keela built it. Building the same program again gives the
 same file.

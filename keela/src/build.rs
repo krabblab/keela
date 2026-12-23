@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::{env, process};
 
-use keela_host::{ExecutableError, SYSTEMS, System, pack, printable, runtime_of, unpack};
+use keela_host::{ExecutableError, SYSTEMS, System, pack, printable, real, runtime_of, unpack};
 use keela_syntax::Code;
 
 use crate::report::{Built, Report};
@@ -72,8 +72,8 @@ pub fn run(file: &Path, output: Option<PathBuf>, system: Option<&str>) -> Report
 }
 
 fn summary(Built { file, system, bytes, allows }: &Built, runs_commands: bool) -> String {
-    let megabytes = bytes.div_ceil(100_000);
-    let (whole, tenth) = (megabytes / 10, megabytes % 10);
+    let tenths = bytes.div_ceil(100_000);
+    let (whole, tenth) = (tenths / 10, tenths % 10);
     let mut lines = vec![format!("Built {} for {system}, {whole}.{tenth} MB.", printable(file))];
 
     if !allows.is_empty() {
@@ -101,16 +101,21 @@ fn runtime(system: &System) -> Result<Vec<u8>, String> {
 
     // A link to Keela is often in another folder than Keela itself.
     let path = env::current_exe()
-        .and_then(|keela| keela.canonicalize())
+        .and_then(|keela| real(&keela))
         .map_err(|error| format!("cannot find where Keela is installed: {error}"))?
         .with_file_name(name);
 
     let shown = path.display();
 
+    let source = if is_here {
+        "Install Keela again".to_owned()
+    } else {
+        format!("Take it from Keela {VERSION} on that system")
+    };
+
     let runtime = fs::read(&path).map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => format!(
-            "building for {} needs its runtime, and {shown} is not there. Take it from the same \
-             version of Keela, {VERSION}",
+            "building for {} needs its runtime, and {shown} is not there. {source}",
             system.name
         ),
 
@@ -121,12 +126,12 @@ fn runtime(system: &System) -> Result<Vec<u8>, String> {
         Some((VERSION, found)) if found == system.name => Ok(runtime),
 
         Some((version, found)) => Err(format!(
-            "{shown} is the runtime of Keela {version} for {found}. Put the one of Keela \
-             {VERSION} for {} there",
+            "{shown} is the runtime of Keela {version} for {found}, and not of Keela {VERSION} for \
+             {}. {source}",
             system.name
         )),
 
-        None => Err(format!("{shown} is no runtime of Keela. Install Keela again")),
+        None => Err(format!("{shown} is no runtime of Keela. {source}")),
     }
 }
 
@@ -140,51 +145,95 @@ fn named_after(file: &Path, system: &System) -> PathBuf {
 
 /// Writes an executable at once, and only where nothing is lost.
 fn put(output: &Path, executable: &[u8]) -> Result<(), String> {
-    let shown = output.display();
-
-    if !is_free(output).map_err(|error| format!("cannot look at {shown}: {error}"))? {
-        return Err(format!(
-            "{shown} is there already, and Keela did not build it. Choose another name with \
-             `--output`"
-        ));
-    }
-
     let mut name = output.file_name().unwrap_or_default().to_owned();
 
     name.push(format!(".{}.new", process::id()));
 
-    let beside = output.with_file_name(name);
+    put_through(&output.with_file_name(name), output, executable)
+}
 
-    let written = create(&beside).and_then(|mut new| {
-        new.write_all(executable).and_then(|()| new.sync_all())?;
-        drop(new);
+/// Writes to `beside` first, so nobody ever finds half an executable.
+fn put_through(beside: &Path, output: &Path, executable: &[u8]) -> Result<(), String> {
+    let shown = output.display();
 
-        fs::rename(&beside, output)
+    let taken = || {
+        format!(
+            "{shown} is there already, and Keela did not build it. Choose another name with \
+             `--output`"
+        )
+    };
+
+    let unwritten = |error: io::Error| format!("cannot write {shown}: {error}");
+
+    let found = find(output).map_err(|error| format!("cannot look at {shown}: {error}"))?;
+
+    if found == Found::Foreign {
+        return Err(taken());
+    }
+
+    // When this fails, what is there belongs to somebody else and stays.
+    let mut new = create(beside).map_err(|error| match error.kind() {
+        io::ErrorKind::AlreadyExists => {
+            format!("cannot write {shown}, because {} is there", beside.display())
+        }
+
+        _ => unwritten(error),
+    })?;
+
+    let written = new.write_all(executable).and_then(|()| new.sync_all());
+
+    drop(new);
+
+    let placed = written.and_then(|()| match found {
+        Found::Nothing => place(beside, output),
+        _ => fs::rename(beside, output),
     });
 
-    written.map_err(|error| {
-        let _ = fs::remove_file(&beside);
+    // After a rename there is nothing to remove.
+    let _ = fs::remove_file(beside);
 
-        format!("cannot write {shown}: {error}")
+    placed.map_err(|error| match error.kind() {
+        io::ErrorKind::AlreadyExists => taken(),
+        _ => unwritten(error),
     })
 }
 
-/// Whether nothing is there, or only something that Keela built.
-fn is_free(output: &Path) -> io::Result<bool> {
+/// Gives a file its name without replacing one that came there meanwhile, which a rename would do.
+fn place(beside: &Path, output: &Path) -> io::Result<()> {
+    match fs::hard_link(beside, output) {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Err(error),
+
+        // Some disks give a file only one name.
+        Err(_) => fs::rename(beside, output),
+        Ok(()) => Ok(()),
+    }
+}
+
+#[derive(PartialEq)]
+enum Found {
+    Nothing,
+
+    /// An executable that Keela built.
+    Built,
+
+    Foreign,
+}
+
+fn find(output: &Path) -> io::Result<Found> {
     let found = match output.symlink_metadata() {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Found::Nothing),
         found => found?,
     };
 
     // Opening something else, such as a pipe, could wait forever.
     if !found.is_file() {
-        return Ok(false);
+        return Ok(Found::Foreign);
     }
 
     match unpack(&mut File::open(output)?) {
-        Ok(_) => Ok(true),
+        Ok(_) => Ok(Found::Built),
         Err(ExecutableError::Read(error)) => Err(error),
-        Err(_) => Ok(false),
+        Err(_) => Ok(Found::Foreign),
     }
 }
 
@@ -202,4 +251,32 @@ fn create(path: &Path) -> io::Result<File> {
 /// A report ends each sentence itself.
 fn without_stop(text: &str) -> String {
     text.trim_end_matches('.').to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_build_keeps_a_file_that_has_the_name_of_its_own() {
+        let folder = env::temp_dir().join(format!("keela-build-{}", process::id()));
+        let (beside, output) = (folder.join("clean.1.new"), folder.join("clean"));
+
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(&beside, "mine").unwrap();
+
+        let why = put_through(&beside, &output, b"program").unwrap_err();
+
+        assert!(why.ends_with("clean.1.new is there"), "{why}");
+        assert_eq!(fs::read(&beside).unwrap(), b"mine");
+        assert!(!output.exists());
+
+        // One that came while Keela wrote the executable stays too.
+        fs::write(&output, "theirs").unwrap();
+
+        assert_eq!(place(&beside, &output).unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&output).unwrap(), b"theirs");
+
+        fs::remove_dir_all(&folder).unwrap();
+    }
 }

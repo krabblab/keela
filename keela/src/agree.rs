@@ -76,11 +76,7 @@ fn line(Asked { what, path, written, real }: &Asked, folder: &Path) -> String {
 
 /// What a program asks for wherever it runs, for people.
 pub fn list(permissions: &Permissions) -> Vec<String> {
-    permissions
-        .asked(Path::new(""))
-        .iter()
-        .map(|Asked { what, path, .. }| printable(&format!("{what} `{path}`")))
-        .collect()
+    permissions.list().map(|(what, path)| printable(&format!("{what} `{path}`"))).collect()
 }
 
 /// Everything an answer is about: the program, the folder its paths begin in, what they allow, and
