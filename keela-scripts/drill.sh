@@ -31,7 +31,7 @@ else
     export KEELA_PREFIX="$work/keela"
     install=(sh "$root/install.sh")
     again=("${install[@]}")
-    pasted=(sh -c 'sh < "$1"' sh "$root/install.sh")
+    pasted=(sh -c "sh < '$root/install.sh'")
 fi
 
 # Runs the installer where it has to refuse, and nothing may change.
