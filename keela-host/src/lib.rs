@@ -3,8 +3,23 @@
 //! A program reaches files, commands, hosts, and agents only through this crate, so it is the
 //! one place that enforces what the user approved.
 
+mod cache;
+mod collections;
 mod executable;
+mod image;
+mod memory;
+mod numbers;
+mod operations;
 mod program;
+mod rounds;
+mod state;
+mod stop;
+mod texts;
+mod tree;
+mod value;
 
+pub use cache::Cache;
 pub use executable::{ExecutableError, MAX_PROGRAM_BYTES, pack, unpack};
-pub use program::{ProgramError, config, run};
+pub use image::{Image, Literal, Mark, Named, Shape};
+pub use program::{MEMORY, Options, ProgramError, Usage, config, execute, run, run_module};
+pub use stop::{Stop, Why};

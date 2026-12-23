@@ -1,11 +1,14 @@
 //! A packed executable runs on its own, on whatever system runs this test.
 
 use std::{
+    collections::HashMap,
     fs,
     path::PathBuf,
     process::{Command, Output},
     sync::{Mutex, PoisonError},
 };
+
+use keela_types::{Project, checked};
 
 const RUNTIME: &str = env!("CARGO_BIN_EXE_keela-runtime");
 
@@ -32,7 +35,12 @@ fn run(name: &str, program: &[u8]) -> Output {
 }
 
 fn compiled(source: &str) -> Vec<u8> {
-    keela_compiler::native(&wat::parse_str(source).unwrap()).unwrap()
+    let files = HashMap::from([("main".to_owned(), source.to_owned())]);
+    let project = Project::load(&files, "main").unwrap();
+    let checked = checked(&project).unwrap();
+    let main = keela_compiler::main_of(&checked).unwrap();
+
+    keela_compiler::compile(&checked, main).unwrap().native().unwrap().bytes().unwrap()
 }
 
 fn error(output: &Output) -> String {
@@ -40,58 +48,32 @@ fn error(output: &Output) -> String {
 }
 
 #[test]
-fn a_program_prints_and_sets_the_exit_code() {
-    let output = run(
-        "prints",
-        &compiled(
-            r#"(module
-                (import "keela" "print" (func $print (param i32 i32)))
-                (memory (export "memory") 1)
-                (data (i32.const 8) "hello\n")
-                (func (export "main") (result i32)
-                    (call $print (i32.const 8) (i32.const 6))
-                    (i32.const 7)))"#,
-        ),
-    );
+fn a_program_prints_and_ends_well() {
+    let output = run("prints", &compiled("fn main() { print(\"hello\") }"));
 
-    assert_eq!(output.status.code(), Some(7), "{}", error(&output));
+    assert_eq!(output.status.code(), Some(0), "{}", error(&output));
     assert_eq!(output.stdout, b"hello\n");
 }
 
 #[test]
-fn a_program_that_crashes_or_reaches_outside_its_memory_fails_cleanly() {
-    let crash =
-        run("crash", &compiled(r#"(module (func (export "main") (result i32) unreachable))"#));
+fn a_failure_ends_the_program_with_its_message_and_place() {
+    let source = "fn main() -> Result {\n  print(\"before\")\n  return failed(\"No luck\")\n}";
+    let output = run("failure", &compiled(source));
 
-    let outside = run(
-        "outside",
-        &compiled(
-            r#"(module
-                (import "keela" "print" (func $print (param i32 i32)))
-                (memory (export "memory") 1)
-                (func (export "main") (result i32)
-                    (call $print (i32.const 65530) (i32.const 100))
-                    (i32.const 0)))"#,
-        ),
-    );
-
-    assert_eq!(crash.status.code(), Some(1));
-    assert!(error(&crash).starts_with("The program stopped: "), "{}", error(&crash));
-    assert_eq!(outside.status.code(), Some(1));
-    assert!(error(&outside).contains("the text is outside the memory"), "{}", error(&outside));
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.stdout, b"before\n");
+    assert_eq!(error(&output), "main.keela:3:10: No luck\n");
 }
 
 #[test]
 fn a_program_that_never_returns_from_recursion_fails_cleanly() {
-    let output = run(
-        "recursion",
-        &compiled(
-            r#"(module (func $again (export "main") (result i32) (i32.add (call $again) (i32.const 1))))"#,
-        ),
-    );
+    let source =
+        "fn again(n: Int) -> Int { return again(n) + 1 }\nfn main() { print(\"{again(1)}\") }";
+
+    let output = run("recursion", &compiled(source));
 
     assert_eq!(output.status.code(), Some(1));
-    assert!(error(&output).contains("call stack exhausted"), "{}", error(&output));
+    assert!(error(&output).contains("too many functions wait"), "{}", error(&output));
 }
 
 #[test]

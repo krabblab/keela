@@ -2,11 +2,11 @@
 
 use std::{fs::File, io, process::ExitCode};
 
-use keela_host::{ExecutableError, run, unpack};
+use keela_host::{ExecutableError, Options, ProgramError, Stop, Why, run, unpack};
 
 fn main() -> ExitCode {
     match start() {
-        Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+        Ok(()) => ExitCode::SUCCESS,
 
         Err(error) => {
             eprintln!("{error}");
@@ -28,11 +28,15 @@ fn this_executable() -> io::Result<File> {
 }
 
 #[allow(unsafe_code)]
-fn start() -> Result<i32, Box<dyn std::error::Error>> {
+fn start() -> Result<(), Box<dyn std::error::Error>> {
     let mut executable = this_executable().map_err(ExecutableError::Read)?;
     let program = unpack(&mut executable)?;
 
     // SAFETY: the program comes from the file of this executable. Whoever could change that file
     // could change this code too, so it is trusted exactly as this code is.
-    Ok(unsafe { run(&program) }?)
+    match unsafe { run(&program, Options::default()) } {
+        // Nobody is left to read an error either.
+        Ok(_) | Err(ProgramError::Stopped { stop: Stop { why: Why::Unread, .. }, .. }) => Ok(()),
+        Err(error) => Err(error.into()),
+    }
 }
