@@ -116,8 +116,12 @@ pub(crate) fn add(
     if let Some(last) = last
         && statements.iter().any(|one| matches!(one.what, What::Item) && one.key == key)
     {
+        if !matches!(value, Value::Map(_)) {
+            return Err(SharedError::OnlyTables(key.join(".")));
+        }
+
         let line = line_of(text);
-        let end = line_end(text, last.span.end);
+        let end = behind_comments(text, line_end(text, last.span.end));
         let is_tight = !text[end..].is_empty() && !text[end..].starts_with(['\r', '\n']);
 
         let gap = match text[..end].ends_with('\n') {
@@ -286,11 +290,13 @@ fn fresh(
         }
 
         None => {
-            let start = if text.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
+            let start = beginning(text);
+            let is_end = start == text.len();
+            let above = if is_end { &*gap } else { "" };
 
-            let gap = if text[start..].is_empty() { "" } else { line };
+            let below = if is_end { "" } else { line };
 
-            edited(text, vec![(start..start, format!("{entry}{line}{gap}"))])
+            edited(text, vec![(start..start, format!("{above}{entry}{line}{below}"))])
         }
     };
 
@@ -304,10 +310,38 @@ fn fresh(
         _ => false,
     };
 
-    // A line of its own is best next to others, and a table everywhere else.
-    let is_near = depth + 1 == key.len();
+    // A line of its own is best next to others, and a table everywhere else. A table that is only
+    // there through others gets no name of its own, because nobody would take that away again.
+    let above = &key[..key.len() - 1];
+    let is_near = depth == above.len() || statements.iter().any(|one| one.key.starts_with(above));
 
     Ok(if is_table || !is_near { vec![table, row] } else { vec![row, table] })
+}
+
+/// Where the first value of a file goes. Comments about the whole file stay above it.
+fn beginning(text: &str) -> usize {
+    let start = if text.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
+
+    let end = behind_comments(text, start);
+    let rest = &text[end..];
+
+    match ["\r\n", "\n"].into_iter().find(|line| rest.starts_with(line)) {
+        Some(line) if end > start => end + line.len(),
+        _ => end,
+    }
+}
+
+/// Goes behind the comments from here on, unless they are about what comes next.
+fn behind_comments(text: &str, start: usize) -> usize {
+    let mut end = start;
+
+    while text[end..].trim_start_matches([' ', '\t']).starts_with('#') {
+        end = line_end(text, end);
+    }
+
+    let rest = &text[end..];
+
+    if rest.is_empty() || rest.starts_with(['\r', '\n']) { end } else { start }
 }
 
 /// The value that a key leads to, when it is in one statement.

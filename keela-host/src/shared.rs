@@ -15,6 +15,8 @@ pub enum SharedError {
     NoTable(String),
     #[error("{} is no list, so nothing can be added to it. Change it, and try again", shown(.0))]
     NoList(String),
+    #[error("{} is a list of tables, so only a table can be added to it", shown(.0))]
+    OnlyTables(String),
     #[error(
         "the marks of Keela for `{0}` are not complete, or there twice. Put them back, or remove them"
     )]
@@ -440,15 +442,18 @@ fn end(name: &str) -> String {
 
 fn marked(text: &str, name: &str) -> Result<Option<Marked>, SharedError> {
     let lines_with = |mark: String| {
-        let mut start = 0;
+        let mut end = 0;
         let mut found = Vec::new();
 
         for line in text.split_inclusive('\n') {
-            if line.trim_end() == mark {
-                found.push(start..start + line.len());
-            }
+            end += line.len();
 
-            start += line.len();
+            // The mark of the whole file is not of the section.
+            let line = line.strip_prefix('\u{feff}').unwrap_or(line);
+
+            if line.trim_end() == mark {
+                found.push(end - line.len()..end);
+            }
         }
 
         found

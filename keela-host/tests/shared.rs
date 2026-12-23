@@ -219,7 +219,7 @@ fn another_kind_of_value_takes_the_place_and_leaves_the_comments() {
     let small = value(json!({ "map": [["x", { "int": 1 }]] }));
 
     for (text, value, wanted) in [
-        ("# C.\n[k] # D.\nx = 2\n", &number, "k = 1\n\n# C.\n # D.\n"),
+        ("# C.\n[k] # D.\nx = 2\n", &number, "# C.\n # D.\n\nk = 1\n"),
         ("a = 1\nk = 2 # D.\n", &small, "a = 1\nk = { x = 1 } # D.\n"),
         ("k.y = 2\n# C.\nk.z = 3\n", &small, "k = { x = 1 }\n# C.\n"),
         ("[k.y]\nz = 1\n\n[b]\n", &small, "[k]\nx = 1\n\n[b]\n"),
@@ -230,6 +230,37 @@ fn another_kind_of_value_takes_the_place_and_leaves_the_comments() {
         let found = put_entry(text, Format::Toml, &key("k"), value, &fill).unwrap();
 
         assert_eq!(found.text, wanted, "{text}");
+    }
+}
+
+#[test]
+fn a_new_value_goes_where_nothing_changes_its_meaning() {
+    let number = value(json!({ "int": 1 }));
+
+    for (text, at, wanted) in [
+        // The table is only there through another one, and gets no name that would stay.
+        ("[a.b]\nx = 1\n", "a.f", "a.f = 1\n\n[a.b]\nx = 1\n"),
+        ("#:schema x\n\n[z]\na = 1\n", "m", "#:schema x\n\nm = 1\n\n[z]\na = 1\n"),
+        ("\u{feff}# Z.\n[z]\na = 1\n", "m", "\u{feff}m = 1\n\n# Z.\n[z]\na = 1\n"),
+        ("# Mine.", "m", "# Mine.\n\nm = 1\n"),
+        ("# Mine.\r\n\r\n[z]\r\n", "m", "# Mine.\r\n\r\nm = 1\r\n\r\n[z]\r\n"),
+    ] {
+        let found = put_entry(text, Format::Toml, &key(at), &number, &fill).unwrap();
+
+        assert_eq!(found.text, wanted, "{text}");
+
+        let without = remove_entry(&found.text, Format::Toml, &key(at)).unwrap();
+
+        assert_back(text, wanted, &tidy(without, Format::Toml, &found.made), Format::Toml);
+    }
+
+    let item = value(json!({ "map": [["r", { "int": 2 }]] }));
+
+    for (text, wanted) in [
+        ("[[s]]\nr = 1\n# q = 1\n\n[b]\n", "[[s]]\nr = 1\n# q = 1\n\n[[s]]\nr = 2\n\n[b]\n"),
+        ("[[s]]\nr = 1\n# B.\n[b]\n", "[[s]]\nr = 1\n[[s]]\nr = 2\n# B.\n[b]\n"),
+    ] {
+        assert_eq!(add_item(text, Format::Toml, &key("s"), &item, &fill).unwrap().text, wanted);
     }
 }
 
@@ -247,6 +278,14 @@ fn a_file_that_cannot_hold_an_entry_is_refused() {
     let found = at("[[mcp]]\nx = 1\n", "mcp.files");
 
     assert!(found.starts_with("`mcp` has a value where names have to be"), "{found}");
+
+    let number = value(json!({ "int": 1 }));
+    let found = add_item("[[l]]\nx = 1\n", Format::Toml, &key("l"), &number, &fill);
+
+    assert_eq!(
+        found.unwrap_err().to_string(),
+        "`l` is a list of tables, so only a table can be added to it"
+    );
 }
 
 #[test]
@@ -345,6 +384,14 @@ fn a_checksum_is_for_what_a_file_says_and_not_for_its_looks() {
     let other = entry(r#"{"a":1}"#, Format::Json, &key("a"), "other").unwrap().unwrap();
 
     assert_ne!(of(r#"{"a":1}"#), other);
+}
+
+#[test]
+fn a_section_can_begin_a_file_with_a_mark_of_its_encoding() {
+    let with = format!("\u{feff}{}Mine.\n", put_section("", "keela", "One.").unwrap());
+
+    assert_eq!(section(&with, "keela").unwrap(), Some("One.\n"));
+    assert_eq!(remove_section(&with, "keela").unwrap(), "\u{feff}Mine.\n");
 }
 
 #[test]
