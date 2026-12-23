@@ -107,7 +107,7 @@ impl Writer {
     }
 
     fn fields(&self, block: &Block, text: &mut String) {
-        for field in &block.fields {
+        for field in block.fields.iter().filter(|field| field.name != "targets") {
             match &field.value {
                 Value::Block(part) => {
                     let _ = writeln!(text, "{} {{", part.kind);
@@ -217,7 +217,9 @@ fn escaped(text: &str) -> String {
 
 /// A text of several lines, each on a line of its own.
 fn long(text: &str) -> String {
-    let lines: Vec<_> = text.split('\n').map(escaped).collect();
+    // Quotes read better as they are, and only three of them end the text.
+    let line = |line: &str| escaped(line).replace("\\\"", "\"").replace("\"\"\"", "\\\"\\\"\\\"");
+    let lines: Vec<_> = text.split('\n').map(line).collect();
 
     format!("\"\"\"\n{}\n\"\"\"", lines.join("\n"))
 }
