@@ -37,17 +37,18 @@ $stamp = ''
     }
 
     function Get-Processor {
-        # An emulated or 32-bit PowerShell sees its own processor in the second one.
+        # An x64 PowerShell on an ARM computer sees an x64 processor everywhere but here.
+        $machine = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
         $names = @($env:PROCESSOR_ARCHITEW6432, $env:PROCESSOR_ARCHITECTURE)
 
         try {
-            $names += [string][System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+            $names += (Get-ItemProperty -LiteralPath $machine).PROCESSOR_ARCHITECTURE
         } catch {
-            # An old .NET does not know it, and the variables are enough.
+            # Without it, the variables have to be enough.
         }
 
         if ($names -contains 'ARM64') { return 'aarch64' }
-        if ($names -contains 'AMD64' -or $names -contains 'X64') { return 'x86_64' }
+        if ($names -contains 'AMD64') { return 'x86_64' }
 
         Stop-Install 'Keela has no build for this processor. It runs on x64 and ARM64.'
     }
