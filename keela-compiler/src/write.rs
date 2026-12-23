@@ -191,16 +191,25 @@ impl<'w, 'p> Writer<'w, 'p> {
         }
     }
 
-    /// The declaration that a name stands for.
     /// Whether something in the program has a name.
     pub fn is_named(&self, name: &str) -> bool {
         self.variables.contains_key(name) || self.program.checked.meaning(self.file, name).is_some()
+    }
+
+    /// Whether a pattern is a word, such as `read` for a tool, and not a new name.
+    fn is_word(&self, name: &str, of: &Type) -> bool {
+        let Type::Word(words) = of else {
+            return false;
+        };
+
+        !self.is_named(name) && self.program.checked.project().words(*words).contains(&name)
     }
 
     pub fn setup_place(&mut self, span: Span) -> u32 {
         self.program.setup_place(self.file, span)
     }
 
+    /// The declaration that a name stands for.
     fn item_named(&self, name: &str) -> Option<Id> {
         match self.program.checked.meaning(self.file, name) {
             Some(Meaning::Item(id)) if !self.variables.contains_key(name) => Some(id),

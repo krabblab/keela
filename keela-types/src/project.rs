@@ -13,6 +13,8 @@ use keela_syntax::{
 };
 
 use crate::graph;
+use crate::setups::WORDS;
+use crate::types::Words;
 
 /// How many files one project can have. A setup comes from anywhere, so all it can make Keela
 /// read is bounded.
@@ -300,6 +302,15 @@ impl Project {
 
     pub fn targets(&self) -> &[Description] {
         &self.targets
+    }
+
+    /// The words that can stand by themselves where one of them is expected.
+    pub fn words(&self, of: Words) -> Vec<&str> {
+        if of == Words::Target {
+            return self.targets.iter().map(|target| target.name.as_str()).collect();
+        }
+
+        WORDS.iter().filter(|(kind, ..)| *kind == of).map(|(_, name, _)| *name).collect()
     }
 
     /// The source of a file, by the number in a [`Problem`]. The first one is where it all starts.

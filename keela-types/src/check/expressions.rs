@@ -235,6 +235,23 @@ impl Checker<'_> {
                 Type::Invalid
             }
 
+            None if name == "secret" || name == "optional" => {
+                let example = if name == "secret" {
+                    "secret(\"API_TOKEN\")"
+                } else {
+                    "hooks = optional([...])"
+                };
+
+                self.report(
+                    Code::NotAValue,
+                    span,
+                    format!("`{name}` is no value without what stands in its parentheses"),
+                    format!("Write it as in `{example}`"),
+                );
+
+                Type::Invalid
+            }
+
             None => {
                 if let Some(words) = self.words_with(name) {
                     self.report_word_alone(words, name, span);

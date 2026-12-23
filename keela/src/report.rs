@@ -9,7 +9,7 @@ use keela_host::printable;
 use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Position, Source};
 use serde::Serialize;
 
-use crate::explain::Entry;
+use crate::explain::Explained;
 use crate::snippet;
 
 const RED: Style = AnsiColor::Red.on_default().bold();
@@ -34,7 +34,7 @@ pub struct Report {
     /// The executable that was made.
     pub built: Option<Built>,
     /// What was asked about, for editors.
-    pub explained: Option<Vec<Entry>>,
+    pub explained: Option<Explained>,
     /// The files that were changed, or would be.
     pub changed: Vec<PathBuf>,
     pub unformatted: bool,
@@ -86,7 +86,7 @@ struct Json<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     built: Option<&'a Built>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    explained: Option<&'a [Entry]>,
+    explained: Option<&'a Explained>,
 }
 
 #[derive(Serialize)]
@@ -118,7 +118,11 @@ impl Mistake {
             file: file.display().to_string(),
             start: source.position(diagnostic.span.start),
             end: source.position(diagnostic.span.end),
-            snippet: snippet::draw(source, diagnostic.span, RED, DIM),
+            snippet: if diagnostic.is_private {
+                String::new()
+            } else {
+                snippet::draw(source, diagnostic.span, RED, DIM)
+            },
             diagnostic,
         }
     }
@@ -266,7 +270,7 @@ impl Report {
             stopped: self.stopped.as_deref(),
             keela: (self.command == "version").then_some(env!("CARGO_PKG_VERSION")),
             built: self.built.as_ref(),
-            explained: self.explained.as_deref(),
+            explained: self.explained.as_ref(),
         };
 
         serde_json::to_string(&json).expect("a report has only text and numbers")

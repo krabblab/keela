@@ -15,13 +15,6 @@ pub struct BlockField {
     pub note: &'static str,
 }
 
-/// Blocks inside of an agent or a setup that say what it may do.
-pub const PERMISSIONS: [(&str, &str); 3] = [
-    ("allow", "What it does without a question"),
-    ("confirm", "What it does once somebody agrees"),
-    ("deny", "What it never does"),
-];
-
 /// Every word that stands by itself, but the names of targets.
 pub const WORDS: [(Words, &str, &str); 12] = [
     (Words::Tool, "read", "Reads files"),
@@ -105,7 +98,7 @@ const AGENT: &[BlockField] = &[
     field("hooks", hooks, "Commands that run whenever something happens"),
     field("agents", agents, "Other agents that it can hand work to"),
     field("budget", usd, "What one task may cost"),
-    field("time", duration, "How long one task may take"),
+    field("timeout", duration, "How long one task may take"),
 ];
 
 const SETUP: &[BlockField] = &[
@@ -133,7 +126,7 @@ const HOOK: &[BlockField] = &[
     needed("on", event, "When it runs"),
     needed("run", text, "The command, as one would type it in a shell"),
     field("tools", tools, "The only tools it runs for, before or after one of them"),
-    field("time", duration, "How long it may take"),
+    field("timeout", duration, "How long it may take"),
 ];
 
 const MCP: &[BlockField] = &[

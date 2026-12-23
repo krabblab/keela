@@ -9,6 +9,8 @@ Semantic Versioning.
 
 - Write programs with values, functions, lists, maps, and your own types, and run them with `keela run`.
 - `keela check` finds the mistakes in a program, and says where each one is and how to fix it.
+- Describe agents, skills, hooks, and MCP servers in typed fields. `keela check` finds what would not work, and `keela explain` shows every field.
+- Name a secret with `secret("NAME")`. Its value never enters your source.
 - `keela fmt` lays out files in one style.
 - `keela build` puts a program into one executable, for Linux, macOS, and Windows, that needs nothing else.
 - Read and write files, run commands, and ask hosts over HTTP. A program lists what it needs in `allow`, and you agree before it runs.

@@ -29,12 +29,13 @@ and each one is a plugin.
 
 ## A First Look
 
-This is how Keela is written. Programs can be checked, formatted, and run already, and agents come next:
+This is how Keela is written. Programs run already. Agents are checked, and applying them comes next:
 
 ```keela
 pub agent reviewer {
   targets = [claude_code, codex]
-  tools = [git, files.read]
+  description = "Reviews a change before it is merged"
+  tools = [read, search]
   budget = 2.usd
 }
 
@@ -83,7 +84,7 @@ plan first. Keela hands work to agents and is never an agent itself.
 ## Development
 
 Keela is written in Rust. It reads source files and packs a program into one executable, and
-its blocks for agents come next, as planned in [v0.1](ROADMAP.md#v01--first-pinch). To build
+it checks agents, whose targets come next, as planned in [v0.1](ROADMAP.md#v01--first-pinch). To build
 what is there:
 
 ```bash

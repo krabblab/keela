@@ -76,8 +76,7 @@ Examples:
   keela explain agent.tools  Show one field, and what it takes")]
     Explain {
         /// A kind of block, or one of its fields.
-        #[arg(value_name = "NAME", hide_possible_values = true)]
-        #[arg(value_parser = PossibleValuesParser::new(explain::names()))]
+        #[arg(value_name = "NAME", value_parser = explain::name)]
         name: Option<String>,
     },
 

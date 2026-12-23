@@ -74,6 +74,10 @@ pub fn setup(checked: &Checked<'_>) -> Result<Result<Setup, Problem>, CompileErr
         return Ok(Ok(Setup::default()));
     }
 
+    if let Some(id) = checked.constants().iter().find(|id| hides(checked, **id)) {
+        return Ok(Err(hidden(checked, *id)));
+    }
+
     let output = match Program::new(checked).finish(None) {
         Ok(output) => output,
         Err(part) => return Ok(Err(too_large(&part))),
@@ -143,6 +147,27 @@ fn offers(checked: &Checked<'_>, id: Id) -> bool {
     };
 
     is_part && id.file == 0 && checked.item(id).public
+}
+
+/// Whether the main file offers blocks in a way that nobody would find them.
+fn hides(checked: &Checked<'_>, id: Id) -> bool {
+    fn holds(of: &Type) -> bool {
+        matches!(of, Type::Block(_)) || of.inside().is_some_and(holds)
+    }
+
+    id.file == 0 && checked.item(id).public && !offers(checked, id) && holds(&checked.value(id))
+}
+
+fn hidden(checked: &Checked<'_>, id: Id) -> Problem {
+    let diagnostic = Diagnostic::new(
+        Code::Setup,
+        checked.item(id).span,
+        "a setup takes blocks and lists of them, and these are inside of something else",
+    );
+
+    let help = "Put them into one list, as in `pub const all = [...]`, or remove `pub`";
+
+    Problem { file: id.file, diagnostic: diagnostic.with_help(help) }
 }
 
 fn too_much(checked: &Checked<'_>, id: Id) -> Problem {

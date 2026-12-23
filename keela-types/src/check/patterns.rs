@@ -107,6 +107,14 @@ impl Checker<'_> {
                 return new;
             }
 
+            PatternKind::Name(text)
+                if let Type::Word(words) = of
+                    && self.is_free(text)
+                    && self.project.words(*words).contains(&text.as_str()) =>
+            {
+                text.clone()
+            }
+
             PatternKind::Name(text) => {
                 let name = Name { text: text.clone(), span: pattern.span };
 

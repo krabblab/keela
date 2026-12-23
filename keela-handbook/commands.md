@@ -4,7 +4,7 @@ How the command line of Keela behaves, for people and for the tools that call it
 
 | Command | Does |
 | --- | --- |
-| `keela check [FILE]` | Finds the mistakes in a program and every file it uses, without running it. Begins with `main.keela` unless it is given another file. Types are checked once every file can be read, and constants are worked out once the types are right |
+| `keela check [FILE]` | Finds the mistakes in a program and every file it uses, without running it. Begins with `main.keela` unless it is given another file. Types are checked once every file can be read, and constants are worked out once the types are right. A setup is checked for what would not work, which `keela run` leaves out, because it installs nothing |
 | `keela run [FILE]` | Checks a program, compiles it, and runs it from its `fn main()`. Begins with `main.keela` unless it is given another file |
 | `keela run --memory MB` | Lets the values of the program take so much memory instead of 1000 MB |
 | `keela run --allow` | Agrees to what the program asks for, without a question |

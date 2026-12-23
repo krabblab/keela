@@ -1326,7 +1326,7 @@ fn explain_says_what_a_field_takes() {
     let (_, result, _) = folder.run(&["explain", "skill"]);
 
     assert!(result.starts_with("skill: Something to look up when a task needs it\n\n"), "{result}");
-    assert!(result.contains("Takes `String`, always there\n"), "{result}");
+    assert!(result.contains("Takes `String`, required\n"), "{result}");
 
     let (_, result, _) = folder.run(&["explain", "agent.tools"]);
 
@@ -1336,12 +1336,19 @@ fn explain_says_what_a_field_takes() {
 
     assert!(
         result.contains(
-            r#""explained":[{"name":"read","takes":"List<String>","needed":false,"note":"Files"#
+            r#""inside":[{"name":"read","takes":"List<String>","needed":false,"note":"Files"#
         ),
         "{result}"
     );
 
-    let (code, _, said) = folder.run(&["explain", "agent.tool"]);
+    let (_, result, _) = folder.run(&["explain", "agent.budget", "--json"]);
+
+    assert!(
+        result.contains(r#""explained":{"name":"agent.budget","takes":"Usd","needed":false"#),
+        "{result}"
+    );
+
+    let (code, _, said) = folder.run(&["explain", "tool"]);
 
     assert_eq!(code, 2);
     assert!(said.contains("agent.tools"), "{said}");
@@ -1362,4 +1369,20 @@ fn check_finds_what_would_not_work_in_a_setup() {
     assert_eq!(code, 1);
     assert!(result.contains("nothing says where the server `tickets` is"), "{result}");
     assert_eq!(folder.run(&["check", "fine.keela"]).0, 0);
+}
+
+#[test]
+fn what_could_be_a_secret_is_never_shown() {
+    let folder = Folder::new(
+        "pasted",
+        &[("main.keela", "const a = secret(\"sk-live-abc\")\nconst b = secret(\"sk-live-{a}\")\n")],
+    );
+
+    for arguments in [&["check"][..], &["check", "--json"]] {
+        let (code, result, said) = folder.run(arguments);
+
+        assert_eq!(code, 1);
+        assert!(result.contains("K") && !result.contains("sk-live"), "{result}");
+        assert!(!said.contains("sk-live"), "{said}");
+    }
 }

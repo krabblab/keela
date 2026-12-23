@@ -2,13 +2,14 @@
 
 use keela_syntax::tree::{self, Block, Expression, ExpressionKind, Field, Label, Name, Piece};
 use keela_syntax::{Code, Span};
+use keela_target::PERMISSIONS;
 use keela_target::{OptionField, OptionType};
 
 use super::Checker;
 use super::bodies::unwrapped;
 use super::kind_of;
 use crate::project::all;
-use crate::setups::{PERMISSIONS, WORDS, fields_of, permission_fields};
+use crate::setups::{fields_of, permission_fields};
 use crate::types::{Kind, Type, Words};
 
 /// A field that a block can have.
@@ -16,6 +17,8 @@ struct Known {
     name: String,
     of: Type,
     note: String,
+    /// Whether nothing can leave it out, with `optional(...)` or without.
+    is_firm: bool,
 }
 
 impl<'p> Checker<'p> {
@@ -98,6 +101,7 @@ impl<'p> Checker<'p> {
             name: "name".to_owned(),
             of: Type::Text,
             note: "What the changed one is called".to_owned(),
+            is_firm: true,
         };
 
         self.block_fields(kind, fields, Some(name));
@@ -150,7 +154,13 @@ impl<'p> Checker<'p> {
         let is_permission = PERMISSIONS.iter().any(|(kind, _)| *kind == name.text);
 
         let known: Vec<_> = if has_permissions && is_permission {
-            permission_fields().iter().map(Known::of_language).collect()
+            // Without one of these, more would be possible.
+            let is_firm = name.text != "allow";
+
+            permission_fields()
+                .iter()
+                .map(|field| Known { is_firm, ..Known::of_language(field) })
+                .collect()
         } else if let Some(target) =
             self.project.targets.iter().find(|target| target.name == name.text)
         {
@@ -285,6 +295,15 @@ impl<'p> Checker<'p> {
                 );
             }
 
+            if field.is_firm && !std::ptr::eq(inner, value) {
+                self.report(
+                    Code::Unsuited,
+                    value.span,
+                    format!("`{}` cannot be optional in {owner}", name.text),
+                    "Write only what is inside of `optional(...)`",
+                );
+            }
+
             given.push(&name.text);
             self.check(inner, &field.of);
         }
@@ -307,21 +326,18 @@ impl<'p> Checker<'p> {
             "command" | "cmd" => "run",
             "env" => "environment",
             "event" | "when" => "on",
-            "timeout" => "time",
+            "time" | "time_limit" => "timeout",
             "cost" => "budget",
             _ => "",
         };
 
         let names = || known.iter().map(|field| field.name.as_str());
         let field = known.iter().find(|field| field.name == familiar);
-        let close = self.suggest(&name.text, names());
-        let meant = known.iter().find(|field| {
-            close.as_ref().is_some_and(|close| close.contains(&format!("`{}`", field.name)))
-        });
+        let close = self.closest(&name.text, names());
 
         let help = match (field, close) {
             (Some(field), _) => format!("Write `{}`. {}", field.name, field.note),
-            (None, Some(close)) => close,
+            (None, Some(close)) => format!("Did you mean `{close}`?"),
 
             (None, None) if name.text == "name" => {
                 "Write it before the `{`, as in `agent reviewer {`".to_owned()
@@ -343,7 +359,7 @@ impl<'p> Checker<'p> {
             help,
         );
 
-        field.or(meant)
+        field.or_else(|| known.iter().find(|field| Some(field.name.as_str()) == close))
     }
 
     /// The value inside of `optional(...)`, or the value itself.
@@ -371,7 +387,7 @@ impl<'p> Checker<'p> {
         };
 
         let Some(name) = name else {
-            self.report(
+            self.report_private(
                 Code::Unsuited,
                 span,
                 "a secret is named by one text that is written out, so that everybody can see it",
@@ -385,7 +401,7 @@ impl<'p> Checker<'p> {
 
         if !is_variable(name) {
             // What stands there could be the secret itself, so the message does not repeat it.
-            self.report(
+            self.report_private(
                 Code::Unsuited,
                 span,
                 "this is no name of a secret, and its value does not belong here",
@@ -400,7 +416,7 @@ impl<'p> Checker<'p> {
 
     /// A word where one is expected, such as `read` in `tools`.
     pub(super) fn word(&mut self, words: Words, name: &str, span: Span) -> Type {
-        let known = self.words(words);
+        let known = self.project.words(words);
 
         if known.contains(&name) {
             return Type::Word(words);
@@ -421,19 +437,11 @@ impl<'p> Checker<'p> {
         Type::Invalid
     }
 
-    fn words(&self, words: Words) -> Vec<&'p str> {
-        if words == Words::Target {
-            return self.project.targets.iter().map(|target| target.name.as_str()).collect();
-        }
-
-        WORDS.iter().filter(|(of, ..)| *of == words).map(|(_, name, _)| *name).collect()
-    }
-
     /// What a word belongs to that stands where nothing says so.
     pub(super) fn words_with(&self, name: &str) -> Option<Words> {
         [Words::Tool, Words::Event, Words::Target]
             .into_iter()
-            .find(|words| self.words(*words).contains(&name))
+            .find(|words| self.project.words(*words).contains(&name))
     }
 
     pub(super) fn report_word_alone(&mut self, words: Words, name: &str, span: Span) {
@@ -473,7 +481,12 @@ fn is_variable(name: &str) -> bool {
 
 impl Known {
     fn of_language(field: &crate::BlockField) -> Self {
-        Self { name: field.name.to_owned(), of: (field.of)(), note: field.note.to_owned() }
+        Self {
+            name: field.name.to_owned(),
+            of: (field.of)(),
+            note: field.note.to_owned(),
+            is_firm: field.is_needed,
+        }
     }
 
     fn of_target(option: &OptionField) -> Self {
@@ -485,6 +498,6 @@ impl Known {
             OptionType::TextMap => Type::map(Type::Secret),
         };
 
-        Self { name: option.name.clone(), of, note: option.note.clone() }
+        Self { name: option.name.clone(), of, note: option.note.clone(), is_firm: false }
     }
 }

@@ -8,4 +8,4 @@ mod verify;
 
 pub use describe::{Description, Feature, OptionField, OptionType};
 pub use setup::{Block, Field, Part, Place, Value};
-pub use verify::{Finding, Omission, Verified, targets_of, verify};
+pub use verify::{Finding, Omission, PERMISSIONS, Verified, targets_of, verify};

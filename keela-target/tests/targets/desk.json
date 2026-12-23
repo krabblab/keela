@@ -40,7 +40,7 @@
     },
     {
       "of": "agent",
-      "field": "time"
+      "field": "timeout"
     },
     {
       "of": "setup",
@@ -112,7 +112,7 @@
     },
     {
       "of": "hook",
-      "field": "time"
+      "field": "timeout"
     },
     {
       "of": "agent.allow",

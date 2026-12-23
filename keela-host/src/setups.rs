@@ -175,19 +175,23 @@ fn end_text(host: &mut Host<'_>, plain: &mut String, joined: &mut Vec<Part>) -> 
     Ok(())
 }
 
-/// What a value of a setup says, apart from the program. There is none when it is too large.
-pub(crate) fn told(value: &Value, image: &Image) -> Option<target::Value> {
-    Teller { image, values: MOST_VALUES, bytes: MOST_BYTES }.tell(value, DEEPEST)
-}
-
-/// Counts down what can still be told.
-struct Teller<'i> {
+/// Says what the values of a setup are, apart from the program. All of them share one limit.
+pub(crate) struct Teller<'i> {
     image: &'i Image,
     values: usize,
     bytes: usize,
 }
 
-impl Teller<'_> {
+impl<'i> Teller<'i> {
+    pub(crate) fn new(image: &'i Image) -> Self {
+        Self { image, values: MOST_VALUES, bytes: MOST_BYTES }
+    }
+
+    /// There is no answer when the setup is too large.
+    pub(crate) fn told(&mut self, value: &Value) -> Option<target::Value> {
+        self.tell(value, DEEPEST)
+    }
+
     fn tell(&mut self, value: &Value, deeper: usize) -> Option<target::Value> {
         use target::Value as Told;
 

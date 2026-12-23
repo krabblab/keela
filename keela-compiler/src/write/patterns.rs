@@ -69,6 +69,11 @@ impl<'p> Writer<'_, 'p> {
 
         match &pattern.kind {
             PatternKind::Anything => {}
+
+            PatternKind::Name(name) if self.is_word(name, &value.of) => {
+                self.fit_literal(Literal::Text(name.clone()), value, next, span);
+            }
+
             PatternKind::Name(name) => self.name_given(name, value.local, value.of.clone()),
 
             PatternKind::None => {

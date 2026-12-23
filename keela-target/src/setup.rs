@@ -115,6 +115,21 @@ impl Value {
         }
     }
 
+    /// Whether a text in it has something that no line can hold.
+    pub(crate) fn has_control(&self) -> bool {
+        let is_broken = |text: &String| text.contains(char::is_control);
+
+        match self {
+            Self::Text(text) => is_broken(text),
+
+            Self::Secret(parts) => {
+                parts.iter().any(|part| matches!(part, Part::Text(text) if is_broken(text)))
+            }
+
+            _ => false,
+        }
+    }
+
     fn is_same(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Block(a), Self::Block(b)) => a.is_same(b),

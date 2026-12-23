@@ -15,6 +15,16 @@ pub struct Entry {
     pub note: &'static str,
 }
 
+/// What is said about something.
+#[derive(Serialize)]
+pub struct Explained {
+    /// What was asked for. There is none in the list of everything.
+    #[serde(flatten)]
+    topic: Option<Entry>,
+    /// What can stand inside of it.
+    inside: Vec<Entry>,
+}
+
 /// Everything that can be asked for, with what the answer lists.
 fn topics() -> Vec<(String, Entry, Vec<Entry>)> {
     let mut topics = Vec::new();
@@ -46,32 +56,59 @@ fn topics() -> Vec<(String, Entry, Vec<Entry>)> {
     topics
 }
 
-/// The names that `keela explain` takes.
-pub fn names() -> Vec<String> {
-    topics().into_iter().map(|(name, ..)| name).collect()
+/// Takes a name that somebody asks for, or says which ones are like it.
+pub fn name(asked: &str) -> Result<String, String> {
+    let names: Vec<_> = topics().into_iter().map(|(name, ..)| name).collect();
+
+    if names.iter().any(|name| name == asked) {
+        return Ok(asked.to_owned());
+    }
+
+    let last = |name: &str| name.rsplit('.').next().unwrap_or_default().to_owned();
+    let field = last(asked);
+
+    let like = names.iter().filter(|name| {
+        let known = last(name);
+
+        known == field || known.strip_suffix('s') == Some(&field)
+    });
+
+    let like: Vec<_> = like.map(|name| format!("`{name}`")).collect();
+
+    Err(if like.is_empty() {
+        "nothing has this name. `keela explain` lists what there is".to_owned()
+    } else {
+        format!("nothing has this name. There is {}", like.join(", "))
+    })
 }
 
 pub fn run(name: Option<&str>) -> Report {
     let mut report = Report::new("explain");
 
-    let (title, entries) = match topics().into_iter().find(|(topic, ..)| Some(&**topic) == name) {
-        Some((topic, entry, entries)) => (Some(line(&topic, &entry)), entries),
+    let (topic, inside) = match topics().into_iter().find(|(topic, ..)| Some(&**topic) == name) {
+        Some((name, entry, inside)) => (Some(Entry { name, ..entry }), inside),
         None => (None, Kind::ALL.map(|kind| plain(kind.word(), about(kind))).to_vec()),
     };
 
-    let width = entries.iter().map(|entry| entry.name.len()).max().unwrap_or_default();
+    let width = inside.iter().map(|entry| entry.name.len()).max().unwrap_or_default();
+    let mut lines = Vec::new();
 
-    let listed = entries.iter().map(|entry| {
+    if let Some(topic) = &topic {
+        lines.push(format!("{}: {}", topic.name, described(topic)));
+
+        if !inside.is_empty() {
+            lines.push(String::new());
+        }
+    }
+
+    for entry in &inside {
         let space = " ".repeat(width - entry.name.len());
 
-        format!("  {}{space}  {}", entry.name, described(entry))
-    });
+        lines.push(format!("  {}{space}  {}", entry.name, described(entry)));
+    }
 
-    let listed: Vec<_> = listed.collect();
-    let gap = if title.is_some() && !listed.is_empty() { Some(String::new()) } else { None };
-
-    report.summary = title.into_iter().chain(gap).chain(listed).collect::<Vec<_>>().join("\n");
-    report.explained = Some(entries);
+    report.summary = lines.join("\n");
+    report.explained = Some(Explained { topic, inside });
     report
 }
 
@@ -94,12 +131,8 @@ fn words(of: Words) -> Vec<Entry> {
     words.map(|(_, name, note)| plain(name, note)).collect()
 }
 
-fn line(topic: &str, entry: &Entry) -> String {
-    format!("{topic}: {}", described(entry))
-}
-
 fn described(entry: &Entry) -> String {
-    let needed = if entry.needed { ", always there" } else { "" };
+    let needed = if entry.needed { ", required" } else { "" };
 
     match &entry.takes {
         Some(takes) => format!("{}. Takes `{takes}`{needed}", entry.note),

@@ -206,21 +206,39 @@ impl<'p> Checker<'p> {
         message: impl Into<String>,
         help: impl Into<String>,
     ) {
+        self.add(Diagnostic::new(code, span, message).with_help(help));
+    }
+
+    /// Reports something in a place that can hold a secret.
+    fn report_private(
+        &mut self,
+        code: Code,
+        span: Span,
+        message: impl Into<String>,
+        help: impl Into<String>,
+    ) {
+        self.add(Diagnostic::new(code, span, message).with_help(help).kept_private());
+    }
+
+    fn add(&mut self, diagnostic: Diagnostic) {
         let told = self.problems.iter().any(|problem| {
-            problem.file == self.file && problem.diagnostic.span.start == span.start
+            problem.file == self.file && problem.diagnostic.span.start == diagnostic.span.start
         });
 
         if told || self.is_full() {
             return;
         }
 
-        let diagnostic = Diagnostic::new(code, span, message).with_help(help);
-
         self.problems.push(Problem { file: self.file, diagnostic });
     }
 
     /// The name that was probably meant, as the end of a message.
     fn suggest<'a>(&self, wrong: &str, names: impl Iterator<Item = &'a str>) -> Option<String> {
+        self.closest(wrong, names).map(|name| format!("Did you mean `{name}`?"))
+    }
+
+    /// The name that was probably meant.
+    fn closest<'a>(&self, wrong: &str, names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
         // Nobody would see it.
         if self.is_full() {
             return None;
@@ -240,7 +258,7 @@ impl<'p> Checker<'p> {
             .map(|name| (distance(wrong, name), name))
             .filter(|(distance, name)| *distance <= allowed && *distance < name.len())
             .min()
-            .map(|(_, name)| format!("Did you mean `{name}`?"))
+            .map(|(_, name)| name)
     }
 
     fn known(&self, id: Id) -> Option<&Known> {

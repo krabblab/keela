@@ -8,7 +8,7 @@ fn table(fields: &[BlockField]) -> String {
     let mut table = String::from("| Field | Takes | What It Is For |\n| --- | --- | --- |\n");
 
     for field in fields {
-        let needed = if field.is_needed { ", always there" } else { "" };
+        let needed = if field.is_needed { ", required" } else { "" };
 
         table += &format!("| `{}` | `{}`{needed} | {} |\n", field.name, (field.of)(), field.note);
     }

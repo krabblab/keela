@@ -13,6 +13,7 @@ use crate::image::{Image, Literal};
 use crate::memory::{Charge, Meter};
 use crate::operations;
 use crate::permissions::Reach;
+use crate::setups::Teller;
 use crate::state::{Outcome, Shared, State, wrong};
 use crate::stop::{Stop, Why};
 use crate::value::{Node, Part, Value};
@@ -208,10 +209,12 @@ fn start(
 
     ended?;
 
+    let mut teller = Teller::new(image);
+
     let kept = options.keep.iter().map(|constant| {
         let value = shared.constants.get(*constant as usize).and_then(OnceLock::get)?;
 
-        crate::setups::told(value, image)
+        teller.told(value)
     });
 
     let kept = kept.collect();

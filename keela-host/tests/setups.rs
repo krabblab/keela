@@ -53,7 +53,7 @@ fn values_keep_their_units_and_every_digit() {
         r#"
 pub agent a {
   budget = 0.10.usd
-  time = 1.5.minutes
+  timeout = 1.5.minutes
   desk { turns = 3, color = "red" }
 }
 "#,
@@ -63,7 +63,7 @@ pub agent a {
         told[0]["fields"],
         json!([
             { "name": "budget", "value": { "usd": "0.1" } },
-            { "name": "time", "value": { "duration": "90" } },
+            { "name": "timeout", "value": { "duration": "90" } },
             { "name": "desk", "value": { "block": { "kind": "desk", "fields": [
                 { "name": "turns", "value": { "int": 3 } },
                 { "name": "color", "value": { "text": "red" } },
@@ -162,4 +162,122 @@ fn a_setup_that_grows_with_each_copy_is_refused() {
         "main.keela:42:1: this is too much for one setup, with everything in it. Share less \
          between its parts, or split it into several files"
     );
+}
+
+/// The messages for a source, each with its place.
+fn mistakes(source: &str) -> Vec<String> {
+    let setup = declared(source).unwrap();
+    let files = HashMap::from([("main".to_owned(), source.to_owned())]);
+    let project = Project::load(&files, "main").unwrap();
+    let (problems, _) = setup.verify(&targets());
+
+    problems.iter().map(|problem| project.describe(problem)).collect()
+}
+
+#[test]
+fn a_limit_that_a_target_cannot_hold_is_never_left_out() {
+    let mistakes = mistakes(
+        r#"
+hook tidy { on = after_tool, run = "true", tools = optional([edit]) }
+
+pub setup mine {
+  targets = [phone]
+  tools = optional([read])
+}
+
+pub agent a {
+  targets = [phone]
+  deny { read = [".env"] }
+}
+"#,
+    );
+
+    assert_eq!(
+        mistakes,
+        [
+            "main.keela:6:3: Phone cannot hold this setup to `tools`. Without it more would be \
+             possible there, so it cannot be optional. Remove it, or take `phone` out of `targets`",
+            "main.keela:11:10: Phone cannot hold this agent to `deny.read`. Without it more would \
+             be possible there, so it cannot be optional. Remove it, or take `phone` out of \
+             `targets`",
+        ]
+    );
+}
+
+#[test]
+fn names_that_some_system_takes_for_another_file_are_refused() {
+    for path in [
+        "/etc/passwd",
+        "../a",
+        "a//b",
+        "a/./b",
+        "a\\\\b",
+        "c:a",
+        "com1",
+        "LPT9.txt",
+        "con .txt",
+        "nul",
+        "a.",
+        " a",
+        "\u{e9}",
+        "a\u{202e}b",
+        "",
+    ] {
+        let source = format!(
+            "pub skill s {{ description = \"d\", instructions = \"i\", files = {{ \"{path}\" = \"\" }} }}"
+        );
+
+        assert_eq!(mistakes(&source).len(), 1, "{path:?}");
+    }
+
+    for (first, second) in [("A.md", "a.md"), ("x", "x/y"), ("X", "x/y/z")] {
+        let source = format!(
+            "pub skill s {{ description = \"d\", instructions = \"i\", files = {{ \"{first}\" = \"\", \
+             \"{second}\" = \"\", \"x.a\" = \"\" }} }}"
+        );
+
+        let mistakes = mistakes(&source);
+
+        assert!(mistakes[0].contains("cannot both be there"), "{mistakes:?}");
+    }
+
+    assert_eq!(
+        mistakes("pub agent \"Rev\" {}\npub agent \"rev\" { model = \"m\" }\n"),
+        ["main.keela:2:5: there is another agent with the name `Rev`. Give one of them another \
+             name. A changed copy gets one with `with { name = \"...\" }`"]
+    );
+}
+
+#[test]
+fn a_server_gets_names_and_addresses_that_mean_one_thing() {
+    let server = |fields: &str| mistakes(&format!("pub mcp s {{ {fields} }}"));
+
+    for fields in [
+        r#"run = [""]"#,
+        r#"run = ["a"], environment = { "A=B" = "1" }"#,
+        r#"url = "javascript:x""#,
+        r#"url = "https://a b""#,
+        r#"url = "https://a.example", headers = { "A: b" = "1" }"#,
+        r#"url = "https://a.example", headers = { "A" = "1\nB: 2" }"#,
+        r#"url = "https://a.example", headers = { "A" = "{secret("K")}\n" }"#,
+    ] {
+        assert_eq!(server(fields).len(), 1, "{fields}");
+    }
+
+    assert_eq!(
+        server(r#"url = "http://[::1]:80/mcp", headers = { "X-Key" = secret("K") }"#),
+        [""; 0]
+    );
+}
+
+/// One limit holds for the whole setup, however many blocks share it.
+#[test]
+fn many_blocks_with_the_same_large_text_are_refused() {
+    let mut source = format!("const large = \"{}\"\n", "a".repeat(1_000_000));
+
+    for index in 0..20 {
+        source += &format!("pub agent a{index} {{ instructions = large }}\n");
+    }
+
+    assert!(declared(&source).unwrap_err().contains("this is too much for one setup"));
 }

@@ -5,6 +5,9 @@ changes on a machine.
 
 The examples are for two targets that do not exist: `desk`, which has everything, and `phone`, which has little.
 
+What the main file offers with `pub` is what a target gets, together with everything that it needs. The rest is for
+the program alone. Without `targets`, a block is checked and goes nowhere by itself.
+
 ## Agents
 
 An `agent` does one kind of work, and others can hand it some. Every field can be left out, and a target then does
@@ -33,7 +36,7 @@ pub agent reviewer {
 | `hooks` | `List<Hook>` | Commands that run whenever something happens |
 | `agents` | `List<Agent>` | Other agents that it can hand work to |
 | `budget` | `Usd` | What one task may cost |
-| `time` | `Duration` | How long one task may take |
+| `timeout` | `Duration` | How long one task may take |
 
 ```keela rejected
 agent reviewer {
@@ -91,9 +94,24 @@ pub setup mine {
 | `hooks` | `List<Hook>` | Commands that run whenever something happens |
 | `agents` | `List<Agent>` | The agents that work can be handed to |
 
+An agent in a `setup`, or in another agent, goes to the same targets. One that names its own has to name these too.
+
+```keela rejected
+agent reviewer { targets = [phone] }
+
+pub setup mine {
+  targets = [desk]
+  agents = [reviewer]
+}
+```
+
+```text
+1:18: the agent `reviewer` is not for Desk, but `mine` is. Add `desk` to its `targets`, or remove them
+```
+
 ## Skills
 
-A `skill` is something to look up when a task needs it. Only its description is always there.
+A `skill` is something to look up when a task needs it. Until then an agent sees only its description.
 
 ```keela
 pub skill releases {
@@ -107,8 +125,8 @@ pub skill releases {
 
 | Field | Takes | What It Is For |
 | --- | --- | --- |
-| `description` | `String`, always there | When to use it, which is all that an agent sees at first |
-| `instructions` | `String`, always there | What to do then |
+| `description` | `String`, required | When to use it, which is all that an agent sees at first |
+| `instructions` | `String`, required | What to do then |
 | `files` | `Map<String, String>` | More files that belong to it, by their paths inside of the skill |
 
 ```keela rejected
@@ -128,7 +146,7 @@ pub skill releases {
 ```
 
 ```text
-4:3: "../../notes" is no file inside of the skill. Write a path with `/` between its parts, as in `"scripts/check.sh"`
+4:3: "../../notes" is no file inside of the skill. Write a path of plain letters, digits, `-`, `_`, `.`, and spaces, with `/` between its parts, as in `"scripts/check.sh"`
 ```
 
 ## Hooks
@@ -141,7 +159,7 @@ hook tidy {
   on = after_tool
   tools = [edit]
   run = "cargo fmt"
-  time = 10.seconds
+  timeout = 10.seconds
 }
 
 pub agent writer { hooks = [tidy] }
@@ -151,10 +169,10 @@ pub agent writer { hooks = [tidy] }
 
 | Field | Takes | What It Is For |
 | --- | --- | --- |
-| `on` | `Event`, always there | When it runs |
-| `run` | `String`, always there | The command, as one would type it in a shell |
+| `on` | `Event`, required | When it runs |
+| `run` | `String`, required | The command, as one would type it in a shell |
 | `tools` | `List<Tool>` | The only tools it runs for, before or after one of them |
-| `time` | `Duration` | How long it may take |
+| `timeout` | `Duration` | How long it may take |
 
 ```keela rejected
 hook tidy {
@@ -218,6 +236,9 @@ source, what is built from it, and what people share hold the name alone. It is 
 `environment` and the `headers` of an `mcp` take. A text with one in it is a `Secret` too, and every `String` can stand
 where one is expected.
 
+Everything else in these fields is plain text, which anyone can read who sees the source or the files made from it. So
+write no key there without `secret`.
+
 ```keela rejected
 const key = secret("SEARCH_KEY")
 const token = secret("abc-123")
@@ -236,7 +257,7 @@ fn main() { print(key) }
 ## Tools, Events, And Targets
 
 Some words stand by themselves where one of them is expected, because nothing else could be meant. Something in
-the program that has the same name comes first.
+the program that has the same name comes first. In a `match` they are patterns.
 
 <!-- words -->
 
@@ -264,6 +285,21 @@ pub agent reviewer { tools = careful }
 pub agent writer { tools = careful.add(edit) }
 ```
 
+```keela
+fn risk(tool: Tool) -> String {
+  return match tool {
+    read or search => "low"
+    _ => "high"
+  }
+}
+
+fn main() { print(risk(edit)) }
+```
+
+```text
+high
+```
+
 ```keela rejected
 const careful = [read, search]
 ```
@@ -276,7 +312,8 @@ const careful = [read, search]
 ## What An Agent May Do
 
 `allow`, `confirm`, and `deny` in an agent or a setup say what it does without a question, what it does once somebody
-agrees, and what it never does. Each target has its own way to hold an agent to it, and the plan shows it.
+agrees, and what it never does. `tools` says which tools there are at all, and these say what they may touch: `read`
+covers the tools `read` and `search`, `write` is for `edit`, `run` for `run`, and `connect` for `fetch`. Each target has its own way to hold an agent to it, and the plan shows it.
 
 ```keela
 pub agent writer {
@@ -343,6 +380,9 @@ pub agent reviewer { desk { color = "pink" } }
 A field that a target has nothing for is a mistake, so nobody relies on something that is not there. `optional(...)`
 says that the setup is fine without it. `keela plan` still shows what was left out.
 
+Without a limit more would be possible, and not less. So `confirm` and `deny` cannot be optional, and neither can all
+of `tools`. For `tools`, `optional(...)` leaves out only the tools that a target does not have.
+
 ```keela rejected
 hook tidy { on = finish, run = "cargo fmt" }
 
@@ -368,6 +408,19 @@ pub agent writer {
 }
 ```
 
+```keela rejected
+agent writer {
+  deny { read = optional([".env"]) }
+}
+
+hook tidy { on = optional(finish), run = "cargo fmt" }
+```
+
+```text
+2:17: `read` cannot be optional in `deny`. Write only what is inside of `optional(...)`
+5:18: `on` cannot be optional in this hook. Write only what is inside of `optional(...)`
+```
+
 ## Several At Once
 
 A block is a value. Loops and functions can make some, and `with` makes a changed copy. The copy keeps
@@ -383,8 +436,8 @@ pub const reviewers = for language in ["rust", "go"] { reviewer(language) }
 pub const cheap = reviewer("rust") with { name = "quick-reviewer", budget = 1.usd }
 ```
 
-What the main file offers with `pub` is what a target gets, with everything it needs. Two different agents cannot
-have the same name there.
+Two different agents cannot have the same name in one setup. `Reviewer` and `reviewer` count as the same, because some
+systems see one file.
 
 ```keela rejected
 agent reviewer { description = "Reviews" }
@@ -402,4 +455,14 @@ pub agent "my reviewer" { description = "Reviews" }
 
 ```text
 1:5: "my reviewer" cannot be the name of this agent. Use up to 64 letters from a to z, digits, `-`, and `_`, because it becomes the name of a file
+```
+
+Blocks inside of anything but a list would get lost, so Keela says so.
+
+```keela rejected
+pub const all = { "first" = agent "a" {} }
+```
+
+```text
+1:1: a setup takes blocks and lists of them, and these are inside of something else. Put them into one list, as in `pub const all = [...]`, or remove `pub`
 ```
