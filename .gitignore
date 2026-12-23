@@ -7,3 +7,4 @@ target/
 keela-fuzz/Cargo.lock
 keela-fuzz/artifacts/
 keela-fuzz/corpus/
+__pycache__/

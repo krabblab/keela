@@ -3,7 +3,7 @@ mod fmt;
 mod report;
 mod snippet;
 
-use std::io::Write;
+use std::io::{self, ErrorKind, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -69,13 +69,28 @@ fn main() -> ExitCode {
         Command::Version => Report::version(),
     };
 
-    // Whoever reads the result may stop early, as `head` does, and that is no failure.
-    if cli.json {
-        let _ = writeln!(std::io::stdout(), "{}", report.json());
-    } else {
-        let _ = write!(anstream::stdout(), "{}", report.result());
-        let _ = write!(anstream::stderr(), "{}", report.failures());
+    match show(&report, cli.json) {
+        // A reader that closed the pipe has all it wanted, as with `keela version | head -0`.
+        Err(error) if error.kind() != ErrorKind::BrokenPipe => {
+            // Nothing more can be done when this fails too.
+            let _ = writeln!(io::stderr(), "keela: {error}");
+
+            ExitCode::FAILURE
+        }
+
+        _ => report.exit_code(),
+    }
+}
+
+fn show(report: &Report, is_json: bool) -> io::Result<()> {
+    if is_json {
+        return writeln!(io::stdout(), "{}", report.json());
     }
 
-    report.exit_code()
+    // The failures come even when nobody takes the rest.
+    let shown = write!(anstream::stdout(), "{}", report.result());
+
+    write!(anstream::stderr(), "{}", report.failures())?;
+
+    shown.and_then(|()| io::stdout().flush())
 }
