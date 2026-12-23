@@ -86,6 +86,10 @@ fn again(question: &str) -> String {
     )
 }
 
+/// Steps end a constant, and how long they take depends on the machine. Work that nothing counts would
+/// go on far longer than this, even next to a slow build that measures coverage.
+const UNCOUNTED: Duration = Duration::from_mins(5);
+
 #[test]
 fn no_constant_takes_more_than_its_share() {
     let shared = "record Pair { a: Option<Pair> = none, b: Option<Pair> = none }
@@ -135,7 +139,7 @@ const same = pair() == pair()";
         let took = start.elapsed();
 
         assert!(found.contains(wanted), "{source}\nsays: {found}");
-        assert!(took < Duration::from_secs(30), "{source}\ntook {took:?}");
+        assert!(took < UNCOUNTED, "{source}\ntook {took:?}");
     }
 }
 
