@@ -1425,15 +1425,14 @@ fn target_test_says_what_a_plugin_is_missing() {
     let (code, result, _) = folder.run(&["target", "test", "./plugin.sh"]);
 
     assert_eq!(code, 1);
-    assert!(result.contains("yes  It refuses a version of the protocol"), "{result}");
-    assert!(result.contains("speaks version 7 of the protocol"), "{result}");
-    assert!(result.ends_with("2 requirements not met.\n"), "{result}");
+    assert!(result.contains("no   It refuses a version of the protocol"), "{result}");
+    assert!(result.contains("it speaks version 7, and this Keela speaks version 1"), "{result}");
+    assert!(result.ends_with("3 requirements not met.\n"), "{result}");
 
-    let (_, result, _) = folder.run(&["target", "test", "sh", "plugin.sh", "--json"]);
+    // A script is found although it runs in another folder, and everything after the program is for it.
+    let (_, with_a_shell, _) = folder.run(&["target", "test", "sh", "plugin.sh", "--json"]);
 
-    // Everything after the program belongs to it.
-
-    assert!(!result.starts_with('{'), "{result}");
+    assert_eq!(with_a_shell, result);
 
     let (_, result, _) = folder.run(&["--json", "target", "test", "./plugin.sh"]);
 

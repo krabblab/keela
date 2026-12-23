@@ -27,9 +27,8 @@ fn is_device(file: &str) -> bool {
 /// Whether a path stays in the folder it begins in, and means the same file on every system. Letters
 /// outside of ASCII have several ways to be written, and some cannot be seen.
 pub fn is_inside(path: &str) -> bool {
-    let is_plain = |letter: char| {
-        (letter.is_ascii_graphic() || letter == ' ') && !r#"\:*?"<>|"#.contains(letter)
-    };
+    // Without `~`, because Windows gives long names a second one with it.
+    let is_plain = |letter: char| letter.is_ascii_alphanumeric() || "-_. /".contains(letter);
 
     let is_part = |part: &str| {
         !part.is_empty()
@@ -57,6 +56,8 @@ impl<'p> Together<'p> {
         let mut paths: Vec<_> = paths.map(|path| (path.to_ascii_lowercase(), path)).collect();
 
         paths.sort();
+        // Very many entries can be in one file.
+        paths.dedup();
 
         Self { paths }
     }
@@ -75,4 +76,10 @@ impl<'p> Together<'p> {
 
         below.map(|(_, other)| *other).or(same)
     }
+}
+
+/// Whether a character would show as nothing, or as something else than itself.
+pub fn is_hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180b}'..='\u{180e}' | '\u{3164}' | '\u{ffa0}' | '\u{e0000}'..='\u{e0fff}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
 }

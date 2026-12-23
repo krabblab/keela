@@ -56,7 +56,8 @@ get.
           "note": "The color of its paper"
         }
       ],
-      "places": [{ "scope": "project", "path": ".paper/" }, { "scope": "home", "path": ".paper/" }]
+      "places": [{ "scope": "project", "path": ".paper/" }, { "scope": "home", "path": ".paper/" }],
+      "reads": [{ "scope": "project", "path": ".paper/" }]
     }
   }
 }
@@ -69,7 +70,8 @@ get.
 | `version` | The version of the plugin. The same one writes the same for the same setup |
 | `features` | The [fields](language/setups.md) that it has something for, and for some the only `words` it knows. A field that is not here is a mistake in a setup for this target, so list only what works |
 | `options` | Fields that only this target has. Each takes a `bool`, an `int`, a `text`, a `choice`, a `text_list`, or a `text_map` |
-| `places` | The files and folders that belong to the target, in the folder of a `project` or in the `home` of a person. A folder ends with `/`. Keela reads and writes nothing else for it |
+| `places` | The files and folders that a setup can change, in the folder of a `project` or in the `home` of a person. A folder ends with `/`. Keela writes nowhere else for it |
+| `reads` | What an export needs to see, in the same form. Keep it narrow: the folder of an agent often holds keys and old conversations too |
 
 ## Write
 
@@ -118,7 +120,7 @@ get.
   "protocol": 1,
   "answer": {
     "write": [
-      { "file": { "path": ".paper/reviewer.md", "text": [{ "text": "Look for bugs first.\n" }] } },
+      { "file": { "path": ".paper/reviewer.md", "text": "Look for bugs first.\n" } },
       {
         "entry": {
           "path": ".paper/settings.json",
@@ -138,10 +140,16 @@ get.
 ```
 
 - A `file` belongs to the setup alone. It can have `"is_executable": true`.
-- An `entry` is one place in a `json` or `toml` file that other things share. Everything else in that file stays as
-  it is.
-- A secret is always its name. It can stand in the text of a file and in the value of an entry, and Keela puts the
-  value there on the machine that applies the setup.
+- A `section` is a part of a Markdown file that other things share. It has a `path` and a `text`, and Keela marks where it
+  begins and ends.
+- An `entry` is one place in a `json` or `toml` file that other things share. Its `key` has the names that lead to it.
+- An `item` has the same fields as an `entry`, but its `key` leads to a list, and the value is one item of it. Use it
+  where people have items of their own, as with hooks.
+- One file is changed in one way: as a whole, by one section, or by entries and items of one format. What Keela did not
+  write stays as it is.
+- A secret is always its name, and stands only in the value of an entry or an item. Keela puts the real value there,
+  quoted for the format, on the machine that applies the setup. A `file` or a `section` cannot have one. When a setup
+  needs that, answer with `failed` and say so.
 - A value is a `bool`, an `int`, a `decimal` in digits, a `text`, a `secret`, a `list`, or a `map` with its keys in order. Blocks also
   hold a `duration` in seconds, `tokens`, and money as `usd`, `eur`, or `gbp`, which no file has.
 - A path uses `/`, plain letters, digits, `-`, `_`, `.`, and spaces, and stays in the places of the target.
@@ -189,7 +197,8 @@ Keela has checked the blocks against the description before, so a plugin does no
 ## When Something Is Wrong
 
 `failed` gives the reason to people. `speaks` lists the versions that a plugin knows, when the question has another one.
-Every version of the protocol has the field `protocol`, so look at it before everything else.
+Every version of the protocol has the field `protocol`, so look at it before everything else. The answer `speaks` stays the
+same in every version, and lists all versions that the plugin knows. A later Keela can then ask again in one of them.
 
 ```json answer
 { "protocol": 1, "answer": { "failed": "settings.json is no JSON: line 3" } }
@@ -218,6 +227,7 @@ and `failure` for each.
 | It refuses a version of the protocol that it does not know | It answers with `speaks` |
 | It answers what is no question with an error | It answers with `failed`, and does not crash |
 | It writes a setup that uses all it has | One setup with every feature and option becomes files in its places |
+| Everything it says it has changes something | Without a feature or an option, the answer is another one |
 | It writes the same for the same setup | Two answers are equal |
 | It exports what is there, also when it is broken | No files give nothing, and broken ones give an answer |
 | It writes no file itself | The folder is still empty |

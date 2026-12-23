@@ -9,8 +9,8 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use keela_target::{
-    Block, Description, Existing, Export, Feature, Format, Left, Location, Output, Part, Scope,
-    Target, Value, serve,
+    Answer, Answered, Block, Description, Envelope, Existing, Export, Feature, Format, Left,
+    Location, Output, Scope, Target, Value, serve,
 };
 
 struct Paper;
@@ -41,6 +41,7 @@ impl Target for Paper {
             ],
             options: Vec::new(),
             places: vec![place(Scope::Project), place(Scope::Home)],
+            reads: vec![place(Scope::Project), place(Scope::Home)],
         }
     }
 
@@ -75,11 +76,7 @@ impl Target for Paper {
 
             outputs.push(Output::File {
                 path: format!("{FOLDER}{}.md", agent.name),
-                text: vec![Part::Text(format!(
-                    "{}\n\n{}\n",
-                    text("description"),
-                    text("instructions")
-                ))],
+                text: format!("{}\n\n{}\n", text("description"), text("instructions")),
                 is_executable: false,
             });
 
@@ -146,6 +143,35 @@ fn broken(how: &str) -> io::Result<()> {
         "crash" => {
             eprintln!("no \u{1b}[31mpaper");
             Err(io::Error::other("no paper"))
+        }
+
+        "refuses" => {
+            writeln!(answer, r#"{{"protocol":1,"answer":{{"failed":"the paper is wet"}}}}"#)?;
+            Err(io::Error::other("wet"))
+        }
+
+        "echo" => {
+            let version =
+                serde_json::from_str::<Envelope>(&asked).map_or(1, |asked| asked.protocol);
+            let description = Answer::Description(Paper.describe());
+
+            if version == 1 {
+                return write!(answer, "{sound}");
+            }
+
+            serde_json::to_writer(answer, &Answered { protocol: version, answer: description })?;
+            Ok(())
+        }
+
+        "constant" => {
+            let is_whole = asked.contains(r#""write""#) && !asked.contains(r#""blocks":[]"#);
+            let file = r#"[{"file":{"path":".paper/a.md","text":"always"}}]"#;
+
+            if is_whole {
+                writeln!(answer, r#"{{"protocol":1,"answer":{{"write":{file}}}}}"#)
+            } else {
+                write!(answer, "{sound}")
+            }
         }
 
         "old" => writeln!(answer, r#"{{"protocol":0,"answer":{{"speaks":[0]}}}}"#),

@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use keela_target::{Description, Existing, PROTOCOL, Scope, samples, verify};
+use keela_target::{Block, Description, Existing, PROTOCOL, Scope, samples, verify, without_one};
 
 use crate::plugins::{Plugin, PluginError};
 
@@ -51,6 +51,7 @@ pub fn examine(plugin: &Plugin) -> io::Result<Vec<Requirement>> {
     // Everything else needs to know what the target has.
     if let Ok(description) = &description {
         require("It writes a setup that uses all it has", writes(&plugin, description));
+        require("Everything it says it has changes something", uses(&plugin, description));
         require("It writes the same for the same setup", repeats(&plugin, description));
         require("It exports what is there, also when it is broken", exports(&plugin, description));
     }
@@ -65,9 +66,9 @@ fn refuses_a_version(plugin: &Plugin) -> Result<(), String> {
     let question = format!(r#"{{"protocol":{},"later":["describe"]}}"#, u32::MAX);
 
     match plugin.answer_to(question.into_bytes()) {
-        Err(PluginError::Version(..)) => Ok(()),
+        Err(PluginError::Version(versions)) if versions.contains(&PROTOCOL) => Ok(()),
         Err(error) => Err(error.to_string()),
-        Ok(_) => Err(format!("it answered, although it speaks only version {PROTOCOL}")),
+        Ok(_) => Err("it answered a question that it cannot know".to_owned()),
     }
 }
 
@@ -112,6 +113,30 @@ fn writes(plugin: &Plugin, description: &Description) -> Result<(), String> {
     if has_written { Ok(()) } else { Err("it writes nothing".to_owned()) }
 }
 
+/// Leaves out one thing after another. When nothing changes, a setup with it would do less than it says.
+fn uses(plugin: &Plugin, description: &Description) -> Result<(), String> {
+    let [_, whole] = samples(description);
+
+    let scopes: Vec<_> =
+        SCOPES.into_iter().filter(|scope| has_place(description, *scope)).collect();
+
+    let ask = |blocks: &[Block]| {
+        let answers = scopes.iter().map(|scope| plugin.write(description, *scope, blocks));
+
+        answers.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
+    };
+
+    let all = ask(&whole)?;
+
+    for (name, blocks) in without_one(description) {
+        if ask(&blocks)? == all {
+            return Err(format!("`{name}` is in the description, and nothing changes without it"));
+        }
+    }
+
+    Ok(())
+}
+
 fn repeats(plugin: &Plugin, description: &Description) -> Result<(), String> {
     for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
         for blocks in samples(description) {
@@ -129,14 +154,15 @@ fn repeats(plugin: &Plugin, description: &Description) -> Result<(), String> {
 
 fn exports(plugin: &Plugin, description: &Description) -> Result<(), String> {
     for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
-        let nothing =
-            plugin.export(scope, Vec::new()).map_err(|error| format!("without files, {error}"))?;
+        let nothing = plugin
+            .export(description, scope, Vec::new())
+            .map_err(|error| format!("without files, {error}"))?;
 
         if !nothing.blocks.is_empty() || !nothing.left.is_empty() {
             return Err("it finds something although there are no files".to_owned());
         }
 
-        let places = description.places.iter().filter(|place| place.scope == scope);
+        let places = description.reads.iter().filter(|place| place.scope == scope);
 
         let broken = places.map(|place| {
             let path = match place.path.strip_suffix('/') {
@@ -144,11 +170,11 @@ fn exports(plugin: &Plugin, description: &Description) -> Result<(), String> {
                 None => place.path.clone(),
             };
 
-            Existing { path, text: "{\"a\": [1,\n\u{0}\u{202e}]".to_owned() }
+            Existing { path, text: "{\"a\": [1,\n\u{0}\u{202e}]".to_owned(), is_executable: false }
         });
 
         // It can say that it cannot read them, but it has to say something.
-        match plugin.export(scope, broken.collect()) {
+        match plugin.export(description, scope, broken.collect()) {
             Ok(_) | Err(PluginError::Failed(_)) => {}
             Err(error) => return Err(format!("with broken files, {error}")),
         }

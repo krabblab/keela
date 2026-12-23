@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// An agent, a setup, a skill, a hook, or an MCP server.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Block {
     /// `agent`, or what else stands before the name. Inside of another block, it is the name of a
     /// target or a kind of permission, and there is no name.
@@ -20,6 +21,7 @@ pub struct Block {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Field {
     pub name: String,
     pub value: Value,

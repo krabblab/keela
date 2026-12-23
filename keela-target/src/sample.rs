@@ -5,7 +5,7 @@ use crate::setup::{Block, Field, Part, Place, Value};
 use crate::verify::PERMISSIONS;
 
 /// One setup with nothing in it, and one with every field and option of the target.
-pub fn samples(target: &Description) -> Vec<Vec<Block>> {
+pub fn samples(target: &Description) -> [Vec<Block>; 2] {
     let targets = Value::List(vec![text(&target.name)]);
 
     let whole = |kind: &str| {
@@ -18,7 +18,43 @@ pub fn samples(target: &Description) -> Vec<Vec<Block>> {
     let has = |kind: &str| target.features.iter().any(|feature| feature.of == kind);
     let kinds = ["setup", "agent", "skill", "mcp"].into_iter().filter(|kind| has(kind));
 
-    vec![Vec::new(), kinds.map(whole).collect()]
+    [Vec::new(), kinds.map(whole).collect()]
+}
+
+/// The whole sample again and again, each time without one feature or option, whose name comes with it.
+/// What a block always has stays.
+pub fn without_one(target: &Description) -> impl Iterator<Item = (String, Vec<Block>)> {
+    let features = target.features.iter().enumerate().filter_map(|(index, feature)| {
+        let name = format!("{}.{}", feature.of, feature.field);
+
+        let is_needed = matches!(
+            name.as_str(),
+            "skill.description"
+                | "skill.instructions"
+                | "hook.on"
+                | "hook.run"
+                | "mcp.run"
+                | "mcp.url"
+        );
+
+        let mut less = target.clone();
+
+        less.features.remove(index);
+        (!is_needed).then_some((name, less))
+    });
+
+    let options = target.options.iter().enumerate().map(|(index, option)| {
+        let mut less = target.clone();
+
+        less.options.remove(index);
+        (format!("{}.{}.{}", option.of, target.name, option.name), less)
+    });
+
+    features.chain(options).map(|(name, less)| {
+        let [_, blocks] = samples(&less);
+
+        (name, blocks)
+    })
 }
 
 fn sample(target: &Description, kind: &str, name: &str) -> Block {
@@ -59,6 +95,7 @@ fn sample(target: &Description, kind: &str, name: &str) -> Block {
 
 fn value(target: &Description, kind: &str, name: &str, words: Option<&[String]>) -> Option<Value> {
     let listed = |kind: &str| Value::List(vec![Value::Block(sample(target, kind, "inner"))]);
+    let has = |field: &str| target.feature("mcp", field).is_some();
     let word = |usual: &str| text(words.and_then(<[String]>::first).map_or(usual, String::as_str));
 
     let events = target.feature("hook", "on").and_then(|feature| feature.words.as_deref());
@@ -71,18 +108,46 @@ fn value(target: &Description, kind: &str, name: &str, words: Option<&[String]>)
         (_, "budget") => Value::Usd("1.5".to_owned()),
         (_, "timeout") => Value::Duration("90".to_owned()),
         ("agent" | "setup", "skills") => listed("skill"),
-        ("agent" | "setup", "mcp") => listed("mcp"),
+        // One server starts here and one is elsewhere, for whichever of both the target knows.
+        ("agent" | "setup", "mcp") => {
+            let mut servers = Vec::new();
+
+            for (name, field, others) in
+                [("inner", "run", ["url", "headers"]), ("remote", "url", ["run", "environment"])]
+            {
+                if has(field) {
+                    let mut less = target.clone();
+
+                    less.features.retain(|feature| {
+                        feature.of != "mcp" || !others.contains(&feature.field.as_str())
+                    });
+
+                    servers.push(Value::Block(sample(&less, "mcp", name)));
+                }
+            }
+
+            Value::List(servers)
+        }
+
         ("agent" | "setup", "hooks") => listed("hook"),
 
-        // An agent inside of an agent would never end.
-        ("agent", "agents") => Value::List(Vec::new()),
+        // The one inside has none itself, or this would never end.
+        ("agent", "agents") => {
+            let mut less = target.clone();
+
+            less.features.retain(|feature| (&*feature.of, &*feature.field) != ("agent", "agents"));
+
+            Value::List(vec![Value::Block(sample(&less, "agent", "helper"))])
+        }
+
         ("setup", "agents") => listed("agent"),
 
-        // A server is in one place, and most targets can start one here.
-        ("mcp", "url") if target.feature("mcp", "run").is_none() => text("https://example.com/mcp"),
+        // A server is in one place. By itself it is one that starts here, where the target can do that.
+        ("mcp", "url" | "headers") if has("run") => return None,
+        ("mcp", "url") => text("https://example.com/mcp"),
+        ("mcp", "headers") => secrets("Authorization", "SAMPLE_KEY"),
         ("mcp", "run") => Value::List(vec![text("sample-server"), text("--quiet")]),
-        ("mcp", "environment") => secrets("SAMPLE_TOKEN"),
-        ("mcp", _) => return None,
+        ("mcp", "environment") => secrets("SAMPLE_TOKEN", "SAMPLE_TOKEN"),
         ("hook", "on") => text(event),
         ("skill", "files") => Value::Map(vec![("notes/more.md".to_owned(), text("More."))]),
         _ => text("Sample \"text\" with {braces}, \\ and\na second line."),
@@ -96,14 +161,14 @@ fn option_value(takes: &OptionType) -> Value {
         OptionType::Text => text("sample"),
         OptionType::Choice(choices) => text(choices.first().map_or("", String::as_str)),
         OptionType::TextList => Value::List(vec![text("sample")]),
-        OptionType::TextMap => secrets("SAMPLE_OPTION"),
+        OptionType::TextMap => secrets("SAMPLE_OPTION", "SAMPLE_OPTION"),
     }
 }
 
-fn secrets(name: &str) -> Value {
+fn secrets(key: &str, name: &str) -> Value {
     let secret = vec![Part::Text("Bearer ".to_owned()), Part::Secret(name.to_owned())];
 
-    Value::Map(vec![(name.to_owned(), Value::Secret(secret))])
+    Value::Map(vec![(key.to_owned(), Value::Secret(secret))])
 }
 
 fn text(text: &str) -> Value {

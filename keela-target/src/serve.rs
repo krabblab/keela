@@ -5,8 +5,8 @@ use std::io::{self, Read, Write};
 use crate::describe::Description;
 
 use crate::protocol::{
-    Answer, Answered, Asked, Envelope, Existing, Export, MAX_MESSAGE_BYTES, Message, Output,
-    PROTOCOL, Question, Scope,
+    Answer, Answered, Asked, Envelope, Existing, Export, MAX_MESSAGE_BYTES, Output, PROTOCOL,
+    Question, Scope,
 };
 
 use crate::setup::Block;
@@ -41,9 +41,9 @@ pub fn serve(target: &impl Target, question: impl Read, mut answer: impl Write) 
 
     question.take(MAX_MESSAGE_BYTES as u64 + 1).read_to_end(&mut asked)?;
 
-    let answered = Answered { answer: answered(target, &asked) };
+    let answered = Answered::new(answered(target, &asked));
 
-    serde_json::to_writer(&mut answer, &Message::new(answered))?;
+    serde_json::to_writer(&mut answer, &answered)?;
     writeln!(answer)?;
     answer.flush()
 }
@@ -60,8 +60,8 @@ fn answered(target: &impl Target, asked: &[u8]) -> Answer {
         Err(error) => return Answer::Failed(format!("this is no question: {error}")),
     }
 
-    let question = match serde_json::from_slice::<Message<Asked>>(asked) {
-        Ok(message) => message.content.ask,
+    let question = match serde_json::from_slice::<Asked>(asked) {
+        Ok(asked) => asked.ask,
         Err(error) => return Answer::Failed(format!("this question is not known: {error}")),
     };
 

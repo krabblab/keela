@@ -13,12 +13,15 @@ mod verify;
 
 pub use describe::{Description, Feature, OptionField, OptionType};
 
+pub use answers::{FIELDS, PERMISSION_FIELDS, SECTION_MARK};
+pub use names::is_hidden;
+
 pub use protocol::{
     Answer, Answered, Asked, Envelope, Existing, Export, Format, Left, Location, MAX_MESSAGE_BYTES,
-    Message, Output, PROTOCOL, Question, Scope,
+    Output, PROTOCOL, Question, Scope, Speaks, Versions,
 };
 
-pub use sample::samples;
+pub use sample::{samples, without_one};
 pub use serve::{Target, serve};
 pub use setup::{Block, Field, Part, Place, Value};
 pub use verify::{Finding, Omission, PERMISSIONS, Verified, targets_of, verify};

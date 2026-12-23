@@ -13,8 +13,15 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
 - **One answer serves `build`, `plan`, and `apply`.** With one for each, a plugin could show one thing and do another.
 - **Shared files are changed by entry.** A plugin that sends back a whole settings file would have to keep everything else
   in it. Keela can keep it for all of them, and knows which entry it owns.
-- **It gets the files it asked for, and no others.** The description lists its places. Keela writes nowhere
-  else, so a mistake in a plugin does not reach the rest of a home.
+- **A list that others share is changed by item.** The hooks of a person and those of a setup are often in one list. An
+  entry for the whole list would take the other ones away. Keela knows its items by their value, because their place
+  changes.
+- **A secret never stands in a text.** Only Keela sees its value, and a text can be quoted in many ways, so a line break in a key
+  could change what a file says. In an entry, Keela writes the format itself.
+- **It gets the files it asked for, and no others.** What it reads and what it writes are two lists, because the home of an
+  agent also holds keys. Keela writes nowhere else, so a mistake in a plugin does not reach the rest of a home.
+- **A plugin lists all versions it knows.** That answer never changes, so a later Keela can fall back to an older
+  version, and a new one does not cut off every plugin at once.
 - **What is unknown is refused.** An older Keela that ignored a new field would do less than the plan
   of the plugin says, and nobody would see it.
 - **The environment is not passed on.** It holds keys of other programs, which end in logs when a plugin fails.

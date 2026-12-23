@@ -3,13 +3,37 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::describe::{Description, OptionType};
-use crate::names::{Together, is_inside, is_name, is_variable};
-use crate::protocol::{Format, Location, Output, Scope};
-use crate::setup::{Part, Value};
-use crate::verify::PERMISSIONS;
+use crate::names::{Together, is_hidden, is_inside, is_name, is_variable};
+use crate::protocol::{Export, Format, Location, Output, Scope};
+use crate::setup::{Block, Part, Value};
+use crate::verify::{PERMISSIONS, verify};
 
-/// The kinds of blocks, whose names no target can have.
-const KINDS: [&str; 5] = ["agent", "setup", "skill", "hook", "mcp"];
+/// The fields of each kind of block. The checker gives them their types.
+pub const FIELDS: [(&str, &[&str]); 5] = [
+    (
+        "agent",
+        &[
+            "targets",
+            "description",
+            "instructions",
+            "model",
+            "tools",
+            "skills",
+            "mcp",
+            "hooks",
+            "agents",
+            "budget",
+            "timeout",
+        ],
+    ),
+    ("setup", &["targets", "instructions", "model", "tools", "skills", "mcp", "hooks", "agents"]),
+    ("skill", &["description", "instructions", "files"]),
+    ("hook", &["on", "run", "tools", "timeout"]),
+    ("mcp", &["run", "environment", "url", "headers"]),
+];
+
+/// The fields of `allow`, `confirm`, and `deny`.
+pub const PERMISSION_FIELDS: [&str; 4] = ["read", "write", "run", "connect"];
 
 /// How many mistakes are told. A broken plugin makes the same one again and again.
 const MOST_TOLD: usize = 20;
@@ -30,17 +54,12 @@ impl Description {
         let mut seen = HashSet::new();
 
         for feature in &self.features {
-            let (kind, permission) = match feature.of.split_once('.') {
-                Some((kind, permission)) => (kind, Some(permission)),
-                None => (feature.of.as_str(), None),
-            };
-
-            let is_known = KINDS.contains(&kind)
-                && permission
-                    .is_none_or(|name| PERMISSIONS.iter().any(|(known, _)| *known == name));
+            // Where a setup goes is for Keela alone.
+            let is_known = feature.field != "targets"
+                && fields_of(&feature.of).is_some_and(|known| known.contains(&&*feature.field));
 
             if !is_known {
-                found.push(format!("a feature is of {:?}, which does not exist", feature.of));
+                found.push(format!("{:?} has no field {:?}", feature.of, feature.field));
             }
 
             if !seen.insert((&feature.of, &feature.field)) {
@@ -53,7 +72,9 @@ impl Description {
         for option in &self.options {
             let what = format!("the option {:?} of {:?}", option.name, option.of);
 
-            if !KINDS.contains(&option.of.as_str()) || !is_word(&option.name) {
+            if fields_of(&option.of).is_none_or(|_| option.of.contains('.'))
+                || !is_word(&option.name)
+            {
                 found.push(format!("{what} has a name or a kind that cannot be written"));
             }
 
@@ -74,7 +95,7 @@ impl Description {
             found.push("it has no places, so nothing can be written for it".to_owned());
         }
 
-        for place in &self.places {
+        for place in self.places.iter().chain(&self.reads) {
             if !is_inside(place.path.strip_suffix('/').unwrap_or(&place.path)) {
                 found.push(format!("the place {:?} is no path inside of its folder", place.path));
             }
@@ -101,22 +122,12 @@ impl Description {
     /// What is wrong with files and entries that the plugin proposes.
     pub fn mistakes_in(&self, scope: Scope, outputs: &[Output]) -> Vec<String> {
         let mut found = Vec::new();
-        let mut whole = HashSet::new();
-        let mut formats: HashMap<&str, Format> = HashMap::new();
+        let mut ways: HashMap<&str, Way> = HashMap::new();
+        let mut items = HashSet::new();
+
         let together = Together::new(outputs.iter().map(Output::path));
-
         let joined: Vec<_> = outputs.iter().map(joined_key).collect();
-        let mut keys: HashMap<&str, Vec<&str>> = HashMap::new();
-
-        for (output, key) in outputs.iter().zip(&joined) {
-            if let (Output::Entry { path, .. }, Some(key)) = (output, key) {
-                keys.entry(path).or_default().push(key);
-            }
-        }
-
-        for keys in keys.values_mut() {
-            keys.sort_unstable();
-        }
+        let keys = Keys::new(outputs, &joined);
 
         for (output, key) in outputs.iter().zip(&joined) {
             if found.len() >= MOST_TOLD {
@@ -124,6 +135,7 @@ impl Description {
             }
 
             let path = output.path();
+            let way = way_of(output);
 
             if !is_inside(path) || !self.owns(scope, path) {
                 found.push(format!("{path:?} is in no place of this target"));
@@ -133,28 +145,43 @@ impl Description {
                 found.push(format!("{path:?} and {other:?} cannot both be there"));
             }
 
+            match ways.insert(path, way) {
+                Some(before) if before != way => {
+                    found.push(format!("{path:?} is written in two ways"));
+                }
+
+                Some(Way::File | Way::Section) => {
+                    found.push(format!("{path:?} is written more than once"));
+                }
+
+                _ => {}
+            }
+
             match output {
-                Output::File { text, .. } => {
-                    if !whole.insert(path) || keys.contains_key(path) {
-                        found.push(format!("{path:?} is written more than once"));
+                Output::File { .. } => {}
+
+                Output::Section { text, .. } => {
+                    if !path.ends_with(".md") {
+                        found.push(format!("{path:?} is no Markdown, so it has no sections"));
                     }
 
-                    if !text.iter().all(is_part) {
-                        found.push(format!("{path:?} has a secret without a name"));
+                    if text.contains(SECTION_MARK) {
+                        found.push(format!("the section of {path:?} has a mark of Keela in it"));
                     }
                 }
 
-                Output::Entry { format, key: names, value, .. } => {
-                    if formats.entry(path).or_insert(*format) != format {
-                        found.push(format!("{path:?} has two formats"));
-                    }
+                Output::Entry { key: names, value, .. }
 
+                | Output::Item { key: names, value, .. } => {
                     let Some(key) = key else {
                         found.push(format!("an entry of {path:?} has a key that cannot be used"));
                         continue;
                     };
 
-                    if is_shared(&keys[path], key) {
+                    let is_repeated = matches!(output, Output::Item { .. })
+                        && !items.insert((path, key, serde_json::to_string(value).ok()));
+
+                    if keys.is_shared(path, key) || is_repeated {
                         found.push(format!("{names:?} in {path:?} is written more than once"));
                     }
 
@@ -167,6 +194,191 @@ impl Description {
 
         found
     }
+
+    /// What is wrong with blocks that the plugin made from files.
+    pub fn mistakes_in_export(&self, export: &Export) -> Vec<String> {
+        let mut found = Vec::new();
+
+        for block in &export.blocks {
+            if fields_of(&block.kind).is_none() || block.kind.contains('.') {
+                found.push(format!("{:?} is no kind of block", block.kind));
+            } else {
+                self.look_into(block, DEEPEST, &mut found);
+            }
+        }
+
+        for left in &export.left {
+            if !is_line(&left.what) || !is_line(&left.why) {
+                found.push("what is left out needs one line for what, and one for why".to_owned());
+            }
+        }
+
+        // What follows expects blocks that are at least well formed.
+        if found.is_empty() {
+            let mistakes = verify(&export.blocks, std::slice::from_ref(self)).mistakes;
+
+            found.extend(mistakes.into_iter().map(|mistake| mistake.message));
+        }
+
+        found.truncate(MOST_TOLD);
+        found
+    }
+
+    fn look_into(&self, block: &Block, deeper: usize, found: &mut Vec<String>) {
+        let mut seen = HashSet::new();
+
+        let Some(deeper) = deeper.checked_sub(1) else {
+            found.push("blocks are too deep inside of each other".to_owned());
+            return;
+        };
+
+        for field in &block.fields {
+            if found.len() >= MOST_TOLD {
+                return;
+            }
+
+            if !seen.insert(&field.name) {
+                found.push(format!("{:?} is there twice in {:?}", field.name, block.name));
+            }
+
+            let is_permission = PERMISSIONS.iter().any(|(name, _)| *name == field.name);
+
+            let known: Vec<_> = if field.name == self.name {
+                self.options_of(&block.kind).map(|option| option.name.as_str()).collect()
+            } else if is_permission {
+                fields_of(&format!("{}.{}", block.kind, field.name)).unwrap_or_default().to_vec()
+            } else {
+                Vec::new()
+            };
+
+            match &field.value {
+                Value::Block(inner) => {
+                    let is_sound = inner.kind == field.name
+                        && inner.name.is_empty()
+                        && inner.fields.iter().all(|field| {
+                            known.contains(&field.name.as_str()) && is_plain(&field.value, deeper)
+                        });
+
+                    if !is_sound {
+                        found
+                            .push(format!("{:?} in {:?} is no such block", field.name, block.name));
+                    }
+                }
+
+                _ if fields_of(&block.kind).is_none_or(|known| !known.contains(&&*field.name)) => {
+                    found.push(format!("{:?} has no field {:?}", block.kind, field.name));
+                }
+
+                Value::List(items) => {
+                    for item in items {
+                        match item {
+                            Value::Block(inner) if inner.kind == kind_in(&field.name) => {
+                                self.look_into(inner, deeper, found);
+                            }
+
+                            item if is_plain(item, deeper) => {}
+
+                            _ => found.push(format!(
+                                "{:?} in {:?} has a value that does not belong there",
+                                field.name, block.name
+                            )),
+                        }
+                    }
+                }
+
+                Value::Duration(digits)
+                | Value::Tokens(digits)
+                | Value::Usd(digits)
+                | Value::Eur(digits)
+                | Value::Gbp(digits)
+
+                    if is_decimal(digits) => {}
+
+                value if is_plain(value, deeper) => {}
+
+                _ => found.push(format!(
+                    "{:?} in {:?} has a value that does not belong there",
+                    field.name, block.name
+                )),
+            }
+        }
+    }
+}
+
+/// Begins each mark that Keela puts around a section.
+pub const SECTION_MARK: &str = "<!-- keela";
+
+/// How a file is changed. Two of them in one file would get in the way of each other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Way {
+    File,
+    Section,
+    Entries(Format),
+}
+
+fn way_of(output: &Output) -> Way {
+    match output {
+        Output::File { .. } => Way::File,
+        Output::Section { .. } => Way::Section,
+        Output::Entry { format, .. } | Output::Item { format, .. } => Way::Entries(*format),
+    }
+}
+
+/// The fields of a kind of block, or of a permission such as `agent.allow`.
+fn fields_of(of: &str) -> Option<&'static [&'static str]> {
+    if let Some((kind, permission)) = of.split_once('.') {
+        let is_known = matches!(kind, "agent" | "setup")
+            && PERMISSIONS.iter().any(|(name, _)| *name == permission);
+
+        return is_known.then_some(&PERMISSION_FIELDS);
+    }
+
+    FIELDS.iter().find(|(kind, _)| *kind == of).map(|(_, fields)| *fields)
+}
+
+/// The kind of the blocks that a field lists.
+fn kind_in(field: &str) -> &str {
+    match field {
+        "agents" | "skills" | "hooks" => &field[..field.len() - 1],
+        _ => field,
+    }
+}
+
+/// The keys of all entries in each file, in order.
+struct Keys<'o>(HashMap<&'o str, Vec<&'o str>>);
+
+impl<'o> Keys<'o> {
+    fn new(outputs: &'o [Output], joined: &'o [Option<String>]) -> Self {
+        let mut keys: HashMap<_, Vec<_>> = HashMap::new();
+        let mut lists = HashSet::new();
+
+        for (output, key) in outputs.iter().zip(joined) {
+            let Some(key) = key else {
+                continue;
+            };
+
+            // Many items can go into one list.
+            if matches!(output, Output::Entry { .. }) || lists.insert((output.path(), key)) {
+                keys.entry(output.path()).or_default().push(key.as_str());
+            }
+        }
+
+        for keys in keys.values_mut() {
+            keys.sort_unstable();
+        }
+
+        Self(keys)
+    }
+
+    /// Whether a key is there twice, or another one leads further into the same entry.
+    fn is_shared(&self, path: &str, key: &str) -> bool {
+        let keys = self.0.get(path).map_or(&[][..], Vec::as_slice);
+        let inside = format!("{key}{BETWEEN}");
+        let from = |wanted: &str| keys.partition_point(|other| *other < wanted);
+
+        keys.get(from(key) + 1).is_some_and(|next| *next == key)
+            || keys.get(from(&inside)).is_some_and(|next| next.starts_with(&inside))
+    }
 }
 
 /// How many lists and maps can be inside of each other.
@@ -176,22 +388,13 @@ const DEEPEST: usize = 50;
 const BETWEEN: char = '\u{1}';
 
 fn joined_key(output: &Output) -> Option<String> {
-    let Output::Entry { key, .. } = output else {
+    let (Output::Entry { key, .. } | Output::Item { key, .. }) = output else {
         return None;
     };
 
     let is_name = |name: &String| !name.is_empty() && !name.contains(char::is_control);
 
     (!key.is_empty() && key.iter().all(is_name)).then(|| key.join(&BETWEEN.to_string()))
-}
-
-/// Whether a key is there twice, or another one leads further into the same entry. The keys are in order.
-fn is_shared(keys: &[&str], key: &str) -> bool {
-    let inside = format!("{key}{BETWEEN}");
-    let from = |wanted: &str| keys.partition_point(|other| *other < wanted);
-
-    keys.get(from(key) + 1).is_some_and(|next| *next == key)
-        || keys.get(from(&inside)).is_some_and(|next| next.starts_with(&inside))
 }
 
 /// Whether a value of an entry can stand in a file.
@@ -203,11 +406,7 @@ fn is_plain(value: &Value, deeper: usize) -> bool {
     match value {
         Value::Bool(_) | Value::Int(_) | Value::Text(_) => true,
 
-        Value::Decimal(digits) => {
-            digits.parse::<f64>().is_ok_and(f64::is_finite)
-                && digits.bytes().all(|byte| byte.is_ascii_digit() || matches!(byte, b'-' | b'.'))
-        }
-
+        Value::Decimal(digits) => is_decimal(digits),
         Value::Secret(parts) => parts.iter().all(is_part),
         Value::List(items) => items.iter().all(|item| is_plain(item, deeper)),
 
@@ -219,6 +418,15 @@ fn is_plain(value: &Value, deeper: usize) -> bool {
 
         _ => false,
     }
+}
+
+/// Whether every format takes these digits, as in `-0.5`.
+fn is_decimal(digits: &str) -> bool {
+    let digits = digits.strip_prefix('-').unwrap_or(digits);
+    let (whole, part) = digits.split_once('.').unwrap_or((digits, "0"));
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+
+    is_number(whole) && is_number(part) && (whole == "0" || !whole.starts_with('0'))
 }
 
 fn is_part(part: &Part) -> bool {
@@ -237,10 +445,12 @@ fn is_word(name: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
+/// Whether something else in a block has this name already.
 fn is_taken(name: &str) -> bool {
-    KINDS.contains(&name) || PERMISSIONS.iter().any(|(permission, _)| *permission == name)
+    FIELDS.iter().any(|(kind, fields)| *kind == name || fields.contains(&name))
+        || PERMISSIONS.iter().any(|(permission, _)| *permission == name)
 }
 
 fn is_line(text: &str) -> bool {
-    !text.trim().is_empty() && !text.contains(char::is_control)
+    !text.trim().is_empty() && !text.contains(is_hidden)
 }

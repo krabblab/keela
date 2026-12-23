@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use keela_target::{
     Answer, Answered, Asked, Block, Description, Envelope, Existing, Export, MAX_MESSAGE_BYTES,
-    Message, Output, PROTOCOL, Question, Scope,
+    Output, PROTOCOL, Question, Scope, Versions,
 };
 
 use crate::process::{Event, Running, Stream};
@@ -21,6 +21,9 @@ const PATIENCE: Duration = Duration::from_secs(30);
 
 /// How much of what it says beside its answer is kept for an error.
 const MAX_SAID_BYTES: usize = 2_000;
+
+/// How many characters of a text an error shows.
+const MAX_SHOWN: usize = 500;
 
 /// What a program needs to start on some system. Everything else in the environment stays here, because
 /// it often holds keys.
@@ -59,8 +62,12 @@ pub enum PluginError {
     Ended(String),
     #[error("its answer cannot be read: {0}")]
     Unreadable(String),
-    #[error("it speaks version {0} of the protocol, and this Keela speaks {PROTOCOL}. {1}")]
-    Version(String, &'static str),
+    #[error("it speaks {}, and this Keela speaks version {PROTOCOL} of the protocol. {}", versions(.0), help(.0))]
+    Version(Vec<u32>),
+    #[error(
+        "it answers in version {0} of the protocol, although it was asked in version {PROTOCOL}"
+    )]
+    Foreign(u32),
     #[error("it answers another question")]
     Other,
     #[error("it says: {0}")]
@@ -101,9 +108,19 @@ impl Plugin {
     /// # Errors
     ///
     /// Fails when it gives no answer, or one that breaks the protocol.
-    pub fn export(&self, scope: Scope, files: Vec<Existing>) -> Result<Export, PluginError> {
+    pub fn export(
+        &self,
+        description: &Description,
+        scope: Scope,
+        files: Vec<Existing>,
+    ) -> Result<Export, PluginError> {
         match self.ask(Question::Export { scope, files })? {
-            Answer::Export(export) => Ok(export),
+            Answer::Export(export) => {
+                right(description.mistakes_in_export(&export))?;
+
+                Ok(export)
+            }
+
             _ => Err(PluginError::Other),
         }
     }
@@ -131,7 +148,7 @@ impl Plugin {
     }
 
     fn ask(&self, ask: Question) -> Result<Answer, PluginError> {
-        let question = serde_json::to_vec(&Message::new(Asked { ask }))
+        let question = serde_json::to_vec(&Asked::new(ask))
             .map_err(|error| PluginError::Unreadable(error.to_string()))?;
 
         self.answer_to(question)
@@ -145,17 +162,17 @@ impl Plugin {
 
         let Envelope { protocol } = serde_json::from_slice(&answer).map_err(unreadable)?;
 
-        if protocol != PROTOCOL {
-            return Err(version(&[protocol]));
+        // This answer is the same in every version.
+        if let Ok(Versions { answer }) = serde_json::from_slice(&answer) {
+            return Err(PluginError::Version(answer.speaks));
         }
 
-        match serde_json::from_slice::<Message<Answered>>(&answer)
-            .map_err(unreadable)?
-            .content
-            .answer
-        {
-            Answer::Failed(why) => Err(PluginError::Failed(printable(&why))),
-            Answer::Speaks(versions) => Err(version(&versions)),
+        if protocol != PROTOCOL {
+            return Err(PluginError::Foreign(protocol));
+        }
+
+        match serde_json::from_slice::<Answered>(&answer).map_err(unreadable)?.answer {
+            Answer::Failed(why) => Err(PluginError::Failed(short(&why))),
             answer => Ok(answer),
         }
     }
@@ -181,6 +198,9 @@ impl Plugin {
                 command.current_dir(env::temp_dir());
             }
         }
+
+        // Whoever ends Keela ends it too.
+        crate::group::watch();
 
         let until = Instant::now() + self.patience;
         let mut running = Running::start_with(&mut command, question)?;
@@ -209,33 +229,66 @@ impl Plugin {
             }
         }
 
-        if !answer.is_empty() && status.is_some_and(|status| status.success()) {
-            return Ok(answer);
+        let Some(status) = status.filter(|status| !status.success()) else {
+            return if answer.is_empty() {
+                Err(PluginError::Ended(String::new()))
+            } else {
+                Ok(answer)
+            };
+        };
+
+        // It can say why it failed, and then end like a program that did.
+        if let Ok(Answered { answer: Answer::Failed(why), .. }) = serde_json::from_slice(&answer) {
+            return Err(PluginError::Failed(short(&why)));
         }
 
         let said = String::from_utf8_lossy(&said);
-        let said = printable(said.trim());
+        let said = short(said.trim());
+        let gap = if said.is_empty() { "" } else { ": " };
 
-        Err(PluginError::Ended(if said.is_empty() { String::new() } else { format!(": {said}") }))
+        Err(PluginError::Ended(format!(", with {status}{gap}{said}")))
     }
 }
 
+/// A text of a plugin as it can be shown, without what would fill a screen.
+fn short(text: &str) -> String {
+    let mut shown: String = printable(&text.chars().take(MAX_SHOWN).collect::<String>());
+
+    if text.chars().nth(MAX_SHOWN).is_some() {
+        shown.push_str("...");
+    }
+
+    shown
+}
+
 fn unreadable(error: serde_json::Error) -> PluginError {
-    PluginError::Unreadable(printable(&error.to_string()))
+    PluginError::Unreadable(short(&error.to_string()))
 }
 
 fn right(mistakes: Vec<String>) -> Result<(), PluginError> {
-    if mistakes.is_empty() { Ok(()) } else { Err(PluginError::Wrong(mistakes)) }
+    if mistakes.is_empty() {
+        return Ok(());
+    }
+
+    Err(PluginError::Wrong(mistakes.iter().map(|mistake| short(mistake)).collect()))
 }
 
-fn version(versions: &[u32]) -> PluginError {
-    let help = if versions.iter().any(|version| *version > PROTOCOL) {
+fn versions(versions: &[u32]) -> String {
+    const SHOWN: usize = 5;
+
+    let shown: Vec<_> = versions.iter().take(SHOWN).map(u32::to_string).collect();
+
+    match shown.len() {
+        0 => "no version".to_owned(),
+        1 => format!("version {}", shown[0]),
+        _ => format!("versions {}", shown.join(", ")),
+    }
+}
+
+fn help(versions: &[u32]) -> &'static str {
+    if versions.iter().any(|version| *version > PROTOCOL) {
         "Update Keela"
     } else {
         "Update the plugin"
-    };
-
-    let versions: Vec<_> = versions.iter().map(u32::to_string).collect();
-
-    PluginError::Version(versions.join(" and "), help)
+    }
 }

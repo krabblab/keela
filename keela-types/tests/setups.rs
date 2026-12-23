@@ -50,3 +50,23 @@ fn the_chapter_shows_every_field_and_word() {
         assert!(CHAPTER.contains(&whole), "the chapter needs this:\n\n{whole}");
     }
 }
+
+/// A plugin that names one of these fields has to be accepted, and only then.
+#[test]
+fn targets_know_the_same_fields() {
+    let names = |fields: &'static [BlockField]| -> Vec<_> {
+        fields.iter().map(|field| field.name).collect()
+    };
+
+    let here: Vec<_> =
+        Kind::ALL.iter().map(|kind| (kind.word(), names(fields_of(*kind)))).collect();
+
+    let there: Vec<_> = keela_target::FIELDS.map(|(kind, fields)| (kind, fields.to_vec())).into();
+
+    for kind in &here {
+        assert!(there.contains(kind), "{kind:?}");
+    }
+
+    assert_eq!(here.len(), there.len());
+    assert_eq!(names(permission_fields()), keela_target::PERMISSION_FIELDS);
+}
