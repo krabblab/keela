@@ -208,9 +208,9 @@ Nothing to change. 2 things were changed outside Keela, and stay as they are.
   hooks, servers, and permissions that are new since then are there. The next change for that target shows each of them as one that
   `can be there already`, and needs your yes or `--allow` again. What goes away or changes says that an edit `can still do what it did`.
 - **A saved plan keeps your choice.** When the file is different by then, the plan is not right any more.
-- **A value is only shown where the setup has one that is no secret.** Everything else is `[not shown]`, also where Keela wrote a secret
-  before, what follows a name such as `password` or `--token`, and a line that looks like it has a secret. No search finds everything,
-  so look before you share a plan.
+- **A value is only shown where the setup has one that is no secret.** Everything else is `[not shown]`, also what follows a name such
+  as `password` or `--token`, and a line that looks like it has a secret. When a secret of an entry is not where Keela wrote it, or has
+  another value there, no value of that entry shows. No search finds everything, so look before you share a plan.
 - **A difference is short.** It has at most 40 lines of 200 letters, and says how much is left out. What would steer a terminal or cannot
   be seen shows as its number, such as `\u{1b}`, and a row of more than 8 blanks says how many they are.
 - **An item of a list has no name.** When one is not there as Keela wrote it, and the list has another that Keela does not know,

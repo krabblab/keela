@@ -761,10 +761,9 @@ impl<'w> Planner<'w> {
             .map_err(|why| format!("`{}`: {why}", key.join(".")))?;
 
         let step = self.choose(step, target, &part, old, &print, |planner| {
-            // What is there can still have a secret where the setup has none any more.
-            let old = old.into_iter().flat_map(|old| old.secrets.iter().cloned());
-            let places = &places.iter().cloned().chain(old).collect();
-            let wanted = drift::Wanted { format: *format, value, places };
+            // Nobody can say where a secret is that the setup has no more.
+            let is_known = is_known && old.is_some_and(|old| old.secrets.is_subset(&places));
+            let wanted = drift::Wanted { format: *format, value, places: &places, is_known };
 
             planner.diff_of_entry(&before, *format, key, Some(wanted))
         });

@@ -94,12 +94,19 @@ impl Diff {
         match wanted {
             None => comparison.all(false, &name, found, false),
 
-            Some(Wanted { format, value, places }) => {
+            Some(Wanted { format, value, places, is_known }) => {
                 let real = &whole(format, value, value_of);
                 let shown = &whole(format, value, &named);
-                let places: Vec<_> = places.iter().map(Vec::as_slice).collect();
 
-                comparison.compare(&name, found, Pair { real, shown }, &places);
+                let is_there = |place: &Vec<String>| match (found.at(place), real.at(place)) {
+                    (Ok(Some(found)), Ok(Some(real))) => found.is_same(real),
+                    _ => false,
+                };
+
+                // A secret that is not where it was can be anywhere, also under another name.
+                let is_open = is_known && places.iter().all(is_there);
+
+                comparison.compare(&name, found, Pair { real, shown }, is_open);
             }
         }
 
@@ -127,8 +134,10 @@ impl Diff {
 pub(crate) struct Wanted<'v> {
     pub format: Format,
     pub value: &'v Value,
-    /// The places in the entry that have a secret of the setup, or had one when Keela wrote it.
+    /// The places in it that have a secret.
     pub places: &'v BTreeSet<Vec<String>>,
+    /// Whether each of these secrets has a value, and Keela never wrote one to another place.
+    pub is_known: bool,
 }
 
 /// The name of a value, which is only put together for a line that somebody sees.
@@ -178,13 +187,11 @@ struct Comparison<'s> {
 
 impl Comparison<'_> {
     /// Goes through both as long as they are built the same. A value of the file can be shown when the setup
-    /// has one in the same place. `places` lead from here to what is never shown.
-    fn compare(&mut self, name: &Name<'_>, found: &Tree, wanted: Pair<'_>, places: &[&[String]]) {
+    /// has one in the same place, and `is_open` says that no secret can be there.
+    fn compare(&mut self, name: &Name<'_>, found: &Tree, wanted: Pair<'_>, is_open: bool) {
         if found.is_same(wanted.real) {
             return;
         }
-
-        let is_secret = places.iter().any(|place| place.is_empty());
 
         match (found, wanted.real, wanted.shown) {
             (Tree::Map(found), Tree::Map(real), Tree::Map(shown)) => {
@@ -203,12 +210,7 @@ impl Comparison<'_> {
                         continue;
                     };
 
-                    let inside = places.iter().filter_map(|place| match place.split_first() {
-                        Some((first, rest)) => (first == key).then_some(rest),
-                        None => Some(*place),
-                    });
-
-                    self.compare(&name, value, *wanted, &inside.collect::<Vec<_>>());
+                    self.compare(&name, value, *wanted, is_open);
                 }
 
                 let there: HashSet<_> = found.iter().map(|(key, _)| key).collect();
@@ -222,15 +224,14 @@ impl Comparison<'_> {
                 if found.len() == real.len() =>
             {
                 let words: Vec<_> = found.iter().filter_map(Tree::as_text).collect();
-                let is_secret = is_secret || is_suspect(&words.join(" "));
+                let is_open = is_open && !is_suspect(&words.join(" "));
                 let wanted = real.iter().zip(shown);
                 let mut before = None;
 
                 for (index, (found, (real, shown))) in found.iter().zip(wanted).enumerate() {
-                    let is_secret = is_secret || before.is_some_and(names_secret);
-                    let places: &[&[String]] = if is_secret { &[&[]] } else { &[] };
+                    let is_open = is_open && !before.is_some_and(names_secret);
 
-                    self.compare(&name.index(index), found, Pair { real, shown }, places);
+                    self.compare(&name.index(index), found, Pair { real, shown }, is_open);
 
                     before = found.as_text();
                 }
@@ -239,7 +240,7 @@ impl Comparison<'_> {
             _ => {
                 let is_single = found.as_text().is_some() && wanted.shown.as_text().is_some();
 
-                self.all(false, name, found, is_single && !is_secret);
+                self.all(false, name, found, is_single && is_open);
                 self.all(true, name, wanted.shown, true);
             }
         }
@@ -285,7 +286,7 @@ fn line_of(is_new: bool, name: &str, tree: &Tree, is_shown: bool, secrets: &[&st
     let line = format!("{name} = {value}");
 
     // The setup has a text that everybody can read, and the file can have a real one in its place.
-    let is_asked = !is_new && asked_value(beginning(&line)).is_some();
+    let is_asked = !is_new && asked_value(&beginning(&line)).is_some();
 
     if is_shown && !is_asked && !is_covered(&line, secrets) {
         line
@@ -307,12 +308,21 @@ fn named(name: &str) -> String {
 }
 
 fn is_covered(text: &str, secrets: &[&str]) -> bool {
-    is_suspect(beginning(text)) || secrets.iter().any(|secret| text.contains(secret))
+    is_suspect(&beginning(text)) || secrets.iter().any(|secret| text.contains(secret))
 }
 
-/// As much of a text as can say something about the letters that are shown.
-fn beginning(text: &str) -> &str {
-    text.char_indices().nth(MOST_READ).map_or(text, |(end, _)| &text[..end])
+/// As much of a text as can say something about the letters that are shown. A long row of blanks is short
+/// there, so it is here, too.
+fn beginning(text: &str) -> String {
+    let mut blanks = 0;
+
+    let is_shown = |letter: &char| {
+        blanks = if is_blank(*letter) { blanks + 1 } else { 0 };
+
+        blanks <= MOST_BLANKS
+    };
+
+    text.chars().filter(is_shown).take(MOST_READ).collect()
 }
 
 /// The lines of a text, and which of them nobody should see.
@@ -463,10 +473,13 @@ fn visible(text: &str) -> String {
     }
 }
 
+/// One of them is a letter of Braille without a dot.
+fn is_blank(letter: char) -> bool {
+    letter.is_whitespace() || letter == '\u{2800}'
+}
+
 /// Says how many blanks are in a row when there are more than some.
 pub fn count_blanks(text: &str, most: usize) -> String {
-    // One of them is a letter of Braille without a dot.
-    let is_blank = |letter: char| letter.is_whitespace() || letter == '\u{2800}';
     let mut short = String::new();
     let mut rest = text;
 
@@ -531,7 +544,7 @@ mod tests {
         let value = &Value::Map(Vec::new());
         let places = &BTreeSet::new();
 
-        for wanted in [None, Some(Wanted { format: Format::Json, value, places })] {
+        for wanted in [None, Some(Wanted { format: Format::Json, value, places, is_known: true })] {
             let diff = Diff::of_entry(&[], &found, wanted, &|_| String::new(), &[]);
 
             assert_eq!((diff.lines.len(), diff.more), (MOST_LINES, 200_000 - MOST_LINES));
@@ -564,6 +577,25 @@ mod tests {
         let text = format!("a{}b", " ".repeat(5_000));
 
         assert_eq!(lines(&Diff::of_text(&text, None, &[])), ["- a [5000 blanks] b"]);
+    }
+
+    #[test]
+    fn blanks_do_not_push_a_secret_out_of_sight() {
+        let far = " ".repeat(MOST_READ + 1);
+        // Made up, and in pieces so that nobody takes it for a real one.
+        let key = concat!("gh", "p_abcdefghij0123456789");
+
+        for text in [format!("a{far}{key}"), format!("a password:{far}hunter22x")] {
+            assert_eq!(lines(&Diff::of_text(&text, None, &[])), [format!("- {COVERED}")]);
+
+            let found = Tree::Text(text);
+            let value = &Value::Text("x".to_owned());
+            let places = &BTreeSet::new();
+            let wanted = Wanted { format: Format::Json, value, places, is_known: true };
+            let diff = Diff::of_entry(&[], &found, Some(wanted), &|_| String::new(), &[]);
+
+            assert_eq!(lines(&diff)[0], format!("-  = {COVERED}"));
+        }
     }
 
     #[test]

@@ -594,7 +594,7 @@ fn a_place_that_got_a_secret_is_never_shown() {
             assert!(!lines.contains("0ld"), "{lines}");
             assert!(lines.contains("- mcp.env.PIN = [not shown]"), "{lines}");
             assert!(lines.contains("- mcp.args[0] = [not shown]"), "{lines}");
-            assert!(lines.contains("- mcp.env.LEVEL = \"high\""), "{lines}");
+            assert!(lines.contains("- mcp.env.LEVEL = [not shown]"), "{lines}");
 
             // It stays covered as long as the edit stays.
             folder.apply(plan);
@@ -606,6 +606,65 @@ fn a_place_that_got_a_secret_is_never_shown() {
 
         assert_eq!(places, ["args", "env.PIN"]);
     }
+}
+
+#[test]
+fn a_secret_that_moved_is_not_shown_wherever_it_is() {
+    let path = "a.json";
+
+    let entry = |value: Value| {
+        let entry = json!({ "entry": {
+            "path": path, "format": "json", "key": ["mcp"], "value": value
+        } });
+
+        [wanted(json!([entry]))]
+    };
+
+    let text = |text: &str| json!({ "text": text });
+    let secret = || json!({ "secret": [{ "secret": "PIN" }] });
+    let env = |env: Value| entry(json!({ "map": [["env", env], ["LEVEL", text("low")]] }));
+    let one = |key: &str, value: Value| env(json!({ "map": [[key, value]] }));
+
+    let two = |pin: Value| env(json!({ "map": [["PIN", pin], ["CODE", text("none")]] }));
+
+    // What the setup has by now, and what somebody made of the entry.
+    let cases = [
+        (env(text("none")), json!({ "env": "PIN=0ld", "LEVEL": "low" })),
+        (env(json!({ "list": [text("none")] })), json!({ "env": ["0ld"], "LEVEL": "low" })),
+        (one("CODE", text("none")), json!({ "env": { "CODE": "0ld" }, "LEVEL": "low" })),
+        (one("PIN", text("none")), json!({ "env": { "PIN": "none" }, "LEVEL": "0ld" })),
+        (one("PIN", text("none")), json!({ "env": {}, "LEVEL": "0ld" })),
+        (one("PIN", secret()), json!({ "env": { "PIN": "low" }, "LEVEL": "0ld" })),
+        (two(secret()), json!({ "env": { "PIN": "x", "CODE": "0ld" }, "LEVEL": "low" })),
+        (entry(text("none")), json!("PIN=0ld")),
+        (entry(json!({ "list": [text("none")] })), json!(["0ld"])),
+    ];
+
+    for (index, (next, found)) in cases.into_iter().enumerate() {
+        let folder = Folder::new("drift-moved");
+
+        folder.apply(folder.plan(&one("PIN", secret())));
+        folder.write(path, &json!({ "mcp": found }).to_string());
+
+        let plan = folder.plan(&next);
+        let lines = &drifts(&plan)[0].2;
+
+        assert!(lines.contains("[not shown]") && !lines.contains("0ld"), "{index}: {lines}");
+    }
+
+    // With each secret where it belongs, everything else can be read.
+    let folder = Folder::new("drift-moved");
+
+    folder.apply(folder.plan(&two(secret())));
+
+    let edited = folder.read(path).unwrap().replace("none", "mine").replace("low", "high");
+
+    folder.write(path, &edited);
+
+    let lines = &drifts(&folder.plan(&two(secret())))[0].2;
+
+    assert!(lines.contains("- mcp.env.CODE = \"mine\""), "{lines}");
+    assert!(lines.contains("- mcp.LEVEL = \"high\""), "{lines}");
 }
 
 #[test]

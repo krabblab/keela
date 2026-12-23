@@ -20,7 +20,8 @@ Nobody should find out after an apply what a setup did. `keela plan` shows every
   can still do what it did.
 - **Nothing new goes into an edit that the setup no longer has.** That would change it without its name, so it is a conflict.
 - **A difference compares the file with the setup,** because the record has no contents. It shows a value of an entry only in a place
-  where the setup has one that is no secret, and where Keela [never wrote one](ownership.md). It covers lines of a text that look like
+  where the setup has one that is no secret. When a secret is not [where Keela wrote it](ownership.md), it can have moved anywhere, so
+  no value of that entry shows. It covers lines of a text that look like
   one, and takes every value behind a name such as `password` for one. Nobody loses something when it covers too much.
 - **What is old goes first.** In each file, Keela removes its old parts, then what it made around them, and only then adds what is
   new. So nothing that Keela wrote is in its own way, whatever kind of part it becomes.
