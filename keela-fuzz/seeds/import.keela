@@ -1,0 +1,15 @@
+import ada {
+  git = "https://example.com/ada"
+  revision = "0123456789012345678901234567890123456789"
+}
+
+use ada.team.reviewer
+
+pub const team = [reviewer]
+
+// ada:team.keela
+import bob { git = "ssh://git@example.com/bob", revision = "main" }
+
+use bob.helper
+
+pub agent reviewer { agents = [helper] }

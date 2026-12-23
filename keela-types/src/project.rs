@@ -395,9 +395,16 @@ impl Project {
         self.modules.get(file).map(|module| &module.source)
     }
 
-    /// The repositories that the main file brings in.
-    pub fn repositories(&self) -> &[Repository] {
-        &self.repositories
+    /// The repositories that the project has a file from.
+    pub fn repositories(&self) -> impl Iterator<Item = &Repository> {
+        let is_used =
+            |number: usize| self.modules.iter().any(|module| module.origin == Some(number));
+
+        self.repositories
+            .iter()
+            .enumerate()
+            .filter(move |(number, _)| is_used(*number))
+            .map(|(_, repository)| repository)
     }
 
     /// Whether a file comes from a repository, so that it is in no folder of the project.
@@ -636,10 +643,9 @@ impl<F: Files> Loader<'_, F> {
 
                 Err(Unfetched { why, help }) => {
                     let message = format!("`{}` {why}", repository.name);
+                    let diagnostic = Diagnostic::new(Code::Unfetched, repository.span, message);
 
-                    wrong.push(
-                        Diagnostic::new(Code::Unfetched, repository.span, message).with_help(help),
-                    );
+                    wrong.push(diagnostic.with_help(help));
 
                     None
                 }

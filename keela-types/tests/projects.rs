@@ -1,5 +1,6 @@
 //! Projects on this machine: which files are read, and which never are.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -271,5 +272,52 @@ fn a_project_has_so_many_imports_and_no_more() {
     assert_eq!(
         found[MAX_REPOSITORIES],
         "main.keela:51:8: this is more than the 50 imports of a project. Remove those that nothing uses"
+    );
+}
+
+#[test]
+fn every_own_file_sees_an_import_and_an_imported_one_sees_only_its_own() {
+    let revision = "a".repeat(40);
+    let git = "https://example.com/ada";
+    let import = |name| format!("import {name} {{ git = \"{git}\", revision = \"{revision}\" }}\n");
+
+    let load = |files: &[(&str, &str)]| {
+        let own =
+            [("main", import("ada") + &import("bob") + "use team\n"), ("team", String::new())];
+        let own = own.into_iter().map(|(name, text)| (name.to_owned(), text));
+        let more = files.iter().map(|(name, text)| ((*name).to_owned(), (*text).to_owned()));
+
+        let project = Project::load(&own.chain(more).collect::<HashMap<_, _>>(), "main").unwrap();
+        let used = project.repositories().map(|repository| repository.name.clone()).collect();
+        let errors = check(&project).iter().map(|problem| project.describe(problem)).collect();
+
+        (used, errors)
+    };
+
+    let (used, errors): (Vec<_>, Vec<String>) = load(&[
+        ("team", "use ada.style.rules\n\nconst mine = rules\n"),
+        ("ada:style", "pub const rules = \"Be brief.\"\n"),
+        ("bob:style", ""),
+    ]);
+
+    assert_eq!((used, errors), (vec!["ada".to_owned()], Vec::new()), "nothing of `bob` is used");
+
+    let (_, errors): (Vec<String>, Vec<_>) = load(&[
+        ("team", "use ada.style\n"),
+        ("private", "pub const key = \"\"\n"),
+        ("ada:style", "use private.key\nuse bob.style\nuse main\n"),
+        ("bob:style", ""),
+    ]);
+
+    assert_eq!(
+        errors,
+        [
+            "ada:style.keela:1:5: there is no file `ada:private/key.keela` or `ada:private.keela`. Paths \
+             in `ada` start at the top of its repository",
+            "ada:style.keela:2:5: there is no file `ada:bob/style.keela` or `ada:bob.keela`. Paths in \
+             `ada` start at the top of its repository",
+            "ada:style.keela:3:5: there is no file `ada:main.keela`. Paths in `ada` start at the top of \
+             its repository",
+        ]
     );
 }

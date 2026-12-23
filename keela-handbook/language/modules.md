@@ -136,7 +136,7 @@ pub const team = [reviewer]
 
 - **`git` is the address,** with `https://` or `ssh://`. It has no password and no token, because everybody who gets the
   source could read them. Both fields are strings without values in them.
-- **`revision` is the whole ID of a commit.** A branch or a tag can mean another commit tomorrow. `keela import update`
+- **`revision` is the whole ID of a commit.** A branch or a tag can mean another commit tomorrow. `keela import`
   finds the ID and writes it here.
 - **Nothing is fetched on the way.** Only [`keela import`](../commands.md#an-import) reaches the network. Every other command works
   with what it brought, after comparing it with the checksum in `keela.lock`.
@@ -170,7 +170,7 @@ import kim {
 
 ```text
 2:9: an address with a password or a token would give it to everybody who reads this. Take out what stands before the `@`, and make it invalid if you shared it. For a private repository, use its address with `ssh://`
-8:14: a revision is the whole ID of a commit, with 40 digits from 0 to 9 and a to f. A branch, a tag, or a short ID can change its meaning. `keela import update bob --revision NAME` finds it
+8:14: a revision is the whole ID of a commit, with 40 digits from 0 to 9 and a to f. A branch, a tag, or a short ID can change its meaning. Remove this import, and let `keela import add https://github.com/bob/setup --name bob --revision NAME` find it
 12:9: an address begins with `https://` or `ssh://`. Write it as in `"https://github.com/ada/setup"`
 18:3: an import has no field `branch`. It has `git` and `revision`
 ```

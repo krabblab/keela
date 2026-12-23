@@ -18,7 +18,7 @@ pub fn draw(source: &Source, span: Span, mark: Style, dim: Style) -> String {
 
     let Some(line) = source.line(place.line) else { return String::new() };
 
-    if can_hold_secret(source, place.line) {
+    if can_hold_secret(source, place.line) || can_hold_login(line) {
         return String::new();
     }
 
@@ -91,6 +91,14 @@ fn can_hold_secret(source: &Source, line: usize) -> bool {
 
         !is_quoted_name(inside[..ends].trim())
             && (source.line_of(start)..=source.line_of(end)).contains(&line)
+    })
+}
+
+/// Whether an address in this line can have a password or a token. Only the name of a user alone before a
+/// host for SSH, as in `ssh://git@github.com`, says nothing.
+fn can_hold_login(line: &str) -> bool {
+    line.split('"').filter_map(|text| text.rsplit_once('@')).any(|(before, _)| {
+        before.trim_start().strip_prefix("ssh://").unwrap_or(before).contains(':')
     })
 }
 

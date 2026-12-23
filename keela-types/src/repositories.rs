@@ -140,11 +140,14 @@ fn repository(block: &Block) -> Result<Repository, Diagnostic> {
         return Err(mistake(git_span, message).with_help(help));
     }
 
-    let to_find = format!("`keela import update {} --revision NAME` finds it", name.text);
+    // Nothing else can put a commit where there is none yet.
+    let to_find = format!(
+        "Remove this import, and let `keela import add {git} --name {} --revision NAME` find it",
+        name.text
+    );
 
-    let (revision, revision_span) = revision.ok_or_else(|| {
-        missing("revision", &format!("Add the ID of the commit to use. {to_find}"))
-    })?;
+    let (revision, revision_span) = revision
+        .ok_or_else(|| missing("revision", &format!("It names the commit to use. {to_find}")))?;
 
     if !is_revision(&revision) {
         return Err(mistake(

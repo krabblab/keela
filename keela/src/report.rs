@@ -12,6 +12,7 @@ use serde::Serialize;
 
 use crate::explain::Explained;
 use crate::export;
+use crate::import;
 use crate::plan::{self, Worked};
 use crate::snippet;
 
@@ -56,6 +57,8 @@ pub struct Report {
     pub targets: Option<Vec<Installed>>,
     /// The plugin that one of them took the place of.
     pub replaced: Option<Installed>,
+    /// The repositories that a project brings in.
+    pub imported: Option<Vec<Imported>>,
     /// The files that were changed, or would be.
     pub changed: Vec<PathBuf>,
     pub unformatted: bool,
@@ -100,6 +103,26 @@ pub struct GeneratedFile {
 pub struct NeededSecret {
     pub name: String,
     pub path: String,
+}
+
+/// A repository at one commit, once its files are here.
+#[derive(Serialize)]
+pub struct Imported {
+    pub name: String,
+    pub git: String,
+    pub revision: String,
+    pub sha256: String,
+    /// The branch or the tag that stood for the commit, when somebody asked for one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+    /// The commit that the source had until now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    /// Whether it came from the network just now.
+    pub fetched: bool,
+    pub files: Vec<String>,
+    /// What looks like source, and cannot be used.
+    pub left: Vec<Left>,
 }
 
 /// A setup as source.
@@ -170,6 +193,8 @@ struct Json<'a> {
     targets: Option<Vec<JsonTarget<'a>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     replaced: Option<JsonTarget<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    imported: Option<&'a [Imported]>,
 }
 
 #[derive(Serialize)]
@@ -177,6 +202,8 @@ struct JsonPlan<'a> {
     root: String,
     /// Whether the changes were made.
     done: bool,
+    /// The repositories that a part of the setup comes from.
+    imports: Vec<JsonImport<'a>>,
     changes: Vec<JsonChange<'a>>,
     drift: Vec<JsonDrift<'a>>,
     abilities: Vec<JsonAbility<'a>>,
@@ -186,6 +213,13 @@ struct JsonPlan<'a> {
     missing: Vec<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     file: Option<String>,
+}
+
+#[derive(Serialize)]
+struct JsonImport<'a> {
+    name: &'a str,
+    git: &'a str,
+    revision: &'a str,
 }
 
 #[derive(Serialize)]
@@ -251,12 +285,20 @@ impl<'a> JsonChange<'a> {
 }
 
 impl<'a> From<&'a Worked> for JsonPlan<'a> {
-    fn from(Worked { plan: planned, place, file, is_done, .. }: &'a Worked) -> Self {
+    fn from(worked: &'a Worked) -> Self {
+        let Worked { plan: planned, place, file, is_done, .. } = worked;
+
         let notes = |notes: &[Note]| {
             let note = |Note { path, why }: &Note| Left { what: path.clone(), why: why.clone() };
 
             notes.iter().map(note).collect()
         };
+
+        let imports = worked.imports().iter().map(|import| JsonImport {
+            name: &import.name,
+            git: &import.git,
+            revision: &import.revision,
+        });
 
         let changes = planned.changes.iter().map(|change| {
             let secrets = change.secrets.iter().map(String::as_str).collect();
@@ -290,6 +332,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
         Self {
             root: place.root.display().to_string(),
             done: *is_done,
+            imports: imports.collect(),
             changes: changes.collect(),
             drift: drift.collect(),
             abilities: abilities.collect(),
@@ -411,6 +454,7 @@ impl Report {
             omitted: Vec::new(),
             targets: None,
             replaced: None,
+            imported: None,
             changed: Vec::new(),
             unformatted: false,
             is_cut: false,
@@ -492,6 +536,10 @@ impl Report {
             let _ = writeln!(text, "{BOLD}{name}{BOLD:#}  {title} {version}");
             let _ = writeln!(text, "  {DIM}sha256 {sha256}{DIM:#}");
             let _ = writeln!(text, "  {DIM}from {}{DIM:#}", printable(from));
+        }
+
+        for imported in self.imported.iter().flatten() {
+            let _ = write!(text, "{}", import::shown(imported, BOLD, DIM));
         }
 
         if let Some(Exported { left, review, is_seen, .. }) = &self.exported {
@@ -632,6 +680,7 @@ impl Report {
             omitted: omitted.collect(),
             targets: targets.map(|targets| targets.iter().map(JsonTarget::from).collect()),
             replaced: self.replaced.as_ref().map(JsonTarget::from),
+            imported: self.imported.as_deref(),
         };
 
         serde_json::to_string(&json).expect("a report has only text and numbers")

@@ -825,7 +825,7 @@ use ada.main
 1:5: `pub` cannot stand before `import`. Offer something from it, as in `pub const team = [reviewer]`
 2:1: this import has no name. Write it as in `import team { ... }`, and use it as in `use team.main`
 3:1: this import has no `git`. Add the address of its repository, as in `git = "https://..."`
-4:1: this import has no `revision`. Add the ID of the commit to use. `keela import update ada --revision NAME` finds it
+4:1: this import has no `revision`. It names the commit to use. Remove this import, and let `keela import add https://example.com/ada --name ada --revision NAME` find it
 5:47: `git` is there already. Remove one of them
 6:20: `git` takes a string that is written out. Write it between quotes, without values in it
 7:14: an import has no field `codex`. It has `git` and `revision`

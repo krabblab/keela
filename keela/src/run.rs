@@ -5,7 +5,7 @@ use keela_host::{Cache, Options, ProgramError, Usage, Why};
 use keela_types::Project;
 
 use crate::report::Report;
-use crate::{agree, check};
+use crate::{agree, check, import};
 
 /// Compiles a program, and runs it unless it has a mistake.
 pub fn run(file: &Path, memory: usize, is_allowed: bool) -> Report {
@@ -19,7 +19,9 @@ pub fn run(file: &Path, memory: usize, is_allowed: bool) -> Report {
         return report;
     };
 
-    if !is_allowed && let Err(why) = agree::ask(file, compiled.permissions()) {
+    let origins: Vec<_> = project.repositories().map(import::origin).collect();
+
+    if !is_allowed && let Err(why) = agree::ask(file, compiled.permissions(), &origins) {
         report.stop(why);
 
         return report;

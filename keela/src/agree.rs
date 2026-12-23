@@ -12,8 +12,9 @@ use crate::export;
 pub const COMMANDS: &str =
     "A command can do everything that you can, also what is not in this list.";
 
-/// Makes sure that the user agreed to what a program asks for, or says why it cannot run.
-pub fn ask(file: &Path, permissions: &Permissions) -> Result<(), String> {
+/// Makes sure that the user agreed to what a program asks for, or says why it cannot run. The code of others
+/// that is a part of it may do the same, so another version of that needs another answer.
+pub fn ask(file: &Path, permissions: &Permissions, origins: &[String]) -> Result<(), String> {
     if permissions.is_empty() {
         return Ok(());
     }
@@ -27,7 +28,7 @@ pub fn ask(file: &Path, permissions: &Permissions) -> Result<(), String> {
     let folder = working_folder().map_err(lost)?;
     let asked = permissions.asked(&folder);
     let lines: Vec<_> = asked.iter().map(|asked| printable(&line(asked, &folder))).collect();
-    let what = agreement(&file.canonicalize().map_err(lost)?, &folder, &asked);
+    let what = agreement(&file.canonicalize().map_err(lost)?, &folder, &asked, origins);
 
     let cache = Cache::open();
 
@@ -45,7 +46,7 @@ pub fn ask(file: &Path, permissions: &Permissions) -> Result<(), String> {
     // The list ends where a command begins, and nobody should learn that later.
     let warning = (!permissions.run.is_empty()).then_some(COMMANDS);
 
-    if !is_yes(&name, &lines, warning)
+    if !is_yes(&name, &lines, warning, origins)
         .map_err(|error| format!("cannot ask about {name}: {error}"))?
     {
         return Err(format!("{name} did not run, because you did not agree"));
@@ -84,7 +85,7 @@ pub fn list(permissions: &Permissions) -> Vec<String> {
 
 /// Everything an answer is about: the program, the folder its paths begin in, what they allow, and
 /// where they lead. It holds the bytes of each path, because two can look the same.
-fn agreement(file: &Path, folder: &Path, asked: &[Asked]) -> Vec<u8> {
+fn agreement(file: &Path, folder: &Path, asked: &[Asked], origins: &[String]) -> Vec<u8> {
     let bytes = |path: &Path| path.as_os_str().as_encoded_bytes().to_vec();
 
     let mut parts = vec![bytes(file), bytes(folder)];
@@ -95,11 +96,18 @@ fn agreement(file: &Path, folder: &Path, asked: &[Asked]) -> Vec<u8> {
         parts.push(real.as_ref().map(|real| bytes(real)).unwrap_or_default());
     }
 
+    parts.extend(origins.iter().map(|origin| origin.as_bytes().to_vec()));
+
     // The length before each part keeps two different rows of parts from looking the same.
     parts.iter().flat_map(|part| [&part.len().to_le_bytes()[..], part].concat()).collect()
 }
 
-fn is_yes(name: &str, lines: &[String], warning: Option<&str>) -> io::Result<bool> {
+fn is_yes(
+    name: &str,
+    lines: &[String],
+    warning: Option<&str>,
+    origins: &[String],
+) -> io::Result<bool> {
     let mut out = anstream::stderr();
 
     writeln!(out, "{name} wants to")?;
@@ -110,6 +118,10 @@ fn is_yes(name: &str, lines: &[String], warning: Option<&str>) -> io::Result<boo
 
     if let Some(warning) = warning {
         writeln!(out, "{warning}")?;
+    }
+
+    for origin in origins {
+        writeln!(out, "The same goes for the code of {origin}.")?;
     }
 
     is_agreed(&mut out, "Allow this?")
