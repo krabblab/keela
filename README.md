@@ -62,6 +62,7 @@ Every file ends in `.keela`, and the command decides what happens to it:
 | `keela check` | Finds mistakes, without running anything. Works today. |
 | `keela fmt` | Lays out files in one style. Works today. |
 | `keela export` | Turns an existing agent setup into code, with secrets replaced by references. Works today. |
+| `keela import` | Brings in a setup from a Git repository, at one commit with a checksum. Works today. |
 | `keela build` | Generates the agent's own files, to inspect or copy by hand, or an executable from a script. Works today. |
 | `keela plan` | Shows what applying a setup would change. Works today. |
 | `keela apply` | Makes those changes and records what Keela owns. Works today. |

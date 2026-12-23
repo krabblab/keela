@@ -28,6 +28,9 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela remove [FILE]` | Takes the setup away again, after you agree, and leaves everything else. The file can be gone already. It takes `--home`, `--target`, and `--yes` |
 | `keela explain [NAME]` | Shows what can stand in an agent and everything around it, such as `agent` or `agent.tools`, with what each field takes. Editors get the same with `--json` |
 | `keela check --target NAME` | Compares the whole setup with one target, also what is for others. Every target that the source names still needs its plugin. Nothing is applied |
+| `keela import add ADDRESS [FILE]` | [Brings in a Git repository](#an-import) at one commit, writes it into the source, and keeps its checksum in `keela.lock`. `--revision NAME` takes a tag, a branch, or a commit, and `--name NAME` chooses what `use` calls it |
+| `keela import update NAME [FILE]` | Takes another commit of it, and writes the new ID into the source. It takes `--revision`, too |
+| `keela import fetch [FILE]` | Gets what a project imports and is not on this computer yet, and compares it with `keela.lock` |
 | `keela target add PROGRAM` | Installs a [target plugin](plugins.md#install-a-plugin), once you agree to trust it. `--sha256 HEX` takes only the file with this checksum, and `--allow` agrees without a question, also to replace another version |
 | `keela target list` | Shows the installed plugins with their checksums |
 | `keela target remove NAME` | Removes a plugin, also a damaged one. What it wrote for a setup stays |
@@ -52,6 +55,9 @@ A yes is kept for this file, in this folder, with this list, and for the places 
 of them changes, or Keela itself is updated, it asks again. A path that leads somewhere else than it says is
 shown with that place. The same goes for a command that is found somewhere else. When there are commands in the
 list, the question says that they can do everything that you can.
+
+Code from [an import](#an-import) can do the same as the rest of the program. So the question names each repository with its commit, and another
+commit needs another yes.
 
 After a no, the program does not run, the exit code is 3, and the next run asks again. The question goes to
 standard error, also with `--json`. When standard input or standard error is no terminal, nobody can answer, so
@@ -151,6 +157,49 @@ Read it before you share it: only you know what is private in it.
   No search finds everything, so read the file before you share it.
 - **The source is checked before it is written.** It is formatted, passes `keela check`, and says the same as what the plugin found.
 - **No message of Keela quotes your files.** What a plugin says about them is shown, unless it looks like a secret.
+
+## An Import
+
+A project can use files of [another repository](language/modules.md#another-repository). `keela import` is the only command that gets them:
+
+```text
+$ keela import add https://github.com/ada/setup --revision v1.2 --name ada
+Asking https://github.com/ada/setup
+Fetching https://github.com/ada/setup at 3f2a91c04d5be86f7a10c2d3e4f5061728394a5b
+ada  https://github.com/ada/setup
+  revision 3f2a91c04d5be86f7a10c2d3e4f5061728394a5b  (refs/tags/v1.2 now)
+  sha256   6c84e9645f98f77ee913833f2e6856d6a2641ae7aa0ad2ecdb128929d1a387dd
+  has team/reviewer.keela, team/style.keela
+It is in main.keela now. Use something from it as in `use ada.team.reviewer.NAME`. Share keela.lock with your source.
+```
+
+Then take what you want from it, and look at the plan as for a setup of your own:
+
+```keela
+use ada.team.reviewer.reviewer
+
+pub const team = [reviewer]
+```
+
+- **It needs Git,** and nothing else does. Without `--revision`, it takes the branch that the repository shows first.
+- **The source has the whole ID of the commit.** A tag that moves changes nothing for you, until you run `keela import update`.
+- **`keela.lock` has the checksum of what was fetched.** Commit it with your source. When the same commit ever has another checksum,
+  Keela refuses it, and nothing in `keela.lock` changes. An entry that no source names any more does no harm, and you can remove it.
+- **You can check it yourself.** It covers every Keela file that a `use` can name, in the order of the names:
+  `sha256sum team/reviewer.keela team/style.keela | sha256sum`.
+- **Other files are left out,** and those that end in `.keela` are named: links, other repositories inside of it, files in Git LFS, names that no
+  `use` can have, and what is no text.
+- **Every other command works offline.** It compares what is here with `keela.lock` each time. When something is missing, it says which
+  command gets it. After you get a project from somebody else, that is `keela import fetch`.
+- **Nothing from the repository runs,** no hook and no filter. Git gets fixed settings, and yours do not count.
+- **It asks nobody for a password.** For a private repository, use its address with `ssh://` and a key that your agent has. Keela refuses an address
+  with a password or a token in it, and never shows it. A proxy comes from `HTTPS_PROXY`.
+- **It has limits:** 1,000 Keela files with 8 MiB, 100 MB for the whole repository at that commit, and two minutes for each step.
+
+`keela plan` begins with the repositories that a setup uses. Read what [it can do then](#a-plan) as carefully as for a
+file that somebody sent you.
+
+[How Keela imports](decisions/imports.md) has the reasons.
 
 ## A Plan
 
@@ -286,8 +335,9 @@ command that was called in a wrong way prints plain text, to standard error.
 | `keela`, `language`, `protocol`, `state` | Only for `version`: the version of Keela, and the numbers of the language, of the [protocol for plugins](plugins.md), and of the [record of what Keela owns](decisions/ownership.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
-| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, the `changes` with their `action`, `target`, `path`, `section` or `key`, and the `secrets` that each gets, the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
+| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, and the `secrets` that each gets, the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
+| `imported` | Only for `import`: each repository with its `name`, its address as `git`, its `revision`, and its `sha256`, the `reference` that somebody asked for, the commit `before`, whether it was `fetched` just now, its `files`, and what is `left` out |
 | `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
 | `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, and the file it came `from` |
 | `replaced` | Only for `target add`: the same for the other version that it took the place of |
@@ -300,7 +350,7 @@ With `keela run`, this line comes last, after what the program printed.
 `keela run` keeps the compiled code of the last 50 programs in the cache folder of the user, so running one
 again starts at once: `$XDG_CACHE_HOME/keela` or `~/.cache/keela` on Linux, `~/Library/Caches/keela`
 on macOS, and `%LOCALAPPDATA%\keela` on Windows. Only the user can open the folder. It also
-holds what the user allowed programs to do. It can be deleted at any time, and then Keela asks again.
+holds what the user allowed programs to do, and the files of [imports](#an-import). It can be deleted at any time, and then Keela asks again.
 
 ## Style
 
@@ -338,5 +388,5 @@ written in place instead, and so is one whose owner cannot be kept or whose fold
 
 ## Privacy
 
-Keela sends nothing anywhere and has no telemetry. A test runs every command without a network, and
-the code may not open a connection.
+Keela sends nothing anywhere and has no telemetry. A test runs the commands without a network, and
+the code may not open a connection. Only `keela import` starts Git, which asks the address that you gave it.
