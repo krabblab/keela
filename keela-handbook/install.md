@@ -17,7 +17,7 @@ there. Linux needs glibc 2.28 or newer, as in Debian 10 and RHEL 8.
 irm https://github.com/krabblab/keela/releases/latest/download/install.ps1 | iex
 ```
 
-It puts them into `%LOCALAPPDATA%\Keela\bin`, and adds that folder to your `PATH`. The programs have no
+It puts them into `%LOCALAPPDATA%\Programs\Keela\bin`, and adds that folder to your `PATH`. The programs have no
 signature of a publisher yet, so Windows can ask before it runs them, and Smart App Control blocks them.
 
 ## Choices

@@ -21,6 +21,7 @@ VERSION = release.version()
 class Install(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
+
         self.addCleanup(temporary.cleanup)
 
         self.folder = Path(temporary.name)
@@ -28,6 +29,7 @@ class Install(unittest.TestCase):
         self.files = self.folder / 'release'
 
         binaries = self.folder / 'binaries'
+
         binaries.mkdir()
 
         for name in ('keela', 'keela-runtime'):
@@ -86,7 +88,9 @@ class Install(unittest.TestCase):
 
     def test_another_program_with_the_same_name_stays(self):
         self.bin.mkdir(parents=True)
+
         other = self.bin / 'keela'
+
         other.write_text('#!/bin/sh\necho "something else"\n', encoding='utf-8')
         other.chmod(0o755)
 
@@ -111,6 +115,7 @@ class Install(unittest.TestCase):
     def test_half_a_script_does_nothing(self):
         whole = (ROOT / 'install.sh').read_text(encoding='utf-8')
         half = self.folder / 'half.sh'
+
         half.write_text(whole[:whole.index('\nmain "$@"')], encoding='utf-8')
 
         self.assertEqual(self.install(script=half).stdout, '')

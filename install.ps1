@@ -11,7 +11,7 @@ function Show-Usage {
         ''
         'Environment:'
         '  KEELA_VERSION       Another version than the latest, such as 0.1.0'
-        '  KEELA_PREFIX        Where its bin folder is, instead of %LOCALAPPDATA%\Keela'
+        '  KEELA_PREFIX        Where its bin folder is, instead of %LOCALAPPDATA%\Programs\Keela'
         '  KEELA_RELEASE_BASE  Another address of the release files, https:// or file://'
         '  KEELA_KEEP_PATH     Set to 1 to leave your PATH as it is'
     ) | Write-Output
@@ -123,7 +123,7 @@ if ($args.Count -gt 0) {
 }
 
 $system = "windows-$(Get-Processor)"
-$prefix = if ($env:KEELA_PREFIX) { $env:KEELA_PREFIX } else { Join-Path $env:LOCALAPPDATA 'Keela' }
+$prefix = if ($env:KEELA_PREFIX) { $env:KEELA_PREFIX } else { Join-Path $env:LOCALAPPDATA 'Programs\Keela' }
 $bin = Join-Path $prefix 'bin'
 $releases = 'https://github.com/krabblab/keela/releases'
 
