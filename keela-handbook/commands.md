@@ -13,6 +13,10 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela build --system NAME` | Builds for another system |
 | `keela build --target NAME` | Builds everything in a setup for one target, whatever it is for |
 | `keela build --home` | Builds what a person has for all projects, instead of what one project has |
+| `keela export TARGET` | Writes the setup that a target has in this project [as Keela source](#an-export), into `TARGET.keela` |
+| `keela export TARGET --home` | Writes what you have for all projects |
+| `keela export TARGET --output FILE` | Chooses the name of the file. One that is there already stays |
+| `keela export TARGET --reviewed` | Writes it although some text looks like a secret, because you looked at it |
 | `keela explain [NAME]` | Shows what can stand in an agent and everything around it, such as `agent` or `agent.tools`, with what each field takes. Editors get the same with `--json` |
 | `keela check --target NAME` | Compares the whole setup with one target, also what is for others. Every target that the source names still needs its plugin. Nothing is applied |
 | `keela target add PROGRAM` | Installs a [target plugin](plugins.md#install-a-plugin), once you agree to trust it. `--sha256 HEX` takes only the file with this checksum, and `--allow` agrees without a question, also to replace another version |
@@ -113,7 +117,30 @@ Every command uses the same ones:
 | 0 | All is well |
 | 1 | The source has mistakes, a plugin misses a requirement of `target test`, `fmt --check` found a file that is not formatted, or a program ended with a failure |
 | 2 | The command was called in a wrong way |
-| 3 | A file could not be read or written, nobody agreed to what a program asks for or to trust a plugin, a plugin is missing or not what was installed, its output had no place, or the runtime for `keela build` is not there, so the work is not complete |
+| 3 | A file could not be read or written, nobody agreed to what a program asks for or to trust a plugin, a plugin is missing or not what was installed, an export has a text that looks like a secret, its output had no place, or the runtime for `keela build` is not there, so the work is not complete |
+
+## An Export
+
+`keela export` turns the setup that you have into source, to share it, keep it, or use it with another target:
+
+```text
+$ keela export paper
+Left out .paper/stamp.txt: only the agents are read
+Exported 1 part of the setup of Paper into paper.keela.
+It is not all of it. The file says what is missing, too.
+It has no value of a server's `environment` or `headers`. Whoever uses it needs one for `TICKETS_TOKEN`.
+Read it before you share it: only you know what is private in it.
+```
+
+- **It only reads.** The plugin gets the files that its target says it reads, and nothing of them is changed. A link that leads out of the
+  project or your home folder is not followed.
+- **What is missing is named**, by the command and in the file itself. That is what the plugin cannot say in Keela, and files
+  that are too large, too many, or no text.
+- **Each value in `environment` and `headers` becomes a name**, as in `secret("TICKETS_TOKEN")`, whether it is a secret or not.
+- **Other text is searched for secrets**: keys of well-known services, passwords, private keys, and long random words. Keela shows
+  where, but never the text, and asks before it writes. Without a terminal, it writes nothing unless `--reviewed` is there.
+  No search finds everything, so read the file before you share it.
+- **The source is checked before it is written.** It passes `keela check` and is formatted.
 
 ## Output
 
@@ -164,6 +191,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `keela`, `language`, `protocol` | Only for `version`: the version of Keela, and the numbers of the language and of the [protocol for plugins](plugins.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
+| `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
 | `omitted` | Only for `check` and `build`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
 | `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, and the file it came `from` |
 | `replaced` | Only for `target add`: the same for the other version that it took the place of |

@@ -2,6 +2,7 @@ mod agree;
 mod build;
 mod check;
 mod explain;
+mod export;
 mod fmt;
 mod generate;
 mod report;
@@ -68,6 +69,31 @@ Examples:
         /// Build what a person has for all projects, instead of what one project has.
         #[arg(long, conflicts_with = "system")]
         home: bool,
+    },
+
+    /// Write the setup that you have as Keela source, without its secrets.
+    ///
+    /// It reads the files of a target in this project, or in your home folder, and changes none of them.
+    #[command(after_help = "\
+Examples:
+  keela export krabb                         Write the setup of this project into krabb.keela
+  keela export krabb --home                  Write what you have for all projects
+  keela export krabb --output mine.keela     Choose the name of the file")]
+    Export {
+        /// The target that has the setup. Its plugin has to be installed.
+        target: String,
+
+        /// Read what you have for all projects, instead of what this project has.
+        #[arg(long)]
+        home: bool,
+
+        /// Where the source goes, instead of a file with the name of the target.
+        #[arg(long, short, value_name = "FILE")]
+        output: Option<PathBuf>,
+
+        /// Write it although some text looks like a secret, because you looked at it.
+        #[arg(long)]
+        reviewed: bool,
     },
 
     /// Find the mistakes in a program, without running it.
@@ -217,6 +243,11 @@ fn main() -> ExitCode {
 
         Command::Check { file, target } => check::run(&file, target.as_deref()),
         Command::Explain { name } => explain::run(name.as_deref()),
+
+        Command::Export { target, home, output, reviewed } => {
+            export::run(&target, home, output, reviewed)
+        }
+
         Command::Fmt { paths, check } => fmt::run(&paths, check),
         Command::Run { file, memory, allow } => run::run(&file, memory as usize * 1_000_000, allow),
 

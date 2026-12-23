@@ -103,6 +103,7 @@ fn learn(block: &Block, names: &mut BTreeSet<String>) {
             Value::List(items) => items.iter().for_each(|item| look(item, names)),
             Value::Map(entries) => entries.iter().for_each(|(_, value)| look(value, names)),
             Value::Block(block) => learn(block, names),
+
             _ => {}
         }
     }
@@ -127,6 +128,7 @@ fn hide_in(block: &mut Block, hidden: &mut Hidden) {
 
                     let scheme =
                         SCHEMES.iter().find(|scheme| is_header && text.starts_with(**scheme));
+
                     let scheme = scheme.copied().unwrap_or_default();
                     let name = hidden.name(&wanted, &around, &text[scheme.len()..]);
 

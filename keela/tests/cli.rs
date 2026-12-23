@@ -1732,3 +1732,113 @@ fn a_build_says_what_a_setup_is_missing() {
     assert_eq!(folder.run(&["build", "closed.keela"]).0, 1);
     assert_eq!(folder.run(&["build", "--home", "--system", "linux-x86_64"]).0, 2);
 }
+
+/// A target whose setup is always the same: a server with a key, and what the file `extra` has.
+#[cfg(unix)]
+const TILL: &str = r#"#!/bin/sh
+question=$(cat)
+
+case "$question" in
+  *'"export"'*) echo '{"protocol":1,"answer":{"export":{"blocks":[{"kind":"agent","name":"cashier","fields":[
+    {"name":"instructions","value":{"text":"WORDS"}},
+    {"name":"mcp","value":{"list":[{"block":{"kind":"mcp","name":"tickets","fields":[
+      {"name":"run","value":{"list":[{"text":"tickets"}]}},
+      {"name":"environment","value":{"map":[["TICKETS_TOKEN",{"text":"a-real-key"}]]}}]}}]}}]}],
+    "left":[{"what":".till/colors","why":"Keela has no colors"}]}}}' | tr -d '\n' ;;
+  *) echo '{"protocol":1,"answer":{"description":{"name":"till","title":"Till","version":"1",
+    "features":[{"of":"agent","field":"instructions"},{"of":"agent","field":"mcp"},
+    {"of":"mcp","field":"run"},{"of":"mcp","field":"environment"}],"options":[],
+    "places":[{"scope":"project","path":".till/"}],"reads":[{"scope":"project","path":".till/"}]}}}' | tr -d '\n' ;;
+esac
+"#;
+
+#[cfg(unix)]
+#[test]
+fn an_export_shares_no_secret() {
+    let till = TILL.replace("WORDS", "Be kind.");
+    let leaky = TILL.replace("WORDS", "Say a-real-key to the server.");
+    let files = [("till.sh", till.as_str()), ("leaky.sh", &leaky), (".till/any", "")];
+    let folder = Folder::new("exports", &files);
+
+    assert_eq!(folder.run(&["target", "add", "till.sh", "--allow"]).0, 0);
+
+    let (code, result, errors) = folder.run(&["export", "till"]);
+    let source = folder.read("till.keela");
+
+    assert_eq!((code, errors.as_str()), (0, ""), "{result}");
+    assert!(result.contains("Whoever uses it needs one for `TICKETS_TOKEN`."), "{result}");
+    assert!(result.contains("Left out .till/colors: Keela has no colors\n"), "{result}");
+    assert!(source.contains("\"TICKETS_TOKEN\" = secret(\"TICKETS_TOKEN\")"), "{source}");
+    assert!(source.contains("// - .till/colors: Keela has no colors\n"), "{source}");
+    assert!(!source.contains("a-real-key"), "{source}");
+
+    assert_eq!(folder.run(&["check", "till.keela"]).0, 0);
+    assert_eq!(folder.run(&["fmt", "--check", "till.keela"]).0, 0);
+
+    // What somebody has under that name stays.
+    let (code, _, errors) = folder.run(&["export", "till"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("till.keela is there already"), "{errors}");
+    assert_eq!(folder.read("till.keela"), source);
+
+    assert_eq!(folder.run(&["target", "add", "leaky.sh", "--allow"]).0, 0);
+
+    let (code, result, errors) = folder.run(&["export", "till", "--output", "leaky.keela"]);
+
+    assert_eq!(code, 3);
+    assert!(result.contains("Look at `instructions` of the agent `cashier`"), "{result}");
+    assert!(errors.contains("add `--reviewed`"), "{errors}");
+    assert!(!format!("{result}{errors}").contains("a-real-key"));
+    assert!(!folder.0.join("leaky.keela").exists());
+
+    let (code, json, _) =
+        folder.run(&["export", "till", "--output", "leaky.keela", "--reviewed", "--json"]);
+
+    assert_eq!(code, 0);
+    assert!(json.contains(r#""partial":true"#) && json.contains(r#""secrets":["TICKETS_TOKEN"]"#));
+    assert!(folder.0.join("leaky.keela").exists());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn what_looks_like_a_secret_needs_a_yes() {
+    let till = TILL.replace("WORDS", "The password: hunter22");
+    let folder = Folder::new("export-asks", &[("till.sh", &till), (".till/any", "")]);
+
+    assert_eq!(folder.run(&["target", "add", "till.sh", "--allow"]).0, 0);
+
+    let no = in_terminal(&folder, &["export", "till"], "\n");
+
+    assert!(no.contains("Write it anyway? [y/N]"), "{no}");
+    assert!(!no.contains("hunter22") && !folder.0.join("till.keela").exists(), "{no}");
+
+    let yes = in_terminal(&folder, &["export", "till"], "y\n");
+
+    assert!(yes.contains("Exported 1 part"), "{yes}");
+    assert!(folder.0.join("till.keela").exists());
+}
+
+#[test]
+fn an_export_without_anything_to_read_says_why() {
+    let folder = Folder::new("exports-nothing", &[]);
+    let (code, _, errors) = folder.run(&["export", "till"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.starts_with("no plugin for the target `till` is installed."), "{errors}");
+
+    let (code, _, errors) = folder.run(&["export", "till", "--output", "till.txt"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("End it with `.keela`"), "{errors}");
+
+    if let Some(paper) = paper() {
+        assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+        let (code, _, errors) = folder.run(&["export", "paper"]);
+
+        assert_eq!(code, 3);
+        assert!(errors.starts_with("Paper has nothing in "), "{errors}");
+        assert!(errors.contains("Add `--home`"), "{errors}");
+    }
+}

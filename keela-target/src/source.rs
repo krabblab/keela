@@ -67,8 +67,10 @@ impl Writer {
         };
 
         let others = (2..).map(|number| format!("{plain}_{}_{number}", block.kind));
+
         let mut names =
             [plain.clone(), format!("{plain}_{}", block.kind)].into_iter().chain(others);
+
         let name = names.find(is_free).expect("there is always another number");
 
         self.names.insert(key(block), name);
@@ -86,6 +88,7 @@ impl Writer {
 
         let name = &self.names[&key(block)];
         let public = if target.is_some() { "pub " } else { "" };
+
         let kind = &block.kind;
 
         let mut text = if *name == block.name {
@@ -102,6 +105,7 @@ impl Writer {
         }
 
         self.fields(block, &mut text);
+
         text.push_str("}\n");
         self.items.push(text);
     }
