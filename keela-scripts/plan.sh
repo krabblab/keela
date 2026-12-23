@@ -18,6 +18,9 @@ decide() {
 }
 
 if [[ "$PUBLISH" != true ]]; then
+    python3 -B "$root/keela-scripts/release.py" notes release-notes.md ||
+        printf '%s\n' "::warning title=Changelog::It has to explain $version before that is released."
+
     decide true false 'Dry Run' "This builds and installs Keela $version, and publishes nothing."
 fi
 

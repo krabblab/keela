@@ -68,6 +68,20 @@ $stamp = ''
         }
     }
 
+    # A new Windows runs no scripts, and the commands for checksums and archives are scripts there. What
+    # .NET has works everywhere.
+    function Get-Checksum([string] $File) {
+        $algorithm = [Security.Cryptography.SHA256]::Create()
+        $stream = [IO.File]::OpenRead($File)
+
+        try {
+            return [BitConverter]::ToString($algorithm.ComputeHash($stream)) -replace '-', ''
+        } finally {
+            $stream.Dispose()
+            $algorithm.Dispose()
+        }
+    }
+
     # Nobody loses another program that has the same name.
     function Test-Installed([string] $Keela) {
         if (-not (Test-Path -LiteralPath $Keela)) {
@@ -87,17 +101,28 @@ $stamp = ''
         }
     }
 
-    function Install-Program([string] $Name) {
-        $target = Join-Path $bin $Name
-        $new = Join-Path $bin ".$Name.$PID.new"
-
-        Copy-Item -LiteralPath (Join-Path $unpacked $Name) $new
+    # Both are copied before either gets its name, so a full disk leaves what was there.
+    function Install-Programs {
+        $names = 'keela-runtime.exe', 'keela.exe'
 
         try {
-            Move-Item -Force -LiteralPath $new $target
+            foreach ($name in $names) {
+                Copy-Item -LiteralPath (Join-Path $unpacked $name) (Join-Path $bin ".$name.$PID.new")
+            }
+
+            foreach ($name in $names) {
+                Move-Item -Force -LiteralPath (Join-Path $bin ".$name.$PID.new") (Join-Path $bin $name)
+            }
         } catch {
-            Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath $new
-            Stop-Install "Cannot replace $target. Close every program that uses it, then try again."
+            foreach ($name in $names) {
+                Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath (Join-Path $bin ".$name.$PID.new")
+            }
+
+            if (-not (Test-Path -LiteralPath (Join-Path $bin 'keela.exe'))) {
+                Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath (Join-Path $bin 'keela-runtime.exe')
+            }
+
+            Stop-Install "Cannot write to $bin. Close every program that uses Keela, then try again. $_"
         }
     }
 
@@ -200,18 +225,17 @@ $stamp = ''
 
         $packed = Join-Path $folder $archive
 
-        if ((Get-FileHash -LiteralPath $packed -Algorithm SHA256).Hash -ne $expected) {
+        if ((Get-Checksum $packed) -ne $expected) {
             Stop-Install "$archive is not the file that was released, so nothing was installed. Try again."
         }
 
-        Expand-Archive -LiteralPath $packed -DestinationPath $folder
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($packed, $folder)
         New-Item -ItemType Directory -Force -Path $bin | Out-Null
 
         $unpacked = Join-Path $folder "keela-v$version-$system"
 
-        # Keela comes last, because it takes only a runtime of its own version.
-        Install-Program 'keela-runtime.exe'
-        Install-Program 'keela.exe'
+        Install-Programs
 
         Write-Install "Installed Keela $version in $bin."
         Add-ToPath

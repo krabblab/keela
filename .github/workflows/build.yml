@@ -24,7 +24,7 @@ jobs:
   keela:
     name: Keela (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     strategy:
       fail-fast: false
@@ -110,12 +110,14 @@ jobs:
 
       - name: Check the Glibc Floor
         if: matrix.os == 'linux'
+        shell: bash
         run: |
           for binary in binaries/*; do
             newest=$(objdump -T "$binary" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1)
 
-            if [[ "$(printf '%s\n' "$newest" GLIBC_2.28 | sort -V | tail -n 1)" != GLIBC_2.28 ]]; then
-              echo "::error::$binary needs $newest, which is newer than 2.28."
+            if [[ -z "$newest" ||
+              "$(printf '%s\n' "$newest" GLIBC_2.28 | sort -V | tail -n 1)" != GLIBC_2.28 ]]; then
+              echo "::error::$binary needs ${newest:-a glibc that it does not name}, and not 2.28."
               exit 1
             fi
           done
@@ -148,7 +150,7 @@ jobs:
     name: Keela (${{ matrix.target }})
     if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     strategy:
       fail-fast: false

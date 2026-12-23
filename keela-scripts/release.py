@@ -167,8 +167,8 @@ def notes(number, changelog, today):
 
     if '-' in number:
         return (
-            f'Keela {number} is a pre-release for testing. The installers take it only when they '
-            f'are asked to, with `KEELA_VERSION={number}`.\n')
+            f'Keela {number} is a pre-release for testing. The installers below install it, and those '
+            'of the latest release do not.\n')
 
     heading = re.search(rf'^## \[{re.escape(number)}\](?: - (\S+))?\n', changelog, re.MULTILINE)
 

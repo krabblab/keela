@@ -97,6 +97,19 @@ class Install(unittest.TestCase):
         self.assert_refused(self.install(), 'does not answer as Keela')
         self.assertIn('something else', other.read_text(encoding='utf-8'))
 
+    @unittest.skipIf(os.name != 'nt' and os.geteuid() == 0, 'nothing stops root')
+    def test_a_folder_that_cannot_be_written_to_keeps_what_it_has(self):
+        self.assertEqual(self.install().returncode, 0)
+
+        before = (self.bin / 'keela').stat().st_ino
+
+        self.bin.chmod(0o500)
+        self.addCleanup(self.bin.chmod, 0o700)
+
+        self.assert_refused(self.install(), 'Cannot write to')
+        self.assertEqual((self.bin / 'keela').stat().st_ino, before)
+        self.assertEqual(len(list(self.bin.iterdir())), 2)
+
     def test_a_runtime_without_keela_belongs_to_somebody_else(self):
         self.bin.mkdir(parents=True)
         (self.bin / 'keela-runtime').write_text('mine', encoding='utf-8')

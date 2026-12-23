@@ -129,9 +129,7 @@ main() {
     tar -xzf "$folder/$archive" -C "$folder"
     mkdir -p "$bin"
 
-    # Keela comes last, because it takes only a runtime of its own version.
-    place keela-runtime
-    place keela
+    place
 
     info "Installed Keela $version in $bin."
     explain_path
@@ -185,13 +183,21 @@ download() {
         "$base/$1" --output "$folder/$1"
 }
 
-# A move replaces a program at once, also while it runs.
+# Both are copied before either gets its name, so a full disk leaves what was there. A move replaces a
+# program at once, also while it runs.
 place() {
-    new="$bin/.$1.$$.new"
+    new="$bin/.keela.$$.new"
+    new_runtime="$bin/.keela-runtime.$$.new"
 
-    cp "$folder/$name/$1" "$new"
-    chmod 755 "$new"
-    mv -f "$new" "$bin/$1"
+    if ! {
+        cp "$folder/$name/keela" "$new" && chmod 755 "$new" &&
+            cp "$folder/$name/keela-runtime" "$new_runtime" && chmod 755 "$new_runtime" &&
+            mv -f "$new_runtime" "$bin/keela-runtime" && mv -f "$new" "$bin/keela"
+    }; then
+        rm -f "$new" "$new_runtime"
+        [ -e "$bin/keela" ] || rm -f "$bin/keela-runtime"
+        die "Cannot write to $bin. Check the space on the disk and who owns the folder, then try again."
+    fi
 }
 
 explain_path() {

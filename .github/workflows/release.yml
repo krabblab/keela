@@ -30,7 +30,7 @@ permissions:
 # Releases take turns. One that waits is replaced by a newer one, which has the same head of main.
 concurrency:
   group: >-
-    ${{ (inputs.publish || github.event.workflow_run.conclusion == 'success' &&
+    ${{ (inputs.publish && github.ref == 'refs/heads/main' || github.event.workflow_run.conclusion == 'success' &&
          github.event.workflow_run.event == 'push') && 'release' || github.run_id }}
   cancel-in-progress: false
 

@@ -23,11 +23,15 @@ if [[ "${OS:-}" == Windows_NT ]]; then
 
     # Every Windows has the first one, and people paste the command into either.
     install=(powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$root/install.ps1")")
+    # A new Windows refuses scripts from files, so people paste the command, which then runs like this.
+    pasted=(powershell -NoProfile -ExecutionPolicy Restricted -Command
+        "Get-Content -Raw -LiteralPath '$(cygpath -w "$root/install.ps1")' | iex")
     again=(pwsh -NoProfile -File "$(cygpath -w "$root/install.ps1")")
 else
     export KEELA_PREFIX="$work/keela"
     install=(sh "$root/install.sh")
     again=("${install[@]}")
+    pasted=(sh -c 'sh < "$1"' sh "$root/install.sh")
 fi
 
 # Runs the installer where it has to refuse, and nothing may change.
@@ -63,8 +67,9 @@ rm -r "$work/keela"
 
 "${install[@]}"
 
-# The second time it replaces the first one.
+# After the first time it replaces what is there.
 "${again[@]}"
+"${pasted[@]}"
 
 keela="$work/keela/bin/keela$suffix"
 version=$(python3 "$root/keela-scripts/release.py" version 2>/dev/null ||
