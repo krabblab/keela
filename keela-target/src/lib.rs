@@ -19,6 +19,8 @@ pub use describe::{Description, Feature, OptionField, OptionType};
 pub use answers::{FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};
 pub use names::{is_hidden, is_inside};
 
+pub use names::is_name;
+
 pub use protocol::{
     Answer, Answered, Asked, Envelope, Existing, Export, Format, Left, Location, MAX_MESSAGE_BYTES,
     Output, PROTOCOL, Question, Scope, Speaks, Versions,

@@ -9,8 +9,8 @@ use keela_host::{Plugin, PluginError, Targets, gather, home, printable, working_
 use keela_syntax::{Code, FormatError, Source, format};
 
 use keela_target::{
-    Block, Description, Hidden, Left, Scope, Suspect, cover, hide, is_faithful, is_suspect, source,
-    suspects,
+    Block, Description, Hidden, Left, Scope, Suspect, Value, cover, hide, is_faithful, is_suspect,
+    source, suspects,
 };
 
 use keela_types::{Problem, Project, checked, is_file_name, is_taken};
@@ -20,6 +20,9 @@ use crate::report::{Exported, Report, count};
 
 /// How many lines the source has about what is missing. The report has all of them.
 const MOST_NAMED: usize = 50;
+
+/// How many blocks and values a setup can have. Checking many more would take minutes.
+const LARGEST: usize = 2_000;
 
 /// How many reasons an error has, when nothing at all can be exported.
 const MOST_REASONS: usize = 5;
@@ -74,6 +77,13 @@ fn export(
 
     let (mut blocks, mut left) = read(&target, &plugin, scope)?;
 
+    if blocks.iter().map(size).sum::<usize>() > LARGEST {
+        return Err(format!(
+            "the setup of {} has more than {LARGEST} parts, which is too much for one file",
+            target.title
+        ));
+    }
+
     let hidden = hide(&mut blocks, &target.name);
 
     cover(&mut left, &hidden);
@@ -116,6 +126,20 @@ fn export(
              none, add `--reviewed`"
             .to_owned())
     }
+}
+
+/// How many blocks and values a block has, with itself.
+fn size(block: &Block) -> usize {
+    fn of(value: &Value) -> usize {
+        match value {
+            Value::Block(block) => size(block),
+            Value::List(items) => items.iter().map(of).sum(),
+            Value::Map(entries) => entries.iter().map(|(_, value)| of(value)).sum(),
+            _ => 1,
+        }
+    }
+
+    1 + block.fields.iter().map(|field| of(&field.value)).sum::<usize>()
 }
 
 fn taken(shown: &str) -> String {

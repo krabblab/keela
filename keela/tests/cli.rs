@@ -1912,3 +1912,37 @@ fn an_export_of_nothing_says_what_it_could_not_read() {
     assert_eq!(code, 3);
     assert!(errors.contains("place. Left out .paper: it is a link to a folder"), "{errors}");
 }
+
+#[cfg(unix)]
+#[test]
+fn an_export_of_far_too_much_is_refused() {
+    let entry = r#"["TICKETS_TOKEN",{"text":"a-real-key"}]"#;
+
+    let many: Vec<_> =
+        (0..2_000).map(|number| format!(r#"["N{number}",{{"text":"1"}}]"#)).collect();
+
+    let till = TILL.replace(entry, &many.join(",\n"));
+    let folder = Folder::new("export-large", &[("till.sh", &till), (".till/any", "")]);
+
+    assert_eq!(folder.run(&["target", "add", "till.sh", "--allow"]).0, 0);
+
+    let (code, _, errors) = folder.run(&["export", "till"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.starts_with("the setup of Till has more than 2000 parts"), "{errors}");
+}
+
+#[test]
+fn a_file_that_the_example_cannot_name_is_left_out() {
+    let Some(paper) = paper() else { return };
+
+    let files = [(".paper/a.md", "A"), (".paper/later/b.md", "B")];
+    let folder = Folder::new("export-inside", &files);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let (code, result, errors) = folder.run(&["export", "paper"]);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(result.contains("Left out .paper/later/b.md: no agent can have this name"), "{result}");
+}
