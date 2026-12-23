@@ -26,6 +26,8 @@ A setup is spread over several files, and a machine can stop between two of them
 - **One about the changes, and another about what can run.** Hooks, MCP servers, files of skills, permissions, and options of a target
   are easy to overlook in a long list of files. `--yes` answers the first question and `--allow` the second. Neither stands for both,
   so a script says what it accepts.
+- **One for each edit outside Keela, before the others.** Everything but a yes keeps the edit, and then the whole plan is shown with its own
+  question. No flag stands for it except the name of that part.
 - **A line cannot push another one away.** Long texts are shortened and rows of blanks are counted, both visibly.
   The question about what can run shows every text in full, and says how many there are.
 - **A saved plan answers the first question,** because somebody read it already, and it is done only while everything is the same.

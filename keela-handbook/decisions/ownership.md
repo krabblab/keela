@@ -1,7 +1,7 @@
 # How Keela Remembers What It Owns
 
 Keela writes into folders where people keep their own files, and into files that they share with it. It may change
-and remove only what it wrote, and only while nobody else changed it. This record says how it knows.
+and remove only what it wrote, and only while nobody else changed it or somebody says that the [edit](plans.md) can go. This record says how it knows.
 
 ## Decision
 

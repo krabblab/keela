@@ -20,6 +20,7 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela plan [FILE]` | Shows what [a setup would change](#a-plan) for the agents in this folder, and changes nothing. Begins with `main.keela` unless it is given another file |
 | `keela plan --home` | Compares it with what you have for all projects |
 | `keela plan --target NAME` | Plans everything in the setup for one target, whatever it is for, and leaves the other targets alone |
+| `keela plan --overwrite NAME` | Plans to write a part anew [that somebody changed](#an-edit-outside-keela), and can be there several times. `keela apply` and `keela remove` take it, too |
 | `keela plan --output FILE` | Keeps the plan, to apply exactly that later. It takes the place of another plan, and of nothing else |
 | `keela apply [FILE]` | [Gives a setup](#an-apply) to the agents in this folder, after you agree. It takes `--home` and `--target` like `keela plan` |
 | `keela apply --plan FILE` | Does exactly what a saved plan says, while everything is still the same |
@@ -168,14 +169,47 @@ What it can do then
 - **It changes nothing,** and asks no agent and no model. Only the plugins of the targets run.
 - **Read the second list first.** It has every hook, MCP server, permission, option of a target, and skill with files that the setup adds or changes.
   A command in it can do everything that you can.
-- **What you wrote stays.** Something of yours in the way is named, and then there is nothing to apply until you move it. The
-  same goes for what you changed after Keela wrote it. What is not in the way is left alone.
+- **What you wrote stays.** Something of yours in the way is named, and then there is nothing to apply until you move it. What is
+  not in the way is left alone.
+- **What you changed after Keela wrote it stays, too,** and is [a change of its own](#an-edit-outside-keela). It does not hold up the rest.
 - **A secret gets its value from the environment variable with its name.** The plan names each entry that gets one, and never
   shows a value. Without one, it says which is missing. The plan is still there to read, with exit code 0, and cannot be applied yet.
 - **What a setup no longer has is removed,** when it is still as Keela wrote it.
 - **A link is not followed.** When a target's folder is one, Keela says so and stops.
 
 [How Keela plans](decisions/plans.md) has the reasons.
+
+### An Edit Outside Keela
+
+Before Keela changes or removes something, it checks that it is still as Keela wrote it. When somebody changed it, the plan shows
+the edit as `drift`, and leaves it alone:
+
+```text
+$ keela plan team.keela
+In /home/ada/shop
+  ! drift   .paper/reviewer.md  for paper, and stays
+      - Be brief.
+      + Be kind.
+      To write what the setup has, add `--overwrite .paper/reviewer.md`.
+  ! drift   .paper/settings.json, `servers.tickets`  for paper, and stays
+      - tickets.environment.TOKEN = [not shown]
+      + tickets.environment.TOKEN = "${TICKETS_TOKEN}"
+      To write what the setup has, add `--overwrite .paper/settings.json:servers.tickets`.
+Nothing to change. 2 things were changed outside Keela, and stay as they are.
+```
+
+- **`-` is what is there, and `+` what the setup has.** To keep an edit for good, move it into the setup. Then it is no drift any more.
+- **Only its name overwrites an edit,** as in `--overwrite .paper/reviewer.md`, or your yes when `keela apply` or `keela remove` asks about it
+  in a terminal. `--yes` does neither: it leaves the edit alone and does the rest, with exit code 0. A name that no edit has is a mistake, and
+  nothing is changed.
+- **A saved plan keeps your choice.** When the file is different by then, the plan is not right any more.
+- **A value is only shown where the setup has one that is no secret.** Everything else is `[not shown]`, also a line that looks
+  like it has a secret. No search finds everything, so look before you share a plan.
+- **A difference is short.** It has at most 40 lines of 200 letters, and says how much is left out. What would steer a terminal shows as
+  its number, such as `\u{1b}`.
+- **An item of a list has no name.** When one is not there as Keela wrote it, and the list has another that Keela does not know,
+  that can be the same one with an edit. Then Keela adds nothing, so a hook does not run twice. With `--overwrite`, it adds its own beside it.
+- **What you deleted comes back,** and the plan shows it as something to add.
 
 ## An Apply
 
@@ -190,7 +224,7 @@ once more.
   files is different.
 - **Applying it again changes nothing,** and asks nothing.
 - **`keela remove` takes away what is still as Keela wrote it,** with the folders that it made. What you changed since stays, and
-  is yours.
+  is yours, unless you [overwrite it](#an-edit-outside-keela).
 
 A project's files can be read by whoever gets the project. When an entry gets a secret there, keep that file out of version control,
 or use `--home`.
@@ -246,7 +280,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `keela`, `language`, `protocol`, `state` | Only for `version`: the version of Keela, and the numbers of the language, of the [protocol for plugins](plugins.md), and of the [record of what Keela owns](decisions/ownership.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
-| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, the `changes` with their `action`, `target`, `path`, `section` or `key`, and the `secrets` that each gets, the `abilities` that are new, different, or gone, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
+| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, the `changes` with their `action`, `target`, `path`, `section` or `key`, and the `secrets` that each gets, the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
 | `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
 | `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, and the file it came `from` |

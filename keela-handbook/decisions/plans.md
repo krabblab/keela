@@ -10,6 +10,13 @@ Nobody should find out after an apply what a setup did. `keela plan` shows every
   wrote it may be changed or removed.
 - **What Keela did not write is never replaced.** When it is in the way, the plan says so, the exit code is 3, and nothing can be
   applied. When it says by chance what the setup needs, it stays and does not become Keela's.
+- **An edit is a change of its own, and stays.** The plan shows it with a difference, and does the rest. Keela remembers what it wrote
+  there, so the next plan says the same. What the setup no longer has belongs to that person then, and Keela forgets it.
+- **Only a name overwrites an edit.** `--yes` agrees to what a plan does, and there the edit stays. So no script loses one that nobody saw.
+- **What an edit holds up is asked about again.** As long as an old part stays, the record keeps what it could do, and not what the new
+  one can. So nothing new runs later without the question.
+- **A difference compares the file with the setup,** because the record has no contents. It shows a value of an entry only in a place
+  where the setup has one that is no secret, and covers lines of a text that look like one.
 - **What is old goes first.** In each file, Keela removes its old parts, then what it made around them, and only then adds what is
   new. So nothing that Keela wrote is in its own way, whatever kind of part it becomes.
 - **Two targets can share a part** when both need exactly the same. The record names both, and the part stays until neither needs
@@ -38,6 +45,10 @@ random key in the user's folder. So whoever gets the plan cannot try short secre
 - **Asking the plugins what would run.** They are trusted, and could still describe it wrongly. The setup is what people read.
 - **Taking over what already says the same.** Removing the setup would then delete a file that somebody else had before.
 - **Asking for each secret.** That works only with somebody at the keyboard. It can come on top later.
+
+- **Stopping at an edit.** Then one changed line keeps every other change from an agent, and people would delete the edit to go on.
+- **One flag for all edits.** Whoever puts it into a script loses the next edit without seeing it.
+- **Keeping what Keela wrote, to show just the edit.** Secrets would then be in a second place.
 
 ## What Would Reopen This
 
