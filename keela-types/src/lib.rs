@@ -8,6 +8,7 @@ mod checked;
 mod graph;
 mod library;
 mod project;
+mod repositories;
 mod setups;
 mod types;
 mod units;
@@ -19,10 +20,15 @@ pub use library::{function_of, is_taken};
 
 pub use project::{
     Files, Folder, MAX_FILES, MAX_PROJECT_BYTES, Problem, Project, ProjectError, ReadError,
-    is_file_name, read_file,
+    Unfetched, is_file_name, read_file,
 };
 
 pub use keela_target::PERMISSIONS;
+
+pub use repositories::{
+    MAX_REPOSITORIES, Repository, is_revision, is_usable, repositories, wrong_address,
+};
+
 pub use setups::{BlockField, WORDS, fields_of, permission_fields};
 pub use types::{Answer, Id, Kind, Signature, Type, Words};
 pub use units::{Measure, UNITS, Unit, calculated};

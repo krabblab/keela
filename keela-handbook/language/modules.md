@@ -108,7 +108,138 @@ use first
 1:1: these files use each other in a circle: `main.keela`, `first.keela` and `second.keela`. Move what they share into a file of its own
 ```
 
+## Another Repository
+
+`import` brings in a Git repository at one commit, and gives it a name. Its files are used like those of a folder with
+that name, and their paths start at the top of the repository.
+
+```keela ada:team/reviewer.keela
+use team.style.rules
+
+pub agent reviewer { instructions = rules }
+```
+
+```keela ada:team/style.keela
+pub const rules = "Look for bugs first."
+```
+
+```keela
+import ada {
+  git = "https://github.com/ada/setup"
+  revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b"
+}
+
+use ada.team.reviewer.reviewer
+
+pub const team = [reviewer]
+```
+
+- **`git` is the address,** with `https://` or `ssh://`. It has no password and no token, because everybody who gets the
+  source could read them. Both fields are strings without values in them.
+- **`revision` is the whole ID of a commit.** A branch or a tag can mean another commit tomorrow. `keela import update`
+  finds the ID and writes it here.
+- **Nothing is fetched on the way.** Only [`keela import`](../commands.md#an-import) reaches the network. Every other command works
+  with what it brought, after comparing it with the checksum in `keela.lock`.
+- **An imported file is checked and worked out like any other,** without files, network, environment, clock, or models.
+  Nothing of it goes to a target until your main file offers it with `pub`. An `allow` in it gives nothing.
+- **It sees only its own repository.** It cannot use your files.
+- **Only the main file can import.** A file that is used and has an `import` itself is an error, wherever it comes from. So all
+  addresses of a project stand in one place, and no stranger adds another one.
+
+```keela rejected
+import ada {
+  git = "https://ada:hunter2@github.com/ada/setup"
+  revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b"
+}
+
+import bob {
+  git = "https://github.com/bob/setup"
+  revision = "main"
+}
+
+import eve {
+  git = "ext::sh -c id"
+  revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b"
+}
+
+import kim {
+  git = "git@github.com:kim/setup.git"
+  branch = "main"
+}
+```
+
+```text
+2:9: an address with a password or a token would give it to everybody who reads this. Take out what stands before the `@`, and make it invalid if you shared it. For a private repository, use its address with `ssh://`
+8:14: a revision is the whole ID of a commit, with 40 digits from 0 to 9 and a to f. A branch, a tag, or a short ID can change its meaning. `keela import update bob --revision NAME` finds it
+12:9: an address begins with `https://` or `ssh://`. Write it as in `"https://github.com/ada/setup"`
+18:3: an import has no field `branch`. It has `git` and `revision`
+```
+
+```keela ada.keela
+pub const team = "Here"
+```
+
+```keela rejected
+import ada {
+  git = "https://github.com/ada/setup"
+  revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b"
+}
+
+use ada
+use ada.team
+```
+
+```text
+6:5: this can be the repository `ada` or the file `ada.keela`. Give the import another name
+7:5: this can be the repository `ada` or the file `ada.keela`. Give the import another name
+```
+
+## No Import In An Import
+
+```keela ada:agents.keela
+import bob {
+  git = "https://github.com/bob/setup"
+  revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b"
+}
+
+use bob.main.helper
+
+pub const team = [helper]
+```
+
+```keela rejected
+import ada {
+  git = "https://github.com/ada/setup"
+  revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b"
+}
+
+use ada
+use ada.reviewer
+use ada.agents
+```
+
+```text
+6:5: `ada` is a whole repository. Name a file in it, as in `use ada.main`
+7:5: there is no file `ada:reviewer.keela`. Paths in `ada` start at the top of its repository
+ada:agents.keela:1:1: only the main file of a project can import a repository. Use another file of this repository, or a copy of what you need
+```
+
+## Not Here Yet
+
+```keela rejected
+import ada {
+  git = "https://github.com/ada/setup"
+  revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b"
+}
+
+use ada.main
+```
+
+```text
+1:8: `ada` is not fetched yet. Run `keela import fetch`
+```
+
 ## Limits
 
-A path never leaves the folder of the project, not even through a link. A file has at most 4 MiB,
-and a project at most 1,000 files and 8 MiB.
+A path never leaves the folder of the project or the repository, not even through a link. A file has at most 4 MiB,
+and a project at most 1,000 files and 8 MiB with everything that it uses. It imports at most 50 repositories.

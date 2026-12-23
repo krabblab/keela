@@ -346,6 +346,28 @@ enum Level { low, high }
 const level = Level.low
 ```
 
+### K210
+
+A repository that an `import` names is not here, or is not what `keela.lock` says. Only `keela import fetch` gets it, because no other
+command reaches the network. When what comes has another checksum than before, find out why before you use it.
+
+```keela fails
+import ada {
+  git = "https://github.com/ada/setup"
+  revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b"
+}
+```
+
+```keela
+import ada {
+  git = "https://github.com/ada/setup"
+  revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b"
+}
+
+// ada:main.keela
+pub const style = "Be brief."
+```
+
 ## Types
 
 ### K301
@@ -829,6 +851,28 @@ pub mcp tickets {
   run = ["tickets-server"]
   environment = { "LEVEL" = "all" }
 }
+```
+
+### K605
+
+An `import` names a repository in a way that Keela does not take. It needs a name, an address with `https://` or `ssh://`, and the whole ID
+of a commit, and only the main file can have one.
+
+```keela fails
+import ada {
+  git = "https://github.com/ada/setup"
+  revision = "main"
+}
+```
+
+```keela
+import ada {
+  git = "https://github.com/ada/setup"
+  revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b"
+}
+
+// ada:main.keela
+pub const style = "Be brief."
 ```
 
 ## Working Out Values

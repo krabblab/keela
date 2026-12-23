@@ -30,7 +30,8 @@ print("Hello")
 ## Imports
 
 An import names a file or something in it, by its path from the folder of the project. A dot
-stands for each folder. [Files And Projects](modules.md) has the rules.
+stands for each folder. [Files And Projects](modules.md) has the rules. A path can also begin with the name of
+[another repository](modules.md#another-repository), which a block brings in.
 
 ```ebnf
 import = "use" name { "." name } [ "." type-name ]
@@ -185,6 +186,11 @@ keyword = "and" | "as" | "..." | "with"
 ```keela
 allow {
   read = ["notes"]
+}
+
+import ada {
+  git = "https://github.com/ada/setup"
+  revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b"
 }
 
 pub agent reviewer {

@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use keela_types::{Project, ProjectError, check};
+use keela_types::{MAX_REPOSITORIES, Project, ProjectError, check, is_usable, wrong_address};
 
 /// A folder that goes away with the test.
 struct Place(PathBuf);
@@ -173,4 +173,103 @@ fn a_link_leads_nowhere_outside_of_the_project() {
     std::os::unix::fs::symlink(place.0.join("project/real"), place.0.join("project/team")).unwrap();
 
     assert_eq!(errors(&main), [""; 0]);
+}
+
+#[test]
+fn an_address_is_one_that_runs_nothing_and_tells_nothing() {
+    for right in [
+        "https://github.com/ada/setup",
+        "https://git.example.com:8443/~ada/setup.git",
+        "ssh://git@github.com/ada/setup.git",
+        "ssh://example.com:2222/srv/setup",
+    ] {
+        assert_eq!(wrong_address(right), None, "{right}");
+    }
+
+    for (wrong, why) in [
+        ("", "begins with"),
+        ("--upload-pack=touch x", "begins with"),
+        ("ext::sh -c id", "begins with"),
+        ("https::https://github.com/ada/setup", "begins with"),
+        ("http://github.com/ada/setup", "begins with"),
+        ("HTTPS://github.com/ada/setup", "begins with"),
+        ("git://github.com/ada/setup", "begins with"),
+        ("file:///home/ada/setup", "begins with"),
+        ("/home/ada/setup", "begins with"),
+        ("../setup", "begins with"),
+        ("C:\\setup", "begins with"),
+        ("git@github.com:ada/setup.git", "short address"),
+        ("https://hunter2@github.com/ada/setup", "password"),
+        ("https://ada:hunter2@github.com/ada/setup", "password"),
+        ("https://ada:hun/ter2@github.com/ada/setup", "no host"),
+        ("ssh://ada:hunter2@github.com/ada/setup", "password"),
+        ("ssh://-oProxyCommand=id@github.com/ada", "password"),
+        ("ssh://-oProxyCommand=id/ada", "no host"),
+        ("ssh://github.com:ada/setup", "no host"),
+        ("https://github.com:99999/ada", "no host"),
+        ("https:///ada", "no host"),
+        ("https://github.com", "no repository"),
+        ("https://github.com//", "no repository"),
+        ("https://github.com/ada/setup?key=hunter2", "`?`"),
+        ("https://github.com/ada/setup#main", "`#`"),
+        ("https://github.com/../setup", "a path"),
+        ("https://github.com/ada/-setup", "a path"),
+        ("https://github.com/ada/set up", "a path"),
+        ("https://github.com/ada/$(id)", "a path"),
+        ("https://github.com/ada/\u{1b}[2J", "a path"),
+        ("https://github.com/ada/s\u{e9}tup", "a path"),
+    ] {
+        let (said, help) = wrong_address(wrong).unwrap_or_else(|| panic!("{wrong} is taken"));
+
+        assert!(said.contains(why), "{wrong}: {said}");
+        assert!(!format!("{said}{help}").contains("hunter2"), "{said} {help}");
+    }
+
+    assert!(wrong_address(&format!("https://github.com/{}", "a".repeat(500))).is_some());
+}
+
+#[test]
+fn a_use_finds_only_names_that_are_the_same_on_every_system() {
+    for right in ["main.keela", "team/reviewer_2.keela", "team/aB.keela"] {
+        assert!(is_usable(right), "{right}");
+    }
+
+    for wrong in [
+        "main.txt",
+        ".keela",
+        "/main.keela",
+        "../main.keela",
+        "team/../main.keela",
+        "team//main.keela",
+        "Team/main.keela",
+        "my-team/main.keela",
+        ".git/main.keela",
+        "team\\main.keela",
+        "main.KEELA",
+        "ma\u{ef}n.keela",
+    ] {
+        assert!(!is_usable(wrong), "{wrong}");
+    }
+}
+
+#[test]
+fn a_project_has_so_many_imports_and_no_more() {
+    let place = Place::new("imports");
+
+    let import = |number: usize| {
+        format!(
+            "import a{number} {{ git = \"https://example.com/a\", revision = \"{}\" }}\n",
+            "a".repeat(40)
+        )
+    };
+
+    let main = place.write("main.keela", &(0..60).map(import).collect::<String>());
+    let found = errors(&main);
+
+    assert_eq!(found.len(), MAX_REPOSITORIES + 1);
+
+    assert_eq!(
+        found[MAX_REPOSITORIES],
+        "main.keela:51:8: this is more than the 50 imports of a project. Remove those that nothing uses"
+    );
 }

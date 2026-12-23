@@ -811,3 +811,27 @@ mcp a { url = optional("https://a.example") }
 =>
 4:5: there is no tool `serch`. Did you mean `search`? Write `_` for everything else
 8:15: `url` cannot be optional in this mcp. Write only what is inside of `optional(...)`
+---
+pub import ada { git = "https://example.com/ada", revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b" }
+import { git = "https://example.com/ada" }
+import ada { revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b" }
+import ada { git = "https://example.com/ada" }
+import ada { git = "https://example.com/ada", git = "https://example.com/bob" }
+import ada { git = "https://{host}/ada" }
+import ada { codex { a = 1 } }
+const host = ada
+use ada.main
+=>
+1:5: `pub` cannot stand before `import`. Offer something from it, as in `pub const team = [reviewer]`
+2:1: this import has no name. Write it as in `import team { ... }`, and use it as in `use team.main`
+3:1: this import has no `git`. Add the address of its repository, as in `git = "https://..."`
+4:1: this import has no `revision`. Add the ID of the commit to use. `keela import update ada --revision NAME` finds it
+5:47: `git` is there already. Remove one of them
+6:20: `git` takes a string that is written out. Write it between quotes, without values in it
+7:14: an import has no field `codex`. It has `git` and `revision`
+---
+import ada { git = "https://example.com/ada", revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b" }
+import ada { git = "https://example.com/bob", revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b" }
+=>
+1:8: `ada` is not fetched yet. Run `keela import fetch`
+2:8: `ada` is imported already. Choose another name, or remove one of them

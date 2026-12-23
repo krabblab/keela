@@ -11,6 +11,7 @@ use super::mentions::defaults_of;
 use super::{Checker, Enum, Field, Known, MAX_PARAMETERS, Meaning, Record, item_name};
 use crate::graph;
 use crate::project::{Import, all};
+use crate::repositories::IMPORT;
 use crate::types::{Answer, Id, Kind, Signature, Type, Words};
 use crate::units::Measure;
 
@@ -572,6 +573,8 @@ impl<'p> Checker<'p> {
             }
 
             ItemKind::Function(function) => self.function(function, id),
+
+            ItemKind::Block(block) if block.kind.text == IMPORT => {}
 
             ItemKind::Block(block) => {
                 if block.label.is_some() {
