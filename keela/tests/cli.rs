@@ -1881,6 +1881,7 @@ fn a_saved_plan_is_done_exactly_or_not_at_all() {
     let plan = || assert_eq!(run(&["plan", "--output", "team.plan"], "a").0, 0);
 
     assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
     assert!(
         run(&["apply", "--plan", "no.plan"], "a").1.contains("no.plan is no plan of this Keela")
     );
@@ -1916,6 +1917,7 @@ fn a_saved_plan_is_done_exactly_or_not_at_all() {
     assert!(folder.0.join(".paper/reviewer.md").exists());
 
     // Once is enough.
+
     assert_eq!(run(&apply, "a").0, 3);
 
     fs::write(folder.0.join("team.plan"), kept.replace("saved", "elsewhere")).unwrap();
@@ -1929,7 +1931,7 @@ fn somebody_agrees_to_the_changes_and_to_what_can_run() {
     let Some(paper) = paper() else { return };
 
     let folder = Folder::new(
-        "agrees",
+        "agrees-to-a-setup",
         &[("main.keela", &TEAM.replace("secret(\"TICKETS_TOKEN\")", "\"x\""))],
     );
 
@@ -1952,6 +1954,7 @@ fn somebody_agrees_to_the_changes_and_to_what_can_run() {
     assert_eq!(shown.matches(".paper/reviewer.md").count(), 1, "shown once: {shown}");
 
     // What goes away needs no second question.
+
     assert!(
         in_terminal(&folder, &["remove"], "y\n").contains("Done: 0 added, 0 changed, 2 removed.")
     );

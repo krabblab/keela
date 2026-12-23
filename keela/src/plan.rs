@@ -131,6 +131,7 @@ impl Worked {
     pub fn is_free(&self) -> Result<(), String> {
         match self.plan.conflicts.len() {
             0 => Ok(()),
+
             found => {
                 Err(format!("{} in the way, so this cannot be applied yet", count(found, "thing")))
             }
@@ -155,6 +156,7 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
         for target in targets {
             let blocks = generate::blocks_for(&setup, target, chosen.is_some());
             let scope = if wish.is_home { Scope::Home } else { Scope::Project };
+
             let (outputs, sha256) = generate::outputs_of(target, scope, &blocks)?;
 
             plugins.insert(target.name.clone(), sha256);

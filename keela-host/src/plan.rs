@@ -272,7 +272,7 @@ impl<'w> Planner<'w> {
     fn can_share(&self, output: &Output) -> bool {
         match output {
             Output::File { path, is_executable, .. } if cfg!(unix) => {
-                let found = self.read(path).ok().flatten();
+                let found = read_in(&self.folder, path).ok().flatten();
 
                 found.is_none_or(|(_, found)| found == *is_executable)
             }

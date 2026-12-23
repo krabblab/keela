@@ -284,6 +284,7 @@ fn write_in(folder: &Dir, path: &str, text: &str, mode: Option<u32>) -> io::Resu
     // One that was left behind is of Keela, and could be a link by now.
     match folder.remove_file(&part) {
         Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+
         _ => {}
     }
 

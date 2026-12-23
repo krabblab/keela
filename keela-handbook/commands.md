@@ -21,6 +21,10 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela plan --home` | Compares it with what you have for all projects |
 | `keela plan --target NAME` | Plans everything in the setup for one target, whatever it is for, and leaves the other targets alone |
 | `keela plan --output FILE` | Keeps the plan, to apply exactly that later. It takes the place of another plan, and of nothing else |
+| `keela apply [FILE]` | [Gives a setup](#an-apply) to the agents in this folder, after you agree. It takes `--home` and `--target` like `keela plan` |
+| `keela apply --plan FILE` | Does exactly what a saved plan says, while everything is still the same |
+| `keela apply --yes --allow` | Asks nothing: `--yes` agrees to the changes, and `--allow` to what can run then |
+| `keela remove [FILE]` | Takes the setup away again, after you agree, and leaves everything else. The file can be gone already. It takes `--home`, `--target`, and `--yes` |
 | `keela explain [NAME]` | Shows what can stand in an agent and everything around it, such as `agent` or `agent.tools`, with what each field takes. Editors get the same with `--json` |
 | `keela check --target NAME` | Compares the whole setup with one target, also what is for others. Every target that the source names still needs its plugin. Nothing is applied |
 | `keela target add PROGRAM` | Installs a [target plugin](plugins.md#install-a-plugin), once you agree to trust it. `--sha256 HEX` takes only the file with this checksum, and `--allow` agrees without a question, also to replace another version |
@@ -121,7 +125,7 @@ Every command uses the same ones:
 | 0 | All is well |
 | 1 | The source has mistakes, a plugin misses a requirement of `target test`, `fmt --check` found a file that is not formatted, or a program ended with a failure |
 | 2 | The command was called in a wrong way |
-| 3 | A file could not be read or written, a plan has something in its way, nobody agreed to what a program asks for or to trust a plugin, a plugin is missing or not what was installed, an export has a text that looks like a secret, its output had no place, or the runtime for `keela build` is not there, so the work is not complete |
+| 3 | A file could not be read or written, a plan has something in its way, nobody agreed to what a program asks for, to a change, or to trust a plugin, a saved plan is not right any more, a plugin is missing or not what was installed, an export has a text that looks like a secret, its output had no place, or the runtime for `keela build` is not there, so the work is not complete |
 
 ## An Export
 
@@ -173,6 +177,26 @@ What it can do then
 
 [How Keela plans](decisions/plans.md) has the reasons.
 
+## An Apply
+
+`keela apply` shows the same as `keela plan`, and asks. When something new can run or be reached then, it shows that alone and asks
+once more.
+
+- **It does all of it or nothing.** When a file cannot be written, Keela puts the others back. After a power cut, the next
+  `keela apply` or `keela remove` does that first.
+- **In a script,** nobody can answer. `--yes` agrees to the changes, and `--allow` to what can run. Without them, nothing changes
+  and the exit code is 3.
+- **With a saved plan,** the first question is answered already. Keela refuses it when the setup, a plugin, a secret, or one of the
+  files is different.
+- **Applying it again changes nothing,** and asks nothing.
+- **`keela remove` takes away what is still as Keela wrote it,** with the folders that it made. What you changed since stays, and
+  is yours.
+
+A project's files can be read by whoever gets the project. When an entry gets a secret there, keep that file out of version control,
+or use `--home`.
+
+[How Keela changes files](decisions/applies.md) has the reasons.
+
 ## Output
 
 The result goes to standard output, and what kept a command from its work to standard error. Colors
@@ -222,9 +246,9 @@ command that was called in a wrong way prints plain text, to standard error.
 | `keela`, `language`, `protocol`, `state` | Only for `version`: the version of Keela, and the numbers of the language, of the [protocol for plugins](plugins.md), and of the [record of what Keela owns](decisions/ownership.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
-| `planned` | Only for `plan`: the folder as `root`, the `changes` with their `action`, `target`, `path`, `section` or `key`, and the `secrets` that each gets, the `abilities` that are new, different, or gone, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
+| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, the `changes` with their `action`, `target`, `path`, `section` or `key`, and the `secrets` that each gets, the `abilities` that are new, different, or gone, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
-| `omitted` | Only for `check`, `build`, and `plan`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
+| `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
 | `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, and the file it came `from` |
 | `replaced` | Only for `target add`: the same for the other version that it took the place of |
 | `requirements` | Only for `target test`: each one with its `name`, whether it is `met`, and the `failure` |
