@@ -1,6 +1,6 @@
 //! Turns the files of Codex into blocks.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use keela_target::values::{block, entries, field, from_json, get, text};
 use keela_target::{Block, Draft, Existing, Export, Field, Scope, Value, is_name};
@@ -9,6 +9,12 @@ use crate::describe::{NAME, description};
 use crate::options::PROFILE;
 use crate::places::{self, AGENTS, CONFIG, HOOKS, SKILLS};
 use crate::{agents, config, hooks, instructions, servers, settings, skills};
+
+/// More servers, and more hooks, than anybody has in one file. Keela refuses an export with thousands of parts, and
+/// then nothing at all would come out of it.
+const MOST_BLOCKS: usize = 100;
+
+const TOO_MANY: &str = "there are too many of them in this file";
 
 /// What a person has beside agents becomes one setup, which needs a name.
 fn name(scope: Scope) -> &'static str {
@@ -220,6 +226,11 @@ impl Reader {
             let what = format!("{path}, `mcp_servers.{name}`");
             let mut left = Vec::new();
 
+            if found.len() >= MOST_BLOCKS {
+                self.draft.leave(&what, TOO_MANY);
+                continue;
+            }
+
             match servers::read(self.scope, name, server, &mut left) {
                 Ok(server) => {
                     if let Some(server) = self.draft.take(&what, server) {
@@ -237,7 +248,11 @@ impl Reader {
 
     fn hooks(&mut self, path: &str, prefix: &str, hooks: &Value) -> Vec<Block> {
         let mut left = Vec::new();
-        let found = hooks::read(self.scope, hooks, &mut left);
+        let mut found = hooks::read(self.scope, hooks, &mut left);
+
+        for hook in found.drain(MOST_BLOCKS.min(found.len())..) {
+            left.push((hook.name, TOO_MANY.to_owned()));
+        }
 
         let left = left.into_iter().map(|(what, why)| (format!("`hooks`, {what}"), why)).collect();
 
@@ -321,10 +336,10 @@ impl Reader {
 
     /// Names what is there and what no setup can hold.
     fn others(&mut self, files: &[Existing]) {
-        for file in files {
-            if let Some(why) = places::stays(&file.path) {
-                self.draft.leave(&file.path, why);
-            }
+        let left: BTreeSet<_> = files.iter().filter_map(|file| places::stays(&file.path)).collect();
+
+        for (what, why) in left {
+            self.draft.leave(what, why);
         }
     }
 }

@@ -5,7 +5,10 @@
 use std::collections::BTreeMap;
 
 use keela_target::values::{block, entries, field, get, part, text};
-use keela_target::{Block, Existing, Field, Output, Scope, Value, frontmatter, is_inside};
+
+use keela_target::{
+    Block, Existing, Field, Output, Scope, Value, frontmatter, is_inside, repository_in,
+};
 
 use crate::describe::NAME;
 use crate::options::{self, IMPLICIT};
@@ -41,6 +44,13 @@ pub fn write(scope: Scope, skill: &Block) -> Result<Vec<Output>, String> {
     }
 
     let files = skill.field("files").map(|field| entries(&field.value)).unwrap_or_default();
+
+    if let Some(path) = repository_in(files.iter().map(|(path, _)| path.as_str())) {
+        return Err(format!(
+            "the skill `{name}` has a file `{path}` of a Git repository, and Git runs commands that one names, also \
+             when somebody only looks at it. Take the repository out"
+        ));
+    }
 
     for (path, inner) in files {
         if path.eq_ignore_ascii_case(MAIN) {
@@ -104,6 +114,13 @@ pub fn read(
         ));
     }
 
+    if let Some(path) = repository_in(files.keys().copied()) {
+        return Err(format!(
+            "it has `{path}` of a Git repository inside, and Git runs commands that one names, which a setup cannot \
+             show"
+        ));
+    }
+
     let main = files.get(MAIN).ok_or("the folder has no `SKILL.md`")?;
     let document = frontmatter::read(&main.text, &[])?;
     let found = Value::Map(document.fields);
@@ -134,7 +151,13 @@ pub fn read(
     let mut others = Vec::new();
 
     for (path, file) in files.iter().filter(|(path, _)| **path != MAIN) {
-        if *path == ABOUT {
+        if path.eq_ignore_ascii_case(ABOUT) {
+            // Some disks do not tell them apart, and on the others Codex reads only this one.
+            if *path != ABOUT && files.contains_key(ABOUT) {
+                left.push(((*path).to_owned(), format!("Codex reads `{ABOUT}` instead")));
+                continue;
+            }
+
             own = about(scope, &file.text, left)?;
             continue;
         }

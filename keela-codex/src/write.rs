@@ -10,13 +10,13 @@ use crate::{agents, hooks, instructions, servers, settings, skills};
 
 pub fn write(scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, String> {
     let mut writer =
-        Writer { scope, outputs: Outputs::default(), instructions: Vec::new(), has_limit: false };
+        Writer { scope, outputs: Outputs::default(), instructions: Vec::new(), limit: None };
 
     for block in blocks {
         writer.block(block, CONFIG)?;
     }
 
-    if let Some(section) = instructions::write(scope, &writer.instructions, writer.has_limit)? {
+    if let Some(section) = instructions::write(scope, &writer.instructions, writer.limit)? {
         writer.outputs.add(section)?;
     }
 
@@ -28,8 +28,8 @@ struct Writer {
     outputs: Outputs,
     /// Those of all setups, because they share one file.
     instructions: Vec<String>,
-    /// Whether a setup says how much Codex reads of them.
-    has_limit: bool,
+    /// How many bytes of them Codex reads, when a setup says it.
+    limit: Option<i64>,
 }
 
 impl Writer {
@@ -114,7 +114,11 @@ impl Writer {
             self.entry(&path, key, value)?;
         }
 
-        self.has_limit |= option(setup, NAME, "project_doc_max_bytes").is_some();
+        // Two setups cannot have different ones, because the setting is there once.
+        if let Some(Value::Int(limit)) = option(setup, NAME, "project_doc_max_bytes") {
+            self.limit = Some(*limit);
+        }
+
         self.inner(setup, &["skills", "mcp", "hooks", "agents"], &path)
     }
 

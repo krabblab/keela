@@ -8,9 +8,6 @@ use keela_target::{Block, Field, Scope, Value};
 use crate::describe::NAME;
 use crate::options::{self, SETTINGS};
 
-/// More settings than anybody has. The others are only counted, so that the answer stays one that people read.
-const MOST_NAMED: usize = 100;
-
 const NOTHING: &str = "a setup has nothing for this setting";
 
 /// Settings that no setup has for a reason that is not obvious.
@@ -79,14 +76,10 @@ pub fn read(
     own.extend(profile.map(|name| field(options::PROFILE.name, text(name))));
     own.extend(options::read(scope, &SETTINGS, settings, left));
 
-    let unknown = unknown(settings, profile.is_some());
+    for key in unknown(settings, profile.is_some()) {
+        let why = reason(scope, &key).to_owned();
 
-    for key in unknown.iter().take(MOST_NAMED) {
-        left.push((key.clone(), reason(scope, key).to_owned()));
-    }
-
-    if let Some(more) = unknown.len().checked_sub(MOST_NAMED).filter(|more| *more > 0) {
-        left.push((format!("{more} more settings"), NOTHING.to_owned()));
+        left.push((key, why));
     }
 
     fields.extend(part(NAME, own));

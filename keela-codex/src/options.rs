@@ -278,6 +278,11 @@ impl Own {
                 format!("no project can have `{} = {choice:?}`, because {why}. {FIX}", self.name),
             ),
 
+            _ if is_below_zero(value) => Err(format!(
+                "`{}` is less than 0, and with that Codex cannot read its configuration. Give it another number",
+                self.name
+            )),
+
             _ => Ok(Some(value)),
         }
     }
@@ -286,7 +291,7 @@ impl Own {
     fn read(&self, scope: Scope, value: &Value) -> Result<Field, String> {
         let is_right = match (self.takes, value) {
             (Takes::Bool, Value::Bool(_)) | (Takes::Text, Value::Text(_)) => true,
-            (Takes::Int, Value::Int(number)) => *number >= 0,
+            (Takes::Int, Value::Int(_)) => !is_below_zero(value),
             (Takes::Choice(choices), Value::Text(word)) => choices.contains(&word.as_str()),
             (Takes::List, value) => texts(value).is_some(),
             _ => false,
@@ -311,6 +316,11 @@ impl Own {
             _ => Ok(own),
         }
     }
+}
+
+/// No number of Codex is one of these, whatever it is for.
+fn is_below_zero(value: &Value) -> bool {
+    matches!(value, Value::Int(..0))
 }
 
 /// The settings for a file, each with the names that lead to it.

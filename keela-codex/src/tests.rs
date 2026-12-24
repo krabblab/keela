@@ -247,6 +247,29 @@ fn what_codex_would_not_do_is_refused() {
              itself. Take it out, and give a skill in there to the setup",
         ),
         (
+            skill("x/.GIT/config"),
+            "the skill `a` has a file `x/.GIT/config` of a Git repository, and Git runs commands that one names, also \
+             when somebody only looks at it. Take the repository out",
+        ),
+        (
+            own(json!([{ "name": "project_doc_max_bytes", "value": { "int": -5 } }])),
+            "`project_doc_max_bytes` is less than 0, and with that Codex cannot read its configuration. Give it \
+             another number",
+        ),
+        (
+            inner(
+                "mcp",
+                "mcp",
+                "a",
+                json!([
+                    { "name": "run", "value": { "list": [{ "text": "x" }] } },
+                    own(json!([{ "name": "startup_timeout_sec", "value": { "int": -1 } }]))
+                ]),
+            ),
+            "`startup_timeout_sec` is less than 0, and with that Codex cannot read its configuration. Give it another \
+             number",
+        ),
+        (
             text("instructions", "a\n<!-- keela end team -->\nb"),
             "the instructions have `<!-- keela` in them, and Keela marks its own part of AGENTS.md with that. Take \
              it out",
@@ -264,9 +287,22 @@ fn what_codex_would_not_do_is_refused() {
 #[test]
 fn a_long_text_is_fine_once_the_limit_is_said() {
     let long = text("instructions", &"a".repeat(40_000));
-    let limit = own(json!([{ "name": "project_doc_max_bytes", "value": { "int": 50_000 } }]));
 
-    assert_eq!(Codex.write(Scope::Project, &[setup(json!([long, limit]))]).unwrap().len(), 2);
+    let limit =
+        |most: i64| own(json!([{ "name": "project_doc_max_bytes", "value": { "int": most } }]));
+
+    let write = |most| Codex.write(Scope::Project, &[setup(json!([long, limit(most)]))]);
+
+    assert_eq!(write(40_001).unwrap().len(), 2);
+
+    // One that is too small is a limit as well.
+
+    assert_eq!(
+        write(40_000).unwrap_err(),
+        "the instructions have 40001 bytes, and Codex reads the first 40000 of a project. Make them shorter, or \
+         raise `project_doc_max_bytes`"
+    );
+
     assert_eq!(Codex.write(Scope::Home, &[setup(json!([long]))]).unwrap().len(), 1);
 }
 
@@ -486,6 +522,12 @@ fn nothing_is_left_out_without_a_word() {
             server("command = \"x\"\nenv_vars = [1]"),
             ".codex/config.toml, `mcp_servers.a`: its `env_vars` have something that is no name",
         ),
+        // Somebody took the list for a place for values.
+        (
+            server("command = \"x\"\nenv_vars = [\"A\", \"DEPLOY=hunter2hunter2\"]"),
+            ".codex/config.toml, `mcp_servers.a`, `env_vars, number 2`: a setup only passes on a variable of this \
+             computer whose name has large letters",
+        ),
         (
             server("url = \"https://x.com\"\nbearer_token_env_var = \"token\""),
             ".codex/config.toml, `mcp_servers.a`, `bearer_token_env_var, Authorization`: the name of its variable has \
@@ -548,8 +590,113 @@ fn very_many_settings_are_counted() {
 
     assert_eq!(
         left[100],
-        ".codex/config.toml, `4900 more settings`: a setup has nothing for this setting"
+        ".codex/config.toml, 4900 more: there is too much in this file to list all of it"
     );
+}
+
+/// The answer of a plugin has an end, and one file must not take the others along.
+#[test]
+fn a_file_with_very_much_in_it_does_not_stop_an_export() {
+    let keys = |begin: &str| {
+        let keys: String = (0..100_000).map(|number| format!("a{number} = 1\n")).collect();
+
+        format!("{begin}\n{keys}")
+    };
+
+    let agent = |name: &str| {
+        let begin =
+            format!("name = \"{name}\"\ndescription = \"b\"\ndeveloper_instructions = \"c\"");
+
+        existing(&format!(".codex/agents/{name}.toml"), &keys(&begin))
+    };
+
+    let many = |text: &str| vec![text; 30_000].join(",");
+
+    let hooks = |handler: &str| {
+        existing(
+            ".codex/config.toml",
+            &format!("[[hooks.Stop]]\nhooks = [{}]\n", many(&format!("{{{handler}}}"))),
+        )
+    };
+
+    let servers = |server: &str| {
+        let servers: String = (0..30_000).map(|number| format!("a{number} = {server}\n")).collect();
+
+        existing(".codex/config.toml", &format!("[mcp_servers]\n{servers}"))
+    };
+
+    for (files, more) in [
+        (vec![agent("a"), agent("b")], ".codex/agents/b.toml, 99900 more"),
+        (vec![hooks("type=\"x\"")], ".codex/config.toml, 29900 more"),
+        (vec![hooks("type=\"command\",command=\"x\"")], ".codex/config.toml, 29800 more"),
+        (vec![servers("{}")], ".codex/config.toml, 29900 more"),
+        (vec![servers("{command=\"x\"}")], ".codex/config.toml, 29800 more"),
+        (
+            vec![existing(".codex/config.toml", &keys("[mcp_servers.a]\ncommand = \"x\""))],
+            ".codex/config.toml, 99900 more",
+        ),
+    ] {
+        let export = Codex.export(Scope::Home, &files).unwrap();
+
+        let last = export.left.last().unwrap();
+
+        assert_eq!(last.what, more);
+        assert!(serde_json::to_vec(&export).unwrap().len() < 1_000_000);
+        assert_eq!(description().mistakes_in_export(&export), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn a_skill_of_before_is_named_once() {
+    let files = ["old/SKILL.md", "old/more.md", ".system/imagegen/SKILL.md", "README.md"];
+    let files = files.map(|path| existing(&format!(".codex/skills/{path}"), "x"));
+
+    for scope in [Scope::Project, Scope::Home] {
+        let is_read = |place: &keela_target::Location| {
+            place.scope == scope && place.holds(".codex/skills/old/SKILL.md")
+        };
+
+        assert!(description().reads.iter().any(is_read));
+
+        let left = Codex.export(scope, &files).unwrap().left;
+        let left: Vec<_> = left.iter().map(|left| &*left.what).collect();
+
+        assert_eq!(left, [".codex/skills/README.md", ".codex/skills/old/"]);
+    }
+}
+
+/// Whatever comes out of an export has to go back in.
+#[test]
+fn the_file_beside_a_skill_is_known_in_any_letters() {
+    let skill = |path: &str, text: &str| existing(&format!(".agents/skills/a/{path}"), text);
+    let main = skill("SKILL.md", "---\nname: a\ndescription: b\n---\nc\n");
+    let about = skill("Agents/openai.yaml", "policy:\n  allow_implicit_invocation: false\n");
+
+    let export = Codex.export(Scope::Project, &[about.clone(), main.clone()]).unwrap();
+    let outputs = Codex.write(Scope::Project, &export.blocks).unwrap();
+    let paths: Vec<_> = outputs.iter().map(Output::path).collect();
+
+    assert_eq!(export.left, []);
+    assert_eq!(paths, [".agents/skills/a/SKILL.md", ".agents/skills/a/agents/openai.yaml"]);
+
+    let real = skill("agents/openai.yaml", "policy:\n  allow_implicit_invocation: true\n");
+    let export = Codex.export(Scope::Project, &[about, real, main]).unwrap();
+
+    assert_eq!(export.left[0].what, ".agents/skills/a/Agents/openai.yaml");
+    assert!(serde_json::to_string(&export.blocks).unwrap().contains(r#"{"bool":true}"#));
+}
+
+#[test]
+fn a_skill_with_a_repository_stays_where_it_is() {
+    for path in [".git", "x/.Git/config"] {
+        assert_eq!(
+            left(Scope::Home, &format!(".agents/skills/a/{path}"), "x"),
+            [format!(
+                ".agents/skills/a/: it has `{path}` of a Git repository inside, and Git runs commands that one \
+                 names, which a setup cannot show"
+            )]
+        );
+    }
 }
 
 /// The mark of Keela around its part is no instruction.

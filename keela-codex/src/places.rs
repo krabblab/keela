@@ -18,8 +18,12 @@ const PROFILE_END: &str = ".config.toml";
 /// <https://learn.chatgpt.com/docs/config-file/config-advanced#profiles>.
 const PROFILES: &str = ".codex/*.config.toml";
 
+/// Where Codex looked for skills before. See
+/// <https://github.com/openai/codex/blob/main/codex-rs/ext/skills/src/loader/host_roots.rs>.
+const OLD_SKILLS: &str = ".codex/skills/";
+
 /// What stays where it is, with the reason.
-const LEFT: [(&str, &str); 2] = [
+const LEFT: [(&str, &str); 3] = [
     (
         ".codex/rules/",
         "it has rules for commands, and those run outside of the sandbox when a rule allows them. A setup has \
@@ -28,6 +32,11 @@ const LEFT: [(&str, &str); 2] = [
     (
         ".codex/hooks/",
         "a setup can run a script in a hook, and cannot hold it. Share it on its own",
+    ),
+    (
+        OLD_SKILLS,
+        "Codex still reads skills there, and a setup writes them to `.agents/skills/`. Move it there, and export \
+         again",
     ),
 ];
 
@@ -68,9 +77,15 @@ pub fn read() -> Vec<Location> {
     })
 }
 
-/// Why a file stays where it is, when it is one that no setup can hold.
-pub fn stays(path: &str) -> Option<&'static str> {
-    LEFT.iter().find(|(place, _)| path.starts_with(place)).map(|(_, why)| *why)
+/// What stays where it is because no setup can hold it, and why: the file, or the whole folder of a skill.
+pub fn stays(path: &str) -> Option<(&str, &'static str)> {
+    let (place, why) = LEFT.iter().find(|(place, _)| path.starts_with(place))?;
+
+    let end = path[place.len()..].find('/').filter(|_| *place == OLD_SKILLS);
+    let what = end.map_or(path, |end| &path[..=place.len() + end]);
+
+    // Codex keeps its own skills in `.system`, and writes them again.
+    (what != format!("{OLD_SKILLS}.system/")).then_some((what, *why))
 }
 
 fn changed(scope: Scope) -> impl Iterator<Item = &'static str> {

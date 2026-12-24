@@ -184,11 +184,11 @@
   ],
   "left": [
     {
-      "what": ".codex/config.toml, `mcp_servers.static`, `env_vars, REMOTE_TOKEN`",
+      "what": ".codex/config.toml, `mcp_servers.static`, `env_vars, number 3`",
       "why": "a setup only passes on a variable of this computer whose name has large letters"
     },
     {
-      "what": ".codex/config.toml, `mcp_servers.static`, `env_vars, path`",
+      "what": ".codex/config.toml, `mcp_servers.static`, `env_vars, number 4`",
       "why": "a setup only passes on a variable of this computer whose name has large letters"
     },
     {

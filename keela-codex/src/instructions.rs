@@ -7,10 +7,11 @@ use keela_target::{Existing, Output, SECTION_MARK, Scope};
 use crate::places;
 
 /// How much Codex reads of the instructions of a project without a setting that says more.
-const MOST_BYTES: usize = 32 * 1024;
+const MOST_BYTES: i64 = 32 * 1024;
 
-/// The section with the instructions of all setups. One file has only one.
-pub fn write(scope: Scope, texts: &[String], has_limit: bool) -> Result<Option<Output>, String> {
+/// The section with the instructions of all setups. One file has only one. `limit` is what a setup says about how
+/// much Codex reads.
+pub fn write(scope: Scope, texts: &[String], limit: Option<i64>) -> Result<Option<Output>, String> {
     let texts: Vec<_> =
         texts.iter().map(|text| text.trim_matches('\n')).filter(|text| !text.is_empty()).collect();
 
@@ -29,9 +30,11 @@ pub fn write(scope: Scope, texts: &[String], has_limit: bool) -> Result<Option<O
     }
 
     // It would leave out the end, and tell nobody but the person who started it.
-    if scope == Scope::Project && !has_limit && text.len() > MOST_BYTES {
+    let most = limit.unwrap_or(MOST_BYTES);
+
+    if scope == Scope::Project && i64::try_from(text.len()).is_ok_and(|bytes| bytes > most) {
         return Err(format!(
-            "the instructions have {} bytes, and Codex reads the first {MOST_BYTES} of a project. Make them \
+            "the instructions have {} bytes, and Codex reads the first {most} of a project. Make them \
              shorter, or raise `project_doc_max_bytes`",
             text.len()
         ));

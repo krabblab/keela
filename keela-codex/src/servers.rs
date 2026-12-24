@@ -249,7 +249,7 @@ fn forwarded(
 
     let mut found = Vec::new();
 
-    for item in items {
+    for (index, item) in items.iter().enumerate() {
         // Each can also say where the variable is.
         let name = item.as_text().or_else(|| get(item, "name")?.as_text());
         let is_here = get(item, "source").is_none_or(|source| source.as_text() == Some("local"));
@@ -259,8 +259,9 @@ fn forwarded(
                 found.push((name.to_owned(), secret("", name)));
             }
 
-            Some(name) => left.push((
-                format!("env_vars, {name}"),
+            // Somebody can have written the value there, too, so only its place is shown.
+            Some(_) => left.push((
+                format!("env_vars, number {}", index + 1),
                 "a setup only passes on a variable of this computer whose name has large letters"
                     .to_owned(),
             )),
