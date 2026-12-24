@@ -11,7 +11,7 @@ use crate::agents::{Agents, Here};
 use crate::areas::{Area, Counts, Spot, is_named};
 use crate::cache::Cache;
 use crate::folders::home;
-use crate::permissions::{Permissions, real};
+use crate::permissions::{Permissions, below, program_folders, real};
 use crate::targets::Targets;
 
 /// How many files are looked at for links in the settings of an agent. With more, nobody knows where they lead.
@@ -59,13 +59,8 @@ impl Agents {
         grants: &[&Grant],
         folder: &Path,
     ) -> Vec<Exposed> {
-        let here = target.map(|target| self.of(target));
-
-        let here = match here {
-            None => None,
-            Some(Some(Ok(here))) => Some(here),
-            Some(_) => return Vec::new(),
-        };
+        // Without its agent, a program can still change the files of Keela.
+        let here = target.and_then(|target| self.of(target)?.as_ref().ok());
 
         let own: Vec<_> = permissions.write.iter().map(|path| Area::of(folder, path)).collect();
 
@@ -143,18 +138,20 @@ fn settings(description: &Description, folder: &Path) -> Reason {
             // An agent can also take the settings of a project around the folder in which it works.
             Scope::Project => {
                 for base in folder.ancestors() {
-                    spots.extend(files(&base.join(fixed(place)), place));
+                    spots.extend(files(&below(base, fixed(place)), place));
                 }
             }
 
             Scope::Home => {
-                spots.extend(home().iter().flat_map(|home| files(&home.join(fixed(place)), place)));
+                spots.extend(
+                    home().iter().flat_map(|home| files(&below(home, fixed(place)), place)),
+                );
 
                 let moved = MOVED.iter().filter_map(|(usual, name)| {
                     let inside = fixed(place).strip_prefix(usual)?;
                     let folder = std::env::var_os(name).map(PathBuf::from)?;
 
-                    folder.is_absolute().then(|| folder.join(inside))
+                    folder.is_absolute().then(|| below(&folder, inside))
                 });
 
                 spots.extend(moved.flat_map(|path| files(&path, place)));
@@ -218,12 +215,11 @@ fn of_keela() -> impl Iterator<Item = Reason> {
 
 /// The folders in which an agent finds programs, its own included, and what stands in them.
 fn programs(here: &Here) -> Vec<Reason> {
-    let folders = std::env::var_os("PATH").unwrap_or_default();
     let own = here.program.parent();
 
     let mut reasons: Vec<Reason> = Vec::new();
 
-    for folder in std::env::split_paths(&folders).filter(|folder| folder.is_absolute()) {
+    for folder in program_folders() {
         let of = Exposure::Programs(folder.clone());
 
         if reasons.iter().any(|(_, other)| *other == of) {
@@ -247,13 +243,13 @@ fn programs(here: &Here) -> Vec<Reason> {
     reasons
 }
 
-/// What lies beside the program of an agent when that is a link to somewhere else, because such a program is often only
-/// the start of others there.
+/// What lies beside the program of an agent when that, or its folder, is a link to somewhere else, because such a program
+/// is often only the start of others there.
 fn beside(program: &Path) -> Option<Spot> {
     let real = real(program).ok()?;
     let folder = real.parent()?;
 
-    if program.symlink_metadata().is_ok_and(|found| !found.is_symlink()) {
+    if !program.is_symlink() && !program.parent()?.is_symlink() {
         return None;
     }
 
@@ -261,8 +257,7 @@ fn beside(program: &Path) -> Option<Spot> {
     let is_bin = folder.file_name().is_some_and(|name| name == "bin");
     let whole = folder.parent().filter(|whole| is_bin && whole.file_name().is_some());
 
-    let is_shared = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-        .any(|other| other == folder);
+    let is_shared = program_folders().iter().any(|other| other == folder);
 
     Some(if is_shared {
         Spot::known(folder, Counts::Direct)
@@ -338,6 +333,32 @@ mod tests {
                 assert_eq!(spots[0].is_reached(&area), wanted, "{}", path.display());
             }
         }
+    }
+
+    /// Its folder can be the link, and the program in it a plain file.
+    #[cfg(unix)]
+    #[test]
+    fn what_a_linked_folder_of_programs_needs_counts() {
+        use std::os::unix::fs::symlink;
+
+        let folder = crate::folders::Temporary::new("beside").unwrap();
+        let folder = folder.path().canonicalize().unwrap();
+
+        for inside in ["opt/bin", "opt/lib", "plain/bin"] {
+            fs::create_dir_all(folder.join(inside)).unwrap();
+        }
+
+        fs::write(folder.join("opt/bin/desk"), "").unwrap();
+        fs::write(folder.join("plain/bin/desk"), "").unwrap();
+        symlink("opt/bin", folder.join("link")).unwrap();
+
+        let spot = beside(&folder.join("link/desk")).unwrap();
+
+        for (path, wanted) in [("opt/lib/new", true), ("opt/bin/new", true), ("other", false)] {
+            assert_eq!(spot.is_reached(&Area::of(&folder, path)), wanted, "{path}");
+        }
+
+        assert!(beside(&folder.join("plain/bin/desk")).is_none());
     }
 
     /// Settings can be links to folders of links.

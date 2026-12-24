@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::str::FromStr;
 use std::sync::atomic::Ordering;
@@ -23,6 +23,7 @@ use crate::files::{Attempt, cause, finish};
 use crate::folders::{self, Temporary};
 use crate::operations::{MODULE, items};
 use crate::paths::plain_form;
+use crate::permissions::program_folders;
 use crate::plugins::PluginError;
 use crate::process::{Ended, Limits, Running, Unended};
 use crate::setups::Teller;
@@ -344,10 +345,8 @@ impl Work<'_> {
         let mut command = Command::new(program);
         let own = self.variables().map(String::as_str);
 
-        let around = ENVIRONMENT
-            .into_iter()
-            .chain(own)
-            .filter_map(|name| Some((name, std::env::var_os(name)?)));
+        let around =
+            ENVIRONMENT.into_iter().chain(own).filter_map(|name| Some((name, value_of(name)?)));
 
         command.args(arguments).env_clear().envs(around);
         command.current_dir(self.shared.reach.folder().map_err(cannot)?);
@@ -470,9 +469,13 @@ fn without_keys(text: String, keys: &[(&String, String)]) -> String {
 
 /// The folders in which the agent finds other programs. One without a whole path would be in the folder of the work.
 fn folders_of_programs() -> Option<OsString> {
-    let folders = std::env::var_os("PATH")?;
+    std::env::var_os("PATH")?;
+    std::env::join_paths(program_folders()).ok()
+}
 
-    std::env::join_paths(std::env::split_paths(&folders).filter(|folder| folder.is_absolute())).ok()
+/// A variable as the agent gets it. One with a path has the form that every program can use.
+fn value_of(name: &str) -> Option<OsString> {
+    std::env::var_os(name).map(|value| plain_form(Path::new(&value)).into_os_string())
 }
 
 #[cfg(test)]
