@@ -45,7 +45,9 @@ with things in the way. Commit or copy your setup first. Then:
    `AGENTS.override.md` away as a whole, because Codex reads nothing else as long as it is there.
 2. Take the hooks out of `config.toml` and `hooks.json`. Codex would run them twice.
 3. Move away each whole file that `keela plan` says is in the way, in `.codex/agents/` and `.agents/skills/`.
-4. Where only an entry is in the way, take out that entry. Leave the file where it is: it also has what the setup leaves out.
+4. Set each variable that the export named, where Codex starts. Your copy has the values. Then, where only an entry is in the way, take
+   out that entry. Leave the file where it is: it also has what the setup leaves out.
+5. Plan again until nothing is in the way.
 
 What `keela plan` leaves alone is there already. It works, and stays yours.
 
@@ -129,7 +131,7 @@ In `AGENTS.md` and in each `config.toml`, Keela only changes its own part. Comme
 - **Codex reads `.codex/` and the instructions of a project only once you trust it.** Keela never does that for you. Codex also asks about
   each new hook before it runs, in `/hooks`.
 - **`AGENTS.md` counts in every folder of the project, until Codex has read enough.** That is 32768 bytes for all of these files together. Keela
-  refuses instructions that are longer alone, unless the setup has `project_doc_max_bytes`.
+  refuses instructions that are longer alone. With `project_doc_max_bytes` in the setup, that number counts instead.
 - **An `AGENTS.override.md` hides the `AGENTS.md` beside it**, with the part of Keela. A new `AGENTS.md` hides the files that
   `project_doc_fallback_filenames` names in the same folder.
 - **Other agents read `AGENTS.md` and `.agents/skills/`, too.** With several of them in `targets`, one can find the same text twice.
@@ -166,12 +168,14 @@ With `--home` you choose them for yourself, and `keela plan` shows each. An expo
 | `files` of a skill | Files beside it. Codex finds a `SKILL.md` in any folder below, so a skill cannot have another one inside |
 
 `keela check` reports what Codex has nothing for: `tools`, `hooks`, `agents`, `budget`, `timeout`, and permissions of a single agent, and
-`tools` and permissions of a whole setup. Use `optional(...)` where a setup is fine without it. `allow`, `confirm`, and `deny` have no
+`tools` and permissions of a whole setup. Use `optional(...)` for `hooks`, `agents`, `budget`, and `timeout` where a setup is fine without
+them. Limits cannot be optional, so take out `tools` and permissions. `allow`, `confirm`, and `deny` have no
 counterpart, because Codex decides with its sandbox. Its [rules](https://learn.chatgpt.com/docs/agent-configuration/rules) for commands are
 something else: what they allow runs outside of the sandbox.
 
-Some rules only show when the files are made, and `keela plan` says those: an agent needs a `description` and `instructions`, a hook on
-`end` has three seconds, and one on `prompt` or `finish` cannot have a `matcher`.
+Some rules only show when the files are made. `keela check` does not know them, and only `keela plan` refuses what breaks one: a project
+cannot have [some settings](#approvals-and-the-sandbox) and [some secrets](#secrets), an agent needs a `description` and `instructions`,
+a hook on `end` has three seconds, and one on `prompt` or `finish` cannot have a `matcher`.
 
 ## Options
 
@@ -225,7 +229,9 @@ An export says each of these with its reason. Nothing of it is changed.
 - Hooks for other events, those that do not run a command, and those with `commandWindows` or another field that a setup has nothing for.
 - A server with rules for single `tools`, and an agent with `features` or `skills`. These can hold it back, and it could do more without them.
 - The files in `.codex/rules/`, and scripts in `.codex/hooks/`.
-- A skill with another skill inside, or with a folder that an agent loads by itself, such as `.codex`.
+- Skills in `.codex/skills/`, where Codex still finds them. Move each to `.agents/skills/`, and export again.
+- A skill with another skill inside, with a folder that an agent loads by itself, such as `.codex`, or with a Git repository, which can name
+  commands that Git runs.
 
 It reads the folder of the project, and says nothing about an `AGENTS.md`, a `.codex/`, or an `.agents/skills/` in a folder below, although Codex
 reads those when you work there.

@@ -131,7 +131,8 @@ folder with `CLAUDE_CONFIG_DIR`, `--home` does not find it: a plugin never sees 
 | `hooks` of an agent | A part of its own file, for `before_tool`, `after_tool`, and `finish` |
 
 `keela check` reports what Claude Code has nothing for: `budget`, `timeout`, and permissions of a single agent, and `tools` of a whole
-setup. Use `optional(...)` where a setup is fine without it. Some rules only show when the files are made, and `keela plan` says those:
+setup. Use `optional(...)` for `budget` and `timeout` where a setup is fine without them. Limits cannot be optional, so take out `tools` and
+permissions. Some rules only show when the files are made, and `keela plan` says those:
 an agent needs a `description`, a project cannot choose the mode `auto`, and a skill whose text runs a command needs the option `shell`, so
 that you see it before you agree.
 
@@ -214,6 +215,7 @@ An export says each of these with its reason. Nothing of it is changed.
 - A server of an agent whose `tools` do not have `mcp__NAME__*`, since a setup would give the agent all tools of it.
 - A skill with a `.claude-plugin` or a `.claude` folder inside. Claude Code loads plugins and more skills from there by itself, so a setup
   cannot write one either.
+- A skill with a Git repository inside, which can name commands that Git runs.
 
 ## Sources
 
