@@ -1,6 +1,6 @@
 //! The runtime that runs Keela programs within their permissions.
 //!
-//! A program reaches files, commands, hosts, and agents only through this crate, so it is the
+//! A program reaches files, commands, and hosts only through this crate, so it is the
 //! one place that enforces what the user approved.
 
 mod amounts;

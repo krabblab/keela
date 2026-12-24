@@ -715,7 +715,7 @@ impl Checker<'_> {
 /// Whether more can happen than a value being made.
 fn does_something(expression: &Expression) -> bool {
     match &expression.kind {
-        ExpressionKind::Call(..) | ExpressionKind::Ask(..) | ExpressionKind::Pass(_) => true,
+        ExpressionKind::Call(..) | ExpressionKind::Pass(_) => true,
         ExpressionKind::Group(inner) | ExpressionKind::Else(inner, _) => does_something(inner),
         _ => false,
     }

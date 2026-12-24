@@ -66,7 +66,6 @@ operations! {
     HttpGet "http_get" (REF, REF, REF, REF) -> REF;
     HttpPost "http_post" (REF, REF, REF, REF, REF) -> REF;
     HttpSend "http_send" (REF, REF, REF, REF, REF, REF) -> REF;
-    Ask "ask" (REF, REF, REF) -> REF;
     Finish "finish" (REF);
     Constant "constant" (I32) -> REF;
     KeepConstant "keep_constant" (I32, REF);

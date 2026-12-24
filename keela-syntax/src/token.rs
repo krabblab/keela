@@ -59,7 +59,6 @@ spelled! {
     Keyword {
         And => "and",
         As => "as",
-        Ask => "ask",
         Break => "break",
         Const => "const",
         Continue => "continue",

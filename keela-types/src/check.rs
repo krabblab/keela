@@ -135,8 +135,8 @@ pub(crate) struct Record {
     needed: usize,
     /// Whether two of them can be compared.
     comparable: bool,
-    /// Whether an agent can answer with one.
-    answerable: bool,
+    /// Whether data from outside can hold one.
+    readable: bool,
 }
 
 #[derive(Debug)]

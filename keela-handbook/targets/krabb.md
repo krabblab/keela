@@ -290,7 +290,6 @@ Krabb explains presets and roles in [Access](https://github.com/krabblab/krabb/b
 | `description` of an agent | Krabb has only its name |
 | `mcp`, `skills`, and `hooks` | Servers are a setting of a plugin, and Krabb has no skills or hooks of a setup |
 | `tools`, `allow`, `confirm`, and `deny` | Presets and roles say what Krabb can do. Use the options |
-| `budget` and `timeout` | The limits are for all of Krabb: `day_tokens`, `task_tokens`, and those in seconds |
 
 Some rules only show when the file is made, and only `keela plan` refuses what breaks one: those above, a number that is too large for Krabb,
 more than 64 agents, a plugin or an agent without what it needs, and names with other than small letters, digits, and `-`. Write such a name as text, as in

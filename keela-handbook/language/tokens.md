@@ -109,9 +109,9 @@ const limit: int = 3
 1:14: types start with a capital letter, and `int` does not. Write `Int`
 ```
 
-These words have a meaning of their own, so they name nothing: `and`, `as`, `ask`, `break`,
-`const`, `continue`, `else`, `enum`, `false`, `fn`, `for`, `if`, `in`, `match`, `none`, `not`,
-`or`, `parallel`, `pub`, `record`, `return`, `to`, `true`, `use`, `var`, `while`, `with`.
+These words have a meaning of their own, so they name nothing: `and`, `as`, `break`, `const`,
+`continue`, `else`, `enum`, `false`, `fn`, `for`, `if`, `in`, `match`, `none`, `not`, `or`,
+`parallel`, `pub`, `record`, `return`, `to`, `true`, `use`, `var`, `while`, `with`.
 
 ```keela fails
 const match = 3

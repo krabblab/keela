@@ -51,19 +51,21 @@ pub const number = 1
 fn values_keep_their_units_and_every_digit() {
     let told = told(
         r#"
-pub agent a {
-  budget = 0.10.usd
+pub hook a {
+  on = finish
+  run = "a"
   timeout = 1.5.minutes
-  desk { turns = 3, color = "red" }
 }
+
+pub agent b { desk { turns = 3, color = "red" } }
 "#,
     );
 
+    assert_eq!(told[0]["fields"][2], json!({ "name": "timeout", "value": { "duration": "90" } }));
+
     assert_eq!(
-        told[0]["fields"],
+        told[1]["fields"],
         json!([
-            { "name": "budget", "value": { "usd": "0.1" } },
-            { "name": "timeout", "value": { "duration": "90" } },
             { "name": "desk", "value": { "block": { "kind": "desk", "fields": [
                 { "name": "turns", "value": { "int": 3 } },
                 { "name": "color", "value": { "text": "red" } },

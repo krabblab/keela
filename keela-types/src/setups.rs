@@ -55,10 +55,6 @@ fn duration() -> Type {
     Type::Amount(crate::units::Measure::Duration)
 }
 
-fn usd() -> Type {
-    Type::Amount(crate::units::Measure::Usd)
-}
-
 fn tools() -> Type {
     Type::list(Type::Word(Words::Tool))
 }
@@ -97,8 +93,6 @@ const AGENT: &[BlockField] = &[
     field("mcp", servers, "The servers that give it more tools"),
     field("hooks", hooks, "Commands that run whenever something happens"),
     field("agents", agents, "Other agents that it can hand work to"),
-    field("budget", usd, "What one task may cost"),
-    field("timeout", duration, "How long one task may take"),
 ];
 
 const SETUP: &[BlockField] = &[

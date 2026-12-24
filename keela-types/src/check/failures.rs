@@ -1,4 +1,4 @@
-//! What can fail or be missing: `?`, `else`, `as`, and `ask`.
+//! What can fail or be missing: `?`, `else`, and `as`.
 
 use keela_syntax::tree::{self, Body, Expression, ExpressionKind, Fallback, Name};
 use keela_syntax::{Code, Span};
@@ -6,7 +6,7 @@ use keela_syntax::{Code, Span};
 use super::Checker;
 use super::bodies::{Gives, Role, Want, unwrapped, value_span};
 use super::messages::a;
-use crate::types::{Kind, Type};
+use crate::types::Type;
 
 impl Checker<'_> {
     pub(super) fn pass(&mut self, inner: &Expression, span: Span) -> Type {
@@ -81,15 +81,9 @@ impl Checker<'_> {
     pub(super) fn checked_as(&mut self, inner: &Expression, written: &tree::Type) -> Type {
         let of = self.type_of(written);
 
-        let given = if let ExpressionKind::Ask(agent, prompt) = &unwrapped(inner).kind {
-            self.ask(agent, prompt)
-        } else {
-            self.value(inner, None)
-        };
+        let given = self.value(inner, None);
 
-        let is_ask = matches!(unwrapped(inner).kind, ExpressionKind::Ask(..));
-
-        if !is_ask && !matches!(given, Type::Any | Type::Invalid | Type::Never) {
+        if !matches!(given, Type::Any | Type::Invalid | Type::Never) {
             let help = match &given {
                 Type::Result(_) => "Pass its failure on first: `(...?) as ...`",
                 _ => "Remove the `as`",
@@ -101,7 +95,7 @@ impl Checker<'_> {
                 format!("`as` finds out what an Any is, and this is {}", a(&given)),
                 help,
             );
-        } else if !self.is_answerable(&of) {
+        } else if !self.is_readable(&of) {
             self.report(
                 Code::Unsuited,
                 written.span,
@@ -111,14 +105,6 @@ impl Checker<'_> {
         }
 
         Type::result(of)
-    }
-
-    pub(super) fn ask(&mut self, agent: &Expression, prompt: &Expression) -> Type {
-        self.outside_uses.reach("ask", agent.span);
-        self.check(agent, &Type::Block(Kind::Agent));
-        self.check(prompt, &Type::Text);
-
-        Type::result(Type::Text)
     }
 
     pub(super) fn fall_back(

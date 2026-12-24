@@ -40,17 +40,15 @@ The fields of [`agent`](../language/setups.md#agents).
 | `mcp` | Yes | Yes | No |
 | `hooks` | Yes | No | No |
 | `agents` | Yes | No | No |
-| `budget` | No | No | No |
-| `timeout` | No | No | No |
 | `allow` | No | No | No |
 | `confirm` | No | No | No |
 | `deny` | No | No | No |
 
 The same in words:
 
-- Claude Code has nothing for `budget`, `timeout`, `allow`, `confirm`, and `deny`.
-- Codex has nothing for `tools`, `hooks`, `agents`, `budget`, `timeout`, `allow`, `confirm`, and `deny`.
-- Krabb has nothing for `description`, `tools`, `skills`, `mcp`, `hooks`, `agents`, `budget`, `timeout`, `allow`, `confirm`, and `deny`.
+- Claude Code has nothing for `allow`, `confirm`, and `deny`.
+- Codex has nothing for `tools`, `hooks`, `agents`, `allow`, `confirm`, and `deny`.
+- Krabb has nothing for `description`, `tools`, `skills`, `mcp`, `hooks`, `agents`, `allow`, `confirm`, and `deny`.
 
 ## Setups
 

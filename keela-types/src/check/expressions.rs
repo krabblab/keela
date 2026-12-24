@@ -149,7 +149,6 @@ impl Checker<'_> {
             ExpressionKind::Pass(inner) => self.pass(inner, span),
             ExpressionKind::As(inner, of) => self.checked_as(inner, of),
             ExpressionKind::With(inner, fields) => self.with(inner, fields),
-            ExpressionKind::Ask(agent, prompt) => self.ask(agent, prompt),
             ExpressionKind::Unary(operator, inner) => self.unary(*operator, inner, span),
 
             ExpressionKind::Binary(operator, left, right) => {

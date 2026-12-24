@@ -1,10 +1,10 @@
-//! What can fail or be missing: `?`, `else`, `as`, and `ask`.
+//! What can fail or be missing: `?`, `else`, and `as`.
 
 use keela_host::Literal;
 use keela_syntax::Span;
 use keela_syntax::tree::{Expression, ExpressionKind, Fallback};
 use keela_types::Type;
-use wasm_encoder::{Instruction, ValType};
+use wasm_encoder::Instruction;
 
 use super::{Leave, Writer};
 use crate::operations::Operation;
@@ -107,43 +107,15 @@ impl<'p> Writer<'_, 'p> {
         self.release(&result);
     }
 
-    /// Finds out whether a value is of a type. The answer of an agent can fail before.
+    /// Finds out whether a value is of a type.
     pub(super) fn checked_as(&mut self, inner: &'p Expression, result: &Type, span: Span) {
         let of = result.inside().cloned().unwrap_or(Type::Invalid);
         let shape = self.program.shape(&of);
-        let is_answer = matches!(unwrapped(inner).kind, ExpressionKind::Ask(..));
 
         self.write(inner, Some(&Type::Any));
-
-        if !is_answer {
-            return self.fit(shape, span);
-        }
-
-        let answer = self.keep(Type::Any);
-
-        self.code.get(answer.local);
-        self.operate(Operation::Holds, span);
-        self.code.when(Some(ValType::EXTERNREF));
-        self.code.get(answer.local);
-        self.operate(Operation::Inside, span);
-        self.fit(shape, span);
-        self.code.emit(&Instruction::Else);
-        self.code.get(answer.local);
-        self.code.close();
-        self.release(&answer);
-    }
-
-    fn fit(&mut self, shape: u32, span: Span) {
         self.code.emit(&Instruction::I32Const(shape as i32));
         self.place(span);
         self.operate(Operation::Fit, span);
-    }
-
-    pub(super) fn ask(&mut self, agent: &'p Expression, prompt: &'p Expression, span: Span) {
-        self.write(agent, Some(&Type::Any));
-        self.write(prompt, Some(&Type::Text));
-        self.place(span);
-        self.operate(Operation::Ask, span);
     }
 
     /// Writes where in the source something stands, for a failure that begins there.

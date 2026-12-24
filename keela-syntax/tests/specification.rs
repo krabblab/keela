@@ -2,6 +2,7 @@
 //! cannot drift apart.
 
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 use keela_syntax::{Source, parse};
 
@@ -119,6 +120,34 @@ fn every_rule_of_the_grammar_is_defined_once_used_and_shown() {
     }
 
     assert_eq!(defined, used, "the rules that are defined, and those that are used");
+}
+
+/// Every page below a folder.
+fn pages(folder: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path());
+
+    entries
+        .flat_map(|path| if path.is_dir() { pages(&path) } else { vec![path] })
+        .filter(|path| path.extension().is_some_and(|ending| ending == "md"))
+        .collect()
+}
+
+/// Programs could hand work to an agent once, with `ask`. The word means nothing any more.
+#[test]
+fn no_page_says_that_a_program_asks_an_agent() {
+    let pages = pages(&handbook().join(".."));
+
+    assert!(pages.len() > 20, "only {} pages were found", pages.len());
+
+    for page in pages {
+        let text = std::fs::read_to_string(&page).unwrap();
+
+        for old in
+            ["`ask`", "`ask ", "= ask ", "(ask ", "if ask ", "ask reviewer", "Asking An Agent"]
+        {
+            assert!(!text.contains(old), "{} has {old:?}", page.display());
+        }
+    }
 }
 
 #[test]

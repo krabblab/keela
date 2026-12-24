@@ -93,12 +93,6 @@ impl<'p> Writer<'_, 'p> {
             ExpressionKind::As(inner, _) => self.checked_as(inner, &of, span),
             ExpressionKind::With(inner, fields) => self.with(inner, fields, &of, span),
 
-            ExpressionKind::Ask(agent, prompt) => {
-                self.ask(agent, prompt, span);
-
-                return Type::result(Type::Text);
-            }
-
             ExpressionKind::Unary(operator, inner) => return self.unary(*operator, inner, span),
 
             ExpressionKind::Binary(operator, left, right) => {
