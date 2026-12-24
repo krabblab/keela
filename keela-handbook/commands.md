@@ -222,7 +222,8 @@ What it can do then
 - **Read the second list first.** It has every hook, MCP server, permission, option of a target, and skill with files that the setup adds or changes.
   A command in it can do everything that you can.
 - **What you wrote stays.** Everything of yours in the way is named at once, and then there is nothing to apply until you settle it. What is
-  not in the way is left alone.
+  not in the way is left alone. When something else in the same file was changed outside Keela, the plan says how much, and shows it once
+  nothing is in the way.
 - **It says what to do with an entry in the way.** When the setup has all of it, as after an export, remove it from the file. When not, the
   plan has the names of what the setup lacks or has something else for, at most five of each and never a value. The terminal shows 40 things
   in the way, and `--json` all of them.

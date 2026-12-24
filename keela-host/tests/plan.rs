@@ -1678,9 +1678,9 @@ fn one_plan_names_everything_that_is_in_the_way() {
             ".desk/settings.json: the setup /other.keela has `o` for `desk` already. Remove it there first",
             ".desk/settings.json: `l` is no list, so nothing can be added to it. Change it, and try again",
             ".desk/settings.json: `a`: it is there already, and Keela did not write it. The setup has something \
-             else for `a`. Move it away, or bring that into the setup",
+             else for `a`. Move it away, or bring that into the setup if it has a place for it",
             ".desk/settings.json: `c`: it is there already, and Keela did not write it. The setup has something \
-             else for `c`. Move it away, or bring that into the setup",
+             else for `c`. Move it away, or bring that into the setup if it has a place for it",
         ]
     );
 
@@ -1767,7 +1767,9 @@ fn the_advice_for_an_entry_fits_what_the_setup_has() {
         let why = why(found, server("files"));
         let why = why.strip_prefix("Keela did not write it. The setup has ").unwrap();
 
-        why.strip_suffix(". Move it away, or bring that into the setup").unwrap().to_owned()
+        why.strip_suffix(". Move it away, or bring that into the setup if it has a place for it")
+            .unwrap()
+            .to_owned()
     };
 
     assert_eq!(
@@ -1893,4 +1895,72 @@ fn a_plan_differs_as_long_as_an_edit_stays() {
     let plan = folder.plan_over("/team.keela", &setup, None, &[".desk/a.md"]);
 
     assert!(plan.differs(false) && !plan.differs(true));
+}
+
+#[test]
+fn something_in_the_way_does_not_hide_that_the_same_file_has_an_edit() {
+    let folder = Folder::new("edit-beside-conflict");
+    let path = ".desk/settings.json";
+
+    folder.apply(folder.plan(&[wanted(json!([entry(&["a"], "1")]))]));
+    folder.write(path, "{ \"a\": \"mine\", \"b\": \"mine\" }");
+
+    let plan = folder.plan(&[wanted(json!([entry(&["a"], "1"), entry(&["b"], "1")]))]);
+    let notes: Vec<_> = plan.notes.iter().map(|note| note.why.as_str()).collect();
+
+    assert_eq!((plan.conflicts.len(), plan.drift.len()), (1, 0));
+
+    assert_eq!(
+        notes,
+        ["1 thing in it was changed outside Keela, and shows once nothing is in the way"]
+    );
+}
+
+#[test]
+fn an_edited_item_that_leaves_the_setup_makes_a_difference_once() {
+    let folder = Folder::new("edited-item");
+    let path = ".desk/settings.json";
+
+    folder.apply(folder.plan(&[wanted(json!([hook("a")]))]));
+    folder.write(path, "{ \"hooks\": { \"stop\": [\"mine\"] } }");
+
+    let plan = folder.plan(&[wanted(json!([]))]);
+
+    assert_eq!(plan.edited_items, 1);
+    assert!(plan.differs(false) && plan.differs(true));
+
+    folder.apply(plan);
+
+    assert!(!folder.plan(&[wanted(json!([]))]).differs(false), "it belongs to somebody else now");
+}
+
+/// The dots of a name hide where a key begins.
+#[test]
+fn a_secret_in_the_place_of_a_key_is_not_shown() {
+    let token = format!("ghp_{}", "R7kQ2mX9vB4nT6wZ1cY8".repeat(2));
+    let folder = Folder::new("secret-key");
+    let path = ".desk/settings.json";
+
+    let setup = [wanted(json!([{ "entry": {
+        "path": path, "format": "json", "key": ["box"], "value": { "map": [["a", { "text": "1" }]] }
+    } }]))];
+
+    let taken = format!("{{ \"box\": {{ \"a\": \"1\", \"{token}\": \"x\" }} }}");
+
+    folder.write(path, &taken);
+
+    let conflict = format!("{:?}", folder.plan(&setup).conflicts);
+
+    folder.write(path, "{}");
+    folder.apply(folder.plan(&setup));
+    folder.write(path, &taken);
+
+    let plan = folder.plan(&setup);
+    let edit = format!("{:?}", plan.drift);
+
+    assert_eq!(plan.kept().count(), 1);
+
+    for text in [conflict, edit] {
+        assert!(!text.contains(&token), "{text}");
+    }
 }

@@ -802,7 +802,9 @@ fn edits(plan: &Plan) -> Option<String> {
 
 /// The edits of what the setup has no more. They belong to whoever made them.
 fn leftovers(plan: &Plan) -> Option<String> {
-    let left = plan.kept().filter(|drift| drift.action == Action::Remove).count();
+    let parts = plan.kept().filter(|drift| drift.action == Action::Remove).count();
+
+    let left = parts + plan.edited_items;
 
     let stay = if left == 1 { "stays" } else { "stay" };
 

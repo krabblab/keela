@@ -95,6 +95,8 @@ pub struct Plan {
     pub abilities: Vec<AbilityChange>,
     /// What somebody changed since Keela wrote it, also when it stays as it is.
     pub drift: Vec<Drift>,
+    /// How many items that the setup has no more were changed, and stay. Nobody can say which ones.
+    pub edited_items: usize,
     /// How many parts are there already as they have to be.
     pub unchanged: usize,
     /// What stays although one could think that it goes.
@@ -186,7 +188,7 @@ pub fn plan(
         if let Err(whys) = compared {
             // Nothing happens to a file with something in the way.
             planner.plan.changes.retain(|change| change.part.path() != path);
-            planner.plan.drift.retain(|drift| drift.part.path() != path);
+            planner.hide_edits(path);
 
             // What is wrong with the whole file is so for each of its entries, and has to be said once.
             let mut said = BTreeSet::new();
@@ -1141,6 +1143,7 @@ impl<'w> Planner<'w> {
 
                 if place.is_none() && !found.is_empty() {
                     self.dropped.push(owned.clone());
+                    self.plan.edited_items += 1;
                 }
 
                 place
@@ -1344,6 +1347,24 @@ impl<'w> Planner<'w> {
         });
     }
 
+    /// Takes the edits of a file out that has something in the way, and says that they are there.
+    fn hide_edits(&mut self, path: &str) {
+        let is_here = |drift: &Drift| drift.part.path() == path;
+        let is_edit = |drift: &&Drift| is_here(drift) && drift.action != Action::Remove;
+
+        let edits = self.plan.drift.iter().filter(is_edit).count();
+
+        self.plan.drift.retain(|drift| !is_here(drift));
+
+        let what = match edits {
+            0 => return,
+            1 => "1 thing in it was changed outside Keela, and shows".to_owned(),
+            edits => format!("{edits} things in it were changed outside Keela, and show"),
+        };
+
+        self.note(path, &format!("{what} once nothing is in the way"));
+    }
+
     fn note(&mut self, path: &str, why: &str) {
         self.plan.notes.push(Note { path: path.to_owned(), why: why.to_owned() });
     }
@@ -1361,7 +1382,7 @@ impl Plan {
         let has_change =
             !self.changes.is_empty() || !self.abilities.is_empty() || !self.conflicts.is_empty();
 
-        !is_done && has_change || self.kept().next().is_some()
+        !is_done && has_change || self.edited_items > 0 || self.kept().next().is_some()
     }
 }
 

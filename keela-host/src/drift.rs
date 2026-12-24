@@ -167,12 +167,7 @@ impl Names {
             return;
         }
 
-        let name = name.to_string();
-
-        // Somebody can have put a secret where a name has to be.
-        let name = if is_covered(&name, secrets) { COVERED.to_owned() } else { visible(&name) };
-
-        self.shown.push(format!("`{name}`"));
+        self.shown.push(format!("`{}`", visible(&name.shown(secrets))));
     }
 
     fn after(&self, what: &str) -> Option<String> {
@@ -260,7 +255,7 @@ impl Beyond {
         if !parts.is_empty() {
             return format!(
                 "it is there already, and Keela did not write it. The setup has {}. Move it away, or bring that \
-                 into the setup",
+                 into the setup if it has a place for it",
                 parts.join(", and ")
             );
         }
@@ -301,6 +296,24 @@ impl<'n> Name<'n> {
 
     fn index(&'n self, index: usize) -> Self {
         Self { around: Some(self), last: Last::Index(index) }
+    }
+
+    /// The name as everybody can see it. Somebody can have put a secret where a name has to be, and each
+    /// part is looked at alone, because the dots between them hide where one begins.
+    fn shown(&self, secrets: &[&str]) -> String {
+        let name = self.to_string();
+
+        if self.has_secret(secrets) || is_covered(&name, secrets) {
+            COVERED.to_owned()
+        } else {
+            name
+        }
+    }
+
+    fn has_secret(&self, secrets: &[&str]) -> bool {
+        let is_secret = matches!(self.last, Last::Key(key) if is_covered(key, secrets));
+
+        is_secret || self.around.is_some_and(|around| around.has_secret(secrets))
     }
 }
 
@@ -403,15 +416,14 @@ impl Comparison<'_> {
             _ => {
                 let secrets = self.secrets;
 
-                self.diff
-                    .push(is_new, || line_of(is_new, &name.to_string(), tree, is_shown, secrets));
+                self.diff.push(is_new, || line_of(is_new, name, tree, is_shown, secrets));
             }
         }
     }
 }
 
 /// One value with its name, or without what nobody should see.
-fn line_of(is_new: bool, name: &str, tree: &Tree, is_shown: bool, secrets: &[&str]) -> String {
+fn line_of(is_new: bool, name: &Name<'_>, tree: &Tree, is_shown: bool, secrets: &[&str]) -> String {
     let value = match tree {
         Tree::Map(_) => "{}".to_owned(),
         Tree::List(_) => "[]".to_owned(),
@@ -419,9 +431,7 @@ fn line_of(is_new: bool, name: &str, tree: &Tree, is_shown: bool, secrets: &[&st
         Tree::Plain(text) => text.clone(),
     };
 
-    // Somebody can have put it where a name has to be.
-    let name = if is_covered(name, secrets) { COVERED } else { name };
-
+    let name = name.shown(secrets);
     let line = format!("{name} = {value}");
 
     // The setup has a text that everybody can read, and the file can have a real one in its place.
