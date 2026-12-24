@@ -16,6 +16,8 @@ cargo build --release --package keela-krabb
 keela target add target/release/keela-krabb
 ```
 
+Keela then says that it shows you commands of `krabb`, and it can show none of another program. It runs none of them.
+
 ## Begin With What You Have
 
 Let Krabb write what it has now, into an empty folder, and turn that into a setup:
