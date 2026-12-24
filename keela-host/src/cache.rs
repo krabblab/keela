@@ -34,7 +34,12 @@ pub struct Cache {
 impl Cache {
     /// Opens the cache of this user, if there can be one.
     pub fn open() -> Option<Self> {
-        Self::in_folder(&folders::caches()?.join("programs"))
+        Self::in_folder(&Self::usual()?)
+    }
+
+    /// Where the cache of this user is.
+    pub(crate) fn usual() -> Option<PathBuf> {
+        folders::caches().map(|caches| caches.join("programs"))
     }
 
     /// Opens a cache in a folder, which is made when it is not there.

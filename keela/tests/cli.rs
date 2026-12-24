@@ -934,7 +934,8 @@ fn a_program_does_not_run_before_somebody_agrees() {
 
     assert_eq!((code, text.as_str()), (3, ""));
 
-    let start = "main.keela wants to write and remove `notes`, write and remove `..`, which is `";
+    // The folder around it has the files of Keela in it, too.
+    let start = "main.keela wants to run anything as you, because it can change the plugins of Keela and what you agreed to, write and remove `notes`, write and remove `..`, which is `";
 
     assert!(errors.starts_with(start), "{errors}");
     assert!(errors.contains("run it with `--allow` if that is right."), "{errors}");

@@ -3,20 +3,27 @@
 //! Only its permissions count, and not what it does: another program can have written there before, for this one.
 
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use keela_target::{Description, Grant, Location, Scope};
 
 use crate::agents::{Agents, Here};
+use crate::areas::{Area, Counts, Spot, is_named};
+use crate::cache::Cache;
 use crate::folders::home;
-use crate::permissions::{Permissions, real, steps, whole};
+use crate::permissions::{Permissions, real};
 use crate::targets::Targets;
 
-/// How many files of a folder are looked at for links. No settings have as many.
-const MOST_FILES: usize = 10_000;
+/// How many files are looked at for links in the settings of an agent. With more, nobody knows where they lead.
+const MOST_FILES: usize = 100_000;
 
-/// How deep somebody looks for links in the settings of an agent.
-const DEPTH: usize = 2;
+/// Where programs look for folders of a home that a variable can move, and that variable.
+const MOVED: [(&str, &str); 4] = [
+    (".config/", "XDG_CONFIG_HOME"),
+    (".local/share/", "XDG_DATA_HOME"),
+    (".local/state/", "XDG_STATE_HOME"),
+    (".cache/", "XDG_CACHE_HOME"),
+];
 
 /// Somebody who can make anything run, without a permission for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,90 +40,41 @@ pub enum Exposure {
     Settings(String),
     /// The plugins that Keela starts.
     Plugins,
+    /// What somebody said yes to, and the programs that Keela made ready.
+    Agreements,
     /// A folder of `PATH`, where an agent finds the programs that it starts.
     Programs(PathBuf),
 }
 
-/// A place that matters, with every path that leads there.
-struct Spot {
-    ways: Vec<Key>,
-    counts: Counts,
-    of: Exposure,
-}
-
-/// What counts in a folder.
-enum Counts {
-    All,
-    /// The files with such names, in small letters.
-    Named(Location),
-    /// What stands right in it, because nobody looks for programs any deeper.
-    Direct,
-}
-
-/// The parts of a path in a form in which one place has one name. Letters in another case are the same on macOS and
-/// Windows, and where they are not, a warning too many does no harm.
-type Key = Vec<String>;
-
-pub(crate) fn key(path: &Path) -> Key {
-    let name = |part: Component<'_>| {
-        let name = part.as_os_str().to_string_lossy().to_lowercase();
-
-        if !cfg!(windows) || !matches!(part, Component::Normal(_)) {
-            return name;
-        }
-
-        // Windows drops the end of such a name, and takes what follows a colon for a part of the same file.
-        name.split(':').next().unwrap_or_default().trim_end_matches(['.', ' ']).to_owned()
-    };
-
-    path.components().map(name).collect()
-}
-
-impl Spot {
-    fn is_in(&self, written: &Key) -> bool {
-        self.ways.iter().any(|way| {
-            if way.starts_with(written) {
-                return true;
-            }
-
-            let Some(inside) = written.strip_prefix(way.as_slice()) else {
-                return false;
-            };
-
-            match &self.counts {
-                Counts::All => true,
-                Counts::Direct => inside.len() == 1,
-
-                Counts::Named(names) => names.pattern().is_some_and(|pattern| {
-                    names.holds(&format!("{}/{}", pattern.folder, inside[0]))
-                }),
-            }
-        })
-    }
-}
+/// The places that matter for one reason.
+type Reason = (Vec<Spot>, Exposure);
 
 impl Agents {
     /// Who can make anything run around the agent of a target, for a person who has to agree. The most dangerous
-    /// reason comes first.
+    /// reason comes first. Without a target, only Keela itself counts.
     pub fn exposed(
         &self,
-        target: &str,
+        target: Option<&str>,
         permissions: &Permissions,
         grants: &[&Grant],
         folder: &Path,
     ) -> Vec<Exposed> {
-        let Some(Ok(Here { installed, .. })) = self.of(target) else {
-            return Vec::new();
+        let here = target.map(|target| self.of(target));
+
+        let here = match here {
+            None => None,
+            Some(Some(Ok(here))) => Some(here),
+            Some(_) => return Vec::new(),
         };
 
-        let own = permissions.write.iter().map(|path| whole(folder, path)).collect();
+        let own: Vec<_> = permissions.write.iter().map(|path| Area::of(folder, path)).collect();
 
         let of_agents = grants
             .iter()
-            .filter(|grant| grant.target == target)
-            .map(|grant| (vec![grant.agent.clone()], changed_by(grant, folder)));
+            .filter(|grant| target == Some(&*grant.target))
+            .map(|grant| (vec![grant.agent.clone()], changed_by(grant, folder).collect()));
 
-        let writers: Vec<(_, Vec<PathBuf>)> = std::iter::once((Vec::new(), own))
+        let writers: Vec<(_, Vec<Area>)> = std::iter::once((Vec::new(), own))
             .chain(of_agents)
             .filter(|(_, written)| !written.is_empty())
             .collect();
@@ -126,24 +84,22 @@ impl Agents {
             return Vec::new();
         }
 
-        let spots = spots(&installed.description, folder);
+        let mut reasons: Vec<_> =
+            here.map(|here| settings(&here.installed.description, folder)).into_iter().collect();
+
+        reasons.extend(of_keela());
+        reasons.extend(here.into_iter().flat_map(programs));
 
         let mut exposed: Vec<Exposed> = Vec::new();
 
         for (agents, written) in writers {
-            let keys: Vec<_> = written
+            let what: Vec<_> = reasons
                 .iter()
-                .flat_map(|path| [Some(key(path)), real(path).ok().map(|real| key(&real))])
-                .flatten()
+                .filter(|(spots, _)| {
+                    spots.iter().any(|spot| written.iter().any(|area| spot.is_reached(area)))
+                })
+                .map(|(_, of)| of.clone())
                 .collect();
-
-            let mut what: Vec<Exposure> = Vec::new();
-
-            for spot in &spots {
-                if !what.contains(&spot.of) && keys.iter().any(|written| spot.is_in(written)) {
-                    what.push(spot.of.clone());
-                }
-            }
 
             let is_same = |other: &&mut Exposed| {
                 !agents.is_empty() && !other.agents.is_empty() && other.what == what
@@ -162,128 +118,253 @@ impl Agents {
     }
 }
 
-/// What an agent may write. Its paths can begin in the home of a person, and stand for many files.
-fn changed_by(grant: &Grant, folder: &Path) -> Vec<PathBuf> {
-    let place = |path: &str| {
-        let fixed: Vec<_> =
-            path.split(['/', '\\']).take_while(|part| !part.contains('*')).collect();
-
-        // The root alone has nothing before its first slash.
-        let fixed = if fixed == [""] { "/".to_owned() } else { fixed.join("/") };
-
-        match (fixed.strip_prefix('~'), home()) {
-            (Some(rest), Some(home)) => whole(&home, rest.trim_start_matches('/')),
-            _ => whole(folder, &fixed),
-        }
-    };
-
-    grant.changes().map(place).collect()
+/// What an agent may write.
+pub(crate) fn changed_by(grant: &Grant, folder: &Path) -> impl Iterator<Item = Area> {
+    grant.changes().map(|path| Area::of_pattern(folder, path))
 }
 
-fn spots(description: &Description, folder: &Path) -> Vec<Spot> {
-    let settings = description.places.iter().flat_map(|place| {
-        // An agent can also take the settings of a project around the folder in which it works.
-        let bases: Vec<_> = match place.scope {
-            Scope::Project => folder.ancestors().map(Path::to_owned).collect(),
-            Scope::Home => home().into_iter().collect(),
-        };
+/// Everything of a target that its agent goes by, also what a setup never changes, such as another file with hooks.
+fn settings(description: &Description, folder: &Path) -> Reason {
+    let hiding = description
+        .hiding
+        .iter()
+        .map(|hiding| Location { scope: hiding.scope, path: hiding.path.clone() });
 
-        bases.into_iter().map(|base| settings(&base, place, &description.title))
-    });
+    let mut places: Vec<_> =
+        description.places.iter().chain(&description.reads).cloned().chain(hiding).collect();
 
-    let plugins = Targets::open().ok().map(|targets| Spot {
-        ways: keys(targets.folder()),
-        counts: Counts::All,
-        of: Exposure::Plugins,
-    });
+    places.sort_by(|one, other| one.path.cmp(&other.path));
+    places.dedup();
 
-    let folders = std::env::var_os("PATH").unwrap_or_default();
+    let mut spots = Vec::new();
 
-    let programs = std::env::split_paths(&folders).filter(|folder| folder.is_absolute());
+    for place in &places {
+        match place.scope {
+            // An agent can also take the settings of a project around the folder in which it works.
+            Scope::Project => {
+                for base in folder.ancestors() {
+                    spots.extend(files(&base.join(fixed(place)), place));
+                }
+            }
 
-    settings.chain(plugins).chain(programs.flat_map(|folder| programs_in(&folder))).collect()
-}
+            Scope::Home => {
+                spots.extend(home().iter().flat_map(|home| files(&home.join(fixed(place)), place)));
 
-fn settings(base: &Path, place: &Location, title: &str) -> Spot {
-    let path = place.pattern().map_or(place.path.trim_end_matches('/'), |pattern| pattern.folder);
-    let path = base.join(path);
+                let moved = MOVED.iter().filter_map(|(usual, name)| {
+                    let inside = fixed(place).strip_prefix(usual)?;
+                    let folder = std::env::var_os(name).map(PathBuf::from)?;
 
-    let mut ways = keys(&path);
+                    folder.is_absolute().then(|| folder.join(inside))
+                });
 
-    ways.extend(links(&path, DEPTH).iter().flat_map(|link| keys(link)));
-
-    let counts = match place.pattern() {
-        Some(_) => Counts::Named(Location { path: place.path.to_lowercase(), ..place.clone() }),
-        None => Counts::All,
-    };
-
-    Spot { ways, counts, of: Exposure::Settings(title.to_owned()) }
-}
-
-/// A folder of `PATH`, and what the links in it lead to.
-fn programs_in(folder: &Path) -> [Spot; 2] {
-    let of = Exposure::Programs(folder.to_owned());
-    let led_to = links(folder, 1).iter().flat_map(|link| keys(link)).collect();
-
-    [
-        Spot { ways: keys(folder), counts: Counts::Direct, of: of.clone() },
-        Spot { ways: led_to, counts: Counts::All, of },
-    ]
-}
-
-/// Every path on the way to where a path leads.
-fn keys(path: &Path) -> Vec<Key> {
-    let mut keys: Vec<_> = steps(path).iter().map(|step| key(step)).collect();
-
-    keys.extend(real(path).ok().map(|real| key(&real)));
-    keys.dedup();
-    keys
-}
-
-/// The links in a folder. Only their names are read.
-fn links(folder: &Path, depth: usize) -> Vec<PathBuf> {
-    let mut links = Vec::new();
-    let mut folders = vec![(folder.to_owned(), depth)];
-    let mut left = MOST_FILES;
-
-    while let Some((folder, depth)) = folders.pop() {
-        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-            let Some(less) = left.checked_sub(1) else {
-                return links;
-            };
-
-            left = less;
-
-            match entry.file_type() {
-                Ok(kind) if kind.is_symlink() => links.push(entry.path()),
-                Ok(kind) if kind.is_dir() && depth > 1 => folders.push((entry.path(), depth - 1)),
-
-                _ => {}
+                spots.extend(moved.flat_map(|path| files(&path, place)));
             }
         }
     }
 
-    links
+    // A variable can move all of it, as `DESK_HOME` would.
+    let variables = description.asks.iter().flat_map(|asks| &asks.variables);
+
+    for value in variables.filter_map(std::env::var_os).filter(|value| !value.is_empty()) {
+        let path = folder.join(&value);
+
+        if Path::new(&value).is_absolute() || path.is_dir() {
+            spots.extend(files(&path, &Location { scope: Scope::Home, path: String::new() }));
+        }
+    }
+
+    (spots, Exposure::Settings(description.title.clone()))
+}
+
+/// A place without the names of files that it is only for.
+fn fixed(place: &Location) -> &str {
+    place.pattern().map_or(place.path.trim_end_matches('/'), |pattern| pattern.folder)
+}
+
+/// A file or a folder of settings, and everything that a link in it leads to.
+fn files(path: &Path, place: &Location) -> Vec<Spot> {
+    let is_pattern = place.pattern().is_some();
+    let counts = if is_pattern { Counts::Named(place.clone()) } else { Counts::All };
+
+    let mut spots = vec![Spot::new(path, counts)];
+
+    let links = if is_pattern {
+        // The folder can have much more that is for something else.
+        links(path, false, |name| is_named(place, name))
+    } else {
+        links(path, true, |_| true)
+    };
+
+    match links {
+        Some(links) => spots.extend(links.iter().map(|link| Spot::known(link, Counts::All))),
+        None => spots.push(Spot::unknown()),
+    }
+
+    spots
+}
+
+/// What Keela itself goes by.
+fn of_keela() -> impl Iterator<Item = Reason> {
+    let plugins =
+        Targets::open().ok().map(|targets| (targets.folder().to_owned(), Exposure::Plugins));
+
+    let agreements = Cache::usual().map(|folder| (folder, Exposure::Agreements));
+
+    plugins
+        .into_iter()
+        .chain(agreements)
+        .map(|(folder, of)| (vec![Spot::new(&folder, Counts::All)], of))
+}
+
+/// The folders in which an agent finds programs, its own included, and what stands in them.
+fn programs(here: &Here) -> Vec<Reason> {
+    let folders = std::env::var_os("PATH").unwrap_or_default();
+    let own = here.program.parent();
+
+    let mut reasons: Vec<Reason> = Vec::new();
+
+    for folder in std::env::split_paths(&folders).filter(|folder| folder.is_absolute()) {
+        let of = Exposure::Programs(folder.clone());
+
+        if reasons.iter().any(|(_, other)| *other == of) {
+            continue;
+        }
+
+        let mut spots = vec![Spot::known(&folder, Counts::Direct)];
+
+        match links(&folder, false, |_| true) {
+            Some(links) => spots.extend(links.iter().map(|link| Spot::known(link, Counts::All))),
+            None => spots.push(Spot::unknown()),
+        }
+
+        if own == Some(&folder) {
+            spots.extend(beside(&here.program));
+        }
+
+        reasons.push((spots, of));
+    }
+
+    reasons
+}
+
+/// What lies beside the program of an agent when that is a link to somewhere else, because such a program is often only
+/// the start of others there.
+fn beside(program: &Path) -> Option<Spot> {
+    let real = real(program).ok()?;
+    let folder = real.parent()?;
+
+    if program.symlink_metadata().is_ok_and(|found| !found.is_symlink()) {
+        return None;
+    }
+
+    // Its other files are often in a folder beside `bin`.
+    let is_bin = folder.file_name().is_some_and(|name| name == "bin");
+    let whole = folder.parent().filter(|whole| is_bin && whole.file_name().is_some());
+
+    let is_shared = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .any(|other| other == folder);
+
+    Some(if is_shared {
+        Spot::known(folder, Counts::Direct)
+    } else {
+        Spot::known(whole.unwrap_or(folder), Counts::All)
+    })
+}
+
+/// The links in a folder whose names count, also those in the folders that they lead to. Only names are read. There is no
+/// answer when that would take too long.
+fn links(path: &Path, is_deep: bool, counts: impl Fn(&str) -> bool) -> Option<Vec<PathBuf>> {
+    let mut links = Vec::new();
+    let mut seen = Vec::new();
+    let mut folders = vec![path.to_owned()];
+    let mut left = MOST_FILES;
+
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            left = left.checked_sub(1)?;
+
+            if !counts(&entry.file_name().to_string_lossy()) {
+                continue;
+            }
+
+            let path = entry.path();
+
+            let is_folder = match entry.file_type() {
+                Ok(kind) if kind.is_symlink() => {
+                    links.push(path.clone());
+
+                    // One that leads around would never end.
+                    let end = real(&path).ok().filter(|end| end.is_dir() && !seen.contains(end));
+
+                    seen.extend(end.clone());
+                    end.is_some()
+                }
+
+                Ok(kind) => kind.is_dir(),
+                Err(_) => false,
+            };
+
+            if is_deep && is_folder {
+                folders.push(path);
+            }
+        }
+    }
+
+    Some(links)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// They are somewhere else on each system, and always where Keela itself looks for them.
     #[test]
-    fn a_name_counts_as_the_target_says() {
-        let place = Location { scope: Scope::Project, path: ".Desk/*.desk.toml".to_owned() };
-        let spot = settings(Path::new("/none"), &place, "Desk");
+    fn the_folders_of_keela_matter_wherever_they_are() {
+        let folders = crate::folders::data().unwrap().join("targets");
+        let caches = crate::folders::caches().unwrap().join("programs");
+        let reasons: Vec<_> = of_keela().collect();
 
-        for (path, is_in) in [
-            ("/none", true),
-            ("/none/.desk", true),
-            ("/none/.desk/A.desk.toml", true),
-            ("/none/.desk/notes.txt", false),
-            ("/none/.desks", false),
-            ("/other", false),
-        ] {
-            assert_eq!(spot.is_in(&key(Path::new(path))), is_in, "{path}");
+        for (folder, of) in [(folders, Exposure::Plugins), (caches, Exposure::Agreements)] {
+            let (spots, _) = reasons.iter().find(|(_, other)| *other == of).unwrap();
+
+            for (path, wanted) in [
+                (folder.join("new"), true),
+                (folder.clone(), true),
+                (folder.parent().unwrap().to_owned(), true),
+                (folder.with_file_name("others"), false),
+            ] {
+                let area = Area::of(Path::new("/"), path.to_str().unwrap());
+
+                assert_eq!(spots[0].is_reached(&area), wanted, "{}", path.display());
+            }
+        }
+    }
+
+    /// Settings can be links to folders of links.
+    #[cfg(unix)]
+    #[test]
+    fn links_are_followed_to_their_end() {
+        use std::os::unix::fs::symlink;
+
+        let folder = crate::folders::Temporary::new("links").unwrap();
+        let folder = folder.path();
+
+        for inside in ["desk/a/b/c", "more/deep", "end"] {
+            fs::create_dir_all(folder.join(inside)).unwrap();
+        }
+
+        symlink("../../../../more", folder.join("desk/a/b/c/link")).unwrap();
+        symlink("../../end", folder.join("more/deep/link")).unwrap();
+        symlink("..", folder.join("more/deep/around")).unwrap();
+
+        let place = Location { scope: Scope::Home, path: "desk/".to_owned() };
+        let spots = files(&folder.join("desk"), &place);
+
+        for (path, wanted) in [("end", true), ("more/new", true), ("desk", true), ("other", false)]
+        {
+            let area = Area::of(folder, path);
+
+            assert_eq!(spots.iter().any(|spot| spot.is_reached(&area)), wanted, "{path}");
         }
     }
 }
