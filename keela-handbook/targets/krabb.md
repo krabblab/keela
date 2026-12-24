@@ -16,6 +16,8 @@ cargo build --release --package keela-krabb
 keela target add target/release/keela-krabb
 ```
 
+Keela then says that it shows you commands of `krabb`, and it can show none of another program. It runs none of them.
+
 ## Begin With What You Have
 
 Let Krabb write what it has now, into an empty folder, and turn that into a setup:
@@ -36,8 +38,8 @@ keela plan krabb.keela
 keela apply krabb.keela
 ```
 
-They find mistakes, show what would change, and change it. With `--home`, `export`, `plan`, `apply`, and `remove` use `~/Krabbfile`.
-Nothing of this changes Krabb itself. To take the file away again:
+They find mistakes, show what would change, and change it. After that, `keela apply` shows the commands that bring the file
+into Krabb. With `--home`, `export`, `plan`, `apply`, and `remove` use `~/Krabbfile`. Nothing of this changes Krabb itself. To take the file away again:
 
 ```bash
 keela remove krabb.keela
@@ -47,7 +49,8 @@ keela remove krabb.keela
 
 ## Import It
 
-Keela never runs Krabb, so these steps are yours. Work in the folder of the `Krabbfile`.
+Keela never runs Krabb, so these steps are yours. `keela apply` shows the commands for the check, the import, and the restart, and
+`keela plan --commands` shows them again. Do the first three steps before them, and work in the folder of the `Krabbfile`.
 
 **What the import takes away.** `--force` puts the `config` of the file in the place of the whole `config.toml`. Everything that is not in
 the file goes back to what Krabb begins with:
@@ -87,18 +90,19 @@ exactly that version. When something fails, Krabb puts the configuration and the
    ```
 
    Add `--home` when you applied it with that. With any other end, the file is not what the setup says. Somebody can have changed it after
-   Keela wrote it, such as an owner, an approval, or a `shell = false` that is gone, and Krabb would take that. `keela apply` leaves such
-   an edit alone and ends with exit code 0, and only its last line says so.
+   Keela wrote it, such as an owner, an approval, or a `shell = false` that is gone, and Krabb would take that. Keela
+   leaves such an edit alone, and shows none of the commands below until it is gone.
 
-4. Check the file, and import it. Name it each time: without `--path`, Krabb 0.1.4 takes a `Krabfile` that lies beside it, and Keela has
-   checked nothing in that one. `keela plan` cannot see it, so look for it yourself, and delete it when you do not need it.
+4. Check the file, and import it. Name it each time: without `--path`, Krabb 0.1.4 takes a `Krabfile` that lies beside it. `keela plan`
+   warns you about one.
 
    ```bash
    krabb validate --path Krabbfile
    krabb import --path Krabbfile --force
    ```
 
-   Without `--force`, Krabb refuses when it has a configuration already. With it, Krabb asks once, and does not ask about each plugin.
+   Keela shows the import without `--force`, and then Krabb refuses when it has a configuration already. With it, Krabb asks once, and
+   does not ask about each plugin.
 
 5. Give each new plugin its secrets, and restart Krabb, because an import does not reach one that runs:
 
@@ -221,7 +225,7 @@ A `plugin_source` that is one plain word is a plugin of the index, too. A folder
   and conversations are.
 - **Only a `Krabbfile` is written.** Krabb 0.1.4 calls it `Krabfile`, and reads the new name with `--path`. Later versions look for a
   `Krabbfile` by themselves, and for a `Krabfile` only where there is no other. An export goes by the same rule: with both, it reads the
-  `Krabbfile` and names the other one. Delete the old one, or Krabb 0.1.4 imports it when you forget `--path`.
+  `Krabbfile` and names the other one.
 - **The whole file belongs to your setups**, because an import takes everything in it. When a `Krabbfile` is there with a setting or a plugin
   that your setups do not have, `keela plan` names it as in the way, and nothing is applied. When somebody adds one later, `keela plan`
   names it as drift and leaves it there. Read what it names before you import the file.

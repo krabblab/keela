@@ -7,7 +7,7 @@ use std::path::Path;
 use keela_host::gather;
 
 use keela_target::{
-    Answer, Answered, Block, Existing, Export, Output, PROTOCOL, Proposal, Scope, Target,
+    Answer, Answered, Block, Command, Existing, Export, Output, PROTOCOL, Proposal, Scope, Target,
     Value as Val, hide, samples, serve, values,
 };
 
@@ -1183,5 +1183,29 @@ fn commands_that_are_off_come_back_the_same() {
     for name in ["irc", "matrix", "telegram"] {
         assert_eq!(chosen(&export, name, "shell"), Some(&values::text("off")), "{name}");
         assert_eq!(chosen(&export, name, "channel"), Some(&values::text(name)));
+    }
+}
+
+/// Whoever copies the import has not read yet what `--force` takes away, and each command names the file.
+#[test]
+fn the_import_is_left_to_a_person() {
+    let model = json!({ "name": "model", "value": { "text": "gpt-5.5" } });
+
+    for scope in [Scope::Project, Scope::Home] {
+        let proposal = Krabb.write(scope, &[setup(json!([model]))]).unwrap();
+        let lines: Vec<_> = proposal.commands.iter().map(Command::line).collect();
+
+        assert_eq!(
+            lines,
+            [
+                "krabb validate --path Krabbfile",
+                "krabb import --path Krabbfile",
+                "krabb service restart"
+            ]
+        );
+
+        assert!(proposal.commands[1].why.contains("make a backup before"));
+        assert_eq!(description().mistakes_in_commands(&proposal), Vec::<String>::new());
+        assert_eq!(Krabb.write(scope, &[]).unwrap(), Proposal::default());
     }
 }
