@@ -149,8 +149,8 @@ the text of strangers no commands, and run it where no secrets are.
 - **At most 4 agents work at once** for one program. The others wait for their turn, which does not count as their time.
 - **It writes at most 4 MB,** and an answer has at most 1 MB. Both are text in UTF-8.
 - **Nothing is tried again.** A failure says why, and never holds the prompt.
-- **What you agreed to is what runs.** Keela looks at the plugin and the program again right before each start. When one of them is not what it was when the
-  program began, also after an update, `ask` fails. Run the program again then.
+- **What you agreed to is what runs.** Right before each call, Keela compares the plugin with its checksum. The agent is the program in the place that was shown, also
+  after an update. When the program itself may write to that place, `ask` fails, because it could put something else there.
 
 The agent gets these variables of the environment and no others, because the others often hold keys:
 

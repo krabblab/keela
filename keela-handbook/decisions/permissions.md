@@ -41,7 +41,6 @@ short enough to be read.
 - **An agent gets a few variables of the environment, and not all.** A prompt can come from a stranger, and an agent that may run something could send every key that is
   there to somebody. The list is the same for each target, because the core knows no vendor.
 - **What an agent started is found by a mark in its environment.** Agents put their commands into groups of their own, so ending one group would leave them.
-- **An agent that changed since the program began is not asked,** although somebody agreed to its path and not to its content. The program itself could have written there.
 - **The list is never cut.** What is too long to read is refused, because the end of a path says where it leads.
 
 ## Alternatives

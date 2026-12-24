@@ -270,6 +270,15 @@ impl Reach {
         self.folder.as_deref().map_err(|error| error.kind().into())
     }
 
+    /// Whether the program can put something else in this place, or where a link there leads.
+    pub fn can_replace(&self, path: &Path) -> bool {
+        let Some(path) = path.to_str() else {
+            return false;
+        };
+
+        [Self::find, Self::find_itself].iter().any(|find| find(self, Access::Write, path).is_ok())
+    }
+
     /// Finds a command, and the folder it runs in.
     pub fn command(&self, name: &str) -> Result<(&Path, &Path), Refusal> {
         let folder = self.folder()?;

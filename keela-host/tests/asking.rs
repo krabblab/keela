@@ -26,8 +26,6 @@ const CLERK: &str = r#"agent clerk {
   tools = [read]
 }
 
-allow { ask = ["paper"] }
-
 fn tell(agent: Agent, prompt: String) {
   print(ask agent prompt else error { error.message })
 }
@@ -38,6 +36,10 @@ struct Place(PathBuf);
 
 impl Place {
     fn new(name: &str, main: &str) -> Self {
+        Self::with(name, "allow { ask = [\"paper\"] }", main)
+    }
+
+    fn with(name: &str, allow: &str, main: &str) -> Self {
         let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("asking-{name}"));
         let _ = fs::remove_dir_all(&folder);
 
@@ -55,7 +57,7 @@ impl Place {
         let (installed, _) =
             Targets::in_folder(place.targets_folder()).install(&paper, |_, _| true).unwrap();
 
-        let files = HashMap::from([("main".to_owned(), format!("{CLERK}{main}"))]);
+        let files = HashMap::from([("main".to_owned(), format!("{CLERK}\n{allow}\n\n{main}"))]);
 
         let project =
             Project::load(&files, "main").unwrap().for_targets(vec![installed.description]);
@@ -164,7 +166,7 @@ fn an_agent_works_and_answers() {
         r#"fn main() {
   tell(clerk, "What does this do?")
   tell(clerk, "Fail")
-  tell(clerk, "Look")
+  tell(clerk, "Inventory")
 }
 "#,
     );
@@ -271,27 +273,38 @@ fn only_so_many_agents_work_at_once() {
     assert!(counts.iter().all(|count| *count <= 4), "{counts:?}");
 }
 
+/// Somebody agreed to an agent in its place, and to the plugin as it was.
 #[cfg(unix)]
 #[test]
-fn another_program_or_plugin_is_not_asked() {
+fn only_an_update_can_change_what_is_asked() {
     let main =
         "fn main() { for prompt in [\"Replace FILE\", \"Hello\"] { tell(clerk, prompt) } }\n";
 
-    let place = Place::new("replaced", &main.replace("FILE", "../bin/paper"));
+    // An agent updates itself often.
+    let place = Place::new("updated", &main.replace("FILE", "../bin/paper"));
 
-    let lines = place.run();
+    assert_eq!(place.run(), ["replaced", "Be short. | read | Hello"]);
 
-    assert_eq!(lines[0], "replaced");
+    // The program itself may not be the one who does it, neither in the place nor where a link leads.
+    let writes = "allow { ask = [\"paper\"], write = [\"WHERE\"] }";
 
-    let program = place.agent();
+    for (number, folder) in ["../bin", "../real"].into_iter().enumerate() {
+        let name = format!("written-{number}");
+        let main = "fn main() { tell(clerk, \"Hello\") }\n";
+        let place = Place::with(&name, &writes.replace("WHERE", folder), main);
 
-    assert_eq!(
-        lines[1],
-        format!(
-            "cannot ask `clerk`: `{}` is not what it was when this program began. Look who changed it, and run this again",
-            program.display()
-        )
-    );
+        fs::create_dir(place.0.join("real")).unwrap();
+        fs::rename(place.agent(), place.0.join("real/paper")).unwrap();
+        std::os::unix::fs::symlink(place.0.join("real/paper"), place.agent()).unwrap();
+
+        assert_eq!(
+            place.run(),
+            [format!(
+                "cannot ask `clerk`: this program may write `{}`, and could put another one there. Name less in `write`",
+                place.agent().display()
+            )]
+        );
+    }
 
     // The same while the agent works, whose answer nobody can read then.
     let plugin = checksum(&fs::read(env!("CARGO_BIN_EXE_keela-paper")).unwrap());

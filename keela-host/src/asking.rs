@@ -275,8 +275,13 @@ impl Work<'_> {
         command.args(arguments).env_clear().envs(around);
         command.current_dir(self.shared.reach.folder().map_err(cannot)?);
 
-        // This is the last moment in which it can be seen.
-        self.here.check().map_err(|why| format!("cannot ask `{name}`: {why}"))?;
+        // Somebody agreed to it in its place, also after an update, and to nothing that this program puts there.
+        if self.shared.reach.can_replace(program) {
+            return Err(format!(
+                "cannot ask `{name}`: this program may write `{}`, and could put another one there. Name less in `write`",
+                program.display()
+            ));
+        }
 
         let until = self.limit.time.until().ok_or_else(|| self.limit.message(name))?;
         let running =

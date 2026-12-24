@@ -1,8 +1,6 @@
 //! The agents on this computer that a program can ask, and whether it may ask one.
 
-use std::io;
-use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::path::PathBuf;
 
 use keela_target::{Block, targets_of};
 
@@ -21,57 +19,12 @@ pub struct Here {
     pub installed: Installed,
     /// The whole path of the agent's program.
     pub program: PathBuf,
-    /// What was there when somebody agreed to it.
-    seen: Seen,
-}
-
-/// What tells one program from another in the same place, without reading all of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Seen {
-    /// Where it is after all links.
-    real: PathBuf,
-    length: u64,
-    changed: Option<SystemTime>,
-    #[cfg(unix)]
-    number: (u64, u64),
-}
-
-impl Seen {
-    fn at(program: &Path) -> io::Result<Self> {
-        let real = program.canonicalize()?;
-        let found = real.metadata()?;
-
-        Ok(Self {
-            real,
-            length: found.len(),
-            changed: found.modified().ok(),
-
-            #[cfg(unix)]
-            number: {
-                use std::os::unix::fs::MetadataExt;
-
-                (found.dev(), found.ino())
-            },
-        })
-    }
 }
 
 impl Here {
     /// The plugin, once it is certain that it is still the one that was installed.
     pub(crate) fn plugin(&self) -> Result<Plugin, TargetsError> {
         Targets::open()?.plugin(&self.installed)
-    }
-
-    /// Makes sure that the program is still the one that was there when somebody agreed to it.
-    pub(crate) fn check(&self) -> Result<(), String> {
-        if Seen::at(&self.program).is_ok_and(|now| now == self.seen) {
-            return Ok(());
-        }
-
-        Err(format!(
-            "`{}` is not what it was when this program began. Look who changed it, and run this again",
-            self.program.display()
-        ))
     }
 }
 
@@ -183,11 +136,8 @@ fn here(targets: &Targets, name: &str) -> Result<Here, String> {
     let program = search(&asks.program)
         .map_err(|_| format!("there is no program `{}` in the folders of `PATH`", asks.program))?;
 
-    let seen =
-        Seen::at(&program).map_err(|error| format!("cannot look at its program: {error}"))?;
-
     // Somebody could have changed it since it was installed.
     targets.plugin(&installed).map_err(|error| error.to_string())?;
 
-    Ok(Here { installed, program, seen })
+    Ok(Here { installed, program })
 }

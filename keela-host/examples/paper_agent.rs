@@ -89,7 +89,7 @@ fn answer() -> Result<Value, String> {
 /// Something that a test asks for by the first word of a prompt.
 fn does(word: &str, file: &Path) -> Option<Result<Value, String>> {
     Some(match word {
-        "Look" => Ok(json!({ "said": looks() })),
+        "Inventory" => Ok(json!({ "said": looks() })),
 
         // Goes on without an end.
         "Wait" => beat(file),
