@@ -28,6 +28,7 @@ mod memory;
 mod numbers;
 mod operations;
 mod ownership;
+mod paths;
 mod permissions;
 mod pins;
 mod plan;
@@ -42,6 +43,7 @@ pub mod shared;
 mod state;
 mod stop;
 mod system;
+mod taking;
 mod targets;
 mod texts;
 mod toml;
@@ -79,6 +81,7 @@ pub use rendered::{Rendered, render};
 pub use shared::print_text;
 pub use stop::{Stop, Why, printable};
 pub use system::{RUNTIME_MARK, SYSTEMS, System, runtime_of};
+pub use taking::{Taken, TakenNote, Taker, is_still, notes_of, whole_folder};
 
 pub use targets::{
     Candidate, Installed, Targets, TargetsError, checksum, is_checksum, read_up_to, write_whole,

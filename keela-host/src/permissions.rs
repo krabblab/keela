@@ -10,6 +10,7 @@ use cap_std::fs::Dir;
 use serde::{Deserialize, Serialize};
 
 use crate::hosts::Hosts;
+use crate::paths::plain_form;
 
 /// As many as Linux follows before it calls them endless.
 const MOST_LINKS: usize = 40;
@@ -170,19 +171,28 @@ fn is_path(name: &str) -> bool {
 
 /// Looks for a command in the folders that the system has for them, and never in the one where the
 /// program runs, because whoever wrote that folder did not have to be trusted.
-fn search(name: &str) -> io::Result<PathBuf> {
+pub(crate) fn search(name: &str) -> io::Result<PathBuf> {
     // `C:tool` means the current folder of a drive, whatever it is joined to.
     if cfg!(windows) && name.contains(':') {
         return Err(ErrorKind::NotFound.into());
     }
 
+    program_folders()
+        .iter()
+        .flat_map(|folder| names_of(name).map(move |name| folder.join(name)))
+        .find(|path| can_run(path))
+        .ok_or_else(|| ErrorKind::NotFound.into())
+}
+
+/// The folders of `PATH`, in the form that every program can use. One without a whole path would be another one for each
+/// folder that something runs in.
+pub(crate) fn program_folders() -> Vec<PathBuf> {
     let folders = std::env::var_os("PATH").unwrap_or_default();
 
     std::env::split_paths(&folders)
         .filter(|folder| folder.is_absolute())
-        .flat_map(|folder| names_of(name).map(move |name| folder.join(name)))
-        .find(|path| can_run(path))
-        .ok_or_else(|| ErrorKind::NotFound.into())
+        .map(|folder| plain_form(&folder))
+        .collect()
 }
 
 #[cfg(unix)]

@@ -8,8 +8,9 @@ use keela_target::{
 };
 
 use crate::fixtures::{self, Fixtures};
+use crate::folders::Temporary;
 use crate::plugins::{Plugin, PluginError};
-use crate::trial::{Folder, Trial, names_in};
+use crate::trial::{Trial, names_in};
 
 /// Something that every plugin has to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +29,7 @@ const SCOPES: [Scope; 2] = [Scope::Project, Scope::Home];
 ///
 /// Fails when that folder cannot be made.
 pub fn examine(plugin: &Plugin, fixtures: Option<&Fixtures>) -> io::Result<Vec<Requirement>> {
-    let folder = Folder::new()?;
+    let folder = Temporary::new("conformance")?;
     let plugin = plugin.clone().in_folder(folder.path().to_owned());
     let mut told = Vec::new();
 
@@ -328,7 +329,7 @@ fn has_place(description: &Description, scope: Scope) -> bool {
 }
 
 /// Whether a plugin left something in the folder that it ran in.
-fn wrote_nothing(folder: &Folder) -> Result<(), String> {
+fn wrote_nothing(folder: &Temporary) -> Result<(), String> {
     const SHOWN: usize = 5;
 
     let names = names_in(folder.path())?;

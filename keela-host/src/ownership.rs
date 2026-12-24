@@ -145,9 +145,12 @@ impl Ownership {
     ///
     /// Fails when it cannot be read, is damaged, or is of a version that this Keela does not know.
     pub fn open(root: &Path) -> Result<Self, OwnershipError> {
-        let folder = folders::data().ok_or(OwnershipError::Homeless)?;
+        Self::open_in(&Self::usual().ok_or(OwnershipError::Homeless)?, root)
+    }
 
-        Self::open_in(&folder.join("state"), root)
+    /// Where the records of this user are.
+    pub(crate) fn usual() -> Option<PathBuf> {
+        folders::data().map(|folder| folder.join("state"))
     }
 
     /// The same in another folder than the one of the user.
@@ -519,7 +522,7 @@ fn remove_parts(folder: &Path, record: &Path) {
 
 /// The salt for the record of a folder, from a random key that each user has once. So it is the same before
 /// something is written down, and a plan can be compared with a later one.
-fn salt_for(path: &Path, root: &str) -> io::Result<String> {
+pub(crate) fn salt_for(path: &Path, root: &str) -> io::Result<String> {
     let busy = || io::Error::other("another Keela uses it right now. Try again");
     let _lock = folders::lock(&path.with_extension("lock"), MOST_WAITING)?.ok_or_else(busy)?;
 
