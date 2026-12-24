@@ -15,7 +15,8 @@ anywhere, and scripts the work agents do. Its programs can be checked, formatted
 | `keela-host/` | The runtime with its values and their memory, the cache, and the one place that enforces permissions |
 | `keela-target/` | The protocol for target plugins, without vendor names |
 | `keela-fuzz/` | The search for source that breaks Keela, outside of the workspace |
-| `keela-scripts/` | Checks that the Makefile and CI run |
+| `keela-scripts/` | Checks that the Makefile and CI run, and what packs a release |
+| `install.sh`, `install.ps1` | The installers, which each release carries with its version |
 | `keela-assets/` | Brand files |
 | `keela-handbook/` | How Keela is built, and the record of each decision |
 

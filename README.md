@@ -15,8 +15,8 @@ have, install them, and ship the same declaration to other machines and other ag
 It belongs to no single vendor. Krabb, Claude Code, Codex, and others are equal targets,
 and each one is a plugin.
 
-> Keela is at the design stage. There is no release to install yet, and everything below may
-> change.
+> Keela is at the design stage. There is no release to [install](keela-handbook/install.md) yet, and
+> everything below may change.
 
 ## Table Of Contents
 

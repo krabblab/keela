@@ -1,0 +1,178 @@
+name: Release
+run-name: >-
+  ${{ github.event_name == 'workflow_run' && 'chore(release): publish a new version on main' ||
+      inputs.publish && 'chore(release): publish from main' ||
+      format('chore(release): dry run from {0}', github.ref_name) }}
+
+# Publishes the version that the head of main declares, once Main passed for it on every platform.
+# A version that is released already ends the run after Plan, and so does the repository variable
+# KEELA_RELEASES as long as it is not `on`.
+#
+# Build packs each system, installs that as a person would, and builds a program with it. Publish
+# takes exactly those files, only when all six systems passed. A run by hand is a dry run that
+# publishes nothing, unless its option says otherwise.
+on:
+  workflow_run:
+    workflows: [Main]
+    types: [completed]
+    branches: [main]
+
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the version on main; leave it off to try everything else"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Releases take turns. One that waits is replaced by a newer one, which has the same head of main.
+concurrency:
+  group: >-
+    ${{ (inputs.publish && github.ref == 'refs/heads/main' || github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push') && 'release' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      actions: read
+      contents: read
+
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
+      version: ${{ steps.plan.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+        with:
+          persist-credentials: false
+
+      - id: plan
+        name: Decide
+
+        env:
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+          EVENT: ${{ github.event_name }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ github.event_name == 'workflow_run' || inputs.publish }}
+          SWITCH: ${{ vars.KEELA_RELEASES }}
+
+        run: bash keela-scripts/plan.sh
+
+      - name: Keep the Notes
+        if: steps.plan.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+
+        with:
+          name: notes
+          path: release-notes.md
+          if-no-files-found: error
+
+  build:
+    name: Build
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    uses: ./.github/workflows/build.yml
+
+    with:
+      keep: true
+
+  collect:
+    name: Collect
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+        with:
+          persist-credentials: false
+
+      - name: Download Archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+
+        with:
+          pattern: release-*
+          path: systems
+
+      - name: Check Them and Add the Installers
+        run: python3 -B keela-scripts/release.py collect systems collected
+
+      - name: Keep the Release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+
+        with:
+          name: collected
+          path: collected
+          if-no-files-found: error
+
+  # Only this job may write, and it runs no code of the repository.
+  publish:
+    name: Publish
+    needs: [plan, collect]
+    if: needs.plan.outputs.publish == 'true' && vars.KEELA_RELEASES == 'on'
+    runs-on: ubuntu-latest
+
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+
+    steps:
+      - name: Download Release
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+
+        with:
+          name: collected
+          path: release
+
+      - name: Download Notes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+
+        with:
+          name: notes
+
+      # GitHub signs which workflow and commit built each file, without a key to keep.
+      - name: Attest the Files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+
+        with:
+          subject-path: release/*
+
+      # It stays a draft until every file is there, so an installer never meets half a release.
+      - name: Publish
+
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.plan.outputs.version }}
+
+        run: |
+          (cd release && sha256sum --check --strict SHA256SUMS)
+
+          # A run that failed can have left a draft, which may point at an older commit.
+          if [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" == true ]]; then
+            gh release delete "$TAG" --yes
+          fi
+
+          options=()
+          [[ "$TAG" != *-* ]] || options+=(--prerelease)
+
+          gh release create "$TAG" release/* --draft --target "$GITHUB_SHA" --title "$TAG" \
+            --notes-file release-notes.md "${options[@]}"
+          gh release edit "$TAG" --draft=false
