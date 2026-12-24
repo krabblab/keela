@@ -115,6 +115,14 @@ impl Grant {
         self.powers.iter().any(|power| power.starts_with(RUNS) || power == ANYTHING)
     }
 
+    /// The files and folders that it may change, as they stand in the source.
+    pub fn changes(&self) -> impl Iterator<Item = &str> {
+        let paths = self.powers.iter().filter_map(|power| power.strip_prefix(CHANGES));
+
+        // None of them has a backtick in it.
+        paths.filter_map(|path| path.strip_prefix('`')?.split('`').next())
+    }
+
     /// What it may do in a folder, in one line. The folder is in words, because nobody knows it before a program runs.
     pub fn does(&self, folder: &str) -> String {
         let (reads, others): (Vec<_>, Vec<_>) =

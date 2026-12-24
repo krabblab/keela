@@ -508,6 +508,7 @@ fn a_built_program_says_what_its_agents_may_do() {
   read `issues`
 A command can do everything that you can, also what is not in this list.
 Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its model.
+If it or its agents may write the settings of an agent, or a folder of `PATH`, where it runs, it can run anything there.
 "
         ),
         "{text}"
@@ -764,6 +765,128 @@ fn main() { for who in [looker, runner] { print(ask who "Hello" else "") } }
     assert!(at("runner: runs `make`") < at("looker: reads"), "{said}");
 }
 
+/// Whatever a program or an agent can put there runs later, although no list names a command.
+#[test]
+fn what_can_make_something_run_is_said_first() {
+    use std::os::unix::fs::symlink;
+
+    let place = Place::new("agents-exposed", MAIN);
+    let folder = place.0.0.canonicalize().unwrap();
+    let home = folder.join(".cache");
+
+    for inside in [".cache/.desk/hooks", "dotfiles", "tools", "real"] {
+        fs::create_dir_all(folder.join(inside)).unwrap();
+    }
+
+    // The agent, its settings, and a helper are somewhere else than they seem to be.
+    fs::rename(folder.join("bin/desk"), folder.join("real/desk")).unwrap();
+    fs::write(folder.join("dotfiles/desk.json"), "{}").unwrap();
+
+    symlink("../real/desk", folder.join("bin/desk")).unwrap();
+    symlink("../../dotfiles/desk.json", home.join(".desk/settings.json")).unwrap();
+    symlink("bin", folder.join("link")).unwrap();
+
+    let programs = format!("a program in `{}`", folder.join("bin").display());
+    let settings = "the settings of Desk".to_owned();
+
+    let said = |write: &str| {
+        let write = write.replace("HOME", home.to_str().unwrap());
+
+        place.write(&MAIN.replace("  ask =", &format!("  write = [\"{write}\"]\n  ask =")));
+
+        let (code, _, said) = place.run(&["run"]);
+
+        assert_eq!(code, 3, "{said}");
+        said
+    };
+
+    for (write, wanted) in [
+        ("HOME/.desk", &settings),
+        ("HOME/.desk/hooks/new", &settings),
+        ("HOME/.DESK", &settings),
+        ("dotfiles", &settings),
+        ("bin", &programs),
+        ("bin/new", &programs),
+        ("link", &programs),
+        ("real", &programs),
+        ("HOME/keela", &"the plugins of Keela".to_owned()),
+    ] {
+        let said = said(write);
+
+        let line = format!(
+            "with your account and money (this program can run anything as you, because it can change {wanted}; fixer: "
+        );
+
+        assert!(said.contains(&line), "{write}: {said}");
+    }
+
+    let all = said("..");
+
+    assert!(
+        all.contains(&format!("can change {settings}, the plugins of Keela, and {programs}")),
+        "{all}"
+    );
+
+    for write in ["notes", "bin/data/inside", "HOME/.desks", "HOME/.config"] {
+        let said = said(write);
+
+        assert!(!said.contains("can run anything"), "{write}: {said}");
+    }
+
+    // An agent that may write there can do the same.
+    place.write(&MAIN.replace("\"src\"", "\"bin/**\""));
+
+    let (_, _, said) = place.run(&["run"]);
+
+    assert!(
+        said.contains(&format!(
+            "(`fixer` can run anything as you, because it can change {programs}; "
+        )),
+        "{said}"
+    );
+}
+
+/// Somebody who agreed did so while nothing of that ran.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_folder_that_programs_come_from_later_asks_again() {
+    let main = MAIN
+        .replace("  ask =", "  write = [\"later\"]\n  ask =")
+        .replace("run = [\"make test\"], ", "");
+
+    let place = Place::new("agents-path", &main);
+
+    let first = place.shown("bin", "y\n");
+
+    assert!(!first.contains("can run anything"), "{first}");
+    assert!(!first.contains("A command can do everything"), "{first}");
+    assert_eq!(place.run(&["run"]).0, 0);
+
+    let second = place.shown("bin:later", "\n");
+    let first = second.find("\n    this program can run anything as you").expect(&second);
+
+    assert!(first < second.find("fixer: ").unwrap(), "{second}");
+    assert!(second.contains("A command can do everything"), "{second}");
+}
+
+/// An answer can hold what moves the cursor, and hide what stands before it.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_terminal_shows_nothing_that_would_change_it() {
+    let folder = Folder::new(
+        "terminal-text",
+        &[("main.keela", "fn main() { print(\"one\\u{1b}[2Jtwo\\tthree\\nfour\\u{202e}\") }\n")],
+    );
+
+    let shown = super::in_terminal(&folder, &["run"], "");
+
+    assert!(shown.contains("one\u{fffd}[2Jtwo\tthree\nfour\u{fffd}\n"), "{shown:?}");
+
+    // Whatever reads a file or a pipe gets the text itself.
+
+    assert_eq!(folder.run(&["run"]).1, "one\u{1b}[2Jtwo\tthree\nfour\u{202e}\n");
+}
+
 /// The agent would work and cost money, and then the answer would fail.
 #[test]
 fn an_answer_with_a_type_is_refused_before_anything_starts() {
@@ -778,6 +901,7 @@ fn an_answer_with_a_type_is_refused_before_anything_starts() {
     assert_eq!(place.run(&["check"]).0, 0);
 
     let main = MAIN.replace("{ about(who) }", "{ print(label(who)?.name) }");
+
     let found =
         place.mistakes(&format!("{typed}{main}").replace("fn main()", "fn main() -> Result"));
 

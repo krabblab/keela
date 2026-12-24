@@ -170,7 +170,15 @@ fn summary(
         lines.extend(allows.iter().map(ToString::to_string));
     }
 
-    let warnings = agree::warnings(permissions, permissions.agents.iter().flatten());
+    let agents = || permissions.agents.iter().flatten();
+    let mut warnings = agree::warnings(permissions, agents(), false);
+
+    let writes =
+        !permissions.write.is_empty() || agents().any(|grant| grant.changes().next().is_some());
+
+    if writes && !permissions.ask.is_empty() {
+        warnings.push(agree::ELSEWHERE);
+    }
 
     lines.extend(warnings.into_iter().map(str::to_owned));
 

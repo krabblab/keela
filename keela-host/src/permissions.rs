@@ -10,6 +10,7 @@ use cap_std::fs::Dir;
 use keela_target::Grant;
 use serde::{Deserialize, Serialize};
 
+use crate::exposed::key;
 use crate::hosts::Hosts;
 
 /// As many as Linux follows before it calls them endless.
@@ -270,30 +271,26 @@ impl Reach {
         self.folder.as_deref().map_err(|error| error.kind().into())
     }
 
-    /// Whether the program can put something else in this place, or in one that a link on the way leads to.
-    pub fn can_replace(&self, path: &Path) -> bool {
-        let is_open = |path: &Path| {
-            path.to_str().is_some_and(|path| self.find_itself(Access::Write, path).is_ok())
-        };
+    /// Whether the program can read or change what is in a folder with such a name. Keela makes others beside it whose
+    /// names only begin like that.
+    pub fn can_reach(&self, folder: &Path) -> bool {
+        let ways: Vec<_> = steps(folder).iter().map(|step| key(step)).collect();
 
-        let mut place = path.to_owned();
+        self.read
+            .iter()
+            .chain(&self.write)
+            .flat_map(|root| [Some(&root.written), root.real.as_ref().ok()])
+            .flatten()
+            .map(|root| key(root))
+            .any(|root| {
+                ways.iter().any(|way| {
+                    let (name, above) = way.split_last().expect("a folder has a name");
 
-        for _ in 0..MOST_LINKS {
-            // A folder on the way can be a link, too.
-            if is_open(&place) || real(&place).is_ok_and(|real| is_open(&real)) {
-                return true;
-            }
-
-            let Ok(target) = place.read_link() else {
-                return false;
-            };
-
-            let folder = place.parent().map(real).and_then(Result::ok).unwrap_or_default();
-
-            place = plain(&folder.join(short(&target)));
-        }
-
-        true
+                    way.starts_with(&root)
+                        || root.starts_with(above)
+                            && root.get(above.len()).is_some_and(|other| other.starts_with(name))
+                })
+            })
     }
 
     /// Finds a command, and the folder it runs in.
@@ -446,6 +443,29 @@ fn after_link(folder: &Path, way: &Path) -> Option<PathBuf> {
     }
 
     None
+}
+
+/// A path, and what each link on the way makes of it. Whoever can change one of them can lead it elsewhere.
+pub(crate) fn steps(path: &Path) -> Vec<PathBuf> {
+    let mut steps = vec![path.to_owned()];
+
+    for _ in 0..MOST_LINKS {
+        let last = &steps[steps.len() - 1];
+        let root = last.ancestors().last().unwrap_or(last);
+
+        let Some(next) = last.strip_prefix(root).ok().and_then(|way| after_link(root, way)) else {
+            break;
+        };
+
+        steps.push(next);
+    }
+
+    steps
+}
+
+/// A path that begins in a folder, unless it is a whole one.
+pub(crate) fn whole(folder: &Path, path: &str) -> PathBuf {
+    plain(&folder.join(path))
 }
 
 /// Where a path leads, with all links on the way. Its end does not have to be there.

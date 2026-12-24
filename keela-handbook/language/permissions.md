@@ -136,9 +136,15 @@ fn main() {
   costs. The line is there when `main` can come to an `agent` block, to a `with` that changes an agent, or to an agent inside of a record.
 - **You agree to a program in its place,** and not to what is in it, because agents update themselves often. Keela asks again when another program is found, or when the
   plugin is another one, and not after an update of the agent. Whoever can write to that place can put something else there.
+- **`write` can be more than it looks.** What a program puts into the settings of an agent, the plugins of Keela, or a folder of `PATH` runs later, without `run`
+  anywhere. Then the first line for that agent is
+  ``this program can run anything as you, because it can change the settings of Desk``, or ``a program in `/home/ada/bin` ``. The same is said of an agent whose
+  own `allow` names such a place. It counts what may be written, and not what is, because another program can have written there before. Links are
+  followed, and a letter in another case counts as the same. Nothing is refused for it.
 - **A letter that is not plain is named,** as in `U+0455`, because it can look like another one.
 - **Each call is checked again** where the program runs, with the plugin that is there. A built program has the same list in it. Without the plugin or the
-  program of the agent, `ask` fails there with a message such as `` `desk` is not installed here ``.
+  program of the agent, `ask` fails there with a message such as `` `desk` is not installed here ``. `keela build` cannot know which places matter where the program runs, so
+  for each one that writes and asks, it says that this can be enough to run anything there.
 - **A list that nobody can read is refused** and never cut: more than 20 things that one agent may do, more than 30 entries that limit it, more than
   50 agents, more than 5,000 letters about all of them, or something with more than 200 letters, with a backtick, or with something that nobody sees.
   The whole question has at most 10,000 letters. What runs commands stands first.
@@ -158,9 +164,13 @@ the text of strangers no commands, and run it where no secrets are.
   seconds for that. Windows gives it none. What it did until then stays.
 - **At most 4 agents work at once** for one program. The others wait for their turn, which does not count as their time.
 - **It writes at most 4 MB,** and an answer has at most 1 MB. Both are text in UTF-8.
-- **Nothing is tried again.** A failure says why, and never holds the prompt.
+- **An answer cannot change your terminal.** There, `print` shows `U+FFFD` for each control character and each letter that nobody sees, except line breaks and tabs. That goes for
+  every text, so colors do not work either. A file or a pipe gets the text as it is.
+- **Nothing is tried again.** A failure says why. Keela puts no prompt into it, but the agent's own error is a part of it and can quote what the agent was asked.
 - **What you agreed to is what runs.** Right before each call, Keela compares the plugin with its checksum. The agent is the program in the place that was shown, also
-  after an update. When the program itself may write to that place, or to one where a link there leads, `ask` fails, because it could put something else there.
+  after an update.
+- **The files of a call are out of reach.** They hold what the agent has to know, and stand in the folder for temporary files. When the program may read or write there, they
+  stand in the folder for the caches of Keela. When it may do that everywhere, `ask` fails.
 
 The agent gets these variables of the environment, and no others without your yes, because the others often hold keys:
 
@@ -172,10 +182,13 @@ The agent gets these variables of the environment, and no others without your ye
 | Windows | `TEMP`, `TMP`, `USERPROFILE`, `USERNAME`, `USERDOMAIN`, `HOMEDRIVE`, `HOMEPATH`, `APPDATA`, `LOCALAPPDATA`, `PROGRAMDATA`, `PROGRAMFILES`, `PROGRAMFILES(X86)`, `PROGRAMW6432`, `COMMONPROGRAMFILES`, `SYSTEMROOT`, `SYSTEMDRIVE`, `WINDIR`, `COMSPEC`, `PATHEXT`, `OS`, `NUMBER_OF_PROCESSORS`, `PROCESSOR_ARCHITECTURE` |
 
 `KEELA_CALLS` comes with them. By this mark, Keela finds what the agent started, also when it went into a group of its own. So an agent uses the login that
-it keeps in its files.
+it keeps in its files. `PATH` has only its whole paths, so nothing in the folder of the work is taken for a program. On Windows, `NoDefaultCurrentDirectoryInExePath` says the same to the shell.
 
 **A plugin can name variables that its agent needs for its login,** such as one with a key. `keela target add` and the question before a program runs show
 their names. The value goes only to the agent. An answer with such a value in it fails, and a failure never shows it. A program cannot name more.
+
+**That is order, and no wall.** The agent runs as you. An agent that runs commands, or reads outside of the folder, can read what every program of yours can, such as your files and, on Linux,
+the environment of Keela and of your shell in `/proc`. So start Keela without keys that no agent may see.
 
 Some things can get away:
 
@@ -183,7 +196,8 @@ Some things can get away:
   them, too. The same goes for what runs with the rights of another user.
 - **When the system ends Keela with force,** as `kill -9` does, Linux asks the agent to end, and nobody ends what does not listen. On macOS the agent goes on. Windows
   ends everything.
-- **The files of a call,** which hold what the agent has to know, are in a folder for temporary files that only you can open. They stay there when Keela ends with force, and
+- **Handles that were open when Keela started** do not reach an agent on Linux and macOS. On Windows, those that whoever started Keela lets others inherit do.
+- **The files of a call,** which hold what the agent has to know, are in a folder that only you can open. They stay there when Keela ends with force, and
   on Windows also when somebody stops the program.
 
 ## Files
