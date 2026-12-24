@@ -40,6 +40,10 @@ impl Outputs {
         Ok(())
     }
 
+    pub fn as_slice(&self) -> &[Output] {
+        &self.0
+    }
+
     pub fn into_vec(self) -> Vec<Output> {
         self.0
     }
