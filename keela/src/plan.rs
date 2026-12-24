@@ -849,8 +849,10 @@ pub fn commands(worked: &Worked) -> String {
     for target in targets {
         let is_touched = worked.is_touched(target);
 
+        let is_asked = worked.has_commands || (is_touched && is_free);
+
         // What is in the way was said already.
-        if !worked.has_commands && !(is_touched && is_free) {
+        if !is_asked {
             continue;
         }
 
