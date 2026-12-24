@@ -318,7 +318,7 @@ fn summary(exported: &Exported, blocks: &[Block], hidden: &Hidden, target: &Desc
 
     if !names.is_empty() {
         lines.push(format!(
-            "It has no value of a server's `environment` or `headers`. Whoever uses it needs one for {}.",
+            "It has no value of an `environment` or of `headers`. Whoever uses it needs one for {}.",
             names.join(", ")
         ));
     }
