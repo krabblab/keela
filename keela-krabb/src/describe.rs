@@ -44,6 +44,7 @@ fn all_options() -> Vec<OptionField> {
 
     of("setup", &options::PLACE)
         .chain(of("setup", &options::SHARED))
+        .chain(of("setup", &options::POWERS))
         .chain(of("setup", &options::ROLES))
         .chain(of("setup", &options::SECTION))
         .chain(of("setup", &options::CHANNEL))

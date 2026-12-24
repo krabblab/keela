@@ -1,9 +1,10 @@
-//! Says which entries make a setup.
+//! Says what makes a setup.
 //!
-//! All of them are in one file. Krabb takes it only with a version, a configuration, and a list of plugins, so
-//! these are there also when a setup says nothing about them.
+//! Krabb takes the file only with a version, a configuration, and a list of plugins, and an import puts all of it in
+//! the place of what was there. So each of the three is one entry, and nothing that somebody else wrote can hide
+//! beside what a setup says: Keela says that it is in the way.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use keela_target::values::{option, text};
 use keela_target::{Block, Format, Output, Outputs, Scope, Value};
@@ -11,29 +12,29 @@ use keela_target::{Block, Format, Output, Outputs, Scope, Value};
 use crate::describe::NAME;
 
 use crate::options::{
-    self, CHANNEL, CLIENT, CLIENTS, MAIN, Own, PLACE, ROLES, SECTION, SHARED, is_id, mistake,
+    self, CHANNEL, CLIENT, CLIENTS, MAIN, OWNER, Own, PLACE, POWERS, ROLES, SECTION, SHARED, is_id,
+    mistake,
 };
 
 use crate::places::KRABBFILE;
+use crate::whole::{Key, Settings, key};
 use crate::{agents, plugins};
 
 /// The version of the file, which is not the one of Krabb.
 pub const VERSION: &str = "0.1";
-
-/// What makes a sender more than a stranger.
-const NAMES: [&str; 3] = ["owner", "admin", "member"];
-
-type Key = Vec<String>;
 
 pub fn write(scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, String> {
     if blocks.is_empty() {
         return Ok(Vec::new());
     }
 
-    let mut writer =
-        Writer { scope, outputs: Outputs::default(), tables: Vec::new(), plugins: BTreeMap::new() };
-
-    writer.entry(key(&["version"]), text(VERSION))?;
+    let mut writer = Writer {
+        scope,
+        outputs: Outputs::default(),
+        tables: Vec::new(),
+        off: BTreeSet::new(),
+        plugins: BTreeMap::new(),
+    };
 
     for block in blocks {
         writer.block(block)?;
@@ -44,9 +45,12 @@ pub fn write(scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, String> {
 
 struct Writer {
     scope: Scope,
+    /// Each setting for itself, because two setups can want different ones.
     outputs: Outputs,
     /// The channels and clients that have to be there, also without a setting.
     tables: Vec<Key>,
+    /// What a setup turns off for all of Krabb.
+    off: BTreeSet<&'static str>,
     plugins: BTreeMap<String, Value>,
 }
 
@@ -80,13 +84,37 @@ impl Writer {
             .chain(options::write(self.scope, &SHARED, setup)?)
             .collect();
 
-        shared.extend(options::write(self.scope, &ROLES, setup)?);
+        let is_everywhere = channel.is_none() && client.is_none();
 
+        let powers = options::write(self.scope, &POWERS, setup)?;
+
+        shared.extend(options::write(self.scope, &OWNER, setup)?);
+
+        let others = options::write(self.scope, &ROLES[OWNER.len()..], setup)?;
         let both = options::write(self.scope, &SECTION, setup)?;
         let main = key(&["config"]);
 
-        if channel.is_none() && client.is_none() {
+        if is_everywhere {
             self.settings(&main, &shared)?;
+            self.settings(&main, &others)?;
+
+            for own in &POWERS {
+                match option(setup, NAME, own.name).and_then(Value::as_text) {
+                    Some("on") => {
+                        return Err(format!(
+                            "`{0} = \"on\"` of the setup `{1}` is for all of Krabb, and Krabb does nothing with it \
+                             there. Write it in a setup for each `channel` or `client` that gets it",
+                            own.name, setup.name
+                        ));
+                    }
+
+                    Some(_) => {
+                        self.off.insert(own.key);
+                    }
+
+                    None => {}
+                }
+            }
         }
 
         for (table, id, own) in
@@ -96,6 +124,12 @@ impl Writer {
                 let place = key(&["config", table, id]);
 
                 self.settings(&place, &shared)?;
+                self.settings(&place, &powers)?;
+
+                if table == "channels" {
+                    self.settings(&place, &others)?;
+                }
+
                 self.settings(&place, &both)?;
                 self.settings(&place, &options::write(self.scope, own, setup)?)?;
                 self.tables.push(place);
@@ -131,35 +165,37 @@ impl Writer {
         self.outputs.add(Output::Entry { path, format: Format::Toml, key, value })
     }
 
-    fn finish(mut self) -> Result<Vec<Output>, String> {
-        let tables = std::mem::take(&mut self.tables);
+    fn finish(self) -> Result<Vec<Output>, String> {
+        let plugins: Vec<_> = self.plugins.into_values().collect();
 
-        // The configuration comes last, because each of the others is inside of it.
-        for table in tables.into_iter().chain([key(&["config"])]) {
-            if !keys(self.outputs.as_slice()).any(|(key, _)| key.starts_with(&table)) {
-                self.entry(table, Value::Map(Vec::new()))?;
-            }
+        let settings = self.outputs.into_vec().into_iter().filter_map(|output| match output {
+            Output::Entry { key, value, .. } => Some((key, value)),
+            _ => None,
+        });
+
+        let tables = self.tables.into_iter().map(|table| (table, Value::Map(Vec::new())));
+        let mut settings = Settings { all: settings.chain(tables).collect(), off: self.off };
+
+        settings.hold_back(self.scope, &plugins);
+
+        if let Some(wrong) = settings.mistake(self.scope) {
+            return Err(wrong);
         }
 
-        if self.plugins.is_empty() {
-            self.entry(key(&["plugins"]), Value::List(Vec::new()))?;
-        }
+        let entries = [
+            ("version", text(VERSION)),
+            ("config", settings.into_config()),
+            ("plugins", Value::List(plugins)),
+        ];
 
-        for value in std::mem::take(&mut self.plugins).into_values() {
-            self.outputs.add(Output::Item {
-                path: KRABBFILE.to_owned(),
-                format: Format::Toml,
-                key: key(&["plugins"]),
-                value,
-            })?;
-        }
+        let entry = |(name, value)| Output::Entry {
+            path: KRABBFILE.to_owned(),
+            format: Format::Toml,
+            key: key(&[name]),
+            value,
+        };
 
-        let all = self.outputs.into_vec();
-
-        match open_channel(&all) {
-            Some(open) => Err(open),
-            None => Ok(all),
-        }
+        Ok(entries.map(entry).into())
     }
 }
 
@@ -191,6 +227,8 @@ fn misplaced(setup: &Block, channel: Option<&str>, client: Option<&str>) -> Opti
         (name, format!("a channel. Say which one, as in `{of_channel} = \"telegram\"`"))
     } else if let (None, Some(name)) = (client, has(&CLIENT)) {
         (name, format!("a client. Say which one, as in `{of_client} = \"tui\"`"))
+    } else if let (None, Some(_), Some(name)) = (channel, client, has(&ROLES[OWNER.len()..])) {
+        (name, "a channel or all of Krabb. Whoever sits at a client is its owner".to_owned())
     } else if let (None, None, Some(name)) = (channel, client, has(&SECTION)) {
         (name, format!("a channel or a client. Say which one with `{of_channel}` or `{of_client}`"))
     } else {
@@ -205,46 +243,4 @@ fn wrong(setup: &Block) -> Option<String> {
     let own = own.map(|own| own.fields.as_slice()).unwrap_or_default();
 
     own.iter().chain(setup.field("model")).find_map(|field| mistake(&field.name, &field.value))
-}
-
-/// Everybody who finds a channel can write to it, and without a name in it, everybody is the same.
-fn open_channel(all: &[Output]) -> Option<String> {
-    let of_channel = |key: &[String], name: &str| match key {
-        [_, table, id, inner] if table == "channels" && inner == name => Some(id.clone()),
-        _ => None,
-    };
-
-    let names_somebody = |id: &str| {
-        keys(all).any(|(key, value)| {
-            NAMES.iter().any(|name| of_channel(key, name).as_deref() == Some(id))
-                && match value {
-                    Value::List(people) => !people.is_empty(),
-                    value => value.as_text().is_some_and(|person| !person.trim().is_empty()),
-                }
-        })
-    };
-
-    keys(all).filter(|(_, value)| **value == Value::Bool(true)).find_map(|(key, _)| {
-        let (id, name) = ["tools", "shell"]
-            .into_iter()
-            .find_map(|name| Some((of_channel(key, name)?, name)))?;
-
-        (!names_somebody(&id)).then(|| {
-            format!(
-                "the channel `{id}` has `{name}` on and names nobody, so every stranger there could use it. Name \
-                 people with `owner`, `admin`, or `member`"
-            )
-        })
-    })
-}
-
-fn keys(all: &[Output]) -> impl Iterator<Item = (&Key, &Value)> {
-    all.iter().filter_map(|output| match output {
-        Output::Entry { key, value, .. } => Some((key, value)),
-        _ => None,
-    })
-}
-
-fn key(names: &[&str]) -> Key {
-    names.iter().map(|name| (*name).to_owned()).collect()
 }

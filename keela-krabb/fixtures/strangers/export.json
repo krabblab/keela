@@ -2,7 +2,7 @@
   "blocks": [
     {
       "kind": "setup",
-      "name": "personal",
+      "name": "project",
       "fields": [
         {
           "name": "krabb",
@@ -36,6 +36,12 @@
                   "name": "channel",
                   "value": {
                     "text": "discord"
+                  }
+                },
+                {
+                  "name": "shell",
+                  "value": {
+                    "text": "off"
                   }
                 },
                 {

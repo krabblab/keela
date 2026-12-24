@@ -16,29 +16,59 @@
       "path": "Krabbfile",
       "format": "toml",
       "key": [
-        "config",
-        "preset"
+        "config"
       ],
       "value": {
-        "text": "standard"
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "channels",
-        "telegram",
-        "allow"
-      ],
-      "value": {
-        "list": [
-          {
-            "text": "-1001234567890"
-          }
+        "map": [
+          [
+            "preset",
+            {
+              "text": "standard"
+            }
+          ],
+          [
+            "channels",
+            {
+              "map": [
+                [
+                  "telegram",
+                  {
+                    "map": [
+                      [
+                        "allow",
+                        {
+                          "list": [
+                            {
+                              "text": "-1001234567890"
+                            }
+                          ]
+                        }
+                      ],
+                      [
+                        "owner",
+                        {
+                          "text": "123456789"
+                        }
+                      ],
+                      [
+                        "member",
+                        {
+                          "list": [
+                            {
+                              "text": "223344556"
+                            },
+                            {
+                              "text": "334455667"
+                            }
+                          ]
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
         ]
       }
     }
@@ -48,134 +78,92 @@
       "path": "Krabbfile",
       "format": "toml",
       "key": [
-        "config",
-        "channels",
-        "telegram",
-        "owner"
-      ],
-      "value": {
-        "text": "123456789"
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "channels",
-        "telegram",
-        "member"
+        "plugins"
       ],
       "value": {
         "list": [
           {
-            "text": "223344556"
+            "map": [
+              [
+                "id",
+                {
+                  "text": "openai"
+                }
+              ],
+              [
+                "source",
+                {
+                  "text": "index:openai@0.1.0"
+                }
+              ],
+              [
+                "revision",
+                {
+                  "text": "local"
+                }
+              ],
+              [
+                "version",
+                {
+                  "text": "0.1.0"
+                }
+              ],
+              [
+                "capabilities",
+                {
+                  "list": [
+                    {
+                      "text": "model"
+                    },
+                    {
+                      "text": "vision"
+                    },
+                    {
+                      "text": "context"
+                    }
+                  ]
+                }
+              ]
+            ]
           },
           {
-            "text": "334455667"
+            "map": [
+              [
+                "id",
+                {
+                  "text": "telegram"
+                }
+              ],
+              [
+                "source",
+                {
+                  "text": "index:telegram"
+                }
+              ],
+              [
+                "revision",
+                {
+                  "text": "local"
+                }
+              ],
+              [
+                "version",
+                {
+                  "text": "0.1.0"
+                }
+              ],
+              [
+                "capabilities",
+                {
+                  "list": [
+                    {
+                      "text": "channel"
+                    }
+                  ]
+                }
+              ]
+            ]
           }
-        ]
-      }
-    }
-  },
-  {
-    "item": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "plugins"
-      ],
-      "value": {
-        "map": [
-          [
-            "id",
-            {
-              "text": "openai"
-            }
-          ],
-          [
-            "source",
-            {
-              "text": "index:openai@0.1.0"
-            }
-          ],
-          [
-            "revision",
-            {
-              "text": "local"
-            }
-          ],
-          [
-            "version",
-            {
-              "text": "0.1.0"
-            }
-          ],
-          [
-            "capabilities",
-            {
-              "list": [
-                {
-                  "text": "model"
-                },
-                {
-                  "text": "vision"
-                },
-                {
-                  "text": "context"
-                }
-              ]
-            }
-          ]
-        ]
-      }
-    }
-  },
-  {
-    "item": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "plugins"
-      ],
-      "value": {
-        "map": [
-          [
-            "id",
-            {
-              "text": "telegram"
-            }
-          ],
-          [
-            "source",
-            {
-              "text": "index:telegram"
-            }
-          ],
-          [
-            "revision",
-            {
-              "text": "local"
-            }
-          ],
-          [
-            "version",
-            {
-              "text": "0.1.0"
-            }
-          ],
-          [
-            "capabilities",
-            {
-              "list": [
-                {
-                  "text": "channel"
-                }
-              ]
-            }
-          ]
         ]
       }
     }

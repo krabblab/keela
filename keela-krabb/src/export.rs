@@ -2,12 +2,18 @@
 
 use std::collections::BTreeSet;
 
-use keela_target::values::{block, entries, field, get, part, text};
+use keela_target::values::{block, entries, field, get, part, text, texts};
 use keela_target::{Block, Draft, Existing, Export, Field, Scope, Value, is_name, toml};
 
 use crate::describe::{NAME, TITLE, description};
-use crate::options::{self, CHANNEL, CLIENT, CLIENTS, MAIN, Own, ROLES, SECTION, SHARED, mistake};
+
+use crate::options::{
+    self, CHANNEL, CLIENT, CLIENTS, MAIN, OWNER, Own, PLACE, POWERS, ROLES, SECTION, SHARED,
+    mistake,
+};
+
 use crate::settings::{self, NOTHING};
+use crate::whole::{CHANNELS, IS_CHANNEL, MOST_AGENTS, is_role};
 use crate::write::{VERSION, write};
 use crate::{agents, places, plugins};
 
@@ -120,8 +126,15 @@ fn with_roles(settings: &Value) -> Value {
     }
 }
 
+/// A channel or a client.
+struct Section {
+    table: &'static str,
+    id: String,
+    found: Found,
+}
+
 /// The fields of a setup: the model, and the options.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Found {
     model: Option<Field>,
     own: Vec<Field>,
@@ -130,6 +143,10 @@ struct Found {
 impl Found {
     fn is_empty(&self) -> bool {
         self.model.is_none() && self.own.is_empty()
+    }
+
+    fn has_role(&self) -> bool {
+        self.own.iter().any(|own| is_role(&own.name))
     }
 
     fn into_setup(self, name: &str) -> Block {
@@ -153,23 +170,29 @@ impl Reader<'_> {
 
         let mut plugins = self.plugins(&file.plugins);
         let main = self.main(config);
+        let mut sections = self.sections(config, "channels", "channel", &CHANNEL);
+
+        sections.extend(self.sections(config, "clients", "client", &CLIENT));
+
+        if self.scope == Scope::Project
+            && (main.has_role() || sections.iter().any(|one| one.found.has_role()))
+        {
+            self.hold_back(&mut sections, &plugins);
+        }
+
         let mut blocks = Vec::new();
 
         if !main.is_empty() {
             blocks.extend(self.take("config", main.into_setup(name(self.scope))));
         }
 
-        for (table, option, own) in
-            [("channels", "channel", &CHANNEL[..]), ("clients", "client", &CLIENT[..])]
-        {
-            for (id, found) in self.sections(config, table, option, own) {
-                let own = plugins.iter().position(|(plugin, _)| *plugin == id);
-                let own = own.map(|place| plugins.remove(place).1).unwrap_or_default();
+        for Section { table, id, found } in sections {
+            let own = plugins.iter().position(|(plugin, _)| *plugin == id);
+            let own = own.map(|place| plugins.remove(place).1).unwrap_or_default();
 
-                let found = Found { own: found.own.into_iter().chain(own).collect(), ..found };
+            let found = Found { own: found.own.into_iter().chain(own).collect(), ..found };
 
-                blocks.extend(self.take(&format!("config.{table}.{id}"), found.into_setup(&id)));
-            }
+            blocks.extend(self.take(&format!("config.{table}.{id}"), found.into_setup(&id)));
         }
 
         for (id, own) in plugins {
@@ -197,6 +220,43 @@ impl Reader<'_> {
         }
 
         blocks
+    }
+
+    /// Says that commands are off, as a setup for a project does by itself once there is a preset. What says nothing
+    /// else does not need a setup.
+    fn hold_back(&self, sections: &mut Vec<Section>, plugins: &[(String, Vec<Field>)]) {
+        let off = || field("shell", text("off"));
+
+        sections.retain(|Section { id, found, .. }| {
+            let is_known = CHANNELS.contains(&id.as_str()) || CLIENTS.contains(&id.as_str());
+            let is_bare = found.model.is_none() && found.own.len() == 2 && found.own[1] == off();
+
+            !(is_known && is_bare)
+        });
+
+        for section in &mut *sections {
+            if !section.found.own.iter().any(|own| own.name == "shell") {
+                section.found.own.push(off());
+                section.found.own.sort_by_key(|own| place_of(&own.name));
+            }
+        }
+
+        for (id, own) in plugins {
+            let is_channel = own.iter().any(|own| {
+                own.name == "plugin_capabilities"
+                    && texts(&own.value).is_some_and(|all| all.iter().any(|one| one == IS_CHANNEL))
+            });
+
+            let is_there = self.lost.contains(id) || sections.iter().any(|one| one.id == *id);
+
+            if is_channel && !is_there {
+                let own = vec![field("channel", text(id)), off()];
+
+                let found = Found { model: None, own };
+
+                sections.push(Section { table: "channels", id: id.clone(), found });
+            }
+        }
     }
 
     fn main(&mut self, config: &Value) -> Found {
@@ -227,18 +287,30 @@ impl Reader<'_> {
         }
 
         self.leave_all("config.", left);
-        found
+
+        // Each value is right, and Krabb can still refuse them together.
+        match write(self.scope, &[found.clone().into_setup("a")]) {
+            Ok(_) => found,
+
+            Err(why) => {
+                self.leave("config", &why);
+                Found::default()
+            }
+        }
     }
 
     /// The channels or the clients. One that would do more than before stays behind as a whole.
     fn sections(
         &mut self,
         config: &Value,
-        table: &str,
+        table: &'static str,
         option: &str,
         own: &[Own],
-    ) -> Vec<(String, Found)> {
-        let all = [&SHARED[..], &ROLES, &SECTION, own].concat();
+    ) -> Vec<Section> {
+        // Whoever sits at a client is its owner.
+        let roles = if table == "clients" { &OWNER[..] } else { &ROLES };
+
+        let all = [&SHARED[..], &POWERS, roles, &SECTION, own].concat();
         let mut sections = Vec::new();
 
         for (id, section) in get(config, table).map(entries).unwrap_or_default() {
@@ -255,7 +327,7 @@ impl Reader<'_> {
             };
 
             match found {
-                Ok(found) => sections.push((id.clone(), found)),
+                Ok(found) => sections.push(Section { table, id: id.clone(), found }),
 
                 Err(why) => {
                     self.leave(&what, &why);
@@ -278,6 +350,7 @@ impl Reader<'_> {
             return Err(NO_TABLE.to_owned());
         }
 
+        let is_client = place.name == "client";
         let section = &with_roles(section);
         let mut left = Vec::new();
         let mut own = options::read(self.scope, all, section, &mut left);
@@ -301,7 +374,7 @@ impl Reader<'_> {
 
         let (harmless, others): (Vec<_>, Vec<_>) = settings::unknown(section, &known(all))
             .into_iter()
-            .partition(|key| settings::is_harmless(key));
+            .partition(|key| settings::is_harmless(key, is_client));
 
         if let Some(key) = others.first() {
             return Err(format!(
@@ -312,10 +385,7 @@ impl Reader<'_> {
         let found = Found { model, own: std::iter::once(place).chain(own).collect() };
 
         // A channel for everybody, or one with a name that Krabb does not take.
-        write(
-            self.scope,
-            &[Found { model: found.model.clone(), own: found.own.clone() }.into_setup("a")],
-        )?;
+        write(self.scope, &[found.clone().into_setup("a")])?;
 
         let harmless = harmless.into_iter().map(|key| {
             let why = settings::reason(&key).to_owned();
@@ -362,7 +432,7 @@ impl Reader<'_> {
         for (name, agent) in get(config, "agents").map(entries).unwrap_or_default() {
             let what = format!("config.agents.{name}");
 
-            if found.len() >= MOST_BLOCKS {
+            if found.len() >= MOST_AGENTS {
                 self.leave(&what, TOO_MANY);
                 continue;
             }
@@ -427,7 +497,12 @@ fn has_roles(config: &Value) -> bool {
 fn keeps_roles(block: &Block) -> bool {
     let own = block.field(NAME).and_then(|field| field.value.as_block());
 
-    let is_role = |name: &str| name == "preset" || ROLES.iter().any(|own| own.name == name);
-
     own.is_some_and(|own| own.fields.iter().any(|field| is_role(&field.name)))
+}
+
+/// Where an option stands among those of a channel or a client.
+fn place_of(name: &str) -> Option<usize> {
+    let all = [&PLACE[..], &SHARED, &POWERS, &ROLES, &SECTION, &CHANNEL, &CLIENT].concat();
+
+    all.iter().position(|own| own.name == name)
 }

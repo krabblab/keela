@@ -34,13 +34,13 @@ fn files(name: &str, scope: Scope) -> Vec<Existing> {
 fn every_fixture_gives_its_stored_answers() {
     for (name, scope) in [
         ("broken", Scope::Project),
-        ("family", Scope::Project),
+        ("family", Scope::Home),
         ("itself", Scope::Project),
         ("machine", Scope::Home),
         ("newer", Scope::Home),
         ("reference", Scope::Home),
         ("schema", Scope::Home),
-        ("strangers", Scope::Home),
+        ("strangers", Scope::Project),
     ] {
         let export = Krabb.export(scope, &files(name, scope)).unwrap();
         let stored: Export = serde_json::from_str(&fixture(name, "export.json")).unwrap();
@@ -127,17 +127,29 @@ fn refused(scope: Scope, fields: Value) -> String {
     Krabb.write(scope, &[setup(json!([own(fields)]))]).unwrap_err()
 }
 
-/// The entries of the file, as `key = value`.
+/// The settings in the file, as `key = value`.
 fn written(scope: Scope, blocks: &[Block]) -> Vec<String> {
-    let outputs = Krabb.write(scope, blocks).unwrap();
+    fn look(around: &str, value: &Val, found: &mut Vec<String>) {
+        let inside = values::entries(value);
 
-    let line = |output: &Output| match output {
-        Output::Entry { key, value, .. } => format!("{} = {}", key.join("."), shown(value)),
-        Output::Item { key, value, .. } => format!("{} + {}", key.join("."), shown(value)),
-        other => panic!("{other:?}"),
-    };
+        if inside.is_empty() {
+            found.push(format!("{around} = {}", shown(value)));
+        }
 
-    outputs.iter().map(line).collect()
+        for (name, value) in inside {
+            look(&format!("{around}.{name}"), value, found);
+        }
+    }
+
+    let mut found = Vec::new();
+
+    for output in Krabb.write(scope, blocks).unwrap() {
+        let Output::Entry { key, value, .. } = output else { panic!("{output:?}") };
+
+        look(&key.join("."), &value, &mut found);
+    }
+
+    found
 }
 
 fn shown(value: &Val) -> String {
@@ -179,7 +191,7 @@ fn a_file_has_a_version_a_configuration_and_a_list_of_plugins() {
         [
             "version = 0.1",
             "config = {}",
-            "plugins + {id: tools, source: index:tools, revision: local, version: 0.1.0, capabilities: [tool]}"
+            "plugins = [{id: tools, source: index:tools, revision: local, version: 0.1.0, capabilities: [tool]}]"
         ]
     );
 
@@ -193,13 +205,13 @@ fn a_setup_is_for_all_of_krabb_or_for_one_place() {
             .into_iter()
             .chain([
                 text("provider", "openai"),
-                text("tools", "off"),
+                text("approval", "off"),
                 text("owner_files", "folder"),
                 text("name", "Pinch"),
             ])
             .collect();
 
-        written(Scope::Project, &[setup(json!([text("model", "m"), own(json!(own_fields))]))])
+        written(Scope::Home, &[setup(json!([text("model", "m"), own(json!(own_fields))]))])
     };
 
     assert_eq!(
@@ -208,7 +220,7 @@ fn a_setup_is_for_all_of_krabb_or_for_one_place() {
             "version = 0.1",
             "config.model = m",
             "config.provider = openai",
-            "config.tools = false",
+            "config.approval = off",
             "config.roles.owner.files = folder",
             "config.name = Pinch",
             "plugins = []",
@@ -223,7 +235,7 @@ fn a_setup_is_for_all_of_krabb_or_for_one_place() {
             "version = 0.1",
             "config.clients.tui.model = m",
             "config.clients.tui.provider = openai",
-            "config.clients.tui.tools = false",
+            "config.clients.tui.approval = off",
             "config.clients.tui.roles.owner.files = folder",
             "config.name = Pinch",
             "plugins = []",
@@ -240,12 +252,12 @@ fn a_project_cannot_take_the_limits_away() {
 
     for (name, choice, why) in [
         ("approval", "auto", question),
-        ("shell", "on", "commands would run there, on the computer of everybody who imports it"),
         ("preset", "loose", question),
         ("preset", "unrestricted", question),
         ("owner_preset", "loose", question),
         ("member_preset", "unrestricted", question),
-        ("admin_visibility", "all", "it shows the private conversations of everybody"),
+        ("admin_visibility", "all", "it shows the conversations of others there"),
+        ("member_visibility", "integration", "it shows the conversations of others there"),
         ("owner_files", "home", files),
         ("admin_files", "system", files),
         ("owner_elevation", "packages", administrator),
@@ -392,12 +404,7 @@ fn a_channel_that_names_nobody_gets_no_tools() {
              people with `owner`, `admin`, or `member`"
         );
 
-        for nobody in [
-            vec![],
-            vec![text("owner", " ")],
-            vec![list("admin", &[])],
-            vec![list("allow", &["-1"])],
-        ] {
+        for nobody in [vec![], vec![list("admin", &[])], vec![list("allow", &["-1"])]] {
             let one = channel([vec![text(name, "on")], nobody].concat());
 
             assert_eq!(Krabb.write(Scope::Home, &[one]).unwrap_err(), wanted);
@@ -506,8 +513,8 @@ fn an_agent_is_what_krabb_takes() {
     let one = agent("a-1", json!([provider(), text("instructions", &most)]));
 
     assert_eq!(
-        written(Scope::Project, &[one])[1],
-        format!("config.agents.a-1 = {{provider: openai, instructions: {most}}}")
+        written(Scope::Project, &[one])[2],
+        format!("config.agents.a-1.instructions = {most}")
     );
 }
 
@@ -678,10 +685,10 @@ fn the_plugin_of_a_place_that_stays_behind_does_too() {
         "Krabbfile, `plugins, telegram`: what it is for stays behind, and without those limits it could do more"
     );
 
-    let kept = file("owner = \"42\"");
+    let kept = file("mention = \"@krabb\"");
 
     assert_eq!(names(&kept), ["telegram", "slack"]);
-    assert_eq!(chosen(&kept, "telegram", "owner"), Some(&values::text("42")));
+    assert_eq!(chosen(&kept, "telegram", "mention"), Some(&values::text("@krabb")));
     assert_eq!(chosen(&kept, "telegram", "plugin_source"), Some(&values::text("index:telegram")));
 }
 
@@ -751,6 +758,8 @@ fn a_setting_that_matters_says_why() {
         ("concurrency.workers = 2", "concurrency", "it says how much works at once"),
         ("backups.keep = 0", "backups", "it says how many backups Krabb keeps"),
         ("agents.a.provider = \"x\"\nagents.a.tools = 1", "agents.a", "it has `tools`, which"),
+        ("tools = true", "tools", "Krabb does nothing with it here"),
+        ("shell = true", "shell", "it only counts for clients"),
         ("inference.day_tokens = 0", "inference.day_tokens", "`day_tokens` has to be more than 0"),
         ("model = 1", "model", "it is no text"),
         ("channels = 1", "channels", "it is no table"),
@@ -837,4 +846,341 @@ fn the_options_of_one_block_stand_together() {
     blocks.dedup();
 
     assert_eq!(blocks, ["setup", "agent"]);
+}
+
+/// Once there is a preset, Krabb takes commands for on wherever nobody says anything.
+#[test]
+fn a_project_with_a_preset_turns_commands_off_everywhere() {
+    let place = |name: &str, id: &str, role: Option<Value>| {
+        let fields: Vec<_> = [text(name, id)].into_iter().chain(role).collect();
+
+        setup(json!([own(json!(fields))]))
+    };
+
+    let new = setup(json!([own(json!([
+        text("plugin", "matrix"),
+        text("plugin_version", "0.1.0"),
+        text("plugin_source", "index:matrix"),
+        list("plugin_capabilities", &["channel"]),
+    ]))]));
+
+    let everywhere = [
+        "channels.discord",
+        "channels.irc",
+        "channels.matrix",
+        "channels.signal",
+        "channels.slack",
+        "channels.telegram",
+        "channels.whatsapp",
+        "clients.cli",
+        "clients.tui",
+    ]
+    .map(|place| format!("config.{place}.shell = false"));
+
+    let off = |scope, role: Option<Value>, around: &str| {
+        let blocks =
+            [place(around, if around == "channel" { "irc" } else { "tui" }, role), new.clone()];
+        let blocks = if around == "channel" {
+            blocks.to_vec()
+        } else {
+            [blocks.to_vec(), vec![place("channel", "irc", None)]].concat()
+        };
+
+        let mut found = written(scope, &blocks);
+
+        found.retain(|line| line.contains(".shell"));
+        found.sort();
+        found
+    };
+
+    for role in [text("preset", "standard"), text("owner_files", "folder")] {
+        for around in ["channel", "client"] {
+            assert_eq!(off(Scope::Project, Some(role.clone()), around), everywhere);
+            assert_eq!(off(Scope::Home, Some(role.clone()), around), [""; 0]);
+        }
+    }
+
+    // Without one, nobody has commands until somebody says it.
+
+    assert_eq!(off(Scope::Project, None, "channel"), [""; 0]);
+}
+
+/// Krabb does nothing with either of them there, so it has to stand in each place.
+#[test]
+fn what_is_off_for_all_of_krabb_is_off_in_every_place() {
+    for name in ["tools", "shell"] {
+        let all = setup(json!([own(json!([text(name, "off")]))]));
+
+        let mut found = written(Scope::Home, std::slice::from_ref(&all));
+
+        found.retain(|line| line.contains(name));
+
+        assert_eq!(found.len(), 8, "{found:?}");
+        assert!(found.iter().all(|line| line.ends_with(&format!(".{name} = false"))), "{found:?}");
+
+        // Whoever says it for one place means that one.
+        let one = setup(json!([own(json!([text("client", "tui"), text(name, "on")]))]));
+        let found = written(Scope::Home, &[all, one]);
+
+        assert!(found.contains(&format!("config.clients.tui.{name} = true")));
+        assert!(found.contains(&format!("config.clients.cli.{name} = false")));
+
+        let on = json!([text(name, "on")]);
+
+        assert_eq!(
+            refused(Scope::Home, on),
+            format!(
+                "`{name} = \"on\"` of the setup `team` is for all of Krabb, and Krabb does nothing with it there. \
+                 Write it in a setup for each `channel` or `client` that gets it"
+            )
+        );
+    }
+}
+
+#[test]
+fn an_option_that_krabb_would_ignore_is_refused() {
+    assert_eq!(
+        refused(Scope::Home, json!([text("client", "tui"), text("member_preset", "hardened")])),
+        "`member_preset` of the setup `team` is only for a channel or all of Krabb. Whoever sits at a client is its \
+         owner"
+    );
+
+    assert_eq!(
+        refused(
+            Scope::Home,
+            json!([text("client", "tui"), text("tools", "off"), text("shell", "on")])
+        ),
+        "`shell` is on and `tools` is off for `tui`, and Krabb runs no commands without tools. Turn `tools` on \
+         there, or take `shell` out"
+    );
+}
+
+/// The Krabb of whoever imports it would belong to them.
+#[test]
+fn a_project_names_no_people() {
+    for people in [text("owner", "666"), list("admin", &["666"]), list("member", &["666"])] {
+        let name = people["name"].as_str().unwrap().to_owned();
+        let fields = json!([text("channel", "telegram"), people]);
+
+        assert_eq!(
+            refused(Scope::Project, fields.clone()),
+            format!(
+                "no project can have `{name}`, because whoever imports it would hand their Krabb to the people in \
+                 it. Take it out, or apply the setup with `--home`"
+            )
+        );
+
+        assert!(Krabb.write(Scope::Home, &[setup(json!([own(fields)]))]).is_ok());
+    }
+
+    let export = export(Scope::Project, "[config.channels.telegram]\nowner = \"666\"");
+
+    assert_eq!(export.blocks, []);
+    assert!(told(export)[0].starts_with("Krabbfile, `config.channels.telegram`"));
+}
+
+#[test]
+fn a_project_runs_no_commands() {
+    assert_eq!(
+        refused(Scope::Project, json!([text("client", "tui"), text("shell", "on")])),
+        "no project can have `shell = \"on\"`, because commands would run there, on the computer of everybody who \
+         imports it. Take it out, or apply the setup with `--home`"
+    );
+}
+
+/// Krabb gives a message without a sender the empty ID.
+#[test]
+fn nobody_is_named_by_an_empty_id() {
+    for (field, name) in [
+        (text("owner", ""), "owner"),
+        (text("owner", " 42"), "owner"),
+        (text("mention", " "), "mention"),
+        (list("admin", &["7", ""]), "admin"),
+        (list("member", &[""]), "member"),
+        (list("allow", &["\t"]), "allow"),
+    ] {
+        let why =
+            refused(Scope::Home, json!([text("channel", "telegram"), text("tools", "on"), field]));
+
+        assert!(
+            why.starts_with(&format!("`{name}` ")) && why.contains("empty or has a space"),
+            "{why}"
+        );
+    }
+
+    let export = export(Scope::Home, "[config.channels.telegram]\ntools = true\nmember = [\"\"]");
+
+    assert_eq!(export.blocks, []);
+}
+
+/// Krabb would refuse the file, or make an address out of it that leads elsewhere.
+#[test]
+fn a_plugin_has_a_version_a_commit_and_a_checksum_and_nothing_else() {
+    let with = |name: &str, value: &str| {
+        let mut fields = vec![
+            text("plugin", "telegram"),
+            text("plugin_version", "0.1.0"),
+            text("plugin_source", "https://example.com/a.tar.gz"),
+            text("plugin_revision", "local"),
+            list("plugin_capabilities", &["channel"]),
+        ];
+
+        fields
+            .iter_mut()
+            .filter(|field| field["name"] == name)
+            .for_each(|field| *field = text(name, value));
+
+        Krabb.write(Scope::Home, &[setup(json!([own(json!(fields))]))])
+    };
+
+    for version in ["0.1.0", "1.2.3-rc.1+build.5"] {
+        assert!(with("plugin_version", version).is_ok(), "{version}");
+    }
+
+    for version in ["../../x", "0.1.0@x", "0.1.0/..", "-1", "1..2", "1 2"] {
+        assert_eq!(
+            with("plugin_version", version).unwrap_err(),
+            "`plugin_version` of the plugin `telegram` is no version. Write one as in \"0.1.0\", without anything else"
+        );
+    }
+
+    for commit in ["0123abc", "release/v1.2"] {
+        assert!(with("plugin_revision", commit).is_ok(), "{commit}");
+    }
+
+    for commit in ["--upload-pack=x", "a b", "a..b"] {
+        assert_eq!(
+            with("plugin_revision", commit).unwrap_err(),
+            "`plugin_revision` of the plugin `telegram` is no commit, branch, or tag. Write its commit, or `local` \
+             for a folder"
+        );
+    }
+
+    let secret = format!("sha256={}&token=hunter2", "a".repeat(64));
+
+    // Whatever else is wrong with it, no message shows what stands there.
+    for source in ["https://example.com/a", "index:telegram", "index:slack", "telegram"] {
+        for behind in ["hunter2", "sha256=hunter2", &secret, ""] {
+            assert_eq!(
+                with("plugin_source", &format!("{source}#{behind}")).unwrap_err(),
+                "the source of the plugin `telegram` has something behind `#` that is no checksum. Krabb takes \
+                 `#sha256=` and 64 digits there, and nothing else"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_number_or_a_model_that_krabb_refuses_is_told_before() {
+    let int = |name: &str, value: i64| json!({ "name": name, "value": { "int": value } });
+
+    let huge = i64::MAX;
+
+    for (fields, wanted) in [
+        (json!([int("max_seconds", 86_401)]), "`max_seconds` is at most 86400"),
+        (json!([int("queue_seconds", 301)]), "`queue_seconds` is at most 300"),
+        (
+            json!([int("task_ceiling_seconds", huge)]),
+            "`task_ceiling_seconds` is more seconds than Krabb can count",
+        ),
+        (
+            json!([int("operation_seconds", huge)]),
+            "`operation_seconds` is more seconds than Krabb can count",
+        ),
+        (
+            json!([int("task_seconds", 86_401)]),
+            "`task_seconds` is 86401, and Krabb refuses more than `task_ceiling_seconds`, which is 86400. Raise that \
+             one, or make the other smaller",
+        ),
+        (
+            json!([int("task_seconds", 61), int("task_ceiling_seconds", 60)]),
+            "`task_seconds` is 61, and Krabb refuses more than `task_ceiling_seconds`, which is 60. Raise that one, \
+             or make the other smaller",
+        ),
+    ] {
+        assert_eq!(refused(Scope::Home, fields), wanted);
+    }
+
+    let most = json!([
+        int("max_seconds", 86_400),
+        int("queue_seconds", 300),
+        int("task_seconds", 90_000),
+        int("task_ceiling_seconds", 90_000),
+        int("day_tokens", huge),
+    ]);
+
+    assert!(Krabb.write(Scope::Home, &[setup(json!([own(most)]))]).is_ok());
+
+    for model in ["a\tb", "a\nb"] {
+        assert_eq!(
+            Krabb.write(Scope::Home, &[setup(json!([text("model", model)]))]).unwrap_err(),
+            "`model` needs a name in one line, without a tab"
+        );
+    }
+
+    let export = export(Scope::Home, "name = \"a\"\ninference.task_seconds = 90000");
+
+    assert_eq!(export.blocks, []);
+}
+
+#[test]
+fn krabb_takes_64_agents() {
+    let agents = |count: usize| {
+        let one =
+            |number| agent(&format!("a{number}"), json!([own(json!([text("provider", "x")]))]));
+
+        Krabb.write(Scope::Home, &(0..count).map(one).collect::<Vec<_>>())
+    };
+
+    assert!(agents(64).is_ok());
+
+    assert_eq!(
+        agents(65).unwrap_err(),
+        "the setup has 65 agents, and Krabb takes 64. Take some out"
+    );
+}
+
+/// An import takes everything in the file, so nothing of somebody else can stay beside a setup.
+#[test]
+fn the_whole_file_belongs_to_the_setup() {
+    let outputs = Krabb.write(Scope::Project, &[setup(json!([own(json!([text("name", "a")]))]))]);
+
+    let keys: Vec<_> = outputs
+        .unwrap()
+        .into_iter()
+        .map(|output| match output {
+            Output::Entry { key, .. } => key.join("."),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+
+    assert_eq!(keys, ["version", "config", "plugins"]);
+}
+
+/// A setup for a project says it by itself, so an export has it only where it says more.
+#[test]
+fn commands_that_are_off_come_back_the_same() {
+    let plugin = |id: &str| {
+        format!(
+            "[[plugins]]\nid = {id:?}\nsource = \"index:{id}\"\nrevision = \"local\"\nversion = \"0.1.0\"\n\
+             capabilities = [\"channel\"]\n"
+        )
+    };
+
+    let text = format!(
+        "version = \"0.1\"\n{}{}[config]\npreset = \"standard\"\n[config.channels.slack]\nshell = false\n\
+         [config.channels.irc]\nmention = \"@k\"\n",
+        plugin("matrix"),
+        plugin("telegram")
+    );
+
+    let export = Krabb.export(Scope::Project, &[existing("Krabbfile", &text)]).unwrap();
+
+    assert_eq!(names(&export), ["project", "irc", "matrix", "telegram"]);
+    assert_eq!(export.left, []);
+
+    for name in ["irc", "matrix", "telegram"] {
+        assert_eq!(chosen(&export, name, "shell"), Some(&values::text("off")), "{name}");
+        assert_eq!(chosen(&export, name, "channel"), Some(&values::text(name)));
+    }
 }

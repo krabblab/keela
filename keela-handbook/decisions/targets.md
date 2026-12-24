@@ -25,7 +25,8 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
   version, and a new one does not cut off every plugin at once.
 - **A target that imports a file gets that file, and its own command stays with a person.** Krabb changes its configuration by itself, so
   Keela never writes there. An import can replace more than a plan can show, so the page of the target says which command to run, and what
-  it takes away.
+  it takes away. Such a file belongs to the setups as a whole, so that nothing which somebody else put into it is taken along
+  without a word.
 - **What is unknown is refused.** An older Keela that ignored a new field would do less than the plan
   of the plugin says, and nobody would see it.
 - **The environment is not passed on.** It holds keys of other programs, which end in logs when a plugin fails.

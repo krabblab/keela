@@ -11,6 +11,7 @@ mod options;
 mod places;
 mod plugins;
 mod settings;
+mod whole;
 mod write;
 
 #[cfg(test)]

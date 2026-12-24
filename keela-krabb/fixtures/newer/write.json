@@ -16,242 +16,181 @@
       "path": "Krabbfile",
       "format": "toml",
       "key": [
-        "config",
-        "approval"
+        "config"
       ],
       "value": {
-        "text": "prompt"
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "channels",
-        "telegram",
-        "tools"
-      ],
-      "value": {
-        "bool": false
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "channels",
-        "telegram",
-        "worktree"
-      ],
-      "value": {
-        "bool": false
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "channels",
-        "telegram",
-        "allow"
-      ],
-      "value": {
-        "list": [
-          {
-            "text": "-1001234567890"
-          }
+        "map": [
+          [
+            "approval",
+            {
+              "text": "prompt"
+            }
+          ],
+          [
+            "channels",
+            {
+              "map": [
+                [
+                  "telegram",
+                  {
+                    "map": [
+                      [
+                        "tools",
+                        {
+                          "bool": false
+                        }
+                      ],
+                      [
+                        "worktree",
+                        {
+                          "bool": false
+                        }
+                      ],
+                      [
+                        "allow",
+                        {
+                          "list": [
+                            {
+                              "text": "-1001234567890"
+                            }
+                          ]
+                        }
+                      ],
+                      [
+                        "mention",
+                        {
+                          "text": "@krabb"
+                        }
+                      ],
+                      [
+                        "owner",
+                        {
+                          "text": "42"
+                        }
+                      ],
+                      [
+                        "admin",
+                        {
+                          "list": [
+                            {
+                              "text": "7"
+                            }
+                          ]
+                        }
+                      ],
+                      [
+                        "member",
+                        {
+                          "list": [
+                            {
+                              "text": "9"
+                            }
+                          ]
+                        }
+                      ],
+                      [
+                        "topic",
+                        {
+                          "list": [
+                            {
+                              "text": "12"
+                            }
+                          ]
+                        }
+                      ],
+                      [
+                        "thread",
+                        {
+                          "list": [
+                            {
+                              "text": "topic-12"
+                            }
+                          ]
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "clients",
+            {
+              "map": [
+                [
+                  "tui",
+                  {
+                    "map": [
+                      [
+                        "tools",
+                        {
+                          "bool": true
+                        }
+                      ],
+                      [
+                        "shell",
+                        {
+                          "bool": false
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
         ]
       }
     }
   },
   {
     "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "channels",
-        "telegram",
-        "mention"
-      ],
-      "value": {
-        "text": "@krabb"
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "channels",
-        "telegram",
-        "owner"
-      ],
-      "value": {
-        "text": "42"
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "channels",
-        "telegram",
-        "admin"
-      ],
-      "value": {
-        "list": [
-          {
-            "text": "7"
-          }
-        ]
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "channels",
-        "telegram",
-        "member"
-      ],
-      "value": {
-        "list": [
-          {
-            "text": "9"
-          }
-        ]
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "channels",
-        "telegram",
-        "topic"
-      ],
-      "value": {
-        "list": [
-          {
-            "text": "12"
-          }
-        ]
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "channels",
-        "telegram",
-        "thread"
-      ],
-      "value": {
-        "list": [
-          {
-            "text": "topic-12"
-          }
-        ]
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "clients",
-        "tui",
-        "tools"
-      ],
-      "value": {
-        "bool": true
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "clients",
-        "tui",
-        "shell"
-      ],
-      "value": {
-        "bool": false
-      }
-    }
-  },
-  {
-    "item": {
       "path": "Krabbfile",
       "format": "toml",
       "key": [
         "plugins"
       ],
       "value": {
-        "map": [
-          [
-            "id",
-            {
-              "text": "telegram"
-            }
-          ],
-          [
-            "source",
-            {
-              "text": "krabb-plugins/channels/telegram"
-            }
-          ],
-          [
-            "revision",
-            {
-              "text": "local"
-            }
-          ],
-          [
-            "version",
-            {
-              "text": "0.1.0"
-            }
-          ],
-          [
-            "capabilities",
-            {
-              "list": [
+        "list": [
+          {
+            "map": [
+              [
+                "id",
                 {
-                  "text": "channel"
+                  "text": "telegram"
+                }
+              ],
+              [
+                "source",
+                {
+                  "text": "krabb-plugins/channels/telegram"
+                }
+              ],
+              [
+                "revision",
+                {
+                  "text": "local"
+                }
+              ],
+              [
+                "version",
+                {
+                  "text": "0.1.0"
+                }
+              ],
+              [
+                "capabilities",
+                {
+                  "list": [
+                    {
+                      "text": "channel"
+                    }
+                  ]
                 }
               ]
-            }
-          ]
+            ]
+          }
         ]
       }
     }

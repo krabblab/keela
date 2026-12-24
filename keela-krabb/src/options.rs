@@ -16,6 +16,7 @@ const PRESETS: Takes =
     Takes::Choice(&["restricted", "hardened", "standard", "loose", "unrestricted"]);
 
 const LENIENT: &[&str] = &["loose", "unrestricted"];
+const PEOPLE: &str = "whoever imports it would hand their Krabb to the people in it";
 const NO_QUESTION: &str = "it would work there without a question to anybody";
 
 /// The clients that come with Krabb. Every other one is an agent elsewhere, with a token.
@@ -38,7 +39,7 @@ pub const PLACE: [Own; 2] = [
 ];
 
 /// Settings for all of Krabb, or for one channel or client.
-pub const SHARED: [Own; 5] = [
+pub const SHARED: [Own; 3] = [
     own("provider", "provider", Takes::Text, "The plugin that models come from, such as openai"),
     own(
         "approval",
@@ -47,14 +48,6 @@ pub const SHARED: [Own; 5] = [
         "Whether it asks before it changes something. off takes the tools away. A project cannot choose auto",
     )
     .risky(&["auto"], NO_QUESTION),
-    own("tools", "tools", Takes::Switch, "Whether it uses tools. A channel has to name somebody"),
-    own(
-        "shell",
-        "shell",
-        Takes::Switch,
-        "Whether it runs commands. A channel has to name somebody. A project cannot choose on",
-    )
-    .risky(&["on"], "commands would run there, on the computer of everybody who imports it"),
     own(
         "preset",
         "preset",
@@ -62,6 +55,24 @@ pub const SHARED: [Own; 5] = [
         "What the owner can do, and the most for other roles. A project cannot choose loose or unrestricted",
     )
     .risky(LENIENT, NO_QUESTION),
+];
+
+/// What a channel or a client can use. For all of Krabb, a setup can only turn it off, and then it is off in every
+/// place: Krabb itself does nothing with such a setting once there is a preset.
+pub const POWERS: [Own; 2] = [
+    own(
+        "tools",
+        "tools",
+        Takes::Switch,
+        "Whether it uses tools. on is only for a client, or a channel that names somebody",
+    ),
+    own(
+        "shell",
+        "shell",
+        Takes::Switch,
+        "Whether it runs commands. on is only for a client or a channel with names, and not for a project",
+    )
+    .risky(&["on"], "commands would run there, on the computer of everybody who imports it"),
 ];
 
 /// Refinements for each role: <https://github.com/krabblab/krabb/blob/v0.1.4/krabb-docs/access.md>.
@@ -81,9 +92,9 @@ macro_rules! role {
                 concat!($role, "_visibility"),
                 concat!("roles.", $role, ".visibility"),
                 Takes::Choice(&["chat", "integration", "all"]),
-                concat!("Which conversations ", $who, " can reach. A project cannot choose all"),
+                concat!("Which conversations ", $who, " can reach. A project can only choose chat"),
             )
-            .risky(&["all"], "it shows the private conversations of everybody"),
+            .risky(&["integration", "all"], "it shows the conversations of others there"),
             own(
                 concat!($role, "_files"),
                 concat!("roles.", $role, ".files"),
@@ -119,7 +130,8 @@ macro_rules! role {
     };
 }
 
-const OWNER: [Own; 5] = role!("owner", "the owner");
+/// The only role that a client has.
+pub const OWNER: [Own; 5] = role!("owner", "the owner");
 
 const ADMIN: [Own; 5] = role!("admin", "an admin");
 const MEMBER: [Own; 5] = role!("member", "a member");
@@ -142,24 +154,12 @@ pub const SECTION: [Own; 2] = [
 pub const CHANNEL: [Own; 7] = [
     own("allow", "allow", Takes::List, "The IDs of the groups that it answers in"),
     own("mention", "mention", Takes::Text, "The word that a message needs, such as @krabb"),
-    own(
-        "owner",
-        "owner",
-        Takes::Text,
-        "The ID of the owner there. It is the ID of a person, so keep it at home with --home",
-    ),
-    own(
-        "admin",
-        "admin",
-        Takes::List,
-        "The IDs of admins there. They are IDs of people, so keep them at home with --home",
-    ),
-    own(
-        "member",
-        "member",
-        Takes::List,
-        "The IDs of members there. They are IDs of people, so keep them at home with --home",
-    ),
+    own("owner", "owner", Takes::Text, "The ID of the owner there. Only with --home")
+        .only_home(PEOPLE),
+    own("admin", "admin", Takes::List, "The IDs of admins there. Only with --home")
+        .only_home(PEOPLE),
+    own("member", "member", Takes::List, "The IDs of members there. Only with --home")
+        .only_home(PEOPLE),
     own("topic", "topic", Takes::List, "The only topics that it answers in"),
     own("thread", "thread", Takes::List, "The only threads that it answers in"),
 ];
@@ -245,6 +245,9 @@ pub fn is_id(id: &str) -> bool {
     !id.is_empty() && id.chars().all(is_part)
 }
 
+/// The most that is still a number for Krabb once it is in thousandths.
+const MOST_SECONDS: i64 = (u64::MAX / 1_000).cast_signed();
+
 /// What is wrong with a value, although it has the right type. Krabb would refuse the whole file.
 pub fn mistake(name: &str, value: &Value) -> Option<String> {
     let wrong = match (name, value) {
@@ -262,9 +265,36 @@ pub fn mistake(name: &str, value: &Value) -> Option<String> {
             "needs 1 to 256 letters"
         }
 
-        (_, Value::Int(0)) => "has to be more than 0",
+        ("model", Value::Text(model)) if model.contains(char::is_control) => {
+            "needs a name in one line, without a tab"
+        }
+
+        (_, Value::Int(..1)) => "has to be more than 0",
+        ("max_seconds", Value::Int(86_401..)) => "is at most 86400",
+        ("queue_seconds", Value::Int(301..)) => "is at most 300",
+
+        ("task_tokens" | "day_tokens", _) => return None,
+
+        // Krabb counts in thousandths of it.
+        (_, Value::Int(number)) if *number > MOST_SECONDS => "is more seconds than Krabb can count",
+
+        ("allow" | "admin" | "member" | "topic" | "thread", Value::List(ids))
+            if ids.iter().any(is_blank) =>
+        {
+            "has an ID that is empty or has a space around it, and that is nobody's"
+        }
+
+        ("owner" | "mention", text) if is_blank(text) => {
+            "is empty or has a space around it, and that is nobody's"
+        }
+
         _ => return None,
     };
 
     Some(format!("`{name}` {wrong}"))
+}
+
+/// A sender without an ID is an empty one for Krabb.
+fn is_blank(id: &Value) -> bool {
+    id.as_text().is_none_or(|id| id.is_empty() || id.trim() != id)
 }

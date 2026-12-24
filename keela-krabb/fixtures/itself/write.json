@@ -16,24 +16,17 @@
       "path": "Krabbfile",
       "format": "toml",
       "key": [
-        "config",
-        "approval"
+        "config"
       ],
       "value": {
-        "text": "off"
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "shell"
-      ],
-      "value": {
-        "bool": false
+        "map": [
+          [
+            "approval",
+            {
+              "text": "off"
+            }
+          ]
+        ]
       }
     }
   },

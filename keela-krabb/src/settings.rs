@@ -14,9 +14,11 @@ const NAMED: &str = "it has another name in the next Krabb, so a setup has neith
 const GUESTS: &str = "it says what strangers can do where a channel names nobody, and with a setup they only chat. \
                       Name the people there instead";
 
+const CLIENT: &str = "Krabb does nothing with it, because whoever sits at a client is its owner";
+
 /// Settings that matter, or that say more than that nobody knows them. The names are those in a file, without
 /// the channel or the client.
-const REASONS: [(&str, &str); 16] = [
+const REASONS: [(&str, &str); 20] = [
     (
         "rules",
         "they let commands run without a question, and an import takes them away. Save them again with \
@@ -38,6 +40,10 @@ const REASONS: [(&str, &str); 16] = [
     ("update", NAMED),
     ("updates", NAMED),
     ("scheduler", NAMED),
+    ("tools", "Krabb does nothing with it here. Say it for each channel or client"),
+    ("shell", "it only counts for clients, and only without a preset. Say it for each client"),
+    ("roles.admin", CLIENT),
+    ("roles.member", CLIENT),
     ("progress", NEWER),
     ("timezone", NEWER),
     ("schedules", NEWER),
@@ -58,8 +64,8 @@ pub fn reason(key: &str) -> &'static str {
 }
 
 /// Whether a channel or a client without it is held back as much as before.
-pub fn is_harmless(key: &str) -> bool {
-    HARMLESS.contains(&key)
+pub fn is_harmless(key: &str, is_client: bool) -> bool {
+    HARMLESS.contains(&key) || is_client && matches!(key, "roles.admin" | "roles.member")
 }
 
 /// The settings that are not `known`, each with the names that lead to it. A table with something known in it is

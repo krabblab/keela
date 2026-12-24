@@ -65,8 +65,9 @@ fn a_file_of_keela_says_what_was_exported() {
     let description = plugin.describe().unwrap();
 
     for (name, scope) in [
-        ("family/project", Scope::Project),
+        ("family/home", Scope::Home),
         ("itself/project", Scope::Project),
+        ("strangers/project", Scope::Project),
         ("newer/home", Scope::Home),
         ("reference/home", Scope::Home),
         ("schema/home", Scope::Home),
@@ -94,32 +95,80 @@ fn a_file_of_keela_says_what_was_exported() {
     }
 }
 
-/// The page about this target has a setup that works.
-#[test]
-fn the_example_in_the_handbook_can_be_written() {
-    let page = include_str!("../../keela-handbook/targets/krabb.md");
+const PAGE: &str = include_str!("../../keela-handbook/targets/krabb.md");
 
+/// The page about this target has setups that work, and the one with people is only for the home.
+#[test]
+fn the_examples_in_the_handbook_can_be_written() {
     let plugin = plugin();
     let description = plugin.describe().unwrap();
 
-    let examples = page
+    let examples = PAGE
         .split("```keela\n")
         .skip(1)
         .map(|rest| compiled(rest.split_once("```").unwrap().0.to_owned(), &description));
 
-    let [setups] = <[_; 1]>::try_from(examples.collect::<Vec<_>>()).unwrap();
+    let [anywhere, home] = <[_; 2]>::try_from(examples.collect::<Vec<_>>()).unwrap();
 
-    for scope in [Scope::Project, Scope::Home] {
-        assert_eq!(plugin.write(&description, scope, &setups).unwrap().len(), 12);
+    for (scope, setups) in
+        [(Scope::Project, &anywhere), (Scope::Home, &anywhere), (Scope::Home, &home)]
+    {
+        assert_eq!(plugin.write(&description, scope, setups).unwrap().len(), 3);
     }
+
+    let why = plugin.write(&description, Scope::Project, &home).unwrap_err().to_string();
+
+    assert!(why.contains("no project can have `owner`"), "{why}");
 
     for option in &description.options {
         let row = format!("| `{}` | `{}` | ", option.of, option.name);
-        let row = page.lines().find(|line| line.starts_with(&row));
+        let row = PAGE.lines().find(|line| line.starts_with(&row));
 
         assert!(
             row.is_some_and(|row| row.contains(&option.note)),
             "the page is behind: {option:?}"
         );
+    }
+}
+
+/// Krabb 0.1.4 cannot write to a name without a folder, and its backup leaves programs out by itself.
+#[test]
+fn the_commands_in_the_handbook_work_with_krabb() {
+    let commands: Vec<_> =
+        PAGE.lines().map(str::trim).filter(|line| line.starts_with("krabb ")).collect();
+
+    let of = |begin: &str| -> Vec<_> {
+        commands.iter().copied().filter(|line| line.starts_with(begin)).collect()
+    };
+
+    assert_eq!(
+        of("krabb export"),
+        ["krabb export --path ./Krabbfile", "krabb export --path ./krabb-now.toml"]
+    );
+
+    assert_eq!(of("krabb backup create"), ["krabb backup create --offline"]);
+
+    // Without a name, Krabb 0.1.4 takes a `Krabfile` that lies beside it.
+    for begin in ["krabb validate", "krabb import"] {
+        let found = of(begin);
+
+        assert!(!found.is_empty(), "{begin}");
+        assert!(found.iter().all(|line| line.contains("--path Krabbfile")), "{found:?}");
+    }
+}
+
+/// Nothing else tells a person about these, because Keela only sees what a setup says.
+#[test]
+fn the_page_says_what_keela_cannot_see() {
+    let page = PAGE.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    for said in [
+        "It says nothing about one that is installed and not in the file",
+        "Krabb takes every direct message that the plugin of such a channel hands over",
+        "web search of the provider, and answers with what Krabb remembers from the whole channel",
+        "Krabb 0.1.4 takes a `Krabfile` that lies beside it",
+        "A channel that a later Krabb brings is not among them",
+    ] {
+        assert!(page.contains(said), "{said}");
     }
 }

@@ -15,12 +15,6 @@
                   "value": {
                     "text": "off"
                   }
-                },
-                {
-                  "name": "shell",
-                  "value": {
-                    "text": "off"
-                  }
                 }
               ]
             }
@@ -33,6 +27,10 @@
     {
       "what": "Krabfile, `config.update`",
       "why": "it has another name in the next Krabb, so a setup has neither. Set it with `krabb config set` after the import"
+    },
+    {
+      "what": "Krabfile, `config.shell`",
+      "why": "it only counts for clients, and only without a preset. Say it for each client"
     }
   ]
 }

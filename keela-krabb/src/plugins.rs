@@ -56,6 +56,12 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Option<(String, Value)>, Str
         ),
     )?;
 
+    if !is_version(version) {
+        return Err(format!(
+            "`plugin_version` of the plugin `{id}` is no version. Write one as in \"0.1.0\", without anything else"
+        ));
+    }
+
     let from = needed(
         "plugin_source",
         format!(
@@ -77,6 +83,13 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Option<(String, Value)>, Str
             ));
         }
     };
+
+    if !is_revision(revision) {
+        return Err(format!(
+            "`plugin_revision` of the plugin `{id}` is no commit, branch, or tag. Write its commit, or `local` for a \
+             folder"
+        ));
+    }
 
     let can = option(setup, NAME, "plugin_capabilities").and_then(texts).unwrap_or_default();
 
@@ -106,6 +119,14 @@ fn source(scope: Scope, id: &str, version: &str, from: &str) -> Result<String, S
     let is_bare = !from.contains(['/', '\\', ':', '.']);
     let from = if is_bare { format!("{INDEX}{from}") } else { from.to_owned() };
 
+    // First of all, because what stands there can be a secret, and the other messages show the source.
+    if from.split_once('#').is_some_and(|(_, checksum)| !is_checksum(checksum)) {
+        return Err(format!(
+            "the source of the plugin `{id}` has something behind `#` that is no checksum. Krabb takes `#sha256=` and \
+             64 digits there, and nothing else"
+        ));
+    }
+
     if let Some(official) = from.strip_prefix(INDEX) {
         let (name, pinned) = official.split_once('@').unwrap_or((official, version));
 
@@ -134,6 +155,30 @@ fn source(scope: Scope, id: &str, version: &str, from: &str) -> Result<String, S
     }
 
     Ok(from)
+}
+
+fn is_checksum(text: &str) -> bool {
+    let digits = text.strip_prefix("sha256=").unwrap_or_default();
+
+    digits.len() == 64 && digits.chars().all(|digit| digit.is_ascii_hexdigit())
+}
+
+/// Krabb makes the address of a plugin out of it, so nothing that leads elsewhere can be in it.
+fn is_version(text: &str) -> bool {
+    let is_part = |letter: char| letter.is_ascii_alphanumeric() || ".+-".contains(letter);
+
+    text.starts_with(|first: char| first.is_ascii_alphanumeric())
+        && text.chars().all(is_part)
+        && !text.contains("..")
+}
+
+/// Git would take one that begins with `-` for an option.
+fn is_revision(text: &str) -> bool {
+    let is_part = |letter: char| letter.is_ascii_alphanumeric() || "._/-".contains(letter);
+
+    text.starts_with(|first: char| first.is_ascii_alphanumeric())
+        && text.chars().all(is_part)
+        && !text.contains("..")
 }
 
 /// Behind `#` is the checksum of an archive, which looks random and is no secret.

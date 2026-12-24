@@ -16,29 +16,40 @@
       "path": "Krabbfile",
       "format": "toml",
       "key": [
-        "config",
-        "preset"
+        "config"
       ],
       "value": {
-        "text": "loose"
-      }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config",
-        "channels",
-        "telegram",
-        "allow"
-      ],
-      "value": {
-        "list": [
-          {
-            "text": "-1001234567890"
-          }
+        "map": [
+          [
+            "preset",
+            {
+              "text": "loose"
+            }
+          ],
+          [
+            "channels",
+            {
+              "map": [
+                [
+                  "telegram",
+                  {
+                    "map": [
+                      [
+                        "allow",
+                        {
+                          "list": [
+                            {
+                              "text": "-1001234567890"
+                            }
+                          ]
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
         ]
       }
     }

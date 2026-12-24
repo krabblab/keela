@@ -21,9 +21,11 @@ keela target add target/release/keela-krabb
 Let Krabb write what it has now, into an empty folder, and turn that into a setup:
 
 ```bash
-krabb export --path Krabbfile
+krabb export --path ./Krabbfile
 keela export krabb
 ```
+
+The `./` matters: without it, Krabb 0.1.4 says `No such file or directory`.
 
 This writes `krabb.keela`. The `Krabbfile` has the IDs of people, so do not share it. Read the setup, change it, and move the `Krabbfile`
 away, because Keela overwrites nothing that it did not write. Then:
@@ -52,7 +54,8 @@ the file goes back to what Krabb begins with:
 
 - every rule of **Always allow**, so Krabb asks again;
 - every remote client with its token and what it may do, so other agents no longer get in;
-- each channel that is not in the file. Its plugin stays installed, and then anybody can write to it directly, although without tools;
+- each channel that is not in the file, with everybody whom it names. Its plugin stays installed, and then it
+  [listens to strangers](#a-channel-that-the-file-does-not-name);
 - everything that [an export leaves out](#what-an-export-leaves-out), such as the time zone of schedules.
 
 Credentials, conversations, memory, and plugins that the file does not name stay. A plugin that the file names is installed again, in
@@ -61,20 +64,24 @@ exactly that version. When something fails, Krabb puts the configuration and the
 1. Make a backup. It says where it is, and `krabb backup restore` takes it back once `krabb service stop` has stopped Krabb:
 
    ```bash
-   krabb backup create
+   krabb backup create --offline
    ```
+
+   `--offline` also copies the programs of your plugins. Without it, a plugin from a folder or from another source than the official
+   index does not come back.
 
 2. Look at what changes. Neither `krabb validate` nor `krabb import` shows it, so let Krabb write what it has now beside your file, and
    compare. Krabb also writes what it has without anybody saying it, so it is normal that lines are missing on your side:
 
    ```bash
-   krabb export --path krabb-now.toml
+   krabb export --path ./krabb-now.toml
    diff krabb-now.toml Krabbfile
    ```
 
    Note the `[[config.rules]]` and the `[config.clients]` in it, because you need them for step 5. Then delete `krabb-now.toml`.
 
-3. Check the file, and import it. Name it each time: Krabb 0.1.4 takes a `Krabfile` when nobody says which.
+3. Check the file, and import it. Name it each time: without `--path`, Krabb 0.1.4 takes a `Krabfile` that lies beside it, and Keela has
+   checked nothing in that one. `keela plan` cannot see it, so look for it yourself, and delete it when you do not need it.
 
    ```bash
    krabb validate --path Krabbfile
@@ -91,7 +98,8 @@ exactly that version. When something fails, Krabb puts the configuration and the
    krabb doctor
    ```
 
-   `krabb doctor` also names each channel that names nobody.
+   `krabb doctor` names each channel in the file that names nobody. It says nothing about one that is installed and not in the file, so
+   compare the channels in `krabb plugin list` with the `[config.channels.ID]` of your `Krabbfile` yourself.
 
 5. Set again what the import took away:
 
@@ -129,14 +137,13 @@ pub setup crab {
   }
 }
 
-pub setup family {
+pub setup group {
   targets = [krabb]
 
   krabb {
     channel = "telegram"
     allow = ["-1001234567890"]
-    owner = "123456789"
-    member = ["223344556", "334455667"]
+    mention = "@krabb"
 
     plugin = "telegram"
     plugin_version = "0.1.0"
@@ -150,6 +157,24 @@ pub setup terminal {
 
   krabb {
     client = "tui"
+    tools = "on"
+    shell = "off"
+  }
+}
+```
+
+A setup that names people is only for you, so keep it in a file of its own and use `--home` with it:
+
+```keela
+pub setup family {
+  targets = [krabb]
+
+  krabb {
+    preset = "standard"
+    channel = "telegram"
+    allow = ["-1001234567890"]
+    owner = "123456789"
+    member = ["223344556", "334455667"]
     tools = "on"
     shell = "off"
   }
@@ -187,29 +212,55 @@ A `plugin_source` that is one plain word is a plugin of the index, too. A folder
 - **Only a `Krabbfile` is written.** Krabb 0.1.4 calls it `Krabfile`, and reads the new name with `--path`. Later versions look for a
   `Krabbfile` by themselves, and for a `Krabfile` only where there is no other. An export goes by the same rule: with both, it reads the
   `Krabbfile` and names the other one. Delete the old one, or Krabb 0.1.4 imports it when you forget `--path`.
-- **Keela only changes its own entries** of a file that is there. Without any plugin in the setup it writes `plugins = []`, because Krabb needs
-  the list. When the file has plugins of its own, that is in the way, so give the setup one of them.
+- **The whole file belongs to your setups**, because an import takes everything in it. When a `Krabbfile` is there with a setting or a plugin
+  that your setups do not have, `keela plan` says that it is in the way, and nothing is applied. When somebody adds one later, `keela plan`
+  names it as drift and leaves it there. Read what it names before you import the file.
 - **A setting can only be said once.** `name` and the limits count for all of Krabb, also in a setup for a channel.
 
 ### What A Project Cannot Choose
 
 Whoever imports the file of a project gets what it says, so Keela refuses there what takes the limits away:
 
+- `owner`, `admin`, and `member`, because the Krabb of whoever imports it would listen to them
 - `approval = "auto"` and `shell = "on"`
-- `loose` and `unrestricted` for every preset, and `all` for the visibility of a role
+- `loose` and `unrestricted` for every preset, and everything but `chat` for the visibility of a role
 - `home` and `system` for the files of a role, and every elevation but `none`
 - a plugin that is not from the official index
 
 With `--home` you choose them for yourself, and `keela plan` shows each.
 
+### Tools And Commands
+
+Krabb has two sets of rules. Without any preset or role, tools and commands are off until somebody turns them on, except for tools in `tui`.
+**With one, anywhere in the file, both are on wherever nobody turns them off:** in `tui` and `cli`, and for everybody whom a channel names.
+
+- **In a project with a preset or a role, Keela writes `shell = false` for every place that it knows**, also when no setup names it: `tui`,
+  `cli`, the channels of Krabb 0.1.4 (`telegram`, `discord`, `slack`, `signal`, and `whatsapp`), and each channel that a setup or its plugin
+  names. A channel that a later Krabb brings is not among them. It names nobody after the import, and strangers get no tools with a preset.
+  Turn `shell` off there before you name somebody.
+- **With `--home`, Keela adds nothing.** Write `shell = "off"` when you want no commands.
+- **`tools = "off"` or `shell = "off"` in a setup for all of Krabb** goes into each of these places, because Krabb does nothing with it above
+  them. A setup for one place can still turn it on there. `"on"` for all of Krabb is refused, so say it for each place.
+
 ### Channels
 
 - **A channel that names nobody gets no `tools` and no `shell`**, also with `--home`. Everybody who finds the channel can write to it, and
   Krabb cannot tell them apart. Name people with `owner`, `admin`, or `member`, and Krabb answers nobody else.
-- **The IDs in `owner`, `admin`, and `member` are of real people.** In a project, everybody who has the repository can read them. Keep such a
-  setup for yourself and apply it with `--home`.
+- **The IDs in `owner`, `admin`, and `member` are of real people**, so they only work with `--home`. An ID that is empty or has a space around
+  it is refused, because Krabb gives an empty one to a message without a sender.
 - **Secrets have no place here.** A token goes into `krabb ID setup`, and Krabb keeps it encrypted.
 - **Without any preset or role, Krabb goes by its older rules**, which do not hold the shell to a folder. Give one setup a `preset`.
+
+#### A Channel That The File Does Not Name
+
+Krabb takes every direct message that the plugin of such a channel hands over, whoever wrote it. What strangers get depends on the rest:
+
+| In the file | What a stranger gets |
+| --- | --- |
+| No preset and no role | A chat on your account, web search of the provider, and answers with what Krabb remembers from the whole channel, also from other people |
+| A `preset` | A chat on your account, without web search and tools, and only with what Krabb remembers from that chat |
+
+So give one setup a `preset`, and remove the plugin of a channel that you do not use with `krabb plugin uninstall ID`.
 
 Krabb explains presets and roles in [Access](https://github.com/krabblab/krabb/blob/v0.1.4/krabb-docs/access.md).
 
@@ -225,8 +276,8 @@ Krabb explains presets and roles in [Access](https://github.com/krabblab/krabb/b
 | `tools`, `allow`, `confirm`, and `deny` | Presets and roles say what Krabb can do. Use the options |
 | `budget` and `timeout` | The limits are for all of Krabb: `day_tokens`, `task_tokens`, and those in seconds |
 
-Some rules only show when the file is made, and only `keela plan` refuses what breaks one: those above, a plugin or an agent without
-what it needs, and names with other than small letters, digits, and `-`. Write such a name as text, as in
+Some rules only show when the file is made, and only `keela plan` refuses what breaks one: those above, a number that is too large for Krabb,
+more than 64 agents, a plugin or an agent without what it needs, and names with other than small letters, digits, and `-`. Write such a name as text, as in
 `const helper = agent "code-review" { ... }`. Keela does not know which models and plugins there are. `krabb validate` finds some of
 that, and the import the rest.
 
@@ -241,21 +292,21 @@ table in front where that is needed. `tools` and `shell` are `true` or `false` t
 | `setup` | `client` | `"tui"`, `"cli"` | The client that the setup is for. Its model and options then count only there |
 | `setup` | `provider` | `String` | The plugin that models come from, such as openai |
 | `setup` | `approval` | `"prompt"`, `"off"`, `"auto"` | Whether it asks before it changes something. off takes the tools away. A project cannot choose auto |
-| `setup` | `tools` | `"off"`, `"on"` | Whether it uses tools. A channel has to name somebody |
-| `setup` | `shell` | `"off"`, `"on"` | Whether it runs commands. A channel has to name somebody. A project cannot choose on |
 | `setup` | `preset` | `"restricted"`, `"hardened"`, `"standard"`, `"loose"`, `"unrestricted"` | What the owner can do, and the most for other roles. A project cannot choose loose or unrestricted |
+| `setup` | `tools` | `"off"`, `"on"` | Whether it uses tools. on is only for a client, or a channel that names somebody |
+| `setup` | `shell` | `"off"`, `"on"` | Whether it runs commands. on is only for a client or a channel with names, and not for a project |
 | `setup` | `owner_preset` | `"restricted"`, `"hardened"`, `"standard"`, `"loose"`, `"unrestricted"` | What the owner can do. A project cannot choose loose or unrestricted |
-| `setup` | `owner_visibility` | `"chat"`, `"integration"`, `"all"` | Which conversations the owner can reach. A project cannot choose all |
+| `setup` | `owner_visibility` | `"chat"`, `"integration"`, `"all"` | Which conversations the owner can reach. A project can only choose chat |
 | `setup` | `owner_files` | `"folder"`, `"workspace"`, `"home"`, `"system"` | Which files commands of the owner reach. A project cannot choose home or system |
 | `setup` | `owner_elevation` | `"none"`, `"packages"`, `"services"`, `"full"` | Which commands of an administrator the owner can run. A project can only choose none |
 | `setup` | `owner_search` | `Bool` | Whether the provider searches the web for the owner |
 | `setup` | `admin_preset` | `"restricted"`, `"hardened"`, `"standard"`, `"loose"`, `"unrestricted"` | What an admin can do. A project cannot choose loose or unrestricted |
-| `setup` | `admin_visibility` | `"chat"`, `"integration"`, `"all"` | Which conversations an admin can reach. A project cannot choose all |
+| `setup` | `admin_visibility` | `"chat"`, `"integration"`, `"all"` | Which conversations an admin can reach. A project can only choose chat |
 | `setup` | `admin_files` | `"folder"`, `"workspace"`, `"home"`, `"system"` | Which files commands of an admin reach. A project cannot choose home or system |
 | `setup` | `admin_elevation` | `"none"`, `"packages"`, `"services"`, `"full"` | Which commands of an administrator an admin can run. A project can only choose none |
 | `setup` | `admin_search` | `Bool` | Whether the provider searches the web for an admin |
 | `setup` | `member_preset` | `"restricted"`, `"hardened"`, `"standard"`, `"loose"`, `"unrestricted"` | What a member can do. A project cannot choose loose or unrestricted |
-| `setup` | `member_visibility` | `"chat"`, `"integration"`, `"all"` | Which conversations a member can reach. A project cannot choose all |
+| `setup` | `member_visibility` | `"chat"`, `"integration"`, `"all"` | Which conversations a member can reach. A project can only choose chat |
 | `setup` | `member_files` | `"folder"`, `"workspace"`, `"home"`, `"system"` | Which files commands of a member reach. A project cannot choose home or system |
 | `setup` | `member_elevation` | `"none"`, `"packages"`, `"services"`, `"full"` | Which commands of an administrator a member can run. A project can only choose none |
 | `setup` | `member_search` | `Bool` | Whether the provider searches the web for a member |
@@ -263,9 +314,9 @@ table in front where that is needed. `tools` and `shell` are `true` or `false` t
 | `setup` | `worktree` | `Bool` | Whether each conversation has a copy of the files |
 | `setup` | `allow` | `List<String>` | The IDs of the groups that it answers in |
 | `setup` | `mention` | `String` | The word that a message needs, such as @krabb |
-| `setup` | `owner` | `String` | The ID of the owner there. It is the ID of a person, so keep it at home with --home |
-| `setup` | `admin` | `List<String>` | The IDs of admins there. They are IDs of people, so keep them at home with --home |
-| `setup` | `member` | `List<String>` | The IDs of members there. They are IDs of people, so keep them at home with --home |
+| `setup` | `owner` | `String` | The ID of the owner there. Only with --home |
+| `setup` | `admin` | `List<String>` | The IDs of admins there. Only with --home |
+| `setup` | `member` | `List<String>` | The IDs of members there. Only with --home |
 | `setup` | `topic` | `List<String>` | The only topics that it answers in |
 | `setup` | `thread` | `List<String>` | The only threads that it answers in |
 | `setup` | `theme` | `Bool` | Whether it has colors |
@@ -295,6 +346,7 @@ An export says each of these with its reason. Nothing of it is changed.
 - Rules of **Always allow**, visibility grants, and the choice between plugins in `[config.plugins]`.
 - What guests can do. Only a channel that names nobody has them, and with a setup they can chat and nothing else.
 - Remote clients, because their token is only for one Krabb.
+- `tools` and `shell` for all of Krabb, because Krabb goes by what each channel and client says.
 - What a project cannot choose, as [above](#what-a-project-cannot-choose).
 - `concurrency` and `backups`, and every setting that no version up to 0.1.4 knows. What can run, holds something back, or
   shares something comes first. Of all others, a file with more than 100 only gets their number.
