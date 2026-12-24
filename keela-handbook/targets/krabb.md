@@ -102,6 +102,8 @@ exactly that version. When something fails, Krabb puts the configuration and the
    | The time zone of schedules, and other settings | `krabb config set 'scheduler.timezone="Europe/Rome"'` |
    | Which plugin does what | `krabb plugin use ID --for CAPABILITY` |
 
+   Then restart Krabb once more with `krabb service restart`, because it takes tokens and most settings only when it starts.
+
 ## An Example
 
 ```keela

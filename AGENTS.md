@@ -16,6 +16,7 @@ anywhere, and scripts the work agents do. Its programs can be checked, formatted
 | `keela-target/` | The protocol for target plugins, what a target can take, what is wrong with a setup, what it lets a target do, how one becomes source without its secrets, and what plugins share to read files and make blocks of them, without vendor names |
 | `keela-claude-code/` | The target plugin for Claude Code, a program of its own, with fixtures of whole setups. Its rules come from the documentation of Claude Code |
 | `keela-codex/` | The same for Codex. Its rules come from the documentation of Codex, and from its source where that leaves something open |
+| `keela-krabb/` | The same for Krabb, which imports the file that Keela writes. Its rules and its fixtures come from the documentation of Krabb 0.1.4, and from its source where that leaves something open |
 | `keela-fuzz/` | The search for source that breaks Keela, outside of the workspace |
 | `keela-scripts/` | Checks that the Makefile and CI run, and what packs a release |
 | `install.sh`, `install.ps1` | The installers, which each release carries with its version |
