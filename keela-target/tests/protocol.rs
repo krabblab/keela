@@ -514,10 +514,10 @@ fn the_commands_for_a_person_stay_few_and_short() {
         ["it leaves 11 commands to a person, and 10 is the most"]
     );
 
-    assert_eq!(mistakes_with(vec![command(&["a"; 20], &longest, &longest)]), [""; 0]);
-    assert_eq!(mistakes_with(vec![command(&["a"; 21], "So", "Now")]), [long]);
-    assert_eq!(mistakes_with(vec![command(&[&"a".repeat(199)], "So", "Now")]), [""; 0]);
-    assert_eq!(mistakes_with(vec![command(&[&longest], "So", "Now")]), [long]);
+    assert_eq!(mistakes_with(vec![command(&["paper"; 20], &longest, &longest)]), [""; 0]);
+    assert_eq!(mistakes_with(vec![command(&["paper"; 21], "So", "Now")]), [long]);
+    assert_eq!(mistakes_with(vec![command(&["paper", &"a".repeat(193)], "So", "Now")]), [""; 0]);
+    assert_eq!(mistakes_with(vec![command(&["paper", &"a".repeat(194)], "So", "Now")]), [long]);
 
     for (why, when) in [("", "Now"), ("So", " "), ("a\nb", "Now"), ("So", "a\u{1b}[2Jb")] {
         assert_eq!(
