@@ -648,9 +648,9 @@ fn title_of(answer: Any) -> String {
 ## Agents
 
 `agent`, `setup`, `skill`, `hook`, and `mcp` make an `Agent`, a `Setup`, a `Skill`, a `Hook`, and an `Mcp`.
-[Setups](setups.md) has their fields. `ask` gives a `Result<String>`, or a result of the type after `as`, which does not run yet.
+[Setups](setups.md) has their fields. `ask` gives a `Result<String>`, or a result of the type after `as`. A program with that `as` does not run yet, and `keela check` says so.
 
-```keela rejected
+```keela
 record Verdict { ready: Bool, reasons: List<String> }
 
 agent judge {
@@ -669,10 +669,6 @@ fn main() {
 
   if verdict.ready { print(verdict.reasons.join(", ")) }
 }
-```
-
-```text
-15:49: an agent can only answer with a text for now. Remove the `as`, and take what you need out of the text
 ```
 
 ```keela rejected
