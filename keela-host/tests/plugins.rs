@@ -187,7 +187,17 @@ fn fixtures_are_exported_written_applied_and_removed() {
         ],
     );
 
-    assert_eq!(failures_with(&paper(&[]), Some(&setups.open().unwrap())), []);
+    // Without a stored answer, nobody can say that it is the right one.
+
+    assert_eq!(
+        failures_with(&paper(&[]), Some(&setups.open().unwrap())),
+        [(
+            "It gives the answers that are stored with a fixture",
+            "one: it has no `export.json` to compare with. Store the answer with `--record`, and read it"
+                .to_owned()
+        )]
+    );
+
     assert!(!setups.0.join("one/export.json").exists());
 
     // What is recorded is what the next run compares with.
@@ -211,7 +221,8 @@ fn fixtures_are_exported_written_applied_and_removed() {
 
 #[test]
 fn each_broken_rule_about_fixtures_is_named() {
-    let setups = Setups::new("broken", &[WRITER]);
+    let shared = ("one/project/.paper/settings.json", "{ \"mine\": 1 }\n");
+    let setups = Setups::new("broken", &[WRITER, shared]);
     let fixtures = setups.open().unwrap();
 
     for (how, wanted, why) in [
@@ -224,6 +235,17 @@ fn each_broken_rule_about_fixtures_is_named() {
             "chokes",
             "It can be applied beside every fixture, and removed without a trace",
             "one: it says: too much",
+        ),
+        (
+            "clobbers",
+            "It can be applied beside every fixture, and removed without a trace",
+            "one: it writes .paper/settings.json as a whole, which is there already and has other things in \
+             it. Change only an entry, or use another file",
+        ),
+        (
+            "mute",
+            "It exports every fixture",
+            "one: it has files, and the plugin says nothing about them, not even in `left`",
         ),
         ("refuses", "It describes its target", "it says: the paper is wet"),
     ] {

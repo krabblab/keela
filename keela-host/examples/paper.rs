@@ -208,6 +208,34 @@ fn broken(how: &str) -> io::Result<()> {
 
         "grows" => write!(answer, "{}", sound.replace("kind.", "kind kind.")),
 
+        "mute" => {
+            if asked.contains(r#""export""#) {
+                return writeln!(
+                    answer,
+                    r#"{{"protocol":1,"answer":{{"export":{{"blocks":[]}}}}}}"#
+                );
+            }
+
+            write!(answer, "{sound}")
+        }
+
+        "clobbers" => {
+            let mut answered: Answered = serde_json::from_str(&sound)?;
+
+            if let Answer::Write(outputs) = &mut answered.answer {
+                for output in outputs.iter_mut().filter(|one| matches!(one, Output::Entry { .. })) {
+                    *output = Output::File {
+                        path: SHARED.to_owned(),
+                        text: "{}\n".to_owned(),
+                        is_executable: false,
+                    };
+                }
+            }
+
+            serde_json::to_writer(answer, &answered)?;
+            Ok(())
+        }
+
         "chokes" => {
             if asked.contains(r#"{"path":".paper/sample-agent.md""#) {
                 return writeln!(answer, r#"{{"protocol":1,"answer":{{"failed":"too much"}}}}"#);

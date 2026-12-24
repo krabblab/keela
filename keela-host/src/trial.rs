@@ -89,14 +89,12 @@ impl<'d> Trial<'d> {
     }
 
     /// Those parts that nothing which is there already keeps from being added.
-    pub fn fitting(&self, outputs: Vec<Output>) -> Result<Vec<Output>, String> {
+    pub fn fitting(&self, outputs: &[Output]) -> Result<Vec<Output>, String> {
         let mut fitting = Vec::new();
 
         for output in outputs {
-            let alone = std::slice::from_ref(&output);
-
-            if self.plan(alone)?.conflicts.is_empty() {
-                fitting.push(output);
+            if self.plan(std::slice::from_ref(output))?.conflicts.is_empty() {
+                fitting.push(output.clone());
             }
         }
 

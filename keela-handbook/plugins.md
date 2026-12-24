@@ -285,10 +285,10 @@ runs compare with them. To accept another answer, delete the file and record it 
 
 | Requirement | Means |
 | --- | --- |
-| It exports every fixture | Its files can be read, and the answer follows the rules above |
-| It gives the answers that are stored with a fixture | `export` and `write` answer as before. `write` gets what was exported, with names instead of secrets |
+| It exports every fixture | Its files can be read, the answer follows the rules above, and it has blocks or something in `left` |
+| It gives the answers that are stored with a fixture | `export` and `write` answer as before. `write` gets what was exported, with names instead of secrets. Without a stored answer, this is not met |
 | It writes every fixture so that an export says the same again | What was exported is applied in an empty folder, and exported from there. Only the names of secrets can differ |
-| It can be applied beside every fixture, and removed without a trace | A setup with everything is added to the files that are there. Once it is removed, each is as before |
+| It can be applied beside every fixture, and removed without a trace | A setup with everything is added to the files that are there. Nothing replaces a whole file that is there. Once it is removed, each is as before |
 
 A failure begins with the name of the fixture. The plugin runs in its own folder and never gets to know where these are.
 

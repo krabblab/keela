@@ -8,7 +8,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use keela_target::{
-    Block, Description, Existing, Export, Part, Scope, Value, hide, is_faithful, samples,
+    Block, Description, Existing, Export, Output, Part, Scope, Value, hide, is_faithful, samples,
 };
 
 use serde::Serialize;
@@ -161,6 +161,12 @@ fn export<'f>(
         .export(description, fixture.scope, found.files.clone())
         .map_err(|error| error.to_string())?;
 
+    if export.blocks.is_empty() && export.left.is_empty() {
+        return Err(
+            "it has files, and the plugin says nothing about them, not even in `left`".to_owned()
+        );
+    }
+
     let mut blocks = export.blocks.clone();
 
     hide(&mut blocks, &description.name);
@@ -183,7 +189,7 @@ fn is_stored(
     compare(&fixture.folder.join(WRITE), &outputs, is_recording)
 }
 
-/// Compares an answer with the stored one, when there is one.
+/// Compares an answer with the stored one. When there is none, it can be stored now.
 fn compare<T: Serialize + DeserializeOwned + PartialEq>(
     path: &Path,
     answer: &T,
@@ -196,13 +202,15 @@ fn compare<T: Serialize + DeserializeOwned + PartialEq>(
         Ok(text) => text,
 
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            if is_recording {
-                let text = serde_json::to_string_pretty(answer).map_err(|error| shown(&error))?;
-
-                fs::write(path, format!("{text}\n")).map_err(|error| shown(&error))?;
+            if !is_recording {
+                return Err(format!(
+                    "it has no `{name}` to compare with. Store the answer with `--record`, and read it"
+                ));
             }
 
-            return Ok(());
+            let text = serde_json::to_string_pretty(answer).map_err(|error| shown(&error))?;
+
+            return fs::write(path, format!("{text}\n")).map_err(|error| shown(&error));
         }
 
         Err(error) => return Err(shown(&error)),
@@ -323,8 +331,25 @@ fn leaves_alone(
     let mut trial = Trial::new(description, fixture.scope, files)?;
 
     // The sample can have a setting that is there with another value. Keela would ask about that.
-    let outputs = trial.fitting(outputs)?;
-    let applied = trial.apply(&outputs)?;
+    let fitting = trial.fitting(&outputs)?;
+
+    // But nothing in a fixture has the names of the sample, so no whole file can be in the way.
+    let is_whole =
+        |output: &&Output| matches!(output, Output::File { .. } | Output::Section { .. });
+
+    if let Some(output) = outputs.iter().filter(is_whole).find(|output| !fitting.contains(output)) {
+        return Err(format!(
+            "it writes {} as a whole, which is there already and has other things in it. Change only an entry, \
+             or use another file",
+            output.path()
+        ));
+    }
+
+    if fitting.is_empty() && !outputs.is_empty() {
+        return Err("nothing that it writes can be added to the files that are there".to_owned());
+    }
+
+    let applied = trial.apply(&fitting)?;
 
     plugin.export(description, fixture.scope, applied.files).map_err(|error| error.to_string())?;
 
