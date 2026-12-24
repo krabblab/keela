@@ -84,6 +84,8 @@ fn only_tools(agent: &Block) -> Result<Option<Vec<String>>, String> {
     Ok(Some(seen))
 }
 
+pub const NOTHING: &str = "a setup has nothing for this field of an agent";
+
 /// Reads one agent, and its hooks, which need names from somebody who knows the others. `servers` are those that
 /// an agent can name.
 pub fn read(
@@ -207,10 +209,7 @@ pub fn read(
         ) || AGENT.iter().any(|own| own.key == key);
 
         if !is_known {
-            left.push((
-                format!("`{key}`"),
-                "a setup has nothing for this field of an agent".to_owned(),
-            ));
+            left.push((format!("`{key}`"), NOTHING.to_owned()));
         }
     }
 

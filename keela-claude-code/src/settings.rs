@@ -280,7 +280,7 @@ pub fn read(scope: Scope, settings: &Value, left: &mut Vec<(String, String)>) ->
         let why = if is_off {
             "it is an older setting. Write `commit_attribution = \"\"` and `pull_request_attribution = \"\"` instead"
         } else {
-            NOTHING
+            reason(&key)
         };
 
         miss(key, why);
@@ -294,7 +294,52 @@ pub fn read(scope: Scope, settings: &Value, left: &mut Vec<(String, String)>) ->
     fields
 }
 
-const NOTHING: &str = "a setup has nothing for this setting";
+pub const NOTHING: &str = "a setup has nothing for this setting";
+
+/// Settings with a command that Claude Code runs by itself.
+const COMMANDS: [&str; 9] = [
+    "apiKeyHelper",
+    "awsAuthRefresh",
+    "awsCredentialExport",
+    "customHeadersHelper",
+    "fileSuggestion",
+    "gcpAuthRefresh",
+    "otelHeadersHelper",
+    "policyHelper",
+    "sshHostCommands",
+];
+
+/// Settings that have a say in what can run, and in who is asked before it does.
+const LIMITS: [&str; 14] = [
+    "allowedHttpHookUrls",
+    "allowedMcpServers",
+    "autoMode",
+    "deniedMcpServers",
+    "disableAllHooks",
+    "disableAutoMode",
+    "disableSkillShellExecution",
+    "disabledMcpjsonServers",
+    "enableAllProjectMcpServers",
+    "enabledMcpjsonServers",
+    "httpHookAllowedEnvVars",
+    "skillOverrides",
+    "skipAutoPermissionPrompt",
+    "skipDangerousModePermissionPrompt",
+];
+
+/// Why nothing reads a setting. One that matters for safety says so, and is never only counted.
+fn reason(key: &str) -> &'static str {
+    let is_limit =
+        LIMITS.contains(&key) || key.starts_with("sandbox.") || key.starts_with("permissions.");
+
+    if COMMANDS.contains(&key) {
+        "it runs a command, and a setup only has those of hooks, servers, and the status line"
+    } else if is_limit {
+        "it has a say in what can run or what people are asked, and a setup has nothing for it"
+    } else {
+        NOTHING
+    }
+}
 
 /// The settings that nothing here reads.
 fn unknown(settings: &Value) -> Vec<String> {
