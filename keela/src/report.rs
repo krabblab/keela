@@ -62,6 +62,8 @@ pub struct Report {
     /// The files that were changed, or would be.
     pub changed: Vec<PathBuf>,
     pub unformatted: bool,
+    /// Whether a plan is not what the setup says, when somebody asked for an exit code about that.
+    pub differs: bool,
     /// Whether a program or a file can have more mistakes than are shown.
     pub is_cut: bool,
     /// Whether everything was looked at, so that nothing more can be wrong.
@@ -203,6 +205,8 @@ struct JsonPlan<'a> {
     root: String,
     /// Whether the changes were made.
     done: bool,
+    /// Whether what is there is not what the setup says.
+    differs: bool,
     /// The repositories that a part of the setup comes from.
     imports: Vec<JsonImport<'a>>,
     changes: Vec<JsonChange<'a>>,
@@ -234,6 +238,9 @@ struct JsonChange<'a> {
     key: &'a [String],
     #[serde(skip_serializing_if = "Option::is_none")]
     secrets: Option<Vec<&'a str>>,
+    /// Whether it is there again because somebody deleted it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    deleted: bool,
 }
 
 /// What somebody changed since Keela wrote it.
@@ -281,6 +288,7 @@ impl<'a> JsonChange<'a> {
             },
 
             secrets,
+            deleted: false,
         }
     }
 }
@@ -304,7 +312,10 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
         let changes = planned.changes.iter().map(|change| {
             let secrets = change.secrets.iter().map(String::as_str).collect();
 
-            JsonChange::new(change.action, &change.target, &change.part, Some(secrets))
+            JsonChange {
+                deleted: change.was_deleted,
+                ..JsonChange::new(change.action, &change.target, &change.part, Some(secrets))
+            }
         });
 
         let drift = planned.drift.iter().map(|drift| JsonDrift {
@@ -333,6 +344,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
         Self {
             root: place.root.display().to_string(),
             done: *is_done,
+            differs: worked.differs(),
             imports: imports.collect(),
             changes: changes.collect(),
             drift: drift.collect(),
@@ -458,6 +470,7 @@ impl Report {
             imported: None,
             changed: Vec::new(),
             unformatted: false,
+            differs: false,
             is_cut: false,
             is_complete: true,
             summary: String::new(),
@@ -484,14 +497,17 @@ impl Report {
             && self.failures.is_empty()
             && self.stopped.is_none()
             && !self.unformatted
+            && !self.differs
             && self.requirements.iter().all(|requirement| requirement.failure.is_none())
     }
 
     /// 0 when all is well, 1 for mistakes in the source, and 3 when a file cannot be read or
-    /// written, or nobody agreed to what a program asks for. 2 is for a command that was called wrongly.
+    /// written, or nobody agreed to what a program asks for. 2 is for a command that was called wrongly, and 4
+    /// for a plan with a difference that somebody asked about.
     pub fn exit_code(&self) -> ExitCode {
         match self {
             _ if !self.failures.is_empty() || self.stopped.is_some() => ExitCode::from(3),
+            _ if self.differs => ExitCode::from(4),
             _ if !self.is_good() => ExitCode::from(1),
             _ => ExitCode::SUCCESS,
         }

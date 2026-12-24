@@ -1054,7 +1054,11 @@ fn two_setups_share_a_file_and_never_a_place() {
         let plan = folder.plan_of("/other.keela", &[wanted(outputs)], None);
 
         assert_eq!(plan.conflicts.len(), 1);
-        assert!(plan.conflicts[0].why.starts_with("the setup /team.keela has it for `desk`"));
+
+        let why = &plan.conflicts[0].why;
+
+        assert!(why.starts_with("the setup /team.keela has "), "{why}");
+        assert!(why.ends_with(" for `desk` already. Remove it there first"), "{why}");
     }
 
     folder.apply(folder.plan(&[]));
@@ -1460,7 +1464,12 @@ fn two_targets_can_share_a_part_and_not_a_place() {
     // An item of another setup is not the person's.
     let plan = folder.plan_of("/other.keela", &[wanted(json!([hook("a")]))], None);
 
-    assert!(plan.conflicts[0].why.starts_with("the setup /team.keela has it for `paper`"));
+    let why = &plan.conflicts[0].why;
+
+    assert_eq!(
+        why,
+        "the setup /team.keela has `hooks.stop` for `paper` already. Remove it there first"
+    );
 }
 
 #[test]
@@ -1628,4 +1637,260 @@ fn any_order_of_setups_and_edits_can_be_undone() {
             assert_eq!(folder.read("DESK.md").as_deref(), is_there.then_some("# Mine\n"));
         }
     }
+}
+
+/// Why nothing can happen, one line for each thing in the way.
+fn in_the_way(plan: &Plan) -> Vec<String> {
+    plan.conflicts.iter().map(|note| format!("{}: {}", note.path, note.why)).collect()
+}
+
+#[test]
+fn one_plan_names_everything_that_is_in_the_way() {
+    let folder = Folder::new("all-conflicts");
+    let path = ".desk/settings.json";
+
+    folder.apply(folder.plan_of("/other.keela", &[wanted(json!([entry(&["o"], "1")]))], None));
+
+    let text = folder.read(path).unwrap();
+    let mine = "{\n  \"a\": \"mine\", \"b\": \"1\", \"c\": { \"x\": 1 }, \"l\": 1,";
+
+    folder.write(path, &text.replacen('{', mine, 1));
+    folder.write(".desk/a.md", "Mine.");
+
+    let parts = || {
+        vec![
+            entry(&["a"], "1"),
+            entry(&["b"], "1"),
+            entry(&["c"], "1"),
+            entry(&["d"], "1"),
+            entry(&["o"], "1"),
+            item(&["l"], "1"),
+        ]
+    };
+
+    let plan = folder.plan(&[wanted(json!([parts(), vec![file("One.")]].concat()))]);
+
+    assert_eq!(
+        in_the_way(&plan),
+        [
+            ".desk/a.md: it is there already, and Keela did not write it. Bring what the setup lacks of it into \
+             the setup, and then move it away",
+            ".desk/settings.json: the setup /other.keela has `o` for `desk` already. Remove it there first",
+            ".desk/settings.json: `l` is no list, so nothing can be added to it. Change it, and try again",
+            ".desk/settings.json: `a`: it is there already, and Keela did not write it. The setup has something \
+             else for `a`. Move it away, or bring that into the setup",
+            ".desk/settings.json: `c`: it is there already, and Keela did not write it. The setup has something \
+             else for `c`. Move it away, or bring that into the setup",
+        ]
+    );
+
+    assert_eq!((plan.changes.len(), plan.files.len()), (0, 0));
+
+    assert!(plan.differs(false), "also when nothing in it can be done");
+
+    // What is wrong with the whole file is said once.
+    folder.write(path, "{ broken");
+
+    assert_eq!(folder.plan(&[wanted(json!(parts()[..4]))]).conflicts.len(), 1);
+
+    // Two targets that do not agree are named for each entry, too.
+    let folder = Folder::new("all-of-two");
+    let two = |value| json!([entry(&["a"], value), entry(&["b"], value), entry(&["c"], "same")]);
+    let plan = folder.plan(&[wanted(two("1")), for_paper(two("2"))]);
+
+    let why = |key| {
+        format!(
+            "{path}: `{key}`: `desk` and `paper` need something else in the same place. Give this to only one of \
+             them"
+        )
+    };
+
+    assert_eq!(in_the_way(&plan), [why("a"), why("b")]);
+}
+
+/// Each edit in the way of something new is named, and only once.
+#[test]
+fn every_edit_that_leaves_the_setup_is_named_at_once() {
+    let folder = Folder::new("all-edits");
+    let path = ".desk/settings.json";
+
+    folder.apply(folder.plan(&[wanted(json!([entry(&["a"], "1"), entry(&["b"], "1")]))]));
+    folder.write(path, "{ \"a\": { \"x\": 1 }, \"b\": { \"x\": 1 }, \"c\": 1 }");
+
+    let next = json!([entry(&["a", "x"], "2"), entry(&["b", "x"], "2"), entry(&["c"], "2")]);
+    let found = in_the_way(&folder.plan(&[wanted(next)]));
+
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert!(found[0].contains("add `--overwrite` with `.desk/settings.json:a` to remove it"));
+    assert!(found[1].contains("add `--overwrite` with `.desk/settings.json:b` to remove it"));
+    assert!(found[2].contains("`c`: it is there already"), "{found:?}");
+}
+
+#[test]
+fn the_advice_for_an_entry_fits_what_the_setup_has() {
+    let folder = Folder::new("advice");
+    let path = ".desk/settings.json";
+
+    let why = |found: &str, output: Value| {
+        folder.write(path, &format!("{{ \"mcp\": {{ \"files\": {found} }} }}"));
+
+        let plan = folder.plan(&[wanted(json!([output]))]);
+        let [why] = <[String; 1]>::try_from(in_the_way(&plan)).unwrap();
+
+        why.strip_prefix(".desk/settings.json: `mcp.files`: it is there already, and ")
+            .unwrap()
+            .to_owned()
+    };
+
+    let all = "the setup has all of it. Remove it from the file, and Keela writes it";
+
+    let except = "the setup has all of it, with the value of `TOKEN` from the environment. Remove it from the \
+                  file, and Keela writes it";
+
+    // After an export, a secret is a name in the setup, and its value can be another one, or none at all.
+    let theirs = "{ \"command\": \"files\", \"env\": { \"TOKEN\": \"hunter2x\" } }";
+
+    assert_eq!(why(theirs, server("files")), except);
+
+    let missing: Value = serde_json::from_str(
+        &server("files").to_string().replace("\"secret\":\"TOKEN\"", "\"secret\":\"MISSING\""),
+    )
+    .unwrap();
+
+    assert_eq!(why(theirs, missing), except.replace("`TOKEN`", "`MISSING`"));
+
+    // Less than the setup has is all in there, too.
+
+    assert_eq!(why("{ \"command\": \"files\" }", server("files")), all);
+
+    let named = |found: &str| {
+        let why = why(found, server("files"));
+        let why = why.strip_prefix("Keela did not write it. The setup has ").unwrap();
+
+        why.strip_suffix(". Move it away, or bring that into the setup").unwrap().to_owned()
+    };
+
+    assert_eq!(
+        named(
+            "{ \"command\": \"hunter2x\", \"x\": \"hunter2x\", \"env\": { \"B\": \"hunter2x\" } }"
+        ),
+        "nothing for `files.x`, `files.env.B`, and something else for `files.command`"
+    );
+
+    assert_eq!(named("[\"hunter2x\"]"), "something else for `files`");
+
+    // Only some names are there, and none that is a secret or steers a terminal.
+    let many: Vec<_> = (0..9).map(|number| format!("\"k{number}\": 1")).collect();
+
+    assert_eq!(
+        named(&format!("{{ {} }}", many.join(", "))),
+        "nothing for `files.k0`, `files.k1`, `files.k2`, `files.k3`, `files.k4`, and 4 more"
+    );
+
+    assert_eq!(
+        named("{ \"value of TOKEN\": 1, \"a\\u001b[2J\": 1 }"),
+        "nothing for `[not shown]`, `files.a\\u{1b}[2J`"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_that_only_has_other_rights_can_go() {
+    let folder = Folder::new("rights-advice");
+
+    folder.write("a.sh", "x");
+
+    let script = json!([{ "file": { "path": "a.sh", "text": "x", "is_executable": true } }]);
+
+    assert_eq!(
+        in_the_way(&folder.plan(&[wanted(script)])),
+        [
+            "a.sh: it is there already with the same text, and only its rights are different. Remove it, and \
+             Keela writes it"
+        ]
+    );
+}
+
+#[test]
+fn what_somebody_deleted_is_named_as_that() {
+    let folder = Folder::new("deleted");
+    let path = ".desk/settings.json";
+    let theme = |value: &str| entry(&["theme"], value);
+
+    let setup =
+        |value: &str| [wanted(json!([file("One."), theme(value), hook("a"), section("Be kind.")]))];
+
+    let deleted = |plan: &Plan| -> Vec<_> {
+        plan.changes.iter().map(|change| (change.part.name(), change.was_deleted)).collect()
+    };
+
+    let plan = folder.plan(&setup("1"));
+
+    assert!(deleted(&plan).iter().all(|(_, was_deleted)| !was_deleted), "nothing was there yet");
+    assert!(plan.differs(false) && !plan.differs(true));
+
+    folder.apply(plan);
+
+    assert!(!folder.plan(&setup("1")).differs(false));
+
+    // A change of the setup is no work of somebody else.
+
+    assert_eq!(deleted(&folder.plan(&setup("2"))), [(format!("{path}:theme"), false)]);
+
+    fs::remove_file(folder.0.join("project/.desk/a.md")).unwrap();
+    fs::remove_file(folder.0.join("project/DESK.md")).unwrap();
+    folder.write(path, "{ \"mine\": 1, \"hooks\": { \"stop\": [] } }");
+
+    let plan = folder.plan(&setup("2"));
+
+    assert_eq!(
+        deleted(&plan),
+        [
+            (".desk/a.md".to_owned(), true),
+            (format!("{path}:hooks.stop"), true),
+            (format!("{path}:theme"), true),
+            ("DESK.md:team".to_owned(), true),
+        ]
+    );
+
+    assert!(plan.differs(false));
+
+    // What the setup has no more can be gone.
+    fs::remove_file(folder.0.join("project").join(path)).unwrap();
+
+    let plan = folder.plan(&[]);
+
+    assert_eq!((plan.changes.len(), plan.differs(false)), (0, false));
+}
+
+/// Taking an old item away does not hide that somebody deleted another one.
+#[test]
+fn a_deleted_item_is_no_change_of_another() {
+    let folder = Folder::new("deleted-item");
+    let path = ".desk/settings.json";
+
+    folder.apply(folder.plan(&[wanted(json!([hook("a"), hook("b")]))]));
+    folder.write(path, "{ \"hooks\": { \"stop\": [\"b\"] } }");
+
+    let plan = folder.plan(&[wanted(json!([hook("a")]))]);
+    let found: Vec<_> = plan.changes.iter().map(|one| (one.action, one.was_deleted)).collect();
+
+    assert_eq!(found, [(Action::Remove, false), (Action::Add, true)]);
+}
+
+#[test]
+fn a_plan_differs_as_long_as_an_edit_stays() {
+    let folder = Folder::new("differs");
+    let setup = [wanted(json!([file("One.")]))];
+
+    folder.apply(folder.plan(&setup));
+    folder.write(".desk/a.md", "Mine.");
+
+    let plan = folder.plan(&setup);
+
+    assert!(plan.changes.is_empty() && plan.differs(false) && plan.differs(true));
+
+    let plan = folder.plan_over("/team.keela", &setup, None, &[".desk/a.md"]);
+
+    assert!(plan.differs(false) && !plan.differs(true));
 }

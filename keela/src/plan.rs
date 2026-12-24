@@ -26,6 +26,9 @@ pub const VERSION: u32 = 1;
 /// More than any plan has.
 pub const MOST_BYTES: u64 = 16_000_000;
 
+/// More things in the way than somebody reads at once. The plan as JSON has all of them.
+const MOST_CONFLICTS: usize = 40;
+
 const DIM: Style = Style::new().dimmed();
 
 /// What to plan, and where to keep the plan.
@@ -38,6 +41,8 @@ pub struct Wish {
     pub output: Option<PathBuf>,
     /// Whether the plan will be done right away, so an interrupted one can be put back first.
     pub is_change: bool,
+    /// Whether a difference has an exit code of its own.
+    pub is_check: bool,
 }
 
 /// A plan with everything that it was made from.
@@ -113,11 +118,12 @@ pub fn run(file: &Path, wish: &Wish) -> Report {
 }
 
 fn finish(mut worked: Worked, wish: &Wish, report: &mut Report) {
-    report.summary = format!(
-        "{}{}",
-        summary(&worked.plan, false),
-        if worked.has_change() { " Nothing is changed yet." } else { "" }
-    );
+    report.summary = summary(&worked.plan, false);
+    report.differs = wish.is_check && worked.differs();
+
+    if worked.has_change() {
+        report.summary.push_str(" Nothing is changed yet.");
+    }
 
     if let Err(why) = worked.is_free() {
         report.stop(why);
@@ -148,6 +154,11 @@ impl Worked {
 
     pub fn has_change(&self) -> bool {
         !self.plan.changes.is_empty() || !self.plan.abilities.is_empty()
+    }
+
+    /// Whether what is there is not what the setup says.
+    pub fn differs(&self) -> bool {
+        self.plan.differs(self.is_done)
     }
 
     /// Plans again with another answer to what becomes of the edits.
@@ -523,7 +534,8 @@ pub fn word(action: Action) -> &'static str {
 
 /// Every change, first where it goes and then what can happen because of it.
 fn lines(plan: &Plan) -> Vec<Line> {
-    let parts = plan.changes.iter().map(|Change { action, target, part, secrets }| {
+    let parts = plan.changes.iter().map(|change| {
+        let Change { action, target, part, secrets, was_deleted } = change;
         let secrets: Vec<_> = secrets.iter().map(|name| format!("`{}`", printable(name))).collect();
 
         let gets = match secrets.as_slice() {
@@ -531,7 +543,13 @@ fn lines(plan: &Plan) -> Vec<Line> {
             names => format!(", gets {}", names.join(" and ")),
         };
 
-        Line { action: Some(*action), what: place(part), more: format!("  for {target}{gets}") }
+        let again = if *was_deleted { ", because somebody deleted it" } else { "" };
+
+        Line {
+            action: Some(*action),
+            what: place(part),
+            more: format!("  for {target}{gets}{again}"),
+        }
     });
 
     let able = plan.abilities.iter().map(|change| {
@@ -702,8 +720,16 @@ pub fn text(worked: &Worked) -> String {
         let _ = writeln!(text, "Left alone {}: {}.", printable(path), printable(why));
     }
 
-    for Note { path, why } in &plan.conflicts {
+    for Note { path, why } in plan.conflicts.iter().take(MOST_CONFLICTS) {
         let _ = writeln!(text, "In the way {}: {}.", printable(path), printable(why));
+    }
+
+    if let Some(more) = plan.conflicts.len().checked_sub(MOST_CONFLICTS).filter(|more| *more > 0) {
+        let are = if more == 1 { "is" } else { "are" };
+
+        let more = count(more, "more thing");
+
+        let _ = writeln!(text, "{more} {are} in the way. `--json` names all.");
     }
 
     if !plan.missing.is_empty() {
@@ -720,27 +746,69 @@ pub fn text(worked: &Worked) -> String {
     text
 }
 
-/// How much changes, or did already, and how much stays as somebody made it.
+/// How much changes, or did already, and what is not as the setup says after that.
 pub fn summary(plan: &Plan, is_done: bool) -> String {
-    let kept = plan.drift.iter().filter(|drift| !drift.is_overwritten).count();
-
-    let kept = match kept {
-        0 => String::new(),
-        1 => " 1 thing was changed outside Keela, and stays as it is.".to_owned(),
-        kept => format!(" {kept} things were changed outside Keela, and stay as they are."),
-    };
-
-    if plan.changes.is_empty() && plan.abilities.is_empty() {
-        return format!("Nothing to change.{kept}");
-    }
-
+    let has_change = !plan.changes.is_empty() || !plan.abilities.is_empty();
     let number = |action| plan.changes.iter().filter(|change| change.action == action).count();
     let (added, changed) = (number(Action::Add), number(Action::Change));
     let removed = number(Action::Remove);
 
-    if is_done {
-        format!("Done: {added} added, {changed} changed, {removed} removed.{kept}")
+    let counts = match (has_change || !plan.conflicts.is_empty(), is_done) {
+        (false, _) => None,
+        (_, true) => Some(format!("Done: {added} added, {changed} changed, {removed} removed.")),
+        (_, false) => Some(format!("{added} to add, {changed} to change, {removed} to remove.")),
+    };
+
+    let deleted = plan.changes.iter().filter(|change| change.was_deleted).count();
+
+    let deleted = (deleted > 0).then(|| {
+        let end = match (deleted, is_done) {
+            (1, false) => "comes back",
+            (1, true) => "is back",
+            (_, false) => "come back",
+            (_, true) => "are back",
+        };
+
+        format!("{} deleted outside Keela, and {end}.", things(deleted))
+    });
+
+    let all: Vec<_> =
+        [counts, deleted, edits(plan), leftovers(plan)].into_iter().flatten().collect();
+
+    if all.is_empty() { "Nothing to change.".to_owned() } else { all.join(" ") }
+}
+
+/// The edits in the place of something that the setup has. As long as they stay, the files say something else.
+fn edits(plan: &Plan) -> Option<String> {
+    let edits: Vec<_> = plan.kept().filter(|drift| drift.action != Action::Remove).collect();
+    let files: BTreeSet<_> = edits.iter().map(|drift| drift.part.path()).collect();
+
+    let what = match files.first()? {
+        path if files.len() == 1 => format!("{} is", brief(&printable(path), MOST_LETTERS)),
+        _ => format!("{} are", count(files.len(), "file")),
+    };
+
+    let (stay, how) = if edits.len() == 1 {
+        ("stays as it is", "Overwrite it with `--overwrite`, or move the edit into the setup")
     } else {
-        format!("{added} to add, {changed} to change, {removed} to remove.{kept}")
-    }
+        ("stay as they are", "Overwrite each with `--overwrite`, or move the edits into the setup")
+    };
+
+    Some(format!(
+        "{what} not what the setup says: {} changed outside Keela, and {stay}. {how}.",
+        things(edits.len())
+    ))
+}
+
+/// The edits of what the setup has no more. They belong to whoever made them.
+fn leftovers(plan: &Plan) -> Option<String> {
+    let left = plan.kept().filter(|drift| drift.action == Action::Remove).count();
+
+    let stay = if left == 1 { "stays" } else { "stay" };
+
+    (left > 0).then(|| format!("{} changed outside Keela, and {stay} as yours.", things(left)))
+}
+
+fn things(number: usize) -> String {
+    format!("{} {}", count(number, "thing"), if number == 1 { "was" } else { "were" })
 }

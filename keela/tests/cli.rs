@@ -1945,7 +1945,9 @@ fn an_edit_is_shown_and_stays_until_somebody_names_it() {
 
     assert_eq!((code, errors.as_str()), (0, ""), "{result}");
     assert!(result.contains(EDITED), "{result}");
-    assert!(result.contains("Nothing to change. 2 things were changed outside Keela"), "{result}");
+
+    assert!(result.contains("2 files are not what the setup says: 2 things were changed outside Keela, and stay as they are. Overwrite \
+             each with `--overwrite`, or move the edits into the setup.\n"), "{result}");
 
     let (_, result, _) = run(&["plan", "--overwrite", ".paper/reviewer.md", "--json"]);
     let json: serde_json::Value = serde_json::from_str(&result).unwrap();
@@ -1990,7 +1992,14 @@ fn an_edit_is_shown_and_stays_until_somebody_names_it() {
     let (code, result, errors) = run(&["apply", "--yes", "--allow"]);
 
     assert_eq!((code, errors.as_str()), (0, ""), "{result}");
-    assert!(result.contains("Done: 1 added, 0 changed, 0 removed. 2 things were"), "{result}");
+
+    assert!(
+        result.contains(
+            "Done: 1 added, 0 changed, 0 removed. 2 files are not what the setup says: 2 things"
+        ),
+        "{result}"
+    );
+
     assert!(folder.read(".paper/reviewer.md").contains("typos"));
     assert!(folder.read(".paper/settings.json").contains("pasted by hand"));
 
@@ -2003,7 +2012,7 @@ fn an_edit_is_shown_and_stays_until_somebody_names_it() {
     let (code, result, _) = run(&["apply", "--yes", "--overwrite", name]);
 
     assert_eq!(code, 0, "{result}");
-    assert!(result.contains("1 changed, 0 removed. 1 thing was changed outside"), "{result}");
+    assert!(result.contains("1 changed, 0 removed. .paper/"), "{result}");
     assert!(folder.read(".paper/settings.json").contains("s3cret"));
     assert!(folder.read(".paper/reviewer.md").contains("typos"));
 
@@ -2012,6 +2021,12 @@ fn an_edit_is_shown_and_stays_until_somebody_names_it() {
 
     assert_eq!(code, 0, "{result}");
     assert!(result.contains("      It is yours now.\n"), "{result}");
+
+    assert!(
+        result.contains("removed. 1 thing was changed outside Keela, and stays as yours.\n"),
+        "{result}"
+    );
+
     assert!(folder.read(".paper/reviewer.md").contains("typos"));
     assert!(!folder.0.join(".paper/settings.json").exists());
 
@@ -2062,7 +2077,13 @@ fn an_edit_answers_no_question_about_what_can_run() {
     let (code, result, _) = run(&["plan"]);
 
     assert_eq!(code, 0);
-    assert!(result.contains("Nothing to change. 1 thing was changed outside Keela"), "{result}");
+
+    assert!(
+        result.contains(
+            ".paper/reviewer.md is not what the setup says: 1 thing was changed outside Keela"
+        ),
+        "{result}"
+    );
 
     // The part that was held up could bring it, too, so it is asked about once more.
     let (_, result, _) = run(&["plan", "--overwrite", ".paper/reviewer.md"]);
@@ -2152,7 +2173,7 @@ fn somebody_is_asked_about_each_edit() {
 
     let shown = in_terminal(&folder, &["apply", "--allow"], "y\nn\ny\n");
 
-    assert!(shown.contains("1 changed, 0 removed. 1 thing was changed outside"), "{shown}");
+    assert!(shown.contains("1 changed, 0 removed. .paper/"), "{shown}");
     assert!(folder.read(".paper/reviewer.md").contains("bugs"));
     assert!(folder.read(".paper/settings.json").contains("pasted by hand"));
 
@@ -2674,4 +2695,176 @@ fn an_export_names_its_places_and_what_the_plugin_says_first() {
         errors.contains("Left out .till/config: it is no text, own: no, .till/a/00"),
         "{errors}"
     );
+}
+
+/// The code, the last line for people, and what the plan as JSON says.
+fn looked_at(folder: &Folder, arguments: &[&str]) -> (i32, String, serde_json::Value) {
+    let (code, result, _) = with_secret(folder, arguments);
+    let last = result.lines().last().unwrap_or_default().to_owned();
+    let (same, json, _) = with_secret(folder, &[arguments, &["--json"]].concat());
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+
+    assert_eq!(code, same);
+    assert_eq!(json["ok"], code == 0);
+    assert_eq!(json["complete"], code != 3);
+
+    (code, last, json)
+}
+
+#[test]
+fn a_script_can_tell_that_something_is_not_as_the_setup_says() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new("checks-a-plan", &[("main.keela", TEAM)]);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    // Whether there is a difference, for a plan without and with a code of its own.
+    let differs = || {
+        let (code, last, json) = looked_at(&folder, &["plan"]);
+        let (checked, same, checked_json) = looked_at(&folder, &["plan", "--check"]);
+        let differs = json["planned"]["differs"].as_bool().unwrap();
+
+        assert_eq!((code, checked), (0, if differs { 4 } else { 0 }), "{last}");
+        assert_eq!((&last, &json["planned"]), (&same, &checked_json["planned"]));
+
+        (differs, last, json)
+    };
+
+    assert_eq!(differs().1, "2 to add, 0 to change, 0 to remove. Nothing is changed yet.");
+    assert!(differs().0, "nothing is there yet");
+    assert_eq!(with_secret(&folder, &["apply", "--yes", "--allow"]).0, 0);
+
+    let (is_different, last, _) = differs();
+
+    assert_eq!((is_different, last.as_str()), (false, "Nothing to change."));
+
+    // Something else in a shared file is not about the setup.
+    let settings = folder.read(".paper/settings.json");
+    let write = |text: &str| fs::write(folder.0.join(".paper/settings.json"), text).unwrap();
+
+    write(&settings.replacen('{', "{ \"mine\": 1,", 1));
+
+    assert!(!differs().0);
+
+    let edit = ".paper/settings.json is not what the setup says: 1 thing was changed outside Keela, and stays as \
+                it is. Overwrite it with `--overwrite`, or move the edit into the setup.";
+
+    // An edit and an addition stay, and an apply says so in its last line.
+    let added = settings.replacen("\"tickets\": {", "\"tickets\": { \"x\": \"hunter2x\",", 1);
+
+    for text in [settings.replace("s3cret", "hunter2x"), added] {
+        assert_ne!(text, settings);
+
+        write(&text);
+
+        let (is_different, last, json) = differs();
+
+        assert_eq!((is_different, last.as_str()), (true, edit));
+        assert!(!json.to_string().contains("hunter2x"));
+
+        let (code, last, json) = looked_at(&folder, &["apply", "--yes", "--allow"]);
+
+        assert_eq!((code, last.as_str()), (0, edit));
+
+        assert_eq!(
+            (&json["planned"]["done"], &json["planned"]["differs"]),
+            (&true.into(), &true.into())
+        );
+
+        assert_eq!(folder.read(".paper/settings.json"), text);
+    }
+
+    // A deletion is named, and comes back.
+    write("{}");
+
+    let (is_different, last, json) = differs();
+
+    assert!(is_different);
+
+    assert_eq!(
+        last,
+        "1 to add, 0 to change, 0 to remove. 1 thing was deleted outside Keela, and comes back. Nothing is \
+         changed yet."
+    );
+
+    assert_eq!(json["planned"]["changes"][0]["deleted"], true);
+
+    let (_, shown, _) = with_secret(&folder, &["plan"]);
+
+    assert!(
+        shown.contains(
+            "  + add     .paper/settings.json, `servers.tickets`  for paper, gets `TICKETS_TOKEN`, because \
+             somebody deleted it\n"
+        ),
+        "{shown}"
+    );
+
+    fs::remove_file(folder.0.join(".paper/reviewer.md")).unwrap();
+
+    assert!(differs().1.contains(" 2 things were deleted outside Keela, and come back. "));
+
+    let (_, json, _) = with_secret(&folder, &["apply", "--yes", "--allow", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+
+    assert_eq!(json["planned"]["differs"], false);
+    assert_eq!(json["planned"]["changes"][1]["deleted"], true);
+    assert!(!differs().0);
+
+    fs::remove_file(folder.0.join(".paper/reviewer.md")).unwrap();
+
+    let (_, shown, _) = with_secret(&folder, &["apply", "--yes", "--allow"]);
+
+    assert!(
+        shown.ends_with(
+            "Done: 1 added, 0 changed, 0 removed. 1 thing was deleted outside Keela, and is back.\n"
+        ),
+        "{shown}"
+    );
+
+    // What is in the way or wrong keeps the code that it has without `--check`.
+    fs::write(folder.0.join("other.keela"), TEAM).unwrap();
+
+    let (code, last, json) = looked_at(&folder, &["plan", "other.keela", "--check"]);
+
+    assert_eq!((code, &json["planned"]["differs"]), (3, &true.into()));
+    assert_eq!(last, "0 to add, 0 to change, 0 to remove. Nothing is changed yet.");
+
+    fs::write(folder.0.join("other.keela"), "pub agent a { b = 1 }\n").unwrap();
+
+    assert_eq!(folder.run(&["plan", "other.keela", "--check"]).0, 1);
+}
+
+#[test]
+fn a_plan_with_very_much_in_the_way_stays_short() {
+    let Some(paper) = paper() else { return };
+
+    let names: Vec<_> = (0..42).map(|number| format!("s{number}")).collect();
+    let servers = names.iter().map(|name| format!("mcp {name} {{ run = [\"new\"] }}\n"));
+
+    let setup = format!(
+        "{}\npub agent a {{ targets = [paper], instructions = \"b\", mcp = [{}] }}\n",
+        servers.collect::<String>(),
+        names.join(", ")
+    );
+
+    let there: Vec<_> = names.iter().map(|name| format!("\"{name}\": \"hunter2x\"")).collect();
+    let there = format!("{{ \"servers\": {{ {} }} }}", there.join(", "));
+    let files = [("main.keela", setup.as_str()), (".paper/settings.json", there.as_str())];
+    let folder = Folder::new("much-in-the-way", &files);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let (code, shown, errors) = folder.run(&["plan"]);
+
+    assert_eq!(code, 3);
+    assert_eq!(shown.matches("In the way ").count(), 40, "{shown}");
+    assert!(shown.contains("\n2 more things are in the way. `--json` names all.\n"), "{shown}");
+    assert!(errors.contains("42 things in the way, so this cannot be applied yet"), "{errors}");
+    assert!(!shown.contains("hunter2x"), "{shown}");
+
+    let (_, json, _) = folder.run(&["plan", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+
+    assert_eq!(json["planned"]["conflicts"].as_array().unwrap().len(), 42);
 }
