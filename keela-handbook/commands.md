@@ -58,7 +58,7 @@ shown with that place. The same goes for a command that is found somewhere else.
 list, the question says that they can do everything that you can. The most dangerous comes first.
 
 For [agents](language/permissions.md#agents), the list names the target, the whole path of the program that is started, and what each agent may do
-beyond reading. Keela asks again when the plugin or that path changes, when another target does the work, and when any limit of an agent is
+beyond reading. Keela asks again when the plugin or that path changes, and not when the program there does, as after an update of the agent. It asks, too, when another target does the work, and when any limit that an agent holds is
 different. It says which one is missing when no target of an agent is here, and runs nothing.
 
 Code from [an import](#an-import) can do the same as the rest of the program. So the question names each repository with its commit, and another

@@ -20,16 +20,16 @@ pub fn run(file: &Path, memory: usize, is_allowed: bool) -> Report {
     };
 
     // The program gets these and no others, however long somebody thinks about them.
-    let agents = Agents::find(&compiled.permissions().ask);
+    let agents = Agents::find(compiled.permissions());
 
-    let agreed = agree::chosen(compiled.permissions(), &agents).and_then(|chosen| {
+    let agreed = agents.shown().and_then(|shown| {
         if is_allowed {
             return Ok(());
         }
 
         let origins = import::origins(file, &project)?;
 
-        agree::ask(file, compiled.permissions(), &agents, &chosen, &origins)
+        agree::ask(file, compiled.permissions(), &agents, &shown, &origins)
     });
 
     if let Err(why) = agreed {

@@ -190,7 +190,7 @@ fn start(
         meter: meter.clone(),
         output: Mutex::new(options.output),
         reach: Reach::new(&image.permissions),
-        agents: options.agents.unwrap_or_else(|| Agents::find(&image.permissions.ask)),
+        agents: options.agents.unwrap_or_else(|| Agents::find(&image.permissions)),
         module: module.clone(),
         linker: OnceLock::from(linker),
         counts: options.steps.is_some(),
