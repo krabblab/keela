@@ -193,7 +193,7 @@ fn answer(host: &mut Host<'_>, agent: Ref, prompt: Ref) -> Attempt<String> {
         return Ok(Err("this agent is too large to be asked".to_owned()));
     };
 
-    let here = match shared.agents.may_ask(&agent, &shared.image.permissions) {
+    let here = match shared.agents.may_ask(&agent) {
         Ok(here) => here,
         Err(why) => return Ok(Err(why)),
     };
