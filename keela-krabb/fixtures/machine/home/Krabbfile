@@ -1,0 +1,12 @@
+# krabb-docs/access.md of Krabb 0.1.4: a machine for guests
+version = "0.1"
+plugins = []
+
+[config]
+preset = "loose"
+
+[config.channels.telegram]
+allow = ["-1001234567890"]
+
+[config.channels.telegram.roles]
+guest = { preset = "loose", files = "system", elevation = "full" }

@@ -1,0 +1,282 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "model",
+          "value": {
+            "text": "default"
+          }
+        },
+        {
+          "name": "krabb",
+          "value": {
+            "block": {
+              "kind": "krabb",
+              "fields": [
+                {
+                  "name": "provider",
+                  "value": {
+                    "text": "openrouter"
+                  }
+                },
+                {
+                  "name": "approval",
+                  "value": {
+                    "text": "prompt"
+                  }
+                },
+                {
+                  "name": "member_preset",
+                  "value": {
+                    "text": "standard"
+                  }
+                },
+                {
+                  "name": "name",
+                  "value": {
+                    "text": "Krabb"
+                  }
+                },
+                {
+                  "name": "max_seconds",
+                  "value": {
+                    "int": 3600
+                  }
+                },
+                {
+                  "name": "queue_seconds",
+                  "value": {
+                    "int": 60
+                  }
+                },
+                {
+                  "name": "operation_seconds",
+                  "value": {
+                    "int": 86400
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "setup",
+      "name": "telegram",
+      "fields": [
+        {
+          "name": "krabb",
+          "value": {
+            "block": {
+              "kind": "krabb",
+              "fields": [
+                {
+                  "name": "channel",
+                  "value": {
+                    "text": "telegram"
+                  }
+                },
+                {
+                  "name": "tools",
+                  "value": {
+                    "text": "off"
+                  }
+                },
+                {
+                  "name": "shell",
+                  "value": {
+                    "text": "off"
+                  }
+                },
+                {
+                  "name": "worktree",
+                  "value": {
+                    "bool": false
+                  }
+                },
+                {
+                  "name": "allow",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "-1001234567890"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "mention",
+                  "value": {
+                    "text": "@krabb"
+                  }
+                },
+                {
+                  "name": "owner",
+                  "value": {
+                    "text": "42"
+                  }
+                },
+                {
+                  "name": "admin",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "7"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "member",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "9"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "topic",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "12"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "thread",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "topic-12"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "setup",
+      "name": "tui",
+      "fields": [
+        {
+          "name": "krabb",
+          "value": {
+            "block": {
+              "kind": "krabb",
+              "fields": [
+                {
+                  "name": "client",
+                  "value": {
+                    "text": "tui"
+                  }
+                },
+                {
+                  "name": "tools",
+                  "value": {
+                    "text": "on"
+                  }
+                },
+                {
+                  "name": "shell",
+                  "value": {
+                    "text": "off"
+                  }
+                },
+                {
+                  "name": "theme",
+                  "value": {
+                    "bool": true
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "travel",
+      "fields": [
+        {
+          "name": "model",
+          "value": {
+            "text": "gpt-5.5"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Plan trips by rail."
+          }
+        },
+        {
+          "name": "krabb",
+          "value": {
+            "block": {
+              "kind": "krabb",
+              "fields": [
+                {
+                  "name": "provider",
+                  "value": {
+                    "text": "openai"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": "Krabbfile, `config.hatch`",
+      "why": "it says who can change the personality, and it has another name in the next Krabb"
+    },
+    {
+      "what": "Krabbfile, `config.updates`",
+      "why": "it has another name in the next Krabb, so a setup has neither. Set it with `krabb config set` after the import"
+    },
+    {
+      "what": "Krabbfile, `config.update`",
+      "why": "it has another name in the next Krabb, so a setup has neither. Set it with `krabb config set` after the import"
+    },
+    {
+      "what": "Krabbfile, `config.concurrency`",
+      "why": "it says how much works at once, and a setup has nothing for it"
+    },
+    {
+      "what": "Krabbfile, `config.scheduler`",
+      "why": "it has another name in the next Krabb, so a setup has neither. Set it with `krabb config set` after the import"
+    },
+    {
+      "what": "Krabbfile, `config.backups`",
+      "why": "it says how many backups Krabb keeps, and a setup has nothing for it"
+    },
+    {
+      "what": "Krabbfile, `config.rules`",
+      "why": "they let commands run without a question, and an import takes them away. Save them again with `krabb approval allow`"
+    },
+    {
+      "what": "Krabbfile, `config.channels.discord`",
+      "why": "the channel `discord` has `tools` on and names nobody, so every stranger there could use it. Name people with `owner`, `admin`, or `member`"
+    },
+    {
+      "what": "Krabbfile, `config.clients.partner`",
+      "why": "another agent comes in there, with a token that only this Krabb has. Make a new one with `krabb client token`"
+    }
+  ]
+}

@@ -844,3 +844,16 @@ fn the_options_of_one_block_stand_together() {
 
     assert_eq!(blocks, ["setup", "agent", "skill", "hook", "mcp"]);
 }
+
+#[test]
+fn a_model_on_two_lines_stays_one_value() {
+    let model = json!({ "name": "model", "value": { "text": "one\ntwo = 3" } });
+    let outputs = Codex.write(Scope::Project, &[setup(json!([model]))]).unwrap();
+    let outputs = serde_json::to_value(outputs).unwrap();
+
+    let entries = outputs.as_array().unwrap().iter().map(|output| &output["entry"]);
+    let written: Vec<_> = entries.filter(|entry| entry["key"] == json!(["model"])).collect();
+
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0]["value"], json!({ "text": "one\ntwo = 3" }));
+}

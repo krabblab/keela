@@ -1,0 +1,10 @@
+# The Krabfile in the repository of Krabb 0.1.4
+version = "0.1"
+plugins = []
+
+[config]
+update = "prompt"
+shell = false
+approval = "off"
+
+[config.channels]

@@ -1,0 +1,198 @@
+[
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "version"
+      ],
+      "value": {
+        "text": "0.1"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config"
+      ],
+      "value": {
+        "map": [
+          [
+            "approval",
+            {
+              "text": "prompt"
+            }
+          ],
+          [
+            "channels",
+            {
+              "map": [
+                [
+                  "telegram",
+                  {
+                    "map": [
+                      [
+                        "tools",
+                        {
+                          "bool": false
+                        }
+                      ],
+                      [
+                        "worktree",
+                        {
+                          "bool": false
+                        }
+                      ],
+                      [
+                        "allow",
+                        {
+                          "list": [
+                            {
+                              "text": "-1001234567890"
+                            }
+                          ]
+                        }
+                      ],
+                      [
+                        "mention",
+                        {
+                          "text": "@krabb"
+                        }
+                      ],
+                      [
+                        "owner",
+                        {
+                          "text": "42"
+                        }
+                      ],
+                      [
+                        "admin",
+                        {
+                          "list": [
+                            {
+                              "text": "7"
+                            }
+                          ]
+                        }
+                      ],
+                      [
+                        "member",
+                        {
+                          "list": [
+                            {
+                              "text": "9"
+                            }
+                          ]
+                        }
+                      ],
+                      [
+                        "topic",
+                        {
+                          "list": [
+                            {
+                              "text": "12"
+                            }
+                          ]
+                        }
+                      ],
+                      [
+                        "thread",
+                        {
+                          "list": [
+                            {
+                              "text": "topic-12"
+                            }
+                          ]
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "clients",
+            {
+              "map": [
+                [
+                  "tui",
+                  {
+                    "map": [
+                      [
+                        "tools",
+                        {
+                          "bool": true
+                        }
+                      ],
+                      [
+                        "shell",
+                        {
+                          "bool": false
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "plugins"
+      ],
+      "value": {
+        "list": [
+          {
+            "map": [
+              [
+                "id",
+                {
+                  "text": "telegram"
+                }
+              ],
+              [
+                "source",
+                {
+                  "text": "krabb-plugins/channels/telegram"
+                }
+              ],
+              [
+                "revision",
+                {
+                  "text": "local"
+                }
+              ],
+              [
+                "version",
+                {
+                  "text": "0.1.0"
+                }
+              ],
+              [
+                "capabilities",
+                {
+                  "list": [
+                    {
+                      "text": "channel"
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  }
+]

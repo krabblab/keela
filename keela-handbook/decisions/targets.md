@@ -23,6 +23,10 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
   A place can also be the files of one folder whose names end alike, for a target that keeps its profiles beside those keys.
 - **A plugin lists all versions it knows.** That answer never changes, so a later Keela can fall back to an older
   version, and a new one does not cut off every plugin at once.
+- **A target that imports a file gets that file, and its own command stays with a person.** Krabb changes its configuration by itself, so
+  Keela never writes there. An import can replace more than a plan can show, so the page of the target says which command to run, and what
+  it takes away. Such a file belongs to the setups as a whole, so that nothing which somebody else put into it is taken along
+  without a word.
 - **What is unknown is refused.** An older Keela that ignored a new field would do less than the plan
   of the plugin says, and nobody would see it.
 - **The environment is not passed on.** It holds keys of other programs, which end in logs when a plugin fails.
@@ -44,6 +48,6 @@ This keeps mistakes away and not attacks. A plugin has the rights of its user, s
 
 ## Open Again When
 
-- a target can only be changed by running its own commands. The protocol then needs a third kind of change, which
-  shows the command in the plan;
+- a target can only be changed by running its own commands, or people miss the one behind a file that a target
+  imports. The protocol then needs a third kind of change, which shows the command in the plan;
 - starting a plugin takes long enough to be felt.

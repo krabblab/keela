@@ -8,6 +8,7 @@ members = [
     "keela-target",
     "keela-claude-code",
     "keela-codex",
+    "keela-krabb",
 ]
 resolver = "3"
 
