@@ -5,6 +5,7 @@
 use keela_target::{
     Argument, Asks, Block, Call, Feature, Given, Outcome, Reply, Scope, Task, Value,
 };
+
 use serde_json::json;
 use serde_json::value::RawValue;
 
@@ -76,6 +77,7 @@ pub fn asks() -> Asks {
 
 pub fn ask(task: &Task) -> Result<Call, String> {
     let Task { agent, prompt, schema } = task;
+
     let mut call = Call { input: prompt.clone(), ..Call::default() };
     let word = |field: &str| agent.field(field).and_then(|field| field.value.as_text());
 
@@ -302,6 +304,7 @@ mod tests {
         let rest = all.split_off(ALWAYS.len());
 
         assert_eq!(all, ALWAYS);
+
         rest
     }
 
