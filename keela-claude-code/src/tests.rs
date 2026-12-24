@@ -272,6 +272,59 @@ fn left(scope: Scope, path: &str, text: &str) -> Vec<String> {
     export.left.into_iter().map(|left| format!("{}: {}", left.what, left.why)).collect()
 }
 
+/// What can run, and what holds something back, is never only a number.
+#[test]
+fn a_risky_setting_does_not_hide_behind_unknown_ones() {
+    let many: String = (0..200).map(|number| format!(r#""a{number}":1,"#)).collect();
+
+    let settings = left(
+        Scope::Project,
+        ".claude/settings.json",
+        &format!(
+            r#"{{{many}"apiKeyHelper":"x","enableAllProjectMcpServers":true,"sandbox":{{"excludedCommands":["x"]}},
+            "hooks":{{"Other":[]}}}}"#
+        ),
+    );
+
+    for (place, key) in
+        [(0, "apiKeyHelper"), (1, "enableAllProjectMcpServers"), (2, "sandbox.excludedCommands")]
+    {
+        let wanted = format!(".claude/settings.json, `{key}`: it ");
+
+        assert!(settings[place].starts_with(&wanted), "{}", settings[place]);
+    }
+
+    assert_eq!(
+        settings[3],
+        ".claude/settings.json, `hooks`, Other: a setup has no event like this"
+    );
+
+    assert_eq!(
+        settings.last().unwrap(),
+        ".claude/settings.json, 100 more: a setup has nothing for this setting"
+    );
+
+    let server = left(
+        Scope::Home,
+        ".claude.json",
+        &format!(
+            r#"{{"mcpServers":{{"a":{{{many}"type":"http","url":"https://x.com","headersHelper":"x"}}}}}}"#
+        ),
+    );
+
+    assert!(server[0].starts_with(".claude.json, `a`, `headersHelper`: it runs a command"));
+
+    let fields: String = (0..200).map(|number| format!("a{number}: 1\n")).collect();
+
+    let skill = left(
+        Scope::Home,
+        ".claude/skills/a/SKILL.md",
+        &format!("---\ndescription: b\n{fields}hooks: {{}}\n---\n"),
+    );
+
+    assert!(skill[0].contains("`hooks`: they run commands"), "{}", skill[0]);
+}
+
 /// Each of these is something that a person could have, and must hear about.
 #[test]
 fn nothing_is_left_out_without_a_word() {

@@ -17,6 +17,12 @@ use crate::skills::RESERVED;
 use crate::values::{block, entries, field, from_json, get, json, text};
 use crate::{agents, hooks, servers, settings, skills};
 
+const NOTHING_IN_A_RULE: &str = "a setup has nothing for this field of a rule";
+
+/// The reasons that only say that a setup has no field for something.
+const PLAIN: [&str; 5] =
+    [agents::NOTHING, servers::NOTHING, settings::NOTHING, skills::NOTHING, NOTHING_IN_A_RULE];
+
 /// What a person has beside agents becomes one setup, which needs a name.
 fn name(scope: Scope) -> &'static str {
     match scope {
@@ -26,7 +32,7 @@ fn name(scope: Scope) -> &'static str {
 }
 
 pub fn export(scope: Scope, files: &[Existing]) -> Export {
-    let mut reader = Reader { scope, draft: Draft::new(description()) };
+    let mut reader = Reader { scope, draft: Draft::new(description(), &PLAIN) };
 
     // An agent can name a server, so the servers come first.
     let servers = reader.servers(files);
@@ -182,10 +188,7 @@ impl Reader {
             }
 
             for (key, _) in &document.fields {
-                self.draft.leave(
-                    &format!("{}, `{key}`", file.path),
-                    "a setup has nothing for this field of a rule",
-                );
+                self.draft.leave(&format!("{}, `{key}`", file.path), NOTHING_IN_A_RULE);
             }
 
             let body = document.body;

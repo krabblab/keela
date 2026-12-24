@@ -244,6 +244,39 @@ fn nothing_goes_where_a_pattern_of_a_target_reads() {
 
     assert_eq!(fs::read_dir(&folder.0).unwrap().count(), 0);
 
+    // A link in there makes a target read what is somewhere else, also when that is yet to be made.
+    #[cfg(unix)]
+    {
+        fs::create_dir_all(project.join(".desk")).unwrap();
+
+        std::os::unix::fs::symlink(
+            folder.0.join("out/desk/any/one.md"),
+            project.join(".desk/deep.Desk.toml"),
+        )
+        .unwrap();
+
+        let output = folder.0.join("out");
+
+        let put = || {
+            let files = [file("desk/any/one.md", "1")];
+
+            Generated::put(&output, &files, &[desk.clone()], std::slice::from_ref(&project))
+        };
+
+        assert!(
+            matches!(put(), Err(GeneratedError::Live(shown)) if shown.ends_with("deep.Desk.toml"))
+        );
+
+        fs::create_dir_all(output.join("desk/any")).unwrap();
+        fs::write(output.join("desk/any/one.md"), "mine").unwrap();
+
+        assert!(matches!(put(), Err(GeneratedError::Live(_))));
+        assert_eq!(fs::read_to_string(output.join("desk/any/one.md")).unwrap(), "mine");
+
+        fs::remove_dir_all(&output).unwrap();
+        fs::remove_dir_all(&project).unwrap();
+    }
+
     // Another folder of the same target is no place that it reads.
     Generated::put(&folder.0, &[file("desk/any/one.md", "1")], &[desk], &[]).unwrap();
 }

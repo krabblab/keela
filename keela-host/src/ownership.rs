@@ -126,9 +126,9 @@ struct Record {
     unended: Unended,
 }
 
-/// The files whose last line had no end before Keela wrote behind it, each with the length of that line.
-/// The line itself can have a secret, and its length is enough to see that it is the last one again.
-pub type Unended = BTreeMap<String, usize>;
+/// The files whose last line had no end before Keela wrote behind it, each with the salted checksum of all of it
+/// as it was. A single line could be a short secret that somebody finds by trying, and the whole file is not.
+pub type Unended = BTreeMap<String, String>;
 
 /// What Keela owns in one folder. No other Keela can change anything there until this is dropped.
 #[derive(Debug)]
@@ -610,6 +610,7 @@ impl Record {
             && self.folders.iter().all(is_folder)
             && self.owned.iter().all(is_owned)
             && self.unended.keys().all(|path| is_shared(&self.owned, path))
+            && self.unended.values().all(|print| is_checksum(print))
             && is_around(&self.owned, &self.made)
             && is_of(&self.owned, &self.able)
             && is_together(&self.owned)

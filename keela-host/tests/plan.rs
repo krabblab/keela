@@ -243,6 +243,21 @@ fn a_line_that_somebody_added_since_then_keeps_its_end() {
 
     assert_eq!(folder.read("DESK.md").unwrap(), "# Mine\nAnd more of mine.\n");
 
+    let setup = wanted(json!([row(&["mcp"], true)]));
+
+    // A line that is as long as the old one is another one, also in its place.
+    for lines in ["a = 1\nb = 2\n", "b = 2\n"] {
+        folder.write(".desk/a.toml", "a = 1");
+        folder.apply(folder.plan(std::slice::from_ref(&setup)));
+
+        let text = folder.read(".desk/a.toml").unwrap();
+
+        folder.write(".desk/a.toml", &text.replace("a = 1\n", lines));
+        folder.apply(folder.plan(&[]));
+
+        assert_eq!(folder.read(".desk/a.toml").unwrap(), lines);
+    }
+
     // Without its marks, the section is gone already, and whoever did that chose the end.
     folder.write("DESK.md", "# Mine");
     folder.apply(folder.plan(&[wanted(json!([section("One.")]))]));
