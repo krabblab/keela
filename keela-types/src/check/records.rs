@@ -11,7 +11,7 @@ use super::mentions::{all_names, all_names_of};
 use super::messages::a;
 use super::{Checker, Known, Meaning, Record};
 use crate::project::all;
-use crate::types::Type;
+use crate::types::{Kind, Type};
 use crate::units::{Measure, UNITS, Unit};
 
 impl Checker<'_> {
@@ -32,6 +32,10 @@ impl Checker<'_> {
 
             return Type::Invalid;
         };
+
+        if let Type::Record(id, _) = of {
+            self.outside_uses.mention(id, name.span);
+        }
 
         let given = self.set_fields(&record, &of, fields);
 
@@ -320,6 +324,10 @@ impl Checker<'_> {
             self.set_fields(&record, &of, fields);
 
             return of;
+        }
+
+        if of == Type::Block(Kind::Agent) {
+            self.outside_uses.make_agent();
         }
 
         if let Type::Block(kind) = of {

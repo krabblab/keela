@@ -9,7 +9,7 @@ use super::{Checker, Meaning, item_name};
 use crate::types::Id;
 
 /// The part of a file that is being checked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Part {
     Item(Id),
     /// The defaults of a function or a record. A caller gets them like constants.
@@ -30,6 +30,8 @@ pub(crate) struct Asking {
     pub asks: Vec<(usize, Span)>,
     /// What is mentioned on the way there, each once and with its first place. Any of it can hold an agent.
     pub mentioned: Vec<(Id, (usize, Span))>,
+    /// Whether anything on the way there makes an agent, or a changed copy of one.
+    pub makes_agents: bool,
 }
 
 /// Which part uses what.
@@ -41,6 +43,8 @@ pub(super) struct Outside {
     reached: Vec<(Place, &'static str)>,
     /// Each mention of a declaration.
     mentioned: Vec<(Place, Id)>,
+    /// Each part that makes an agent.
+    makes_agents: HashSet<Part>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -67,6 +71,10 @@ impl Outside {
         self.mentioned.push((self.place(span), id));
     }
 
+    pub fn make_agent(&mut self) {
+        self.makes_agents.insert(self.part);
+    }
+
     fn place(&self, span: Span) -> Place {
         Place { part: self.part, file: self.file, span }
     }
@@ -78,7 +86,8 @@ impl Checker<'_> {
     ///
     /// Then it says what the program does with agents.
     pub(super) fn report_outside(&mut self) -> Asking {
-        let Outside { reached, mentioned, .. } = std::mem::take(&mut self.outside_uses);
+        let Outside { reached, mentioned, makes_agents, .. } =
+            std::mem::take(&mut self.outside_uses);
         let mut users: HashMap<Id, Vec<Id>> = HashMap::new();
 
         for (place, id) in &mentioned {
@@ -111,7 +120,7 @@ impl Checker<'_> {
             }
         }
 
-        let asking = self.asking(&reached, &mentioned);
+        let asking = self.asking(&reached, &mentioned, &makes_agents);
 
         for (place, id) in mentioned {
             let inside = matches!(place.part, Part::Item(user) if self.is_function(user));
@@ -132,37 +141,43 @@ impl Checker<'_> {
         asking
     }
 
-    /// Goes from `main` to everything that it can call. Nothing says who makes a record, so its defaults always
-    /// count.
-    fn asking(&self, reached: &[(Place, &str)], mentioned: &[(Place, Id)]) -> Asking {
+    /// Goes from `main` to everything that it can call, and to the defaults of each record that is made on the way.
+    fn asking(
+        &self,
+        reached: &[(Place, &str)],
+        mentioned: &[(Place, Id)],
+        makes_agents: &HashSet<Part>,
+    ) -> Asking {
         let main = match self.names[0].get("main") {
             Some((Meaning::Item(id), _)) if id.file == 0 && self.is_function(*id) => *id,
             _ => return Asking::default(),
         };
 
-        let mut uses: HashMap<Id, Vec<Id>> = HashMap::new();
+        let mut uses: HashMap<Part, Vec<Id>> = HashMap::new();
 
         for (place, id) in mentioned {
-            if let Part::Item(user) = place.part {
-                uses.entry(user).or_default().push(*id);
-            }
+            uses.entry(place.part).or_default().push(*id);
         }
 
-        let mut called = HashSet::from([main]);
-        let mut waiting = vec![main];
+        let mut on_the_way = HashSet::new();
+        let mut waiting = vec![Part::Item(main), Part::Defaults(main)];
 
-        while let Some(id) = waiting.pop() {
-            for used in uses.get(&id).into_iter().flatten() {
-                if self.is_function(*used) && called.insert(*used) {
-                    waiting.push(*used);
+        while let Some(part) = waiting.pop() {
+            if !on_the_way.insert(part) {
+                continue;
+            }
+
+            // A constant has its value before anything runs, so nothing in it is called from here.
+            for used in uses.get(&part).into_iter().flatten() {
+                if self.is_function(*used) {
+                    waiting.push(Part::Item(*used));
                 }
+
+                waiting.push(Part::Defaults(*used));
             }
         }
 
-        let counts = |place: &Place| match place.part {
-            Part::Item(id) => called.contains(&id),
-            Part::Defaults(id) => called.contains(&id) || !self.is_function(id),
-        };
+        let counts = |place: &Place| on_the_way.contains(&place.part);
 
         let mut seen = HashSet::new();
 
@@ -176,7 +191,11 @@ impl Checker<'_> {
             .filter(|(place, id)| counts(place) && !self.is_function(*id) && seen.insert(*id))
             .map(|(place, id)| (*id, (place.file, place.span)));
 
-        Asking { asks: asks.collect(), mentioned: mentioned.collect() }
+        Asking {
+            asks: asks.collect(),
+            mentioned: mentioned.collect(),
+            makes_agents: makes_agents.iter().any(|part| on_the_way.contains(part)),
+        }
     }
 
     fn report_at(&mut self, place: Place, message: String) {

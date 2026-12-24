@@ -150,10 +150,10 @@ fn a_person_sees_what_each_agent_may_do() {
     fixer: runs `make test`, changes `src`, connects to `example.com`, reads everything in `{0}` and `../more`
     triager: reads everything in `{0}`
       not held: `budget`
-    any other agent: reads everything in `{0}`, at any cost
   read `issues`
 A command can do everything that you can, also what is not in this list.
-Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its model. Your yes counts for its program in this place, also after an update.
+Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its model.
+A yes is kept. It also counts after the agent is updated.
 Allow this? [y/N] ",
         folder.display(),
         program.display()
@@ -175,7 +175,7 @@ Allow this? [y/N] ",
     );
 
     assert!(
-        said.contains("; not held: `budget`; any other agent: reads everything in `"),
+        said.contains("; not held: `budget`), read `issues`. Nobody is here to agree"),
         "{said}"
     );
 
@@ -482,10 +482,9 @@ fn a_built_program_says_what_its_agents_may_do() {
     fixer: runs `make test`, changes `src`, connects to `example.com`, reads everything in the folder where it runs and `../more`
     triager: reads everything in the folder where it runs
       not held: `budget`
-    any other agent: reads everything in the folder where it runs, at any cost
   read `issues`
 A command can do everything that you can, also what is not in this list.
-Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its model. Your yes counts for its program in this place, also after an update.
+Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its model.
 "
         ),
         "{text}"
@@ -571,7 +570,169 @@ fn main() {
     assert_eq!(
         text,
         format!(
-            "{yet}\n{yet}\nnobody agreed that `maker` goes without the same limit for `budget` on Desk. {top}\nnobody agreed that `free` goes without the same limit for `budget` on Desk. {top}\n"
+            "{yet}\n{yet}\nnobody agreed that `maker` has a looser `budget` on Desk. {top}\nnobody agreed that `free` has a looser `budget` on Desk. {top}\n"
         )
     );
+}
+
+/// The line and what it allows are only there for a program that can come to such an agent.
+#[test]
+fn an_agent_made_later_is_shown_only_when_there_can_be_one() {
+    let place = Place::new("agents-others", MAIN);
+
+    let shows = |extra: &str, who: &str| {
+        let main = MAIN.replace("[triager, fixer]", who);
+
+        place.write(&format!("{extra}\n{main}"));
+
+        let (code, text, said) = place.run(&["run"]);
+
+        assert_eq!(code, 3, "{who}: {text}{said}");
+        assert!(said.contains("triager: reads everything in `"), "{who}: {said}");
+
+        said.contains("at any cost")
+    };
+
+    let made = "agent maker { targets = [desk] }";
+    let never = "fn never() -> Agent { return triager with { model = \"x\" } }";
+    let job = "record Job { who: Agent = agent made { targets = [desk] } }";
+
+    for (extra, who) in [
+        ("", "[triager]"),
+        ("const all = { \"a\" = [fixer, triager] }", "all.get(\"a\") else [triager]"),
+        ("fn same(who: Agent) -> Agent { return who }", "[same(triager)]"),
+        (never, "[triager]"),
+        (job, "[triager]"),
+        (
+            "record Job { name: String = \"x\" }\nconst job = Job {}",
+            "[triager, fixer].filter(who => job.name == \"x\")",
+        ),
+        ("pub setup shop { targets = [desk], agents = [agent inner {}] }", "[triager]"),
+    ] {
+        assert!(!shows(extra, who), "{extra}: {who}");
+    }
+
+    for (extra, who) in [
+        ("", format!("[triager, {made}]")),
+        ("", "[triager with { model = optional(\"x\") }]".to_owned()),
+        (never, "[triager, never()]".to_owned()),
+        (job, "[triager, Job {}.who]".to_owned()),
+        (
+            "record Job { who: Agent }\nconst job = Job { who = fixer }",
+            "[triager, job.who]".to_owned(),
+        ),
+        (
+            "record Job { who: Agent }\nrecord Plan { jobs: List<Job> }\nconst plan = Plan { jobs = [Job { who = fixer }] }",
+            "[triager, (plan.jobs.first() else Job { who = triager }).who]".to_owned(),
+        ),
+        (
+            "fn makes() -> Agent { return agent maker { targets = [desk] } }\nconst make = makes",
+            "[triager, make()]".to_owned(),
+        ),
+        (
+            "fn given(who: Agent = agent maker { targets = [desk] }) -> Agent { return who }",
+            "[triager, given()]".to_owned(),
+        ),
+    ] {
+        assert!(shows(extra, &who), "{extra}: {who}");
+    }
+}
+
+#[test]
+fn a_question_that_nobody_reads_is_refused() {
+    let desk = plugin(
+        "desk",
+        &asks("desk", &format!(r#"{FEATURES},{{"of":"agent.deny","field":"run"}}"#), PROMISES),
+    );
+
+    let place = Place::new("agents-long", MAIN);
+
+    fs::write(place.0.0.join("desk.sh"), desk).unwrap();
+
+    assert_eq!(place.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
+    let refusals = |count: usize| {
+        let refusals: Vec<_> = (0..count).map(|number| format!("\"never {number}\"")).collect();
+
+        MAIN.replace(
+            "  budget = optional(1.usd)\n",
+            &format!("  deny {{ run = [{}] }}\n", refusals.join(", ")),
+        )
+    };
+
+    assert!(place.mistakes(&refusals(400)).contains(
+        "main.keela:9:1: 400 entries limit this agent, and nobody reads more than 30 before agreeing [K604]"
+    ));
+
+    assert!(place.mistakes(&refusals(31)).contains("31 entries limit this agent"));
+
+    place.write(&refusals(30));
+
+    assert_eq!(place.run(&["check"]).0, 0);
+
+    // Each of these is short enough, and all of them are not.
+    let many: Vec<_> = (0..20).map(|number| format!("\"{number:0150}\"")).collect();
+
+    let crowd = format!(
+        "const crowd = for number in 1 to 40 {{ agent \"a{{number}}\" {{ targets = [desk], allow {{ write = [{}] }} }} }}\n",
+        many.join(", ")
+    );
+
+    let found = place.mistakes(&format!("{crowd}{}", MAIN.replace("[triager, fixer]", "crowd")));
+
+    assert!(found.contains("nobody reads more than 5000 before agreeing [K603]"), "{found}");
+
+    // The files of a program count, too.
+    let paths: Vec<_> = (0..1000).map(|number| format!("\"notes/{number}\"")).collect();
+
+    place.write(&MAIN.replace("\"issues\"", &paths.join(", ")));
+
+    let (code, _, said) = place.run(&["run"]);
+
+    assert_eq!(code, 3);
+    assert!(said.contains("is too long for a question"), "{said}");
+    assert!(said.len() < 1000, "{said}");
+}
+
+/// What runs commands is read first, also when its target is named last.
+#[test]
+fn what_is_dangerous_comes_first() {
+    let main = r#"agent looker { targets = [desk] }
+agent runner { targets = [till], allow { run = ["make"] } }
+
+allow { ask = ["desk", "till"] }
+
+fn main() { for who in [looker, runner] { print(ask who "Hello" else "") } }
+"#;
+
+    let place = Place::new("agents-order", main);
+
+    place.program("bin/till");
+
+    let (_, _, said) = place.run(&["run"]);
+    let at = |text: &str| said.find(text).unwrap_or_else(|| panic!("no {text}: {said}"));
+
+    assert!(at("runner: runs `make`") < at("looker: reads"), "{said}");
+}
+
+#[test]
+fn an_amount_below_zero_stops_the_program() {
+    let main = r#"agent fixer { targets = [desk], budget = optional(1.usd) }
+
+allow { ask = ["desk"] }
+
+fn main() {
+  const spent = 6.usd
+
+  print("before")
+  print(ask (fixer with { budget = optional(1.usd - spent) }) "Hello" else "")
+}
+"#;
+
+    let place = Place::new("agents-below", main);
+    let (code, text, said) = place.run(&["run", "--allow"]);
+    let all = format!("{text}{said}");
+
+    assert_eq!(code, 1, "{all}");
+    assert!(all.contains("`budget` has to be more than nothing, and this is -5.00 USD"), "{all}");
 }

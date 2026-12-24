@@ -2,6 +2,7 @@
 //! install them.
 
 use keela_target as target;
+use rust_decimal::Decimal;
 use wasmtime::Linker;
 
 use crate::amounts::Measure;
@@ -12,6 +13,7 @@ use crate::state::{
     Host, Outcome, Ref, State, depth_over, hold, parts, reserve, spend, take, text, text_in, wrong,
 };
 
+use crate::stop::{Stop, Why};
 use crate::value::{Block, FieldAt, Node, Part, Text, Value};
 
 /// How many values a setup can have. Parts that are shared count each time, because they are copied
@@ -78,8 +80,28 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
 fn fields(host: &mut Host<'_>, block: u32, count: u32) -> Outcome<Vec<Given>> {
     let values = parts(host, count)?;
     let places = (0..count).map(|field| FieldAt { block, field });
+    let given: Vec<_> = places.zip(values).collect();
 
-    Ok(places.zip(values).collect())
+    for (at, value) in &given {
+        is_more_than_nothing(host, *at, value)?;
+    }
+
+    Ok(given)
+}
+
+/// Every amount in a block is a limit. An agent could take one of zero or below for none at all, so no block has one.
+fn is_more_than_nothing(host: &Host<'_>, at: FieldAt, value: &Value) -> Outcome<()> {
+    let Value::Amount(amount) = value else {
+        return Ok(());
+    };
+
+    if amount.of.value > Decimal::ZERO {
+        return Ok(());
+    }
+
+    let field = note(&host.data().shared.image, at)?.name.clone();
+
+    Err(Stop::because(Why::NotMoreThanNothing { field, amount: amount.of.to_string() }))
 }
 
 fn block(host: &mut Host<'_>, block: Block) -> Outcome<Value> {

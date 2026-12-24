@@ -839,8 +839,8 @@ allow { read = ["notes"] }
 
 ### K604
 
-An agent, or something that belongs to one, would not work: two have the same name, a server has no address, or a
-target has nothing like one of its fields. This shows once everything in the setup is worked out.
+An agent, or something that belongs to one, would not work: two have the same name, a server has no address, a
+limit is not more than nothing, or a target has nothing like one of its fields. This shows once everything in the setup is worked out.
 [Setups](language/setups.md) has the rules.
 
 ```keela fails

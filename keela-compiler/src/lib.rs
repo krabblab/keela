@@ -169,6 +169,7 @@ fn problem(output: &Output, stop: &Stop) -> Option<Problem> {
 
     let code = match &stop.why {
         Why::DividedByZero | Why::TooLarge | Why::TooManyDigits => Code::Calculation,
+        Why::NotMoreThanNothing { .. } => Code::Setup,
         Why::TooManySteps => Code::Endless,
         Why::TooMuchMemory(_) | Why::TooDeep | Why::TooManyCalls => Code::Memory,
 

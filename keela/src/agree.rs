@@ -14,7 +14,13 @@ pub const COMMANDS: &str =
 
 /// What everybody should know who lets a program ask agents.
 pub const AGENTS: &str = "Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its \
-                          model. Your yes counts for its program in this place, also after an update.";
+                          model.";
+
+/// What a yes to agents is worth. A built program asks for none.
+const KEPT: &str = "A yes is kept. It also counts after the agent is updated.";
+
+/// How many letters a question has. In a longer one, what is dangerous would scroll away.
+const MOST_LETTERS: usize = 10_000;
 
 /// One thing that a program may do, for people.
 pub struct Line {
@@ -81,9 +87,8 @@ pub fn ask(
         .iter()
         .map(|asked| Line { text: printable(&line(asked, &folder)), inside: Vec::new() });
 
-    let lines: Vec<_> = permissions
-        .ask
-        .iter()
+    let lines: Vec<_> = by_danger(permissions, chosen)
+        .into_iter()
         .map(|target| asks(target, agents, chosen, &quoted(&shown(&folder))))
         .chain(places)
         .collect();
@@ -98,6 +103,15 @@ pub fn ask(
         return Ok(());
     }
 
+    let letters: usize = lines.iter().map(|line| line.to_string().chars().count()).sum();
+
+    if letters > MOST_LETTERS {
+        return Err(format!(
+            "what {name} wants is too long for a question. It has {letters} letters, and nobody reads more than \
+             {MOST_LETTERS} before agreeing. Name folders in place of files, or split the program"
+        ));
+    }
+
     if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
         return Err(format!(
             "{name} wants to {}. Nobody is here to agree, so run it with `--allow` if that is right",
@@ -105,7 +119,11 @@ pub fn ask(
         ));
     }
 
-    let warnings = warnings(permissions, chosen.iter().copied());
+    let mut warnings = warnings(permissions, chosen.iter().copied());
+
+    if !permissions.ask.is_empty() {
+        warnings.push(KEPT);
+    }
 
     if !is_yes(&name, &lines, &warnings, origins)
         .map_err(|error| format!("cannot ask about {name}: {error}"))?
@@ -157,6 +175,17 @@ fn asks(target: &str, agents: &Agents, chosen: &[&Grant], folder: &str) -> Line 
     Line { text: printable(&text), inside: about(target, chosen.iter().copied(), folder) }
 }
 
+/// The targets that a program can ask, and first those whose agents run commands.
+fn by_danger<'p>(permissions: &'p Permissions, grants: &[&Grant]) -> Vec<&'p String> {
+    let mut targets: Vec<_> = permissions.ask.iter().collect();
+
+    targets.sort_by_key(|target| {
+        !grants.iter().any(|grant| grant.target == **target && grant.runs_commands())
+    });
+
+    targets
+}
+
 /// What agents may do on a target in a folder, with the most dangerous first.
 fn about<'g>(target: &str, grants: impl Iterator<Item = &'g Grant>, folder: &str) -> Vec<String> {
     let mut found: Vec<(&Grant, Vec<&str>)> = Vec::new();
@@ -188,7 +217,7 @@ fn lines_of(grant: &Grant, names: &[&str], folder: &str) -> Vec<String> {
     let does = grant.does(folder);
 
     let mut lines = vec![if grant.is_for_others() {
-        format!("any other agent: {does}, at any cost")
+        format!("an agent made while it runs: {does}, at any cost")
     } else {
         format!("{}: {does}", names.join(", "))
     }];
@@ -221,9 +250,11 @@ pub fn warnings<'g>(
 
 /// What a program asks for wherever it runs, for people.
 pub fn list(permissions: &Permissions) -> Vec<Line> {
-    let agents = permissions.ask.iter().map(|target| Line {
+    let grants: Vec<_> = permissions.agents.iter().flatten().collect();
+
+    let agents = by_danger(permissions, &grants).into_iter().map(|target| Line {
         text: format!("ask `{target}`, with the account and money of whoever runs it"),
-        inside: about(target, permissions.agents.iter().flatten(), "the folder where it runs"),
+        inside: about(target, grants.iter().copied(), "the folder where it runs"),
     });
 
     let places = permissions.list().map(|(what, path)| Line {

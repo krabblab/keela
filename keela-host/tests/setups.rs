@@ -317,3 +317,41 @@ pub skill s { description = "d", instructions = "i", files = many() }
     assert_eq!(setup.verify(&targets()).0, []);
     assert!(begin.elapsed().as_secs() < 3);
 }
+
+/// An agent could take one that is not more than nothing for no limit at all.
+#[test]
+fn a_limit_is_more_than_nothing() {
+    for (source, wanted) in [
+        (
+            "pub agent a { budget = -5.usd }",
+            "`budget` has to be more than nothing, and this is -5.00 USD",
+        ),
+        (
+            "pub agent a { budget = 0.usd }",
+            "`budget` has to be more than nothing, and this is 0.00 USD",
+        ),
+        (
+            "pub agent a { budget = optional(1.usd - 6.usd) }",
+            "`budget` has to be more than nothing",
+        ),
+        (
+            "pub agent a { timeout = -1.minutes }",
+            "`timeout` has to be more than nothing, and this is -1 minute",
+        ),
+        (
+            "pub hook a { on = start, run = \"x\", timeout = 0.seconds }",
+            "`timeout` has to be more than nothing",
+        ),
+        (
+            "agent a { budget = 1.usd }\npub const b = a with { budget = -1.usd }",
+            "`budget` has to be more than nothing",
+        ),
+    ] {
+        let why = declared(source).unwrap_err();
+
+        assert!(why.contains(wanted), "{source}: {why}");
+        assert!(why.starts_with("main.keela:"), "{why}");
+    }
+
+    assert!(declared("pub agent a { budget = 0.01.usd, timeout = 1.milliseconds }").is_ok());
+}

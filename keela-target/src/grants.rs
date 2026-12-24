@@ -11,6 +11,9 @@ use crate::verify::{Finding, owner, verify_for};
 /// How many things one agent may do. Nobody reads more before agreeing.
 const MOST_POWERS: usize = 20;
 
+/// How many entries may limit it, for the same reason. What it runs would scroll away behind more.
+const MOST_LIMITS: usize = 30;
+
 /// How many letters one of them has. A longer one is refused and never cut, because the end of a path says where
 /// it leads.
 const LONGEST: usize = 200;
@@ -88,10 +91,17 @@ impl Limit {
         let items: Vec<_> = value.items().filter_map(Value::as_text).map(quoted).collect();
 
         Some(match value {
-            Value::Usd(most) => format!("costs at most {most} USD"),
+            Value::Usd(most) => format!("costs at most {most} USD each time"),
             _ if what == "tools" && items.is_empty() => "has no tools".to_owned(),
             _ if what == "tools" => format!("has only the tools {}", items.join(", ")),
-            _ => format!("`{what}` {}", items.join(", ")),
+
+            // Nobody answers an agent that is asked, so what it would ask about does not happen.
+            _ => {
+                let kind = what.split_once('.').map_or(&**what, |(_, kind)| kind);
+                let does = ACTIONS.iter().find(|(of, _)| *of == kind).map_or("", |(_, does)| does);
+
+                format!("never {does}{}", items.join(", "))
+            }
         })
     }
 }
@@ -123,6 +133,19 @@ impl Grant {
     /// The limits in words, each with what it takes away.
     pub fn is_limited(&self) -> Vec<String> {
         self.limits.iter().filter_map(Limit::shown).collect()
+    }
+
+    /// How many letters a person reads about it.
+    pub fn length(&self) -> usize {
+        let Self { agent, not_held, left_out, .. } = self;
+
+        [agent.clone(), self.does("")]
+            .iter()
+            .chain(&self.is_limited())
+            .chain(not_held)
+            .chain(left_out)
+            .map(|text| text.chars().count())
+            .sum()
     }
 
     /// What every other agent may do that is only made while the program runs. It has no name.
@@ -171,19 +194,18 @@ impl Grant {
             own.iter().filter(|gap| !shown.contains(gap)).cloned().collect()
         };
 
-        let gaps = [
-            gaps(&self.not_held, &shown.not_held),
-            gaps(&self.left_out, &shown.left_out),
-            shown
-                .limits
-                .iter()
-                .filter(|limit| !self.limits.iter().any(|own| limit.is_kept_by(own)))
-                .map(|limit| format!("the same limit for `{}`", limit.what))
-                .collect(),
-        ];
+        let gaps =
+            [gaps(&self.not_held, &shown.not_held), gaps(&self.left_out, &shown.left_out)].concat();
+
+        let looser = shown
+            .limits
+            .iter()
+            .filter(|limit| !self.limits.iter().any(|own| limit.is_kept_by(own)))
+            .map(|limit| format!("`{agent}` has a looser `{}`", limit.what));
 
         powers
-            .chain(gaps.concat().into_iter().map(|gap| format!("`{agent}` goes without {gap}")))
+            .chain(gaps.into_iter().map(|gap| format!("`{agent}` goes without {gap}")))
+            .chain(looser)
             .collect()
     }
 }
@@ -216,12 +238,18 @@ pub fn quoted(text: &str) -> String {
 }
 
 const RUNS: &str = "runs ";
+const CHANGES: &str = "changes ";
+const CONNECTS: &str = "connects to ";
 
 /// What an agent may do when its plugin does not say that it only reads.
 const ANYTHING: &str = "changes and runs anything";
 
 const READS: &str = "reads ";
 const READS_ANYWHERE: &str = "reads anything that you can";
+
+/// What each field of `allow`, `confirm`, and `deny` is about.
+const ACTIONS: [(&str, &str); 4] =
+    [("run", RUNS), ("write", CHANGES), ("connect", CONNECTS), ("read", READS)];
 
 impl Description {
     /// What an agent may do on this target that says nothing, such as one that a function makes.
@@ -265,6 +293,17 @@ impl Description {
         for (block, field) in inner_fields(&agent) {
             let counts = target.options_of("agent").any(|option| option.name == field.name);
 
+            if block == self.name && asks.limits.contains(&field.name) && is_nothing(&field.value) {
+                mistakes.push(Finding {
+                    place: field.place,
+                    message: format!(
+                        "`{}` is a limit, so it has to be more than nothing",
+                        field.name
+                    ),
+                    help: "Write more, or leave it out".to_owned(),
+                });
+            }
+
             if block == self.name && !counts {
                 let gap = format!("`{}`", field.name);
 
@@ -299,6 +338,22 @@ impl Description {
             });
         }
 
+        let entries: usize = limits
+            .iter()
+            .filter(|limit| !limit.is_option)
+            .map(|limit| limit.value.items().count())
+            .sum();
+
+        if entries > MOST_LIMITS {
+            mistakes.push(Finding {
+                place: agent.place,
+                message: format!(
+                    "{entries} entries limit this agent, and nobody reads more than {MOST_LIMITS} before agreeing"
+                ),
+                help: "Allow less in place of refusing more, or split the work between agents".to_owned(),
+            });
+        }
+
         if !mistakes.is_empty() {
             return Some(Err(mistakes));
         }
@@ -311,6 +366,15 @@ impl Description {
             not_held,
             left_out,
         }))
+    }
+}
+
+/// Whether a number leaves nothing. Some agents take that for no limit.
+fn is_nothing(value: &Value) -> bool {
+    match value {
+        Value::Int(number) => *number <= 0,
+        Value::Decimal(digits) => digits.parse::<f64>().is_ok_and(|number| number <= 0.0),
+        _ => false,
     }
 }
 
@@ -363,8 +427,8 @@ fn powers_of<'a>(agent: &'a Block, target: &Description) -> Vec<Power<'a>> {
     [
         allowed("run", RUNS, |_| true),
         options.collect(),
-        allowed("write", "changes ", |_| true),
-        allowed("connect", "connects to ", |_| true),
+        allowed("write", CHANGES, |_| true),
+        allowed("connect", CONNECTS, |_| true),
         allowed("read", READS, is_outside),
     ]
     .concat()
