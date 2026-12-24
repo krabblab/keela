@@ -79,6 +79,7 @@ pub fn asks() -> Asks {
 
 pub fn ask(task: &Task) -> Result<Call, String> {
     let Task { agent, prompt, schema } = task;
+
     let word = |field: &str| agent.field(field).and_then(|field| field.value.as_text());
 
     let mut call = Call::default();
@@ -609,6 +610,7 @@ mod tests {
 
         assert_eq!(strict.input, "Look at it");
         assert_eq!(strict.files[0].text, schema(&["a", "b"]).to_string());
+
         assert!(
             arguments(&strict)
                 .ends_with(&["--output-schema", "@schema.json", "-"].map(str::to_owned))
