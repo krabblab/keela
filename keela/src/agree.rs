@@ -21,8 +21,8 @@ pub const AGENTS: &str = "Keela cannot check that an agent keeps to this list. W
                           model.";
 
 /// What everybody should know who builds a program that writes and asks. Nobody knows here what is there.
-pub const ELSEWHERE: &str = "If it or its agents may write the settings of an agent, or a folder of `PATH`, where it runs, it can run anything \
-                             there.";
+pub const ELSEWHERE: &str = "If it or its agents may write the settings of an agent, the files of Keela, or a folder of `PATH`, where it \
+                             runs, it can run anything there.";
 
 /// What a yes to agents is worth. A built program asks for none.
 const KEPT: &str = "A yes is kept. It also counts after the agent is updated.";
@@ -101,30 +101,50 @@ pub fn ask(
     let exposed: BTreeMap<&str, Vec<String>> = permissions
         .ask
         .iter()
-        .map(|target| (&**target, agents.exposed(target, permissions, chosen, &folder)))
+        .map(|target| (&**target, agents.exposed(Some(target), permissions, chosen, &folder)))
         .filter(|(_, exposed)| !exposed.is_empty())
         .map(|(target, exposed)| (target, exposed.iter().map(can_run).collect()))
         .collect();
 
-    let lines: Vec<_> = by_danger(permissions, chosen, |target| exposed.contains_key(target))
+    // Without an agent, there is no other line for it.
+    let of_keela = if permissions.ask.is_empty() {
+        agents.exposed(None, permissions, chosen, &folder)
+    } else {
+        Vec::new()
+    };
+
+    let of_keela: Vec<_> = of_keela
+        .iter()
+        .map(|exposed| Line { text: can_change(exposed), inside: Vec::new() })
+        .collect();
+
+    let is_exposed = !exposed.is_empty() || !of_keela.is_empty();
+
+    let reasons: Vec<_> = exposed
+        .values()
+        .flatten()
+        .cloned()
+        .chain(of_keela.iter().map(Line::flat))
+        .map(String::into_bytes)
+        .collect();
+
+    let targets = by_danger(permissions, chosen, |target| exposed.contains_key(target))
         .into_iter()
         .map(|target| {
             let mut line = asks(target, agents, chosen, &quoted(&shown(&folder)));
 
             line.inside.splice(..0, exposed.get(&**target).into_iter().flatten().cloned());
             line
-        })
-        .chain(places)
-        .collect();
+        });
+
+    let lines: Vec<_> = of_keela.into_iter().chain(targets).chain(places).collect();
 
     let mut what = agreement(&file.canonicalize().map_err(lost)?, &folder, &asked, origins);
 
     what.extend(together(&agreed_agents(permissions, agents, chosen)));
 
     // A folder of `PATH` can be a new one.
-    what.extend(together(
-        &exposed.values().flatten().map(|line| line.clone().into_bytes()).collect::<Vec<_>>(),
-    ));
+    what.extend(together(&reasons));
 
     let cache = Cache::open();
 
@@ -148,7 +168,7 @@ pub fn ask(
         ));
     }
 
-    let mut warnings = warnings(permissions, chosen.iter().copied(), !exposed.is_empty());
+    let mut warnings = warnings(permissions, chosen.iter().copied(), is_exposed);
 
     if !permissions.ask.is_empty() {
         warnings.push(KEPT);
@@ -218,12 +238,17 @@ fn can_run(exposed: &Exposed) -> String {
     let names: Vec<_> = exposed.agents.iter().map(|name| format!("`{name}`")).collect();
     let who = if names.is_empty() { "this program".to_owned() } else { names.join(", ") };
 
+    format!("{who} can {}", can_change(exposed))
+}
+
+fn can_change(exposed: &Exposed) -> String {
     let mut what: Vec<_> = exposed
         .what
         .iter()
         .map(|exposure| match exposure {
             Exposure::Settings(title) => format!("the settings of {title}"),
             Exposure::Plugins => "the plugins of Keela".to_owned(),
+            Exposure::Agreements => "what you agreed to".to_owned(),
             Exposure::Programs(folder) => format!("a program in {}", quoted(&shown(folder))),
         })
         .collect();
@@ -241,7 +266,7 @@ fn can_run(exposed: &Exposed) -> String {
         all => format!("{}, and {last}", all.join(", ")),
     };
 
-    printable(&format!("{who} can run anything as you, because it can change {what}"))
+    printable(&format!("run anything as you, because it can change {what}"))
 }
 
 /// The targets that a program can ask, and first those around which anything can run.

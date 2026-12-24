@@ -136,11 +136,13 @@ fn main() {
   costs. The line is there when `main` can come to an `agent` block, to a `with` that changes an agent, or to an agent inside of a record.
 - **You agree to a program in its place,** and not to what is in it, because agents update themselves often. Keela asks again when another program is found, or when the
   plugin is another one, and not after an update of the agent. Whoever can write to that place can put something else there.
-- **`write` can be more than it looks.** What a program puts into the settings of an agent, the plugins of Keela, or a folder of `PATH` runs later, without `run`
-  anywhere. Then the first line for that agent is
+- **`write` can be more than it looks.** What a program puts into the settings of an agent, the plugins of Keela, the answers that Keela keeps, or a folder of
+  `PATH` runs later, without `run` anywhere. Then the first line for that agent is
   ``this program can run anything as you, because it can change the settings of Desk``, or ``a program in `/home/ada/bin` ``. The same is said of an agent whose
-  own `allow` names such a place. It counts what may be written, and not what is, because another program can have written there before. Links are
-  followed, and a letter in another case counts as the same. Nothing is refused for it.
+  own `allow` names such a place, and of a program that asks no agent when it may change the files of Keela. It counts what may be written, and not what is, because
+  another program can have written there before. Links are followed, a letter in another case counts as the same, and a pattern as everything in the last folder before
+  it. What Keela cannot follow, such as a folder that is closed to you, counts too. Nothing is refused for it. **It is about agents, their programs, and Keela,** and
+  not about every tool that reads a file of a project, such as Git or `make`.
 - **A letter that is not plain is named,** as in `U+0455`, because it can look like another one.
 - **Each call is checked again** where the program runs, with the plugin that is there. A built program has the same list in it. Without the plugin or the
   program of the agent, `ask` fails there with a message such as `` `desk` is not installed here ``. `keela build` cannot know which places matter where the program runs, so

@@ -365,7 +365,14 @@ mod tests {
         command.args(["-c", "sleep 60 & sleep 60"]);
 
         let (child, group) = Group::start(&mut command, Hold::default()).unwrap();
-        let used = memory_of(group.0).unwrap();
+        let started = Instant::now();
+        let mut used = memory_of(group.0).unwrap();
+
+        // A system can show a program before anything of it is loaded.
+        while used < 100_000 && started.elapsed() < Duration::from_secs(10) {
+            thread::sleep(Duration::from_millis(20));
+            used = memory_of(group.0).unwrap();
+        }
 
         group.stop();
         group.clone().wait(child).unwrap();
