@@ -141,8 +141,11 @@ pub const tidy_agent = agent "tidy" {
 #[test]
 fn secrets_and_amounts_come_back() {
     assert_same(&blocks(json!([{ "kind": "agent", "name": "a", "fields": [
-        { "name": "budget", "value": { "usd": "2.50" } },
-        { "name": "timeout", "value": { "duration": "0.5" } },
+        { "name": "hooks", "value": { "list": [{ "block": { "kind": "hook", "name": "h", "fields": [
+            { "name": "on", "value": { "text": "finish" } },
+            { "name": "run", "value": { "text": "h" } },
+            { "name": "timeout", "value": { "duration": "0.5" } }
+        ] } }] } },
         { "name": "mcp", "value": { "list": [{ "block": { "kind": "mcp", "name": "m", "fields": [
             { "name": "run", "value": { "list": [{ "text": "m" }] } },
             { "name": "environment", "value": { "map": [

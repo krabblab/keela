@@ -23,8 +23,6 @@ pub const FIELDS: [(&str, &[&str]); 5] = [
             "mcp",
             "hooks",
             "agents",
-            "budget",
-            "timeout",
         ],
     ),
     ("setup", &["targets", "instructions", "model", "tools", "skills", "mcp", "hooks", "agents"]),

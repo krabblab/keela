@@ -169,8 +169,8 @@ With `--home` you choose them for yourself, and `keela plan` shows each. An expo
 
 [What Each Target Has](features.md) compares the targets, field by field.
 
-`keela check` reports what Codex has nothing for: `tools`, `hooks`, `agents`, `budget`, `timeout`, and permissions of a single agent, and
-`tools` and permissions of a whole setup. Use `optional(...)` for `hooks`, `agents`, `budget`, and `timeout` where a setup is fine without
+`keela check` reports what Codex has nothing for: `tools`, `hooks`, `agents`, and permissions of a single agent, and
+`tools` and permissions of a whole setup. Use `optional(...)` for `hooks` and `agents` where a setup is fine without
 them. Limits cannot be optional, so take out `tools` and permissions. `allow`, `confirm`, and `deny` have no
 counterpart, because Codex decides with its sandbox. Its [rules](https://learn.chatgpt.com/docs/agent-configuration/rules) for commands are
 something else: what they allow runs outside of the sandbox.

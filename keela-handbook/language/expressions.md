@@ -103,7 +103,7 @@ member = "." field-name | "(" [ expression { "," expression } ] ")"
 const title = issues.first().title
 const text = read("notes.md")?
 const report = parse(text) as Report?
-const frugal = reviewer with { budget = 1.usd }
+const frugal = reviewer with { model = "small" }
 ```
 
 | Written | Means |

@@ -782,9 +782,8 @@ agent a {
   allow main { read = ["."] }
   allow { reed = ["."], deny { read = [] } }
   skills = [skill "s" { description = "d" }]
-  timeout = 5
 }
-hook h { on = finished, run = ["a"], mcp x {} }
+hook h { on = finished, run = ["a"], timeout = 5, mcp x {} }
 const c = a with { name = 1 }
 =>
 2:3: this agent has no field `name`. Write it before the `{`, as in `agent reviewer {`
@@ -794,11 +793,11 @@ const c = a with { name = 1 }
 6:11: `allow` has no field `reed`. Did you mean `read`?
 6:25: `allow` has no blocks inside. Write its fields as in `name = value`
 7:13: this skill has no `instructions`. Add `instructions = ...`. What to do then
-8:13: expected a Duration, found an Int. Give it a unit, as in `5.minutes`
-10:15: there is no event `finished`. Did you mean `finish`?
-10:31: expected a String, found a List<String>. Change one of the two
-10:38: there is no block `mcp` in this hook. Write the fields of the hook as in `name = value`
-11:27: expected a String, found an Int. Put it into a string, as in `"{...}"`
+9:15: there is no event `finished`. Did you mean `finish`?
+9:31: expected a String, found a List<String>. Change one of the two
+9:48: expected a Duration, found an Int. Give it a unit, as in `5.minutes`
+9:51: there is no block `mcp` in this hook. Write the fields of the hook as in `name = value`
+10:27: expected a String, found an Int. Put it into a string, as in `"{...}"`
 ---
 fn risk(tool: Tool) -> Int {
   return match tool {

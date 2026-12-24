@@ -132,9 +132,8 @@ folder with `CLAUDE_CONFIG_DIR`, `--home` does not find it: a plugin never sees 
 
 [What Each Target Has](features.md) compares the targets, field by field.
 
-`keela check` reports what Claude Code has nothing for: `budget`, `timeout`, and permissions of a single agent, and `tools` of a whole
-setup. Use `optional(...)` for `budget` and `timeout` where a setup is fine without them. Limits cannot be optional, so take out `tools` and
-permissions. Some rules only show when the files are made, and `keela plan` says those:
+`keela check` reports what Claude Code has nothing for: permissions of a single agent, and `tools` of a whole
+setup. Limits cannot be optional, so take them out. Some rules only show when the files are made, and `keela plan` says those:
 an agent needs a `description`, a project cannot choose the mode `auto`, and a skill whose text runs a command needs the option `shell`, so
 that you see it before you agree.
 
