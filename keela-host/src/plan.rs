@@ -1430,11 +1430,8 @@ impl<'w> Planner<'w> {
             wanted.iter().flat_map(|wanted| &wanted.outputs).map(Output::path).collect();
 
         for path in paths {
-            let text = match self.plan.files.iter().find(|file| file.path == path) {
-                Some(file) => file.after.clone(),
-                None => read_in(&self.folder, path).ok().flatten().map(|(text, _)| text),
-            };
-
+            // This plan leaves the parts of others as they are, so the file as it is now says enough.
+            let text = read_in(&self.folder, path).ok().flatten().map(|(text, _)| text);
             let text = text.unwrap_or_default();
 
             for other in others.iter().filter(|other| other.part.path() == path) {
