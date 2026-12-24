@@ -8,6 +8,15 @@ What a [setup](../language/setups.md) can say, and which agent has something for
 - **In part**: it has some of it, and the words below the table say what.
 - **No**: it has nothing for it, and `keela check` says so before anything changes.
 
+**Yes means that something arrives, not that it works the same.** The `skills`, `mcp`, and `agents` of an agent can reach the whole
+conversation. A `model` is passed on as it stands, so choose one that each target has.
+
+**Before you move a setup, look at its blocks for one target.** Another target does not read them, and `keela check` does not say so, also
+when they hold limits.
+
+**No does not mean that a target has no limits.** Codex has `sandbox_mode`, and Krabb has `preset`, each in its own block. Krabb keeps
+its instructions in its own home, where `krabb hatch` changes them.
+
 A few rules only show in `keela plan`, such as what a project cannot choose for everyone who works there. The page of each target
 has them, and how it does what stands here.
 

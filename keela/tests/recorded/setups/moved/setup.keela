@@ -1,10 +1,18 @@
 // The setup of the fixture `team` of Claude Code, as somebody brings it to Codex and Krabb.
 //
-// `keela check` named what these two cannot do. This went away on purpose:
-// - `allow`, `confirm`, and `deny`, because the sandbox of Codex and the preset of Krabb hold them back instead
+// `keela check` named what these two cannot do, and this went away. Nothing replaces most of it: the sandbox of
+// Codex and the preset of Krabb have limits of their own, but Codex can read `.env` and delete files here.
+// - `allow`, `confirm`, and `deny`
 // - `tools` of the agents, so in Codex each has what the conversation has
 // - the hook of the agent `reviewer`, which only made sense with its `tools`
 // - the agents `helper` and `planner`, which are nothing without their `tools`
+//
+// `keela check` says nothing about the rest, which only Claude Code reads or understands. This went away, too:
+// - the block `claude_code` of the setup, with its limits `deny_rules` and `sandbox`, and of the agent `reviewer`, with
+//   `permission_mode = "plan"` and `disallowed_tools`
+// - `model`, because "sonnet" and "opus" are names that the other two do not have
+// - the folder `$CLAUDE_PROJECT_DIR` in the hook that formats
+// - `mcp` of the agent `reviewer`, because the setup has the same server
 
 const release_notes = skill "release-notes" {
   description = "Writes the notes for a release. Use it when somebody asks what is new."
