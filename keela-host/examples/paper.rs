@@ -164,6 +164,12 @@ impl Target for Paper {
         let Said { error, said, made } = serde_json::from_str(&outcome.output)
             .map_err(|_| "it wrote no answer that can be read".to_owned())?;
 
+        // As a plugin that stops where nobody expected it.
+        if outcome.output.starts_with("{\"repeat\"") {
+            eprintln!("cannot use {}{}", "x".repeat(200), outcome.output);
+            std::process::exit(1);
+        }
+
         if let Some(why) = error {
             return Err(why);
         }
