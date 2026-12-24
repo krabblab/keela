@@ -51,7 +51,12 @@ pub fn examine(plugin: &Plugin, fixtures: Option<&Fixtures>) -> io::Result<Vec<R
     if let Ok(description) = &description {
         require("It writes a setup that uses all it has", writes(&plugin, description));
         require("Everything it says it has changes something", uses(&plugin, description));
-        require("What it says is hidden is what it writes", hides(&plugin, description));
+
+        require(
+            "What it names in its description is in what it writes",
+            names(&plugin, description),
+        );
+
         require("It writes the same for the same setup", repeats(&plugin, description));
         require("What it writes can be applied and removed", goes_away(&plugin, description));
         require("It exports what is there, also when it is broken", exports(&plugin, description));
@@ -164,9 +169,11 @@ fn uses(plugin: &Plugin, description: &Description) -> Result<(), String> {
     }
 }
 
-/// Looks for each file that another one hides in what the plugin writes. A person would never hear of one that
-/// is not there.
-fn hides(plugin: &Plugin, description: &Description) -> Result<(), String> {
+/// Looks for each file that another one hides, and each program for a person, in what the plugin writes. A person
+/// would never hear of a file that is not there, and trust more programs than there are commands for.
+fn names(plugin: &Plugin, description: &Description) -> Result<(), String> {
+    let mut programs = description.programs.clone();
+
     for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
         let here = description.in_scope(scope);
         let [_, whole] = samples(&here);
@@ -177,13 +184,15 @@ fn hides(plugin: &Plugin, description: &Description) -> Result<(), String> {
         let others = differences(&here).map(|(_, blocks)| blocks);
 
         for blocks in std::iter::once(whole).chain(others) {
-            if left.is_empty() {
+            if left.is_empty() && programs.is_empty() {
                 break;
             }
 
             // It can need what is left out, and says so then.
             if let Ok(proposal) = plugin.write(description, scope, &blocks) {
                 left.retain(|one| proposal.outputs.iter().all(|out| out.path() != one.hides));
+                programs
+                    .retain(|one| proposal.commands.iter().all(|command| command.words[0] != *one));
             }
         }
 
@@ -195,7 +204,13 @@ fn hides(plugin: &Plugin, description: &Description) -> Result<(), String> {
         }
     }
 
-    Ok(())
+    match programs.first() {
+        Some(one) => Err(format!(
+            "it names the program `{one}`, and leaves no command of it for any setup that was tried"
+        )),
+
+        None => Ok(()),
+    }
 }
 
 fn repeats(plugin: &Plugin, description: &Description) -> Result<(), String> {

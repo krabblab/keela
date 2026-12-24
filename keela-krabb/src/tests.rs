@@ -1205,7 +1205,7 @@ fn the_import_is_left_to_a_person() {
         );
 
         assert!(proposal.commands[1].why.contains("make a backup before"));
-        assert_eq!(proposal.mistakes_in_commands(), Vec::<String>::new());
+        assert_eq!(description().mistakes_in_commands(&proposal), Vec::<String>::new());
         assert_eq!(Krabb.write(scope, &[]).unwrap(), Proposal::default());
     }
 }

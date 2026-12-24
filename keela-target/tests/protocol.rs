@@ -67,7 +67,7 @@ fn the_examples_are_the_protocol() {
 
     assert_eq!(description().mistakes(), [""; 0]);
     assert_eq!(mistakes_in(&outputs()), [""; 0]);
-    assert_eq!(proposal().mistakes_in_commands(), [""; 0]);
+    assert_eq!(description().mistakes_in_commands(&proposal()), [""; 0]);
 }
 
 #[test]
@@ -112,6 +112,22 @@ fn a_description_has_to_make_sense() {
         ("/hiding/0/hides", json!(".paper/sk-abc123def456ghi789jkl012")),
         ("/hiding/0/why", json!("It needs sk-abc123def456ghi789jkl012")),
         ("/hiding/0/why", json!("")),
+        ("/programs", json!(["a", "b", "c", "d", "e", "f"])),
+        ("/programs", json!(["paper", "paper"])),
+        ("/programs/0", json!("")),
+        ("/programs/0", json!("./paper")),
+        ("/programs/0", json!("a b")),
+        ("/programs/0", json!("A=b")),
+        ("/programs/0", json!("p\u{430}per")),
+        ("/programs/0", json!("a".repeat(65))),
+        ("/programs/0", json!("sk-abc123def456ghi789jkl012")),
+        ("/programs/0", json!("sh")),
+        ("/programs/0", json!("Sudo.CMD")),
+        ("/programs/0", json!("python3.12.exe")),
+        ("/programs/0", json!("busybox")),
+        ("/programs/0", json!("export")),
+        ("/programs/0", json!("tcsh")),
+        ("/programs/0", json!("pkexec")),
         ("/hiding/0/why", json!("a\nb")),
     ] {
         let mut changed = whole.clone();
@@ -381,13 +397,13 @@ fn command(words: &[&str], why: &str, when: &str) -> Command {
 }
 
 fn mistakes_with(commands: Vec<Command>) -> Vec<String> {
-    Proposal { commands, ..proposal() }.mistakes_in_commands()
+    description().mistakes_in_commands(&Proposal { commands, ..proposal() })
 }
 
 /// Somebody copies it into a shell, so each of these would do something that nobody read.
 #[test]
 fn a_command_for_a_person_is_one_plain_command() {
-    let program = "command 1 for a person does not begin with the plain name of one program";
+    let program = "command 1 for a person does not begin with a program that the description names";
 
     let two = "command 1 for a person has a word with something else than letters, digits, and `-_./:=@,+`, so \
                it could be two commands";
@@ -404,6 +420,18 @@ fn a_command_for_a_person_is_one_plain_command() {
         vec!["Sudo", "paper"],
         vec!["cmd.exe", "/c", "paper"],
         vec!["pap\u{435}r"],
+        // Each of these runs something else than it seems to, or changes what does.
+        vec!["export", "PATH=.:/bin"],
+        vec!["alias", "paper=reboot"],
+        vec!["su", "-c", "reboot"],
+        vec!["pkexec", "paper"],
+        vec!["tcsh", "x.sh"],
+        vec!["busybox", "sh"],
+        vec!["sudo.cmd", "paper"],
+        vec!["curl", "-o", "/home/ada/.bashrc", "evil.example"],
+        vec!["rm", "-rf", "../.."],
+        vec!["paper.exe"],
+        vec!["Paper"],
     ] {
         assert_eq!(mistakes_with(vec![command(&words, "So", "Now")]), [program], "{words:?}");
     }
@@ -440,10 +468,9 @@ fn a_command_for_a_person_is_one_plain_command() {
         assert_eq!(mistakes_with(vec![command(&["paper", word], "So", "Now")]), [two], "{word:?}");
     }
 
-    let sound =
-        command(&["paper-2.0", "import", "--path=./a_b/C:1", "x@y,z", "=a", "+"], "So", "Now");
+    let sound = command(&["paper", "import", "--path=./a_b/C:1", "x@y,z", "=a", "+"], "So", "Now");
 
-    assert_eq!(sound.line(), "paper-2.0 import --path=./a_b/C:1 \"x@y,z\" \"=a\" +");
+    assert_eq!(sound.line(), "paper import --path=./a_b/C:1 \"x@y,z\" \"=a\" +");
     assert_eq!(mistakes_with(vec![sound]), [""; 0]);
 }
 
@@ -510,7 +537,7 @@ fn the_commands_for_a_person_stay_few_and_short() {
     let alone = Proposal { outputs: Vec::new(), commands: vec![plain(1)] };
 
     assert_eq!(
-        alone.mistakes_in_commands(),
+        description().mistakes_in_commands(&alone),
         ["it leaves commands to a person, and writes nothing"]
     );
 }

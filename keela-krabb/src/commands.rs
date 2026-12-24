@@ -6,6 +6,9 @@ use keela_target::{Command, Output, Proposal};
 
 use crate::places::KRABBFILE;
 
+/// The only one whose commands it leaves.
+pub const PROGRAM: &str = "krabb";
+
 pub fn with(outputs: Vec<Output>) -> Proposal {
     let commands = if outputs.is_empty() { Vec::new() } else { all() };
 
@@ -22,19 +25,19 @@ fn all() -> Vec<Command> {
 
     vec![
         command(
-            &["krabb", "validate", "--path", KRABBFILE],
+            &[PROGRAM, "validate", "--path", KRABBFILE],
             "First",
             "Krabb says what it would refuse, and changes nothing",
         ),
         // Without `--force`, which nobody should copy before they know what it takes away.
         command(
-            &["krabb", "import", "--path", KRABBFILE],
+            &[PROGRAM, "import", "--path", KRABBFILE],
             "Once that is fine",
             "Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so \
              read the page about Krabb and make a backup before",
         ),
         command(
-            &["krabb", "service", "restart"],
+            &[PROGRAM, "service", "restart"],
             "After the import",
             "A Krabb that runs goes on with what it had",
         ),

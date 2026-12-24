@@ -151,6 +151,7 @@ impl<'d> Trial<'d> {
             outputs: outputs.to_vec(),
             abilities: Vec::new(),
             hiding: Vec::new(),
+            commands: Vec::new(),
         }];
 
         let request = Request {

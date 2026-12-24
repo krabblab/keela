@@ -2,7 +2,7 @@
 
 use keela_target::{Description, Feature, OptionField};
 
-use crate::{options, places};
+use crate::{commands, options, places};
 
 /// What a setup calls this target.
 pub const NAME: &str = "krabb";
@@ -35,6 +35,7 @@ pub fn description() -> Description {
         places: places::written(),
         reads: places::read(),
         hiding: places::hiding(),
+        programs: vec![commands::PROGRAM.to_owned()],
     }
 }
 

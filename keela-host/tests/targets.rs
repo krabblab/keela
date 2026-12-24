@@ -157,10 +157,14 @@ fn a_record_is_read_as_if_a_stranger_wrote_it() {
     let mut earlier: serde_json::Value = serde_json::from_str(&sound).unwrap();
 
     earlier["version"] = 1.into();
-    earlier["description"].as_object_mut().unwrap().remove("hiding").unwrap();
+
+    for field in ["hiding", "programs"] {
+        earlier["description"].as_object_mut().unwrap().remove(field).unwrap();
+    }
+
     fs::write(home.record(), earlier.to_string()).unwrap();
 
-    assert_eq!(home.targets().list().unwrap()[0].description.hiding, []);
+    assert_eq!(home.targets().list().unwrap()[0].description.programs, [""; 0]);
 
     fs::write(home.record(), "{\"version\": 3, \"later\": true}").unwrap();
 

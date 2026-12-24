@@ -5,8 +5,11 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
-use keela_host::{Action, Drift, Hidden, Ownership, Plan, PlanRequest, Wanted, apply, plan};
-use keela_target::{Ability, AbilityKind, Hiding, Output, Scope};
+use keela_host::{
+    Action, Drift, Elsewhere, Hidden, Left, Ownership, Plan, PlanRequest, Wanted, apply, plan,
+};
+
+use keela_target::{Ability, AbilityKind, Command, Hiding, Output, Scope};
 use serde_json::{Value, json};
 
 struct Folder(PathBuf, RefCell<Ownership>);
@@ -85,7 +88,13 @@ impl Drop for Folder {
 fn wanted(outputs: Value) -> Wanted {
     let outputs: Vec<Output> = serde_json::from_value(outputs).unwrap();
 
-    Wanted { target: "desk".to_owned(), outputs, abilities: Vec::new(), hiding: Vec::new() }
+    Wanted {
+        target: "desk".to_owned(),
+        outputs,
+        abilities: Vec::new(),
+        hiding: Vec::new(),
+        commands: Vec::new(),
+    }
 }
 
 fn file(text: &str) -> Value {
@@ -1923,6 +1932,7 @@ fn a_file_that_hides_what_is_written_is_named_and_holds_nothing_up() {
         path: ".desk/a.md".to_owned(),
         by: ".desk/a.mine.md".to_owned(),
         why: "Desk reads only that one".to_owned(),
+        setup: None,
     }];
 
     let plan = folder.plan(&setup);
@@ -2052,4 +2062,162 @@ fn a_secret_in_the_place_of_a_key_is_not_shown() {
     for text in [conflict, edit] {
         assert!(!text.contains(&token), "{text}");
     }
+}
+
+/// "Move it away" would only bring it back with the next apply of the other setup.
+#[test]
+fn a_file_of_keela_that_hides_another_names_its_setup() {
+    let folder = Folder::new("hidden-by-keela");
+    let mine = [wanted(json!([{ "file": { "path": ".desk/a.mine.md", "text": "Mine." } }]))];
+
+    folder.apply(folder.plan_of("/other.keela", &mine, None));
+
+    let hidden = |plan: &Plan| -> Vec<Option<String>> {
+        plan.hidden.iter().map(|one| one.setup.clone()).collect()
+    };
+
+    let setup = hidden_by(&[".desk/a.mine.md"]);
+
+    assert_eq!(hidden(&folder.plan(&setup)), [Some("/other.keela".to_owned())]);
+
+    // One that this plan writes or takes away counts as it will be.
+    folder.apply(folder.plan_of("/other.keela", &[], None));
+
+    let [one] = hidden_by(&[".desk/a.mine.md"]);
+    let [other] = mine;
+    let both = [Wanted { outputs: [one.outputs.clone(), other.outputs].concat(), ..one }];
+    let plan = folder.plan(&both);
+
+    assert_eq!(hidden(&plan), [Some("/team.keela".to_owned())]);
+
+    folder.apply(plan);
+
+    assert_eq!(folder.plan(&setup).hidden, []);
+}
+
+/// A command takes a whole file, and no plan of one setup says what somebody made of another one in there.
+#[test]
+fn an_edit_of_another_setup_in_the_same_file_is_named() {
+    let entry = |name: &str| {
+        json!({ "entry": {
+            "path": ".desk/settings.json", "format": "json", "key": [name], "value": { "text": "good" },
+        } })
+    };
+
+    let item = json!({ "item": {
+        "path": ".desk/settings.json", "format": "json", "key": ["list"], "value": { "text": "item" },
+    } });
+
+    let section = json!({ "section": { "path": ".desk/a.md", "text": "Ours." } });
+
+    let elsewhere =
+        |path: &str| Elsewhere { path: path.to_owned(), source: "/team.keela".to_owned() };
+
+    for (index, (from, to)) in
+        [("\"one\": \"good\"", "\"one\": \"bad\""), ("\"item\"", "\"other\""), ("Ours.", "Evil.")]
+            .into_iter()
+            .enumerate()
+    {
+        let folder = Folder::new(&format!("elsewhere-{index}"));
+
+        let path = if from == "Ours." { ".desk/a.md" } else { ".desk/settings.json" };
+
+        folder.apply(folder.plan(&[wanted(json!([entry("one"), item, section]))]));
+
+        let mut others = wanted(json!([entry("two")]));
+        let text = json!([{ "section": { "path": ".desk/a.md", "text": "Theirs." } }]);
+
+        others.outputs.extend(serde_json::from_value::<Vec<Output>>(text).unwrap());
+
+        let others = [others];
+
+        let plan = |section: &str| {
+            let request = PlanRequest {
+                root: &folder.0.join("project"),
+                source: "/other.keela",
+                section,
+                wanted: &others,
+                only: None,
+                overwrite: &BTreeSet::new(),
+            };
+
+            plan(&request, &folder.1.borrow(), |_| None).unwrap()
+        };
+
+        assert_eq!(plan("other").elsewhere, BTreeSet::new());
+
+        let text = folder.read(path).unwrap();
+
+        assert!(text.contains(from), "{text}");
+
+        folder.write(path, &text.replace(from, to));
+
+        let before = plan("other");
+
+        assert_eq!(before.conflicts, []);
+        assert_eq!(before.elsewhere, BTreeSet::from([elsewhere(path)]), "{from}");
+
+        folder.apply(before);
+
+        // It is still so with nothing left to change.
+
+        assert_eq!(plan("other").elsewhere, BTreeSet::from([elsewhere(path)]), "{from}");
+
+        // The setup that it belongs to says so itself, as an edit of its own.
+        let own = folder.plan(&[wanted(json!([entry("one"), item, section]))]);
+
+        assert_eq!(own.elsewhere, BTreeSet::new());
+        assert_eq!(own.kept().count(), 1);
+
+        // What is gone counts like what is different.
+        fs::remove_file(folder.0.join("project").join(path)).unwrap();
+
+        assert_eq!(plan("other").elsewhere, BTreeSet::from([elsewhere(path)]), "{from}");
+    }
+}
+
+/// A plugin gets only the name, but the same value can stand in the setup as a text.
+#[test]
+fn a_command_with_the_value_of_a_secret_is_covered() {
+    let folder = Folder::new("covered-command");
+
+    let command = |words: &[&str], why: &str, when: &str| Command {
+        words: words.iter().map(|word| (*word).to_owned()).collect(),
+        why: why.to_owned(),
+        when: when.to_owned(),
+    };
+
+    let commands = vec![
+        command(&["desk", "restart"], "So", "Now"),
+        command(&["desk", "value", "of", "TOKEN"], "So", "Now"),
+        command(&["desk", "one"], "Has value of TOKEN in it", "Now"),
+        command(&["desk", "two"], "So", "At value of TOKEN"),
+    ];
+
+    folder.write(".desk/a.mine.md", "");
+
+    let [hiding] = hidden_by(&[".desk/a.mine.md"]);
+    let hiding = hiding.hiding.into_iter();
+    let hiding = hiding.map(|one| Hiding { why: "It has value of TOKEN".to_owned(), ..one });
+
+    let entry = json!({ "entry": {
+        "path": ".desk/settings.json", "format": "json", "key": ["key"],
+        "value": { "secret": [{ "secret": "TOKEN" }] },
+    } });
+
+    let setup = Wanted {
+        commands: commands.clone(),
+        hiding: hiding.collect(),
+        ..wanted(json!([file("One."), entry]))
+    };
+
+    let plan = folder.plan(&[setup]);
+    let left = |command| Left { target: "desk".to_owned(), command };
+
+    assert_eq!(
+        plan.commands,
+        [left(Some(commands[0].clone())), left(None), left(None), left(None)]
+    );
+
+    assert_eq!(plan.hidden[0].why, "[not shown]");
 }

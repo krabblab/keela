@@ -171,6 +171,8 @@ impl Description {
             }
         }
 
+        found.extend(self.mistake_in_programs());
+
         found.truncate(MOST_TOLD);
         found
     }
