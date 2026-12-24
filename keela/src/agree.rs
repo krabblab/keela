@@ -28,7 +28,7 @@ pub const ELSEWHERE: &str = "If it or its agents may write the settings of an ag
 const KEPT: &str = "A yes is kept. It also counts after the agent is updated.";
 
 /// How many reasons one line has. The first ones are enough to say no.
-const MOST_REASONS: usize = 4;
+const MOST_REASONS: usize = 5;
 
 /// How many letters a question has. In a longer one, what is dangerous would scroll away.
 const MOST_LETTERS: usize = 10_000;
@@ -248,6 +248,7 @@ fn can_change(exposed: &Exposed) -> String {
         .map(|exposure| match exposure {
             Exposure::Settings(title) => format!("the settings of {title}"),
             Exposure::Plugins => "the plugins of Keela".to_owned(),
+            Exposure::Records => "what Keela remembers of its changes".to_owned(),
             Exposure::Agreements => "what you agreed to".to_owned(),
             Exposure::Programs(folder) => format!("a program in {}", quoted(&shown(folder))),
         })
