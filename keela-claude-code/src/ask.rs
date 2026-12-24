@@ -250,9 +250,10 @@ pub fn answer(outcome: &Outcome) -> Result<Reply, String> {
     };
 
     if let Some(why) = why {
-        let has_reason = !why.trim().is_empty();
-
-        return Err(if has_reason { why } else { "it failed and gave no reason".to_owned() });
+        return Err(match why.trim() {
+            "" => "it failed and gave no reason".to_owned(),
+            _ => why,
+        });
     }
 
     let text = if outcome.has_schema {
