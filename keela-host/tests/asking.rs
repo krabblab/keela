@@ -11,7 +11,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use keela_compiler::{compile, setup};
-use keela_host::{Candidate, System, Targets, checksum};
+#[cfg(unix)]
+use keela_host::checksum;
+use keela_host::{Candidate, System, Targets};
 use keela_types::{Project, checked};
 
 const RUNTIME: &str = env!("CARGO_BIN_EXE_keela-runtime");
@@ -171,6 +173,12 @@ impl Drop for Place {
     }
 }
 
+/// A path as an agent gets it. Everything here has the long form of Windows.
+fn plain(path: &Path) -> PathBuf {
+    path.to_str().unwrap().trim_start_matches(r"\\?\").into()
+}
+
+#[cfg(unix)]
 fn waits_for(what: &str, is_there: impl Fn() -> bool) {
     let start = Instant::now();
 
@@ -202,7 +210,7 @@ fn an_agent_works_and_answers() {
 
     // Windows writes a whole path in a way that many programs cannot use, so no agent gets that.
 
-    assert_eq!(lines[2], format!("in {}", work.to_str().unwrap().trim_start_matches(r"\\?\")));
+    assert_eq!(lines[2], format!("in {}", plain(&work).display()));
     assert!(!lines.iter().any(|line| line.contains(r"\\?\")), "{lines:?}");
 
     let has =
@@ -376,7 +384,7 @@ fn a_program_cannot_reach_the_files_of_a_call() {
 
     let near = Place::new("near", INVENTORY);
 
-    assert!(role(&near.run()).starts_with(near.0.join("tmp")));
+    assert!(role(&near.run()).starts_with(plain(&near.0.join("tmp"))));
 
     for (number, (access, folder)) in
         [("write", "../tmp"), ("read", "../tmp"), ("write", "../TMP"), ("read", "link")]
@@ -397,17 +405,37 @@ fn a_program_cannot_reach_the_files_of_a_call() {
 
         let role = role(&place.run());
 
-        assert!(role.starts_with(place.calls()), "{folder}: {}", role.display());
+        assert!(role.starts_with(plain(&place.calls())), "{folder}: {}", role.display());
     }
 
-    let place = Place::with("all", "allow { ask = [\"paper\"], write = [\"..\"] }", INVENTORY);
+    // An agent that may write there could change what another one has to know.
+    let other =
+        "agent other { targets = [paper], tools = [], allow { write = [\"../tmp/*.md\"] } }";
 
-    assert_eq!(
-        place.run(),
-        [
-            "cannot ask `clerk`: this program may read or write every folder where Keela could keep what its agent has to know. Name less in `read` and `write`"
-        ]
+    let main = format!(
+        "{other}\n\n{}",
+        INVENTORY.replace("fn main() {", "fn main() {\n  tell(other, \"Hello\")\n")
     );
+
+    let place = Place::new("reached-agent", &main);
+    let lines = place.run();
+    let mut roles = lines.iter().filter(|line| line.ends_with("role.md"));
+
+    assert_eq!(roles.clone().count(), 1, "{lines:?}");
+    assert!(roles.all(|line| line.contains(plain(&place.calls()).to_str().unwrap())), "{lines:?}");
+
+    // A pattern can mean every folder beside it.
+    let every = Place::new("reached-pattern", &main.replace("../tmp/*.md", "../t?p"));
+    let all = Place::with("all", "allow { ask = [\"paper\"], write = [\"..\"] }", INVENTORY);
+
+    for place in [every, all] {
+        let lines = place.run();
+
+        assert_eq!(
+            lines.last().unwrap(),
+            "cannot ask `clerk`: this program may read or write every folder where Keela could keep what its agent has to know. Name less in `read` and `write`"
+        );
+    }
 }
 
 /// Somebody who ends the program ends everything, and nothing of it stays.

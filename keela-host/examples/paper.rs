@@ -51,7 +51,11 @@ impl Target for Paper {
             // Its files have nothing for tools, and its program has.
             asks: Some(Asks {
                 program: "paper".to_owned(),
-                features: vec![feature("agent", "instructions"), feature("agent", "tools")],
+                features: vec![
+                    feature("agent", "instructions"),
+                    feature("agent", "tools"),
+                    feature("agent.allow", "write"),
+                ],
                 options: Vec::new(),
                 limits: Vec::new(),
                 only_reads: true,
@@ -136,6 +140,12 @@ impl Target for Paper {
         let words = ["ask".to_owned(), "--tools".to_owned(), tools.join(",")];
 
         call.arguments.extend(words.map(Argument::Text));
+
+        let allow = task.agent.field("allow").and_then(|allow| allow.value.as_block());
+
+        for path in allow.into_iter().flat_map(|allow| allow.words("write")) {
+            call.arguments.extend(["--write", path].map(|word| Argument::Text(word.to_owned())));
+        }
 
         // Everybody on the computer can see the arguments, so texts of others go into files.
         if let Some(role) = task.agent.field("instructions").and_then(|role| role.value.as_text()) {

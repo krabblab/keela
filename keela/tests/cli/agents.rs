@@ -50,7 +50,9 @@ case "$(cat)" in
 esac
 echo '{{"protocol":2,"answer":{{"description":{{"name":"{name}","title":"{title}","version":"1.2",
 "features":[{FEATURES}],"options":[{{"of":"agent","name":"turns","takes":"int","note":"How long"}},{{"of":"agent","name":"color","takes":"text","note":"Its color"}}],
-"places":[{{"scope":"home","path":".{name}/"}}]{asks}}}}}}}'
+"places":[{{"scope":"home","path":".{name}/"}}],
+"reads":[{{"scope":"home","path":".{name}/"}},{{"scope":"project","path":".{name}hooks/"}},{{"scope":"home","path":".config/{name}/"}}],
+"hiding":[{{"scope":"home","path":".{name}.json","hides":".{name}/a.json","why":"Only one is read"}}]{asks}}}}}}}'
 "#
     )
 }
@@ -494,7 +496,7 @@ fn a_built_program_says_what_its_agents_may_do() {
   read `issues`
 A command can do everything that you can, also what is not in this list.
 Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its model.
-If it or its agents may write the settings of an agent, or a folder of `PATH`, where it runs, it can run anything there.
+If it or its agents may write the settings of an agent, the files of Keela, or a folder of `PATH`, where it runs, it can run anything there.
 "
         ),
         "{text}"
@@ -772,6 +774,11 @@ fn what_can_make_something_run_is_said_first() {
     symlink("../../dotfiles/desk.json", home.join(".desk/settings.json")).unwrap();
     symlink("bin", folder.join("link")).unwrap();
 
+    // Links lead on, and a program is often only the start of what lies beside it.
+    fs::create_dir_all(home.join(".desk/skills/deep")).unwrap();
+    symlink("../../../../linked", home.join(".desk/skills/deep/link")).unwrap();
+    fs::create_dir_all(folder.join("linked")).unwrap();
+
     let programs = format!("a program in `{}`", folder.join("bin").display());
     let settings = "the settings of Desk".to_owned();
 
@@ -786,6 +793,22 @@ fn what_can_make_something_run_is_said_first() {
         said
     };
 
+    // Where Keela keeps its plugins is a matter of the system.
+    let data = if cfg!(target_os = "macos") {
+        "HOME/Library/Application Support/keela"
+    } else {
+        "HOME/keela/targets"
+    };
+
+    let caches = if cfg!(target_os = "macos") {
+        "HOME/Library/Caches/keela/programs"
+    } else {
+        "HOME/keela/programs"
+    };
+
+    let plugins = "the plugins of Keela".to_owned();
+    let agreements = "what you agreed to".to_owned();
+
     for (write, wanted) in [
         ("HOME/.desk", &settings),
         ("HOME/.desk/hooks/new", &settings),
@@ -795,7 +818,17 @@ fn what_can_make_something_run_is_said_first() {
         ("bin/new", &programs),
         ("link", &programs),
         ("real", &programs),
-        ("HOME/keela", &"the plugins of Keela".to_owned()),
+        ("real/lib", &programs),
+        ("linked", &settings),
+        ("HOME/.desk.json", &settings),
+        ("HOME/.config/desk/new", &settings),
+        ("HOME/.config", &settings),
+        (".deskhooks/run.sh", &settings),
+        ("../.deskhooks", &settings),
+        (data, &plugins),
+        (&format!("{data}/new"), &plugins),
+        (caches, &agreements),
+        (&format!("{caches}/new.keela-agreed"), &agreements),
     ] {
         let said = said(write);
 
@@ -809,17 +842,44 @@ fn what_can_make_something_run_is_said_first() {
     let all = said("..");
 
     assert!(
-        all.contains(&format!("can change {settings}, the plugins of Keela, and {programs}")),
+        all.contains(&format!("can change {settings}, {plugins}, {agreements}, and {programs}")),
         "{all}"
     );
 
-    for write in ["notes", "bin/data/inside", "HOME/.desks", "HOME/.config"] {
+    for write in ["notes", "bin/data/inside", "HOME/.desks", "HOME/.config/other"] {
         let said = said(write);
 
         assert!(!said.contains("can run anything"), "{write}: {said}");
     }
 
-    // An agent that may write there can do the same.
+    // A program that asks nobody can also answer for another one.
+    let main = format!("allow {{ write = [\"{caches}/new\"] }}\n\nfn main() {{}}\n");
+
+    place.write(&main.replace("HOME", home.to_str().unwrap()));
+
+    let (code, _, said) = place.run(&["run"]);
+
+    assert_eq!(code, 3, "{said}");
+
+    assert!(
+        said.contains(&format!(
+            "wants to run anything as you, because it can change {agreements}, write and remove"
+        )),
+        "{said}"
+    );
+
+    // An agent that may write there can do the same, also with a pattern.
+    for (write, wanted) in [("HOME/.des?/x", &settings), ("[.]deskhooks/x", &settings)] {
+        let write = write.replace("HOME", home.to_str().unwrap());
+
+        place.write(&MAIN.replace("\"src\"", &format!("\"{write}\"")));
+
+        let (_, _, said) = place.run(&["run"]);
+
+        assert!(said.contains("(`fixer` can run anything as you, because"), "{write}: {said}");
+        assert!(said.contains(wanted), "{write}: {said}");
+    }
+
     place.write(&MAIN.replace("\"src\"", "\"bin/**\""));
 
     let (_, _, said) = place.run(&["run"]);
