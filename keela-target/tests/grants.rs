@@ -216,9 +216,9 @@ fn an_agent_without_a_limit_that_was_shown_is_another_one() {
         shown.is_limited(),
         [
             "has only the tools `read`, `run`",
-            "costs at most 1.5 USD",
-            "`deny.run` `git push`",
-            "`confirm.run` `git tag`"
+            "costs at most 1.5 USD each time",
+            "never runs `git push`",
+            "never runs `git tag`"
         ]
     );
 
@@ -246,7 +246,7 @@ fn an_agent_without_a_limit_that_was_shown_is_another_one() {
         ("confirm", None, "confirm.run"),
         ("desk", None, "turns"),
     ] {
-        let wanted = format!("`fixer` goes without the same limit for `{wanted}`");
+        let wanted = format!("`fixer` has a looser `{wanted}`");
 
         assert_eq!(beyond(&with(change, value)).unwrap(), wanted);
     }
@@ -258,4 +258,52 @@ fn an_agent_without_a_limit_that_was_shown_is_another_one() {
     let both = Grant { powers: [&one.powers[..], &other.powers].concat(), ..one.clone() };
 
     assert_eq!(both.beyond([&one, &other].into_iter()).unwrap(), "`fixer` reads `../more`");
+}
+
+/// An option can count things, and less than one of them is no limit for some agents.
+#[test]
+fn an_option_that_is_a_limit_is_more_than_nothing() {
+    let mut desk = desk();
+    let asks = desk.asks.as_mut().unwrap();
+
+    asks.options = vec!["turns".to_owned()];
+    asks.limits = vec!["turns".to_owned()];
+
+    desk.options.push(
+        from_value(json!({ "of": "agent", "name": "turns", "takes": "int", "note": "x" })).unwrap(),
+    );
+
+    let with = |turns: i32| agent(&[("desk", inside("desk", "turns", &json!({ "int": turns })))]);
+
+    for turns in [0, -1] {
+        let mistakes = desk.grant(&with(turns)).unwrap().unwrap_err();
+
+        assert_eq!(mistakes[0].message, "`turns` is a limit, so it has to be more than nothing");
+    }
+
+    assert!(desk.grant(&with(1)).unwrap().is_ok());
+
+    desk.asks.as_mut().unwrap().limits.clear();
+
+    assert!(desk.grant(&with(-1)).unwrap().is_ok());
+}
+
+#[test]
+fn too_many_entries_are_refused() {
+    let mut desk = desk();
+
+    desk.asks.as_mut().unwrap().features.push(feature("agent.deny", "run"));
+
+    let with = |count: usize| {
+        let entries: Vec<_> = (0..count).map(|number| number.to_string()).collect();
+        let entries: Vec<_> = entries.iter().map(String::as_str).collect();
+
+        agent(&[("deny", inside("deny", "run", &texts(&entries)))])
+    };
+
+    let mistakes = desk.grant(&with(400)).unwrap().unwrap_err();
+
+    assert_eq!(mistakes.len(), 1);
+    assert!(mistakes[0].message.contains("400 entries limit this agent"));
+    assert!(desk.grant(&with(30)).unwrap().is_ok());
 }

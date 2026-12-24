@@ -97,9 +97,9 @@ main.keela wants to
   ask Desk (`/usr/bin/desk`), with your account and money
     fixer: runs `make test`, changes `src`, reads everything in `/home/ada/shop`
       not held: `budget`
-    any other agent: reads everything in `/home/ada/shop`, at any cost
 A command can do everything that you can, also what is not in this list.
-Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its model. Your yes counts for its program in this place, also after an update.
+Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its model.
+A yes is kept. It also counts after the agent is updated.
 Allow this? [y/N]
 ```
 
@@ -128,16 +128,20 @@ fn main() {
 - **What a plugin does not promise is shown.** When it does not say that its agent only reads, the list says that the agent can change and run
   anything. The same goes for reading outside of the folder.
 - **The agents at the top of a file are shown,** also those in a list or a map, wherever a function that `main` can call uses them. Each one has its
-  `limits`: `tools`, `budget`, `confirm`, and `deny`.
+  `limits`: `tools`, `budget`, `confirm`, and `deny`. The budget counts for each `ask`, so a loop can cost a multiple of it.
+- **A budget is more than nothing,** and so is every other limit with a number, because some agents take zero for no limit.
 - **One that is only made while the program runs,** such as by a function, may do no more than one of those that the list shows for the same target. It also needs each limit of that one, or a
-  stricter one. `any other agent` stands for one that only reads, and it has no limit on what it costs. Otherwise `ask` fails and says what nobody agreed to.
+  stricter one. Otherwise `ask` fails and says what nobody agreed to.
+- **A program that can make an agent has one more line:** `an agent made while it runs`. Such an agent may always read, and nothing limits what it
+  costs. The line is there when `main` can come to an `agent` block, to a `with` that changes an agent, or to an agent inside of a record.
 - **You agree to a program in its place,** and not to what is in it, because agents update themselves often. Keela asks again when another program is found, or when the
   plugin is another one, and not after an update of the agent. Whoever can write to that place can put something else there.
 - **A letter that is not plain is named,** as in `U+0455`, because it can look like another one.
 - **Each call is checked again** where the program runs, with the plugin that is there. A built program has the same list in it. Without the plugin or the
   program of the agent, `ask` fails there with a message such as `` `desk` is not installed here ``.
-- **A list that nobody can read is refused:** more than 20 things for one agent, more than 50 agents, or something with more than 200 letters, with a
-  backtick, or with something that nobody sees.
+- **A list that nobody can read is refused** and never cut: more than 20 things that one agent may do, more than 30 entries that limit it, more than
+  50 agents, more than 5,000 letters about all of them, or something with more than 200 letters, with a backtick, or with something that nobody sees.
+  The whole question has at most 10,000 letters. What runs commands stands first.
 
 **Text in a prompt can come from anybody,** such as the words of an issue or a change. It can mislead an agent. Whatever the list says, a misled agent can
 still read what it is allowed to read, and send it to whoever runs its model. With a command or a host in its `allow` it can send it elsewhere, too.

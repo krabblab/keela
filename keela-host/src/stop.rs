@@ -27,6 +27,11 @@ pub enum Why {
     TooLarge,
     /// A Decimal would have to be rounded.
     TooManyDigits,
+    /// What limits an agent or a command would limit nothing.
+    NotMoreThanNothing {
+        field: String,
+        amount: String,
+    },
     TooManySteps,
     /// With the limit in bytes.
     TooMuchMemory(usize),
@@ -49,6 +54,11 @@ impl Why {
             Self::DividedByZero => "this divides by zero".to_owned(),
             Self::TooLarge => "this number is too large for its type".to_owned(),
             Self::TooManyDigits => "this Decimal needs more than 28 digits".to_owned(),
+
+            Self::NotMoreThanNothing { field, amount } => {
+                format!("`{field}` has to be more than nothing, and this is {amount}")
+            }
+
             Self::TooManySteps => "working this out takes too many steps".to_owned(),
 
             Self::TooMuchMemory(limit) => {
@@ -70,6 +80,7 @@ impl Why {
             Self::DividedByZero => "Look for a zero before this, with `if`",
             Self::TooLarge => "Use smaller numbers",
             Self::TooManyDigits => "Use smaller numbers, or fewer digits behind the dot",
+            Self::NotMoreThanNothing { .. } => "Write more, or leave it out",
             Self::TooManySteps => "Look for a loop without an end, or do less here",
             Self::TooMuchMemory(_) => "Keep less at once",
             Self::TooDeep => "Keep the values next to each other, in a list",

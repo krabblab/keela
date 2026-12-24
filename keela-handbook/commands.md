@@ -55,7 +55,8 @@ Allow this? [y/N]
 A yes is kept for this file, in this folder, with this list, and for the places its paths lead to. When one
 of them changes, or Keela itself is updated, it asks again. A path that leads somewhere else than it says is
 shown with that place. The same goes for a command that is found somewhere else. When there are commands in the
-list, the question says that they can do everything that you can. The most dangerous comes first.
+list, the question says that they can do everything that you can. The most dangerous comes first. A question with more than
+10,000 letters is refused, because nobody reads it.
 
 For [agents](language/permissions.md#agents), the list names the target, the whole path of the program that is started, and what each agent may do
 beyond reading. Keela asks again when the plugin or that path changes, and not when the program there does, as after an update of the agent. It asks, too, when another target does the work, and when any limit that an agent holds is

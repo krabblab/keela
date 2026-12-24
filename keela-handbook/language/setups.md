@@ -38,6 +38,8 @@ pub agent reviewer {
 | `budget` | `Usd` | What one task may cost |
 | `timeout` | `Duration` | How long one task may take |
 
+`budget` and `timeout`, also that of a hook, are more than nothing. An agent could take zero for no limit.
+
 ```keela rejected
 agent reviewer {
   prompt = "Look for bugs."

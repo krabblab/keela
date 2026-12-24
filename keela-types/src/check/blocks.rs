@@ -81,6 +81,10 @@ impl<'p> Checker<'p> {
 
         let of = self.kind(&block.kind);
 
+        if of == Type::Block(Kind::Agent) {
+            self.outside_uses.make_agent();
+        }
+
         if let Type::Block(kind) = of {
             let given = self.block_fields(kind, &block.fields, None);
 

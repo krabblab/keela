@@ -9,6 +9,9 @@ use crate::evaluate::{Setup, in_order};
 /// How many agents a program can ask. Nobody reads about more before agreeing.
 const MOST_AGENTS: usize = 50;
 
+/// How many letters say what they may do. What is dangerous would scroll away in more.
+const MOST_LETTERS: usize = 5_000;
+
 /// Every agent that a program is known to ask, each with what it may do on the targets that it names.
 pub type Grants = Vec<Vec<Grant>>;
 
@@ -56,15 +59,29 @@ impl Setup {
             ));
         }
 
+        // One that is only made while the program runs may do no more than one of these.
+        if checked.has_other_agents() {
+            let targets = checked.project().targets().iter();
+            let used = targets.filter(|target| allowed.contains(&target.name));
+
+            grants.extend(used.filter_map(Description::grant_for_others).map(|grant| vec![grant]));
+        }
+
+        let letters: usize = grants.iter().flatten().map(Grant::length).sum();
+
+        if letters > MOST_LETTERS && problems.is_empty() {
+            problems.push(forbidden(
+                *first,
+                format!(
+                    "it takes {letters} letters to say what the agents of this program may do, and nobody reads more than {MOST_LETTERS} before agreeing"
+                ),
+                "Name folders in place of files, ask fewer agents, or split the program".to_owned(),
+            ));
+        }
+
         if !problems.is_empty() {
             return Err(in_order(problems));
         }
-
-        // One that is only made while the program runs may do no more than all of these.
-        let targets = checked.project().targets().iter();
-        let used = targets.filter(|target| allowed.contains(&target.name));
-
-        grants.extend(used.filter_map(Description::grant_for_others).map(|grant| vec![grant]));
 
         let omitted = grants.iter().flatten().flat_map(omitted).collect();
 

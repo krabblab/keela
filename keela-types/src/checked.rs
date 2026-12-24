@@ -1,6 +1,6 @@
 //! What is known about a project without mistakes, for whoever compiles it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use keela_syntax::tree::{self, Expression, File, Item};
@@ -8,7 +8,7 @@ use keela_syntax::{Source, Span};
 
 use crate::Project;
 use crate::check::{Asking, Known, Meaning, Permissions, Record};
-use crate::types::{Id, Signature, Type};
+use crate::types::{Id, Kind, Signature, Type};
 
 /// A project without mistakes, with the types of everything in it.
 ///
@@ -114,6 +114,36 @@ impl<'p> Checked<'p> {
         let mentioned = self.asking.mentioned.iter().copied();
 
         mentioned.filter(|(id, _)| self.value(*id).holds_agent())
+    }
+
+    /// Whether the program can come to an agent that is not among those of [`askable`](Self::askable): it makes one
+    /// while it runs, or finds one inside of something else.
+    pub fn has_other_agents(&self) -> bool {
+        let mut mentioned = self.asking.mentioned.iter().map(|(id, _)| self.value(*id));
+
+        self.asking.makes_agents
+            || mentioned
+                .any(|of| !of.holds_agent() && self.leads_to_agent(&of, &mut HashSet::new()))
+    }
+
+    /// Whether an agent can come out of a value, also from a function in it.
+    fn leads_to_agent(&self, of: &Type, seen: &mut HashSet<Id>) -> bool {
+        match of {
+            Type::Block(kind) => *kind == Kind::Agent,
+
+            // A record can have others of its own kind inside.
+            Type::Record(id, _) => {
+                seen.insert(*id) && self.fields(*id).any(|(_, of)| self.leads_to_agent(of, seen))
+            }
+
+            Type::Function(signature) => signature
+                .parameters
+                .iter()
+                .chain([&signature.returns])
+                .any(|of| self.leads_to_agent(of, seen)),
+
+            _ => of.inside().is_some_and(|of| self.leads_to_agent(of, seen)),
+        }
     }
 
     fn record(&self, id: Id) -> Option<&Record> {
