@@ -33,7 +33,7 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela import update NAME [FILE]` | Takes another commit of it, and writes the new ID into the source. It takes `--revision`, too |
 | `keela import fetch [FILE]` | Gets what a project imports and is not on this computer yet, and compares it with `keela.lock` |
 | `keela target add PROGRAM` | Installs a [target plugin](plugins.md#install-a-plugin), once you agree to trust it. `--sha256 HEX` takes only the file with this checksum, and `--allow` agrees without a question, also to replace another version |
-| `keela target list` | Shows the installed plugins with their checksums |
+| `keela target list` | Shows the installed plugins with their checksums, and the programs whose commands each can show you |
 | `keela target remove NAME` | Removes a plugin, also a damaged one. What it wrote for a setup stays |
 | `keela target test [--fixtures FOLDER [--record]] PROGRAM [ARGUMENT]...` | Tries a [target plugin](plugins.md), and says which requirements it meets |
 | `keela fmt [PATH]...` | Lays out files in the one style of Keela, in place. Looks through this folder unless it is given files or other folders |
@@ -235,6 +235,7 @@ What it can do then
 
 - **`Warning: A hides B`** names a file of yours that the agent reads instead of one that the setup writes. Keela only looks whether it is there.
   Nothing is held up, and `--check` does not count it, but the setup does nothing there until you move that file away.
+  When Keela wrote it for a setup, the warning names that setup, because you have to take it out there.
 
 [How Keela plans](decisions/plans.md) has the reasons.
 
@@ -245,15 +246,21 @@ yours to run, in which folder, and why:
 
 ```text
 These are left to you for paper, in /home/ada/shop. Keela runs none of them.
+A command can take a whole file, also what others wrote into .paper/settings.json.
   paper restart
-      After the change: Paper reads its servers only when it starts
+      When: After the change
+      Why: Paper reads its servers only when it starts
 ```
 
 - **They show when something changes for the target.** `keela plan --commands` shows them at any time, for instance when you did not get to it.
 - **They wait until everything is as the setup says.** A command takes what is in the file, so as long as an edit outside Keela stays there,
-  or a secret has no value, you only read that something is left to you later.
-- **They come from the plugin, and Keela checks them:** each is one program with plain words, without a shell or a secret. What the program does
-  then is still its own matter, so read the reason first.
+  or a secret has no value, you only read that something is left to you later. The same goes for an edit in a part of another setup in the
+  same file, and Keela names that setup.
+- **What Keela did not write is not looked at.** That is also an edit in a part that a setup no longer has,
+  because it is yours then. So look at the file itself before you run a command that takes all of it.
+- **They come from the plugin, and Keela checks their form.** Each is one program that `keela target add` showed you, with plain words, so
+  there is no second command in it, no shell that Keela knows, and nothing that looks like a secret. Keela does not know what the program
+  does with these words. A plugin that named `rm` or `curl` can show a command that deletes or overwrites a file, so read each one before you run it.
 
 ### An Edit Outside Keela
 
@@ -376,11 +383,11 @@ command that was called in a wrong way prints plain text, to standard error.
 | `keela`, `language`, `protocol`, `state` | Only for `version`: the version of Keela, and the numbers of the language, of the [protocol for plugins](plugins.md), and of the [record of what Keela owns](decisions/ownership.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
-| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, whether something `differs` from [what the setup says](#in-a-script), the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, the `secrets` that each gets, and `deleted` when somebody deleted what is added again, what is `hidden` with its `target`, its `path`, the file that it is hidden `by`, and `why`, the `commands` [left to you](#what-is-left-to-you) with their `target`, `words`, `why`, `when`, and whether they are `due`, the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
+| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, whether something `differs` from [what the setup says](#in-a-script), the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, the `secrets` that each gets, and `deleted` when somebody deleted what is added again, what is `hidden` with its `target`, its `path`, the file that it is hidden `by`, `why`, and the `setup` that Keela wrote that file for, the `commands` [left to you](#what-is-left-to-you) with their `target`, `words`, `why`, `when`, the files that are `shared` with others, and whether they are `due` (one with the value of a secret has only its `target`), the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
 | `imported` | Only for `import`: each repository with its `name`, its address as `git`, its `revision`, and its `sha256`, the `reference` that somebody asked for, the commit `before`, whether it was `fetched` just now, its `files`, and what is `left` out. When nothing was fetched, `left` is not there |
 | `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
-| `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, and the file it came `from` |
+| `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, the file it came `from`, and the `programs` whose commands it can show |
 | `replaced` | Only for `target add`: the same for the other version that it took the place of |
 | `requirements` | Only for `target test`: each one with its `name`, whether it is `met`, and the `failure` |
 

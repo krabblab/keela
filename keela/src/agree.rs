@@ -167,11 +167,25 @@ pub fn replace(new: &Description, old: &Description) -> bool {
     let Description { name, title, version, .. } = old;
     let mut out = anstream::stderr();
 
+    let more: Vec<_> = new
+        .programs
+        .iter()
+        .filter(|program| !old.programs.contains(program))
+        .map(String::as_str)
+        .collect();
+
     writeln!(
         out,
         "It is {} {}, and it replaces {title} {version} for `{name}`.",
         new.title, new.version
     )
+    .and_then(|()| {
+        if more.is_empty() {
+            return Ok(());
+        }
+
+        writeln!(out, "It can also show you commands of {}.", more.join(", "))
+    })
     .and_then(|()| is_agreed(&mut out, "Replace it?"))
     .unwrap_or(false)
 }

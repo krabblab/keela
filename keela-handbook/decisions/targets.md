@@ -29,7 +29,8 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
   it takes away. Such a file belongs to the setups as a whole, so that nothing which somebody else put into it is taken along
   without a word.
 - **A command that is left to a person is shown and never run.** The plugin says it with what it writes, because it depends on that. It is
-  a list of plain words and not a line, so that Keela can hold it to one program, and no text of a setup becomes a second one. It waits as long
+  a list of plain words and not a line, so that Keela can hold it to one program, and no text of a setup becomes a second one. The plugin names
+  its programs when somebody installs it, because no list of dangerous ones is ever complete. It waits as long
   as the file is not what the setup says, because it would take that along.
 - **A file that hides another one is only looked for.** The plugin names it in its description, and never hears whether it is there, and Keela opens
   nothing. It is a warning and no conflict: the file is of a person, who can want it exactly so.

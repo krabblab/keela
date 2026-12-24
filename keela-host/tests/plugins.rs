@@ -108,6 +108,10 @@ fn nothing_is_taken_that_leaves_the_places_of_the_target() {
              it could be two commands",
         ),
         ("whispers", "command 1 for a person has something that looks like a secret"),
+        (
+            "strays",
+            "command 1 for a person does not begin with a program that the description names",
+        ),
         ("orders", "it leaves commands to a person, and writes nothing"),
     ] {
         let blocks = if how == "orders" { &[] } else { blocks.as_slice() };
@@ -155,7 +159,9 @@ fn each_broken_rule_is_named() {
         ("chains", "It writes a setup that uses all it has"),
         ("whispers", "It writes a setup that uses all it has"),
         ("orders", "It writes a setup that uses all it has"),
-        ("imagines", "What it says is hidden is what it writes"),
+        ("strays", "It writes a setup that uses all it has"),
+        ("imagines", "What it names in its description is in what it writes"),
+        ("boasts", "What it names in its description is in what it writes"),
     ] {
         let failures = failures(&broken(how));
 

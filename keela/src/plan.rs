@@ -8,12 +8,12 @@ use anstyle::{AnsiColor, Style};
 use keela_compiler::Setup;
 
 use keela_host::{
-    AbilityChange, Action, Change, Drift, Hidden, Note, Ownership, Part, Plan, PlanRequest, Wanted,
-    checksum, count_blanks, home, plan, print_text, printable, read_up_to, real, recover,
-    working_folder, write_whole,
+    AbilityChange, Action, Change, Drift, Elsewhere, Hidden, Left, Note, Ownership, Part, Plan,
+    PlanRequest, Wanted, checksum, count_blanks, home, plan, print_text, printable, read_up_to,
+    real, recover, working_folder, write_whole,
 };
 
-use keela_target::{Command, Description, Scope, abilities};
+use keela_target::{Command, Description, Output, Scope, abilities};
 use keela_types::{Project, Repository};
 use serde::{Deserialize, Serialize};
 
@@ -69,8 +69,6 @@ struct Given {
     source: String,
     plugins: BTreeMap<String, String>,
     wanted: Vec<Wanted>,
-    /// What each target leaves to a person.
-    commands: Vec<(String, Vec<Command>)>,
     /// The repositories that a part of it comes from.
     imports: Vec<Repository>,
 }
@@ -164,14 +162,38 @@ impl Worked {
     }
 
     /// The commands that are left to a person, with the target of each, and whether they are due now.
-    pub fn commands(&self) -> Vec<(&str, &Command, bool)> {
-        let all = self.given.commands.iter().flat_map(|(target, commands)| {
-            let is_due = self.is_touched(target) && !self.is_held(target);
+    pub fn commands(&self) -> impl Iterator<Item = (&Left, bool)> {
+        self.plan.commands.iter().map(|left| {
+            let is_due = self.is_touched(&left.target)
+                && !self.is_held(&left.target)
+                && left.command.is_some();
 
-            commands.iter().map(move |command| (target.as_str(), command, is_due))
-        });
+            (left, is_due)
+        })
+    }
 
-        all.collect()
+    /// The files of a target that others can write into, too. A command takes them as they are.
+    pub fn shared(&self, target: &str) -> BTreeSet<&str> {
+        self.outputs_of(target)
+            .filter(|output| !matches!(output, Output::File { .. }))
+            .map(Output::path)
+            .collect()
+    }
+
+    fn outputs_of(&self, target: &str) -> impl Iterator<Item = &Output> {
+        self.given
+            .wanted
+            .iter()
+            .filter(move |one| one.target == target)
+            .flat_map(|one| &one.outputs)
+    }
+
+    /// The first file of a target with something of another setup that is not as Keela wrote it.
+    fn elsewhere(&self, target: &str) -> Option<&Elsewhere> {
+        self.plan
+            .elsewhere
+            .iter()
+            .find(|other| self.outputs_of(target).any(|output| output.path() == other.path))
     }
 
     /// Whether anything changes for a target. A file that it shares can be on the account of another one.
@@ -187,13 +209,11 @@ impl Worked {
             // Nobody can say whose items these are.
             || self.plan.edited_items > 0
             || self.plan.kept().any(|drift| self.is_about(target, &drift.target, &drift.part))
+            || self.elsewhere(target).is_some()
     }
 
     fn is_about(&self, target: &str, of: &str, part: &Part) -> bool {
-        let mut wanted = self.given.wanted.iter().filter(|wanted| wanted.target == target);
-
-        of == target
-            || wanted.any(|wanted| wanted.outputs.iter().any(|output| output.path() == part.path()))
+        of == target || self.outputs_of(target).any(|output| output.path() == part.path())
     }
 
     /// Whether what is there is not what the setup says.
@@ -254,7 +274,6 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
         let targets = targets_of(file, &place, &project, &setup, chosen)?;
         let mut wanted = Vec::new();
         let mut plugins = BTreeMap::new();
-        let mut commands = Vec::new();
 
         for target in targets {
             let blocks = generate::blocks_for(&setup, target, chosen.is_some());
@@ -264,23 +283,18 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
 
             plugins.insert(target.name.clone(), sha256);
 
-            commands.push((target.name.clone(), proposal.commands));
-
             wanted.push(Wanted {
                 target: target.name.clone(),
                 outputs: proposal.outputs,
                 abilities: abilities(&blocks, target),
                 hiding: target.hiding.iter().filter(|one| one.scope == scope).cloned().collect(),
+                commands: proposal.commands,
             });
         }
 
         let imports = project.repositories().cloned().collect();
 
-        worked_out(
-            place,
-            Given { source: sum_of(&project), plugins, wanted, commands, imports },
-            wish,
-        )
+        worked_out(place, Given { source: sum_of(&project), plugins, wanted, imports }, wish)
     });
 
     worked.map_err(|why| report.stop(why)).ok()
@@ -295,7 +309,6 @@ pub fn work_out_removal(file: &Path, wish: &Wish, report: &mut Report) -> Result
             source: String::new(),
             plugins: BTreeMap::new(),
             wanted: Vec::new(),
-            commands: Vec::new(),
             imports: Vec::new(),
         };
 
@@ -438,7 +451,7 @@ fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String
 fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), String> {
     let Placed { root, source, setup, section, ownership } = place;
 
-    let Given { source: sum, plugins, wanted, commands, imports } = given;
+    let Given { source: sum, plugins, wanted, imports } = given;
 
     let request = PlanRequest {
         root,
@@ -452,8 +465,8 @@ fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), 
     let plan = plan(&request, ownership, |name| std::env::var(name).ok())
         .map_err(|error| format!("cannot open {}: {error}", root.display()))?;
 
-    let proposal = wanted.iter().map(|wanted| &wanted.outputs).collect::<Vec<_>>();
-    let proposal = serde_json::to_vec(&(proposal, commands)).map_err(|error| error.to_string())?;
+    let proposal = wanted.iter().map(|one| (&one.outputs, &one.commands)).collect::<Vec<_>>();
+    let proposal = serde_json::to_vec(&proposal).map_err(|error| error.to_string())?;
 
     let files = plan.files.iter().map(|file| {
         let print =
@@ -779,13 +792,22 @@ pub fn text(worked: &Worked) -> String {
         let _ = writeln!(text, "Left alone {}: {}.", printable(path), printable(why));
     }
 
-    for Hidden { path, by, why, .. } in &plan.hidden {
-        let (path, by) = (printable(path), printable(by));
+    for Hidden { path, by, why, setup, .. } in &plan.hidden {
+        let shown = |text: &str| brief(&printable(text), MOST_LETTERS);
+        let (path, by, why) = (shown(path), shown(by), shown(why));
+
+        let advice = match setup {
+            // Whoever moves it away would only have it back with the next apply.
+            Some(setup) => {
+                format!("Keela wrote it for {}. Take it out there", shown(setup))
+            }
+
+            None => format!("Move {by} away"),
+        };
 
         let _ = writeln!(
             text,
-            "{WARN}Warning{WARN:#}: {by} hides {path}. {}. Move {by} away, so that what the setup says counts.",
-            printable(why)
+            "{WARN}Warning{WARN:#}: {by} hides {path}. {why}. {advice}, so that what the setup says counts."
         );
     }
 
@@ -822,22 +844,18 @@ pub fn commands(worked: &Worked) -> String {
     let is_free = worked.is_free().is_ok() && worked.plan.missing.is_empty();
     let root = printable(&worked.place.root.display().to_string());
 
-    for (target, commands) in &worked.given.commands {
+    let targets: BTreeSet<_> = worked.plan.commands.iter().map(|left| &left.target).collect();
+
+    for target in targets {
         let is_touched = worked.is_touched(target);
 
         // What is in the way was said already.
-        let is_wanted = worked.has_commands || (is_touched && is_free);
-
-        if commands.is_empty() || !is_wanted {
+        if !worked.has_commands && !(is_touched && is_free) {
             continue;
         }
 
         if worked.is_held(target) {
-            let _ = writeln!(
-                text,
-                "Something is left to you for {target}, but not yet: first everything has to be as the setup \
-                 says. Then `keela plan --commands` shows it."
-            );
+            let _ = writeln!(text, "{}", not_yet(worked, target));
 
             continue;
         }
@@ -850,24 +868,64 @@ pub fn commands(worked: &Worked) -> String {
 
         let _ = writeln!(text, "{begin} for {target}, in {root}. Keela runs none of them.");
 
-        for command in commands {
-            let Command { why, when, .. } = command;
+        let shared: Vec<_> = worked.shared(target).into_iter().map(printable).collect();
 
-            let _ = writeln!(text, "  {}", printable(&command.line()));
-            let _ = writeln!(text, "      {DIM}{}: {}{DIM:#}", printable(when), printable(why));
+        // What somebody else put there is not Keela's to judge, and an edit can be theirs by now.
+        if !shared.is_empty() {
+            let _ = writeln!(
+                text,
+                "A command can take a whole file, also what others wrote into {}.",
+                brief(&shared.join(" and "), MOST_LETTERS)
+            );
+        }
+
+        for left in worked.plan.commands.iter().filter(|left| left.target == *target) {
+            let Some(Command { why, when, .. }) = &left.command else {
+                text.push_str("  One is not shown, because it has the value of a secret in it.\n");
+                continue;
+            };
+
+            // Enough blanks would push the end into a line of its own, which looks like a command.
+            let shown = |text: &str| brief(&printable(text), MOST_LETTERS);
+            let line = left.command.as_ref().map(Command::line).unwrap_or_default();
+
+            let _ = writeln!(text, "  {}", printable(&line));
+            let _ = writeln!(text, "      {DIM}When: {}{DIM:#}", shown(when));
+            let _ = writeln!(text, "      {DIM}Why: {}{DIM:#}", shown(why));
         }
     }
 
-    if worked.has_commands && worked.commands().is_empty() {
+    if worked.has_commands && worked.plan.commands.is_empty() {
         text.push_str("No command is left to you.\n");
     }
 
     text
 }
 
+/// Why nobody should run the commands of a target now.
+fn not_yet(worked: &Worked, target: &str) -> String {
+    let begin = format!("Something is left to you for {target}, but not yet: first");
+
+    match worked.elsewhere(target) {
+        Some(Elsewhere { path, source }) => {
+            let (path, source) = (printable(path), printable(source));
+
+            format!(
+                "{begin} {path} has to be as {source} says, too. Somebody changed that part of it, and \
+                 `keela plan` with that setup shows it."
+            )
+        }
+
+        None => format!(
+            "{begin} everything has to be as the setup says. Then `keela plan --commands` shows it."
+        ),
+    }
+}
+
 /// How much changes, or did already, and what is not as the setup says after that.
 pub fn summary(plan: &Plan, is_done: bool) -> String {
     let has_change = !plan.changes.is_empty() || !plan.abilities.is_empty();
+
     let number = |action| plan.changes.iter().filter(|change| change.action == action).count();
     let (added, changed) = (number(Action::Add), number(Action::Change));
     let removed = number(Action::Remove);

@@ -144,7 +144,7 @@ impl Plugin {
         };
 
         right(description.mistakes_in(scope, &proposal.outputs))?;
-        right(proposal.mistakes_in_commands())?;
+        right(description.mistakes_in_commands(&proposal))?;
 
         Ok(proposal)
     }

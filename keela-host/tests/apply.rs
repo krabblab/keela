@@ -52,6 +52,7 @@ impl Folder {
             outputs: serde_json::from_value(outputs).unwrap(),
             abilities: Vec::new(),
             hiding: Vec::new(),
+            commands: Vec::new(),
         };
 
         let request = PlanRequest {

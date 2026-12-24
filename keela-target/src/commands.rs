@@ -1,6 +1,8 @@
 //! What a plugin leaves to a person: the commands that Keela shows, and never runs.
 
 use crate::answers::is_line;
+use crate::describe::Description;
+use crate::names::LONGEST_NAME;
 use crate::protocol::{Command, Proposal};
 use crate::secrets::{asked_value, is_suspect};
 
@@ -12,29 +14,79 @@ const MOST_COMMANDS: usize = 10;
 const MOST_WORDS: usize = 20;
 const LONGEST_COMMAND: usize = 200;
 
-/// Programs that take another command. What they run would be a second one inside of the first.
-const RUNNERS: [&str; 20] = [
+/// How many programs a target can name. Somebody reads all of them when they install it.
+const MOST_PROGRAMS: usize = 5;
+
+/// Shells, their own words, and programs that take another command or a script. No target can have one of them,
+/// because its name says nothing about what runs then. No list has all of them, so what holds a command back
+/// is that the target names its programs, and people see them.
+const RUNNERS: [&str; 62] = [
+    "alias",
+    "ash",
+    "awk",
     "bash",
+    "bun",
+    "busybox",
+    "cd",
+    "chroot",
     "cmd",
     "command",
+    "cscript",
+    "csh",
     "dash",
+    "deno",
     "doas",
+    "elvish",
     "env",
     "eval",
     "exec",
+    "export",
+    "find",
     "fish",
+    "gawk",
     "ksh",
+    "mksh",
+    "mshta",
+    "node",
     "nohup",
+    "npx",
+    "nsenter",
+    "nu",
+    "osascript",
+    "parallel",
+    "perl",
+    "php",
+    "pkexec",
     "powershell",
     "pwsh",
+    "python",
+    "rundll32",
+    "ruby",
+    "runas",
+    "runuser",
+    "screen",
+    "set",
+    "setsid",
     "sh",
     "source",
+    "ssh",
+    "start",
+    "su",
     "sudo",
+    "tcsh",
     "time",
+    "timeout",
+    "tmux",
+    "toybox",
+    "trap",
+    "wscript",
     "wsl",
     "xargs",
     "zsh",
 ];
+
+/// How Windows ends the name of a program, which nobody has to write.
+const PROGRAM_ENDS: [&str; 6] = [".exe", ".cmd", ".bat", ".com", ".ps1", ".vbs"];
 
 impl Command {
     /// The command as somebody can copy it into any shell.
@@ -55,11 +107,32 @@ impl Command {
     }
 }
 
-impl Proposal {
-    /// What is wrong with the commands that it leaves to a person. A text that could be a secret is not
-    /// repeated.
-    pub fn mistakes_in_commands(&self) -> Vec<String> {
-        let Self { outputs, commands } = self;
+impl Description {
+    /// What is wrong with the programs that it names.
+    pub(crate) fn mistake_in_programs(&self) -> Option<String> {
+        let programs = &self.programs;
+
+        if programs.len() > MOST_PROGRAMS {
+            return Some(format!(
+                "it names {} programs for its commands, and {MOST_PROGRAMS} is the most",
+                programs.len()
+            ));
+        }
+
+        let is_twice = (1..programs.len()).any(|at| programs[..at].contains(&programs[at]));
+
+        // The name itself can be anything, so it is not repeated.
+        (is_twice || !programs.iter().all(|program| is_program(program))).then(|| {
+            "each program for its commands needs a plain name without a path, once, and cannot be a shell or \
+             another program that runs commands"
+                .to_owned()
+        })
+    }
+
+    /// What is wrong with the commands that a proposal leaves to a person. A text that could be a secret is
+    /// not repeated.
+    pub fn mistakes_in_commands(&self, proposal: &Proposal) -> Vec<String> {
+        let Proposal { outputs, commands } = proposal;
 
         if commands.len() > MOST_COMMANDS {
             return vec![format!(
@@ -75,7 +148,7 @@ impl Proposal {
         let mut found = Vec::new();
 
         for (index, command) in commands.iter().enumerate() {
-            if let Some(why) = mistake(command) {
+            if let Some(why) = self.mistake_in(command) {
                 found.push(format!("command {} for a person {why}", index + 1));
             }
 
@@ -86,38 +159,38 @@ impl Proposal {
 
         found
     }
-}
 
-fn mistake(command: &Command) -> Option<&'static str> {
-    let Command { words, why, when } = command;
+    fn mistake_in(&self, command: &Command) -> Option<&'static str> {
+        let Command { words, why, when } = command;
 
-    let length = words.iter().map(|word| word.chars().count() + 1).sum::<usize>();
+        let length = words.iter().map(|word| word.chars().count() + 1).sum::<usize>();
 
-    if words.len() > MOST_WORDS || length > LONGEST_COMMAND {
-        return Some("is longer than 20 words or 200 characters");
+        if words.len() > MOST_WORDS || length > LONGEST_COMMAND {
+            return Some("is longer than 20 words or 200 characters");
+        }
+
+        if !words.first().is_some_and(|program| self.programs.contains(program)) {
+            return Some("does not begin with a program that the description names");
+        }
+
+        if !words.iter().all(|word| is_word(word)) {
+            return Some(
+                "has a word with something else than letters, digits, and `-_./:=@,+`, so it could be two commands",
+            );
+        }
+
+        if !is_line(why) || !is_line(when) {
+            return Some("needs one short line for why, and one for when");
+        }
+
+        let line = words.join(" ");
+
+        // A flag such as `--token` has its value in the next word, so it has no place here at all.
+        let is_secret = words.iter().any(|word| asked_value(word).is_some())
+            || [line.as_str(), why, when].into_iter().any(looks_secret);
+
+        is_secret.then_some("has something that looks like a secret")
     }
-
-    if !words.first().is_some_and(|program| is_program(program)) {
-        return Some("does not begin with the plain name of one program");
-    }
-
-    if !words.iter().all(|word| is_word(word)) {
-        return Some(
-            "has a word with something else than letters, digits, and `-_./:=@,+`, so it could be two commands",
-        );
-    }
-
-    if !is_line(why) || !is_line(when) {
-        return Some("needs one short line for why, and one for when");
-    }
-
-    let line = words.join(" ");
-
-    // A flag such as `--token` has its value in the next word, so it has no place here at all.
-    let is_secret = words.iter().any(|word| asked_value(word).is_some())
-        || [line.as_str(), why, when].into_iter().any(looks_secret);
-
-    is_secret.then_some("has something that looks like a secret")
 }
 
 /// Whether a secret can be in a text, also as one part of a name with dots, which hide where it begins.
@@ -125,15 +198,23 @@ pub(crate) fn looks_secret(text: &str) -> bool {
     is_suspect(text) || text.split(['.', ',', '+', ' ']).any(is_suspect)
 }
 
-/// Whether this is the name of a program, and nothing that sets a variable or runs a file of a project.
+/// Whether this is the name of a program, and nothing that sets a variable, runs a file of a project, or runs
+/// something else.
 fn is_program(word: &str) -> bool {
     let is_plain = |letter: char| letter.is_ascii_alphanumeric() || "-_.".contains(letter);
+
     let name = word.to_ascii_lowercase();
-    let name = name.strip_suffix(".exe").unwrap_or(&name);
+    let name = PROGRAM_ENDS.iter().find_map(|end| name.strip_suffix(end)).unwrap_or(&name);
+
+    // As in `python3.12`.
+    let name =
+        name.trim_end_matches(|letter: char| letter.is_ascii_digit() || "-_.".contains(letter));
 
     word.starts_with(|first: char| first.is_ascii_alphanumeric())
         && word.chars().all(is_plain)
         && !RUNNERS.contains(&name)
+        && !looks_secret(word)
+        && word.len() <= LONGEST_NAME
 }
 
 /// Whether a word is one in every shell. A list of what is fine holds more back than one of what is not.

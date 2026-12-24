@@ -20,6 +20,8 @@ a copy, asks it to describe itself, and knows its target, so a setup can name it
 - **Get the checksum from its author** and add `--sha256 HEX`, so that nothing else is installed by mistake.
 - **It stays the same.** Keela compares the copy with its checksum each time before it runs, and refuses one that was changed. Another
   version is only there once you install it, and Keela asks before one takes the place of another that still works.
+- **It names the programs whose commands it can [show you](#what-is-left-to-a-person).** Keela lists them once it is installed, in
+  `keela target list`, and before another version that names more takes its place. Remove it when one surprises you.
 - **A setup never installs one.** When it names a target without a plugin, `keela check` says so, and how to add it.
 - **To remove it**, use `keela target remove NAME`. What it wrote for a setup stays.
 
@@ -85,7 +87,8 @@ get.
           "hides": ".paper/settings.json",
           "why": "Paper reads only that one when it is there"
         }
-      ]
+      ],
+      "programs": ["paper"]
     }
   }
 }
@@ -101,6 +104,7 @@ get.
 | `places` | The files and folders that a setup can change, in the folder of a `project` or in the `home` of a person. A folder ends with `/`. In a folder, one `*` in the name of a file stands for any letters, as in `.paper/*.paper.toml`, for a target that keeps files beside others that are none of its setup. Keela writes nowhere else for it |
 | `reads` | What an export needs to see, in the same form. Keep it narrow: the folder of an agent often holds keys and old conversations too. What Keela cannot read of a file or pattern named here is always listed, before all else that is left out |
 | `hiding` | The files that the agent reads instead of one that a setup writes: the `path` of each, the file that it `hides`, and `why`. See [Files That Hide Others](#files-that-hide-others) |
+| `programs` | The programs whose commands the plugin can [leave to a person](#what-is-left-to-a-person), at most 5, by their plain names. `keela target add` and `keela target list` show them |
 
 Each list has at most 200 entries, and each title, version, word, note, and reason is one line of at most 200 characters.
 
@@ -108,7 +112,8 @@ Each list has at most 200 entries, and each title, version, word, note, and reas
 
 Some agents read another file instead of the one that a setup writes, as long as it is there. A plugin never sees that when it writes, so
 it lists such files here. When a setup writes the file at `hides`, Keela looks whether there is one at `path`. It opens neither that file nor
-a link in its place. `keela plan` and `keela apply` then name both files with the reason, say to move one away, and go on:
+a link in its place. `keela plan` and `keela apply` then name both files with the reason, say to move one away, and go on. When Keela
+wrote that one for a setup, they name the setup instead:
 
 ```text
 Warning: .paper/settings.mine.json hides .paper/settings.json. Paper reads only that one when it is there. Move .paper/settings.mine.json away, so that what the setup says counts.
@@ -221,12 +226,15 @@ once the outputs are there, in this order. Leave it out when there is nothing. *
 
 ```text
 These are left to you for paper, in /home/ada/shop. Keela runs none of them.
+A command can take a whole file, also what others wrote into .paper/settings.json.
   paper restart
-      After the change: Paper reads its servers only when it starts
+      When: After the change
+      Why: Paper reads its servers only when it starts
 ```
 
 They show after `keela plan` and `keela apply` when something changes for the target, and always with `keela plan --commands`. As
-long as an edit of somebody else stays there, Keela only says that something is left for later, because a command would take that edit along.
+long as an edit stays there, also in a part of another setup in the same file, Keela only says that something is left for later, because a
+command would take that edit along.
 
 | Field | Holds |
 | --- | --- |
@@ -234,13 +242,18 @@ long as an edit of somebody else stays there, Keela only says that something is 
 | `why` | What the command does, or what happens without it. When it takes something away, say so here |
 | `when` | When it is needed, as in `After the import` |
 
-- **Somebody copies this, so it can only be one plain command.** The first word is the name of a program, without a path. It cannot be
-  a shell, or another program that runs what follows it, such as `sudo`. Every word has only plain letters, digits, and `-_./:=@,+`,
-  so also no blank, `;`, `|`, `$`, or quote.
-- **It cannot hold a secret,** also not in a reason, and no flag such as `--token`. Name the command that asks for it.
+- **Somebody copies this, so it can only be one plain command.** The first word is one of the `programs` in the description. Every word
+  has only plain letters, digits, and `-_./:=@,+`, so also no blank, `;`, `|`, `$`, or quote.
+- **The description cannot name a shell,** nor another program that runs what follows it, such as `sudo`, `env`, `python`, or `export`. Keela
+  knows many of them and not all, so whoever installs the plugin is the one who decides.
+- **It cannot hold a secret,** also not in a reason, and no flag such as `--token`. A command with a value that Keela knows is not
+  shown. Name the command that asks for it.
 - **Take no free text from a setup into it.** A setup can be from a stranger, and a word such as `--force` is a plain one, too.
 - **It has to do with what was written.** An answer without outputs has no commands. There are at most 10, each with at most
   20 words and 200 characters. `why` and `when` are one line of at most 200 characters each.
+- **What this protects from, and what not.** Nobody copies a second command, a program that they did not see when they installed the
+  plugin, or a file with an edit that Keela knows of. Keela does not know what a program does with its words: a plugin that names `rm` or
+  `curl` can show a command that deletes or overwrites a file. Read each one before you run it.
 - **It counts in the folder of the scope,** which Keela names above the commands. So a path begins there, as in `outputs`.
 
 ## Export
@@ -324,7 +337,7 @@ and `failure` for each.
 | It refuses a version of the protocol that it does not know | It answers with `speaks` |
 | It answers what is no question with an error | It answers with `failed`, and does not crash |
 | It writes a setup that uses all it has | One setup with every feature and option becomes files in its places, and what it leaves to a person follows the rules above |
-| What it says is hidden is what it writes | That setup, or one without one of its features or options, has each file that `hiding` names in `hides` |
+| What it names in its description is in what it writes | That setup, or one without one of its features or options, has each file that `hiding` names in `hides`, and a command of each of the `programs` |
 | Everything it says it has changes something | Without a feature or an option, the answer is another one, or `failed`. What a block always has, such as `hook.run`, gets another value. For `words`, only the first ones are tried |
 | It writes the same for the same setup | Two answers are equal |
 | What it writes can be applied and removed | Keela applies that setup in an empty folder, has nothing to change then, and leaves nothing once it is removed |

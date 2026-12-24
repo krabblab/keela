@@ -45,6 +45,7 @@ impl Target for Paper {
             places: vec![place(Scope::Project), place(Scope::Home)],
             reads: vec![place(Scope::Project), place(Scope::Home)],
             hiding: [Scope::Project, Scope::Home].map(hiding).into(),
+            programs: vec!["paper".to_owned()],
         }
     }
 
@@ -269,6 +270,19 @@ fn broken(how: &str) -> io::Result<()> {
             let command = r#","commands":[{"words":["paper"],"why":"So","when":"Now"}]"#;
 
             write!(answer, "{}", sound.replace(nothing, &format!("{nothing}{command}")))
+        }
+
+        // What one asks of whoever installs it is not what it shows then.
+        "strays" => {
+            write!(answer, "{}", sound.replace(r#"["paper","restart"]"#, r#"["rm","-rf","../.."]"#))
+        }
+
+        "boasts" => {
+            write!(
+                answer,
+                "{}",
+                sound.replace(r#""programs":["paper"]"#, r#""programs":["paper","curl"]"#)
+            )
         }
 
         // It names a file that no setup has.

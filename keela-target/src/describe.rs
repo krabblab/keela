@@ -24,6 +24,10 @@ pub struct Description {
     /// The files that hide what a setup writes, as long as they are there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hiding: Vec<Hiding>,
+    /// The programs whose commands it can leave to a person, by their plain names. People see them when they
+    /// install it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub programs: Vec<String>,
 }
 
 /// A field that the target has something for. It lacks every field that is not listed.
