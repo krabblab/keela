@@ -3326,7 +3326,8 @@ fn an_edit_of_another_setup_holds_a_command_back() {
 
     let held = format!(
         "Something is left to you for paper, but not yet: first .paper/settings.json has to be as {} says, too. \
-         Somebody changed that part of it, and `keela plan` with that setup shows it.\n",
+         Somebody changed that part of it, and `keela plan` with that setup shows it. When you have \
+         no such setup any more, `keela remove` with its name does it.\n",
         one.display()
     );
 

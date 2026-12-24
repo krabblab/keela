@@ -67,7 +67,11 @@ impl Folder {
             overwrite: &overwrite,
         };
 
-        let value_of = |name: &str| (name != "MISSING").then(|| format!("value of {name}"));
+        let value_of = |name: &str| match name {
+            "MISSING" => None,
+            "SHORT" => Some("e".to_owned()),
+            name => Some(format!("value of {name}")),
+        };
 
         plan(&request, &self.1.borrow(), value_of).unwrap()
     }
@@ -2220,4 +2224,14 @@ fn a_command_with_the_value_of_a_secret_is_covered() {
     );
 
     assert_eq!(plan.hidden[0].why, "[not shown]");
+
+    // A very short value is in many words, and would hide every command.
+    let entry = json!({ "entry": {
+        "path": ".desk/settings.json", "format": "json", "key": ["key"],
+        "value": { "secret": [{ "secret": "SHORT" }] },
+    } });
+
+    let setup = Wanted { commands: commands[..1].to_vec(), ..wanted(json!([entry])) };
+
+    assert_eq!(folder.plan(&[setup]).commands, [left(Some(commands[0].clone()))]);
 }

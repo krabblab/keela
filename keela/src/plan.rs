@@ -912,7 +912,8 @@ fn not_yet(worked: &Worked, target: &str) -> String {
 
             format!(
                 "{begin} {path} has to be as {source} says, too. Somebody changed that part of it, and \
-                 `keela plan` with that setup shows it."
+                 `keela plan` with that setup shows it. When you have no such setup any more, `keela remove` with \
+                 its name does it."
             )
         }
 
