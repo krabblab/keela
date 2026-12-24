@@ -319,7 +319,7 @@ fn outside(linker: &mut Linker<State>) -> Outcome<()> {
                 _ => "this agent is too large to be asked".to_owned(),
             };
 
-            let message = text(&mut host, &why)?;
+            let message = text(&mut host, why)?;
             let answer = failed(&mut host, message, place)?;
 
             hold(&mut host, answer)

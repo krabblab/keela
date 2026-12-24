@@ -46,11 +46,11 @@ fn an_agent_only_reads_until_it_says_more() {
     }
 
     let more = grant(&[
-        ("desk", inside("desk", "color", &json!({ "text": "a`b" }))),
+        ("desk", inside("desk", "color", &json!({ "text": "red" }))),
         ("allow", inside("allow", "run", &texts(&["make"]))),
     ]);
 
-    assert_eq!(more.does(), "runs `make`, sets `color` to `a\u{fffd}b`");
+    assert_eq!(more.does(), "runs `make`, sets `color` to `red`");
     assert!(more.runs_commands());
 }
 

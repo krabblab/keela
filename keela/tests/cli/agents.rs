@@ -124,11 +124,13 @@ impl Place {
         let (code, text, _) = self.run(&["check"]);
 
         assert_eq!(code, 1, "{text}");
+
         assert_eq!(
             self.run(&["run", "--allow"]).0,
             1,
             "a mistake of `check` keeps it from running"
         );
+
         text
     }
 }
@@ -235,6 +237,7 @@ fn a_change_that_matters_asks_again() {
         second.contains("/bin/till`), with your account and money\n    fixer: runs"),
         "{second}"
     );
+
     assert!(
         second.contains("/bin/desk`), with your account and money\n    triager: only"),
         "{second}"
@@ -302,6 +305,7 @@ fn a_program_asks_only_whom_it_names() {
 
     let crowd =
         "const crowd = for number in 1 to 51 { agent \"a{number}\" { targets = [desk] } }\n";
+
     let found = place.mistakes(&format!("{crowd}{}", MAIN.replace("[triager, fixer]", "crowd")));
 
     assert!(
@@ -320,6 +324,7 @@ fn what_a_plugin_does_not_promise_is_shown() {
         plugin("desk", &asks("desk", FEATURES, r#","limits":["turns"],"stays_inside":true"#));
 
     fs::write(place.0.0.join("desk.sh"), loose).unwrap();
+
     assert_eq!(place.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
 
     place.write(
@@ -341,6 +346,7 @@ fn what_a_plugin_does_not_promise_is_shown() {
     let far = plugin("desk", &asks("desk", FEATURES, r#","options":["turns"],"only_reads":true"#));
 
     fs::write(place.0.0.join("desk.sh"), far).unwrap();
+
     assert_eq!(place.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
 
     let shown = place.shown("bin", "\n");
@@ -422,11 +428,13 @@ fn without_its_agent_a_program_is_not_shown() {
     );
 
     // A computer that only checks does not need the agent.
+
     assert_eq!(place.run_with("other", &["check"]).0, 0);
 
     let mute = plugin("desk", "");
 
     fs::write(place.0.0.join("desk.sh"), mute).unwrap();
+
     assert_eq!(place.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
 
     let found = place.mistakes(MAIN);

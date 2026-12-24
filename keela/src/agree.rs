@@ -67,6 +67,7 @@ pub fn chosen<'p>(permissions: &'p Permissions, agents: &Agents) -> Result<Vec<&
 
         let here = match agents.choose(&first.agent, targets) {
             Ok(here) => here,
+
             Err(why) => {
                 return Some(Err(format!("nobody can do the work of `{}`: {why}", first.agent)));
             }
@@ -208,6 +209,7 @@ fn about<'g>(target: &str, grants: impl Iterator<Item = &'g Grant>) -> Vec<Strin
 fn lines_of(grant: &Grant, names: &[&str]) -> Vec<String> {
     let Grant { not_held, left_out, .. } = grant;
     let names = if grant.is_for_others() { "every agent".to_owned() } else { names.join(", ") };
+
     let mut lines = vec![format!("{names}: {}", grant.does())];
 
     for (what, gaps) in [("not held", not_held), ("left out", left_out)] {

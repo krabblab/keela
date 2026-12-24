@@ -115,6 +115,7 @@ impl Setup {
             match target.grant(agent) {
                 Some(Ok(grant)) => grants.push(grant),
                 Some(Err(found)) => mistakes.extend(found),
+
                 None => {}
             }
         }

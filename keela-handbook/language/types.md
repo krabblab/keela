@@ -653,11 +653,16 @@ fn title_of(answer: Any) -> String {
 ```keela
 record Verdict { ready: Bool, reasons: List<String> }
 
-agent judge { description = "Judges changes" }
+agent judge {
+  targets = [desk]
+  instructions = "Judge the change."
+}
 
 pub const reviewers = for language in ["rust", "go"] {
   agent "{language}-reviewer" { description = "Reviews {language}" }
 }
+
+allow { ask = ["desk"] }
 
 fn main() {
   const verdict = ask judge "Is this ready?" as Verdict?

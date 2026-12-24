@@ -1067,6 +1067,7 @@ version = "0.1.0"
 dependencies = [
  "keela-syntax",
  "keela-target",
+ "serde_json",
  "thiserror",
 ]
 

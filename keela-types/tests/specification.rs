@@ -11,7 +11,13 @@ use keela_types::{Project, check};
 
 /// What the checker says about a project whose main file is `main.keela`.
 fn errors(files: &HashMap<String, String>, inside: bool) -> String {
-    let project = Project::load(files, "main").unwrap();
+    let targets = [
+        include_str!("../../keela-target/tests/targets/desk.json"),
+        include_str!("../../keela-target/tests/targets/phone.json"),
+    ];
+
+    let targets = targets.map(|target| serde_json::from_str(target).unwrap()).to_vec();
+    let project = Project::load(files, "main").unwrap().for_targets(targets);
 
     check(&project)
         .iter()
@@ -75,6 +81,12 @@ fn every_example_does_what_it_says() {
             // The text is what it prints, or shows only once the constants are worked out. A test
             // of the runtime looks at both.
             if fence.section.starts_with("evaluation.md") && !fence.text.contains("greet(") {
+                assert_eq!(errors(&files, inside), "", "{}", fence.place);
+
+                continue;
+            }
+
+            if fence.section == "permissions.md, Agents" && fence.text.contains("fn main") {
                 assert_eq!(errors(&files, inside), "", "{}", fence.place);
 
                 continue;

@@ -63,6 +63,7 @@ impl Agents {
             match self.of(target) {
                 Some(Ok(here)) => return Ok(here),
                 Some(Err(missing)) => why = why.or(Some(missing.clone())),
+
                 None => {}
             }
         }
@@ -85,6 +86,7 @@ impl Agents {
         permissions: &Permissions,
     ) -> Result<&Here, String> {
         let here = self.choose(&agent.name, targets_of(agent))?;
+
         let target = &here.installed.description;
 
         let grant = match target.grant(agent) {

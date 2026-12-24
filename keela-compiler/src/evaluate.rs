@@ -8,9 +8,11 @@ use std::io;
 
 use keela_host::{Options, ProgramError};
 use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Span};
+
 use keela_target::{
     Block, Description, Finding, Omission, Place, Value, Verified, verify, verify_for,
 };
+
 use keela_types::{Checked, Id, Problem, Type};
 use wasmtime::{Engine, Module, OptLevel};
 
@@ -69,6 +71,7 @@ impl Setup {
 /// As many problems as somebody reads, in the order of the source.
 pub(crate) fn in_order(mut problems: Vec<Problem>) -> Vec<Problem> {
     problems.sort_by_key(|problem| (problem.file, problem.diagnostic.span.start));
+
     problems.truncate(MAX_ERRORS);
     problems
 }
@@ -176,6 +179,7 @@ fn agents_in(value: Value, found: &mut impl FnMut(Block)) {
         Value::Block(block) => found(block),
         Value::List(items) => items.into_iter().for_each(|item| agents_in(item, found)),
         Value::Map(items) => items.into_iter().for_each(|(_, item)| agents_in(item, found)),
+
         _ => {}
     }
 }

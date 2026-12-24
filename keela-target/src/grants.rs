@@ -66,6 +66,7 @@ impl Grant {
     /// The first thing that is not in any of the others for the same target, in words that go on after "that".
     pub fn beyond<'g>(&self, others: impl Iterator<Item = &'g Self> + Clone) -> Option<String> {
         let others = others.filter(|other| other.target == self.target);
+
         let is_new = |list: fn(&Self) -> &[String], one: &String| {
             !others.clone().any(|other| list(other).contains(one))
         };
