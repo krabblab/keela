@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::{env, process};
 
 use keela_compiler::is_program;
-use keela_host::{ExecutableError, Permissions, SYSTEMS, System, pack, printable, real, runtime_of, unpack};
+use keela_host::{
+    ExecutableError, Permissions, SYSTEMS, System, pack, printable, real, runtime_of, unpack,
+};
 use keela_syntax::Code;
 use keela_target::Scope;
 use keela_types::Project;

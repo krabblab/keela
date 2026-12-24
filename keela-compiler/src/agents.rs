@@ -18,10 +18,7 @@ impl Setup {
     /// # Errors
     ///
     /// Gives every mistake, such as an agent that the program may not ask.
-    pub fn grants(
-        &self,
-        checked: &Checked<'_>,
-    ) -> Result<(Grants, Vec<Omission>), Vec<Problem>> {
+    pub fn grants(&self, checked: &Checked<'_>) -> Result<(Grants, Vec<Omission>), Vec<Problem>> {
         let Some(first) = checked.asks().first() else {
             return Ok((Vec::new(), Vec::new()));
         };

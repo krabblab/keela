@@ -124,7 +124,11 @@ impl Place {
         let (code, text, _) = self.run(&["check"]);
 
         assert_eq!(code, 1, "{text}");
-        assert_eq!(self.run(&["run", "--allow"]).0, 1, "a mistake of `check` keeps it from running");
+        assert_eq!(
+            self.run(&["run", "--allow"]).0,
+            1,
+            "a mistake of `check` keeps it from running"
+        );
         text
     }
 }
@@ -145,7 +149,7 @@ fn a_person_sees_what_each_agent_may_do() {
       not held: `budget`
   read `issues`
 A command can do everything that you can, also what is not in this list.
-Keela cannot hold an agent to this. Its plugin says that it is held, and whoever runs its model gets what it reads.
+Only its plugin says that an agent is held to this, and Keela cannot test it. Whoever runs its model gets what it reads.
 Allow this? [y/N] ",
         program.display()
     );
@@ -212,7 +216,8 @@ fn a_change_that_matters_asks_again() {
     assert!(is_asked("bin"));
 
     // The first one of its targets that is here does the work.
-    let both = MAIN.replace("[desk, till]", "[till, desk]").replace("[\"desk\"]", "[\"desk\", \"till\"]");
+    let both =
+        MAIN.replace("[desk, till]", "[till, desk]").replace("[\"desk\"]", "[\"desk\", \"till\"]");
 
     place.write(&both);
 
@@ -226,8 +231,14 @@ fn a_change_that_matters_asks_again() {
 
     let second = place.shown("bin", "\n");
 
-    assert!(second.contains("/bin/till`), with your account and money\n    fixer: runs"), "{second}");
-    assert!(second.contains("/bin/desk`), with your account and money\n    triager: only"), "{second}");
+    assert!(
+        second.contains("/bin/till`), with your account and money\n    fixer: runs"),
+        "{second}"
+    );
+    assert!(
+        second.contains("/bin/desk`), with your account and money\n    triager: only"),
+        "{second}"
+    );
 }
 
 #[test]
@@ -246,12 +257,28 @@ fn a_program_asks_only_whom_it_names() {
     for (from, to, wanted) in [
         ("  ask = [\"desk\"]\n", "", "this program may not ask an agent [K603]"),
         ("[\"desk\"]", "[\"desc\"]", "there is no target `desc` [K201]"),
-        ("[\"desk\"]", "[\"d{1}\"]", "a permission is written out, so that everybody can read it [K603]"),
+        (
+            "[\"desk\"]",
+            "[\"d{1}\"]",
+            "a permission is written out, so that everybody can read it [K603]",
+        ),
         ("[\"desk\"]", "\"desk\"", "`ask` takes a list of targets [K603]"),
-        ("[\"desk\"]", "[\"till\"]", "this program may not ask `triager`, which is for `desk` [K603]"),
-        ("  targets = [desk]\n", "", "a program asks `triager`, and nothing says on which target [K604]"),
+        (
+            "[\"desk\"]",
+            "[\"till\"]",
+            "this program may not ask `triager`, which is for `desk` [K603]",
+        ),
+        (
+            "  targets = [desk]\n",
+            "",
+            "a program asks `triager`, and nothing says on which target [K604]",
+        ),
         ("optional(1.usd)", "1.usd", "Desk has nothing like `budget` for this agent [K604]"),
-        ("  targets = [desk]\n", "  targets = [desk]\n  confirm { run = [\"make\"] }\n", "Desk cannot hold this agent to `confirm.run` [K604]"),
+        (
+            "  targets = [desk]\n",
+            "  targets = [desk]\n  confirm { run = [\"make\"] }\n",
+            "Desk cannot hold this agent to `confirm.run` [K604]",
+        ),
         ("\"src\"", "\"a`b\"", "nobody could read this before agreeing to it [K604]"),
         ("\"src\"", "\"a\\u{202e}b\"", "nobody could read this before agreeing to it [K604]"),
     ] {
@@ -268,12 +295,19 @@ fn a_program_asks_only_whom_it_names() {
     let many: Vec<_> = (0..20).map(|number| format!("\"{number}\"")).collect();
     let found = place.mistakes(&MAIN.replace("\"src\"", &many.join(", ")));
 
-    assert!(found.contains("this agent may do 23 things, and nobody reads more than 20"), "{found}");
+    assert!(
+        found.contains("this agent may do 23 things, and nobody reads more than 20"),
+        "{found}"
+    );
 
-    let crowd = "const crowd = for number in 1 to 51 { agent \"a{number}\" { targets = [desk] } }\n";
+    let crowd =
+        "const crowd = for number in 1 to 51 { agent \"a{number}\" { targets = [desk] } }\n";
     let found = place.mistakes(&format!("{crowd}{}", MAIN.replace("[triager, fixer]", "crowd")));
 
-    assert!(found.contains("this program asks 51 agents, and nobody reads about more than 50"), "{found}");
+    assert!(
+        found.contains("this program asks 51 agents, and nobody reads about more than 50"),
+        "{found}"
+    );
 }
 
 /// The plugin has to say what holds, and what it does not say is shown.
@@ -282,12 +316,18 @@ fn a_program_asks_only_whom_it_names() {
 fn what_a_plugin_does_not_promise_is_shown() {
     let place = Place::new("agents-unsaid", MAIN);
 
-    let loose = plugin("desk", &asks("desk", FEATURES, r#","limits":["turns"],"stays_inside":true"#));
+    let loose =
+        plugin("desk", &asks("desk", FEATURES, r#","limits":["turns"],"stays_inside":true"#));
 
     fs::write(place.0.0.join("desk.sh"), loose).unwrap();
     assert_eq!(place.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
 
-    place.write(&MAIN.replace("optional(1.usd)\n", "optional(1.usd)\n  desk { turns = 3, color = \"red\" }\n"));
+    place.write(
+        &MAIN.replace(
+            "optional(1.usd)\n",
+            "optional(1.usd)\n  desk { turns = 3, color = \"red\" }\n",
+        ),
+    );
 
     let shown = place.shown("bin", "\n");
 
@@ -305,7 +345,10 @@ fn what_a_plugin_does_not_promise_is_shown() {
 
     let shown = place.shown("bin", "\n");
 
-    assert!(shown.contains("    triager: reads anything that you can, sets `turns` to 3\n"), "{shown}");
+    assert!(
+        shown.contains("    triager: reads anything that you can, sets `turns` to 3\n"),
+        "{shown}"
+    );
 
     place.write(MAIN);
 
@@ -424,7 +467,7 @@ fn a_built_program_says_what_its_agents_may_do() {
       not held: `budget`
   read `issues`
 A command can do everything that you can, also what is not in this list.
-Keela cannot hold an agent to this. Its plugin says that it is held, and whoever runs its model gets what it reads.
+Only its plugin says that an agent is held to this, and Keela cannot test it. Whoever runs its model gets what it reads.
 "
         ),
         "{text}"

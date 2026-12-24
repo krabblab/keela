@@ -392,7 +392,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
 | `imported` | Only for `import`: each repository with its `name`, its address as `git`, its `revision`, and its `sha256`, the `reference` that somebody asked for, the commit `before`, whether it was `fetched` just now, its `files`, and what is `left` out. When nothing was fetched, `left` is not there |
 | `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
-| `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, the file it came `from`, and the `programs` whose commands it can show |
+| `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, the file it came `from`, the `programs` whose commands it can show, and in `asks` what it says about [giving work to its agent](plugins.md#ask) |
 | `replaced` | Only for `target add`: the same for the other version that it took the place of |
 | `requirements` | Only for `target test`: each one with its `name`, whether it is `met`, and the `failure` |
 

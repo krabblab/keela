@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use keela_syntax::{Source, Span};
 use keela_syntax::tree::{self, Expression, File, Item};
+use keela_syntax::{Source, Span};
 
 use crate::Project;
 use crate::check::{Asking, Known, Meaning, Permissions, Record};

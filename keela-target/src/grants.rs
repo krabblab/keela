@@ -138,7 +138,11 @@ impl Description {
             if block == self.name && !counts {
                 let gap = format!("`{}`", field.name);
 
-                if asks.limits.contains(&field.name) { not_held.push(gap) } else { left_out.push(gap) }
+                if asks.limits.contains(&field.name) {
+                    not_held.push(gap)
+                } else {
+                    left_out.push(gap)
+                }
             }
         }
 
@@ -149,9 +153,7 @@ impl Description {
                 mistakes.push(Finding {
                     place: field.place,
                     message: "nobody could read this before agreeing to it".to_owned(),
-                    help: format!(
-                        "Write up to {LONGEST} letters in one line, without a backtick"
-                    ),
+                    help: format!("Write up to {LONGEST} letters in one line, without a backtick"),
                 });
             }
         }

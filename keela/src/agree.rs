@@ -4,7 +4,7 @@ use std::io::{self, IsTerminal, Write};
 use std::path::{Component, Path};
 
 use keela_host::{Agents, Asked, Cache, Here, Permissions, printable, working_folder};
-use keela_target::{Description, Grant, Suspect};
+use keela_target::{Asks, Description, Grant, Suspect};
 
 use crate::export;
 
@@ -13,8 +13,8 @@ pub const COMMANDS: &str =
     "A command can do everything that you can, also what is not in this list.";
 
 /// What everybody should know who lets a program ask agents.
-pub const AGENTS: &str = "Keela cannot hold an agent to this. Its plugin says that it is held, and whoever runs its \
-                          model gets what it reads.";
+pub const AGENTS: &str = "Only its plugin says that an agent is held to this, and Keela cannot test it. Whoever \
+                          runs its model gets what it reads.";
 
 /// One thing that a program may do, for people.
 pub struct Line {
@@ -44,6 +44,9 @@ impl std::fmt::Display for Line {
     }
 }
 
+/// What a limit is worth that a plugin says its agent holds.
+pub const UNTESTED: &str = "Keela cannot test what a plugin says about its agent";
+
 /// Code of others that is a part of a program.
 pub struct Origin {
     /// Where it comes from, for people.
@@ -53,10 +56,7 @@ pub struct Origin {
 }
 
 /// What each agent of a program may do on the target that does its work here.
-pub fn chosen<'p>(
-    permissions: &'p Permissions,
-    agents: &Agents,
-) -> Result<Vec<&'p Grant>, String> {
+pub fn chosen<'p>(permissions: &'p Permissions, agents: &Agents) -> Result<Vec<&'p Grant>, String> {
     let chosen = permissions.agents.iter().filter_map(|grants| {
         let first = grants.first()?;
         let targets = grants.iter().map(|grant| grant.target.as_str());
@@ -67,7 +67,9 @@ pub fn chosen<'p>(
 
         let here = match agents.choose(&first.agent, targets) {
             Ok(here) => here,
-            Err(why) => return Some(Err(format!("nobody can do the work of `{}`: {why}", first.agent))),
+            Err(why) => {
+                return Some(Err(format!("nobody can do the work of `{}`: {why}", first.agent)));
+            }
         };
 
         let name = &here.installed.description.name;
@@ -100,10 +102,9 @@ pub fn ask(
     let folder = working_folder().map_err(lost)?;
     let asked = permissions.asked(&folder);
 
-    let places = asked.iter().map(|asked| Line {
-        text: printable(&line(asked, &folder)),
-        inside: Vec::new(),
-    });
+    let places = asked
+        .iter()
+        .map(|asked| Line { text: printable(&line(asked, &folder)), inside: Vec::new() });
 
     let lines: Vec<_> =
         permissions.ask.iter().map(|target| asks(target, agents, chosen)).chain(places).collect();
@@ -294,12 +295,7 @@ fn together(parts: &[Vec<u8>]) -> Vec<u8> {
     parts.iter().flat_map(|part| [&part.len().to_le_bytes()[..], part].concat()).collect()
 }
 
-fn is_yes(
-    name: &str,
-    lines: &[Line],
-    warnings: &[&str],
-    origins: &[Origin],
-) -> io::Result<bool> {
+fn is_yes(name: &str, lines: &[Line], warnings: &[&str], origins: &[Origin]) -> io::Result<bool> {
     let mut out = anstream::stderr();
 
     writeln!(out, "{name} wants to")?;
@@ -343,9 +339,60 @@ pub fn trust(file: &Path, sha256: &str) -> Result<(), String> {
     }
 }
 
+/// What a plugin says about giving work to its agent, for people. They have to know it before a program asks one,
+/// because nobody but the plugin says it.
+pub fn asked_agent(description: &Description) -> Vec<String> {
+    let Some(asks) = &description.asks else {
+        return Vec::new();
+    };
+
+    let Asks { program, only_reads, stays_inside, .. } = asks;
+    let says = |is_said: bool| if is_said { "says" } else { "does not say" };
+
+    let (held, loose) = (asks.held(), asks.loose());
+
+    let holds = match (held.is_empty(), loose.is_empty()) {
+        (true, true) => "says that the agent holds no limit".to_owned(),
+        (true, false) => format!("says that the agent does not hold {}", loose.join(", ")),
+        (false, true) => format!("says that the agent holds {}", held.join(", ")),
+
+        (false, false) => {
+            format!("says that the agent holds {}, and not {}", held.join(", "), loose.join(", "))
+        }
+    };
+
+    vec![
+        format!("starts `{program}` when a program asks its agent"),
+        holds,
+        format!("{} that the agent only reads until its `allow` says more", says(*only_reads)),
+        format!("{} that the agent reads nothing outside of the folder", says(*stays_inside)),
+    ]
+}
+
+/// What is different about it with another plugin.
+pub fn asked_otherwise(new: &Description, old: &Description) -> Vec<String> {
+    let (new, old) = (asked_agent(new), asked_agent(old));
+
+    if new.is_empty() && !old.is_empty() {
+        return vec!["No program can ask its agent any more.".to_owned()];
+    }
+
+    let before = old.iter().map(Some).chain(std::iter::repeat(None));
+
+    let changes = new.iter().zip(before).filter(|(new, old)| Some(*new) != *old);
+
+    changes
+        .map(|(new, old)| match old {
+            Some(old) => format!("It {new}. The other one {old}."),
+            None => format!("It {new}."),
+        })
+        .collect()
+}
+
 /// Whether another plugin may take the place of one for the same target.
 pub fn replace(new: &Description, old: &Description) -> bool {
     let Description { name, title, version, .. } = old;
+
     let mut out = anstream::stderr();
 
     let more: Vec<_> = new
@@ -366,6 +413,13 @@ pub fn replace(new: &Description, old: &Description) -> bool {
         }
 
         writeln!(out, "It can also show you commands of {}.", more.join(", "))
+    })
+    .and_then(|()| {
+        let changes = asked_otherwise(new, old);
+
+        changes.iter().try_for_each(|change| writeln!(out, "{}", printable(change)))?;
+
+        if changes.is_empty() || new.asks.is_none() { Ok(()) } else { writeln!(out, "{UNTESTED}.") }
     })
     .and_then(|()| is_agreed(&mut out, "Replace it?"))
     .unwrap_or(false)

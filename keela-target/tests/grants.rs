@@ -62,10 +62,7 @@ fn a_promise_that_is_not_given_counts_for_every_agent() {
 
     desk.asks.as_mut().unwrap().stays_inside = false;
 
-    assert_eq!(
-        desk.grant_for_others().unwrap().does(),
-        "only reads, also anything that you can"
-    );
+    assert_eq!(desk.grant_for_others().unwrap().does(), "only reads, also anything that you can");
 
     desk.asks.as_mut().unwrap().only_reads = false;
 

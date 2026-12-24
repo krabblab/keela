@@ -279,8 +279,7 @@ impl<'p> Checker<'p> {
                 self.outside_uses.enter(Part::Item(Id { file: self.file, item: node }));
                 self.check_item(node);
             } else {
-                self.outside_uses
-                    .enter(Part::Defaults(Id { file: self.file, item: node - count }));
+                self.outside_uses.enter(Part::Defaults(Id { file: self.file, item: node - count }));
                 self.check_defaults(node - count);
             }
         }

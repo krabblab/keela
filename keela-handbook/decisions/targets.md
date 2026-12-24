@@ -36,7 +36,12 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
   nothing. It is a warning and no conflict: the file is of a person, who can want it exactly so.
 - **A plugin says how its agent is started, and Keela starts it.** So flags and formats of a vendor stay in the plugin, and the time limit, the
   end of every process, and the permission are in one place. It takes two questions, one before and one after, because a list of rules for
-  reading the output would grow with each agent. The answer names no program: the only one is in the description, which somebody saw.
+  reading the output would grow with each agent. The answer names no program: the only one is in the description. `keela target add` shows it
+  together with the limits, and before a replacement every difference.
+- **A limit is the word of the plugin.** Whether an agent holds one shows only when somebody runs it and tries to break it, which costs money and
+  proves little. So Keela says that nobody tested it. What a plugin does not say counts as not held.
+- **A failed agent has no answer.** Its plugin is still asked, because it knows where the agent says why. A program that ends badly can have
+  written something that looks right.
 - **A prompt is never an argument.** Every user of a computer can list those. Files have only names, and Keela knows the folder.
 - **An agent can be held to other things when it is asked.** Its files and its program rarely take the same, so there are two lists, and one is
   never taken for the other.

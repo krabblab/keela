@@ -79,7 +79,11 @@ impl Agents {
     }
 
     /// Decides whether a program may ask an agent, which can be another one than those that a person was shown.
-    pub(crate) fn may_ask(&self, agent: &Block, permissions: &Permissions) -> Result<&Here, String> {
+    pub(crate) fn may_ask(
+        &self,
+        agent: &Block,
+        permissions: &Permissions,
+    ) -> Result<&Here, String> {
         let here = self.choose(&agent.name, targets_of(agent))?;
         let target = &here.installed.description;
 
@@ -111,7 +115,8 @@ fn here(targets: &Targets, name: &str) -> Result<Here, String> {
     let (usable, wrong) = targets.usable();
 
     let Some(installed) = usable.into_iter().find(|one| one.description.name == name) else {
-        return Err(wrong.map_or_else(|| "Keela has no plugin for it".to_owned(), |error| error.to_string()));
+        return Err(wrong
+            .map_or_else(|| "Keela has no plugin for it".to_owned(), |error| error.to_string()));
     };
 
     let Some(asks) = &installed.description.asks else {

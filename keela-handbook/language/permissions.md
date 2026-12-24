@@ -99,7 +99,7 @@ main.keela wants to
     fixer: runs `make test`, changes `src`
       not held: `budget`
 A command can do everything that you can, also what is not in this list.
-Keela cannot hold an agent to this. Its plugin says that it is held, and whoever runs its model gets what it reads.
+Only its plugin says that an agent is held to this, and Keela cannot test it. Whoever runs its model gets what it reads.
 Allow this? [y/N]
 ```
 

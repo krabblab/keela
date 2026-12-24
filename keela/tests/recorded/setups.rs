@@ -139,6 +139,23 @@ impl Computer {
         })
     }
 
+    /// Takes everything out of the place, but not the plugins, which are at home on macOS.
+    fn empty(&self) {
+        for entry in fs::read_dir(self.place()).unwrap() {
+            let path = entry.unwrap().path();
+
+            if path.ends_with("Library") {
+                continue;
+            }
+
+            if path.is_dir() {
+                fs::remove_dir_all(path).unwrap();
+            } else {
+                fs::remove_file(path).unwrap();
+            }
+        }
+    }
+
     fn note(&mut self, title: &str, lines: &[String]) {
         self.steps += &format!("# {title}\n");
 
@@ -232,8 +249,7 @@ impl Fixture {
 
         let source = fs::read_to_string(computer.root.join("work").join(SOURCE)).unwrap();
 
-        fs::remove_dir_all(&place).unwrap();
-        fs::create_dir_all(&place).unwrap();
+        computer.empty();
 
         source
     }

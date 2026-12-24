@@ -114,6 +114,12 @@ fn a_description_only_promises_what_an_agent_can_be_held_to() {
             json!(["color", "color"]),
             "the option \"color\" is there twice for when it is asked",
         ),
+        ("limits", json!(["colour"]), "the limit \"colour\" is no option of an agent"),
+        (
+            "limits",
+            json!(["color", "color"]),
+            "the limit \"color\" is there twice for when it is asked",
+        ),
     ] {
         let mut changed = whole.clone();
 
@@ -224,7 +230,7 @@ fn a_call_has_a_size() {
         .arguments
         .iter()
         .map(|argument| match argument {
-            Argument::Text(text) | Argument::File(text) => text.len() + 1,
+            Argument::Text(text) | Argument::File(text) | Argument::Schema(text) => text.len() + 1,
         })
         .sum();
 
@@ -268,12 +274,104 @@ fn a_call_has_a_size() {
         ["it gives its agent 10000001 bytes in its input and files, and 10000000 is the most"]
     );
 
-    assert_eq!(Reply { text: "a".repeat(1_000_000) }.mistakes(), [""; 0]);
+    assert_eq!(Reply { text: "a".repeat(1_000_000) }.mistakes(0, false), [""; 0]);
 
     assert_eq!(
-        Reply { text: "a".repeat(1_000_001) }.mistakes(),
+        Reply { text: "a".repeat(1_000_001) }.mistakes(0, false),
         ["the answer has 1000001 bytes, and 1000000 is the most"]
     );
+}
+
+#[test]
+fn an_answer_fits_what_the_agent_did() {
+    let mistakes = |text: &str, status, has_schema| {
+        Reply { text: text.to_owned() }.mistakes(status, has_schema)
+    };
+
+    for status in [1, 137, -1] {
+        assert_eq!(
+            mistakes("{}", status, true),
+            [format!("it gives an answer, although its agent ended with {status}")]
+        );
+    }
+
+    for wrong in ["", "yes", "{} {}", "Here it is: {}", "{\"a\": \"\u{1b}[31m\"}"] {
+        assert_eq!(mistakes(wrong, 0, true), ["the answer to a schema is not one JSON value"]);
+    }
+
+    for right in ["{}", " null\n", "[1, \"a\"]"] {
+        assert_eq!(mistakes(right, 0, true), [""; 0]);
+    }
+
+    assert_eq!(mistakes("yes", 0, false), [""; 0]);
+}
+
+/// Some programs take a schema only as an argument, and it can repeat the prompt.
+#[test]
+fn a_schema_can_be_an_argument_and_nothing_else_in_its_place() {
+    let task = task();
+    let schema = json!({ "type": "object", "description": task.prompt, "title": KEY });
+    let task = Task { schema: Some(schema.clone()), prompt: task.prompt.repeat(3), ..task };
+
+    let with = |schemas: &[&str]| {
+        let mut call = call();
+
+        call.arguments.extend(schemas.iter().map(|text| Argument::Schema(text.to_string())));
+        call
+    };
+
+    let text = schema.to_string();
+    let prompt = &task.prompt;
+
+    assert_eq!(description().mistakes_in_call(&task, &with(&[&text])), [""; 0]);
+
+    let wrong =
+        "an argument for the schema has no schema, or the task has none, or there are two of them";
+
+    for schemas in [&[prompt.as_str()][..], &[&text, &text], &["\"a\""]] {
+        assert_eq!(description().mistakes_in_call(&task, &with(schemas)), [wrong]);
+    }
+
+    let without = Task { schema: None, ..task.clone() };
+
+    assert_eq!(description().mistakes_in_call(&without, &with(&["{}"])), [wrong]);
+
+    let foreign = format!("{{\"title\":\"{}\"}}", KEY.replace("abc", "xyz"));
+
+    assert_eq!(
+        description().mistakes_in_call(&task, &with(&[&foreign])),
+        ["it gives its agent something that looks like a secret"]
+    );
+}
+
+#[test]
+fn what_a_plugin_does_not_say_is_not_held() {
+    let mut asks = description().asks.unwrap();
+
+    asks.only_reads = false;
+    asks.stays_inside = false;
+
+    let mut said = to_value(&asks).unwrap();
+
+    for field in ["limits", "only_reads", "stays_inside"] {
+        assert!(said.get(field).is_none(), "{field}");
+    }
+
+    assert_eq!(asks.held(), ["`tools`"]);
+    assert_eq!(asks.loose(), [""; 0]);
+
+    said["features"].as_array_mut().unwrap().extend([
+        json!({ "of": "agent", "field": "budget" }),
+        json!({ "of": "agent.allow", "field": "run" }),
+        json!({ "of": "agent.deny", "field": "run" }),
+    ]);
+
+    said["limits"] = json!(["color", "turns"]);
+
+    let asks: keela_target::Asks = from_value(said).unwrap();
+
+    assert_eq!(asks.held(), ["`tools`", "`budget`", "`deny.run`", "`color`"]);
+    assert_eq!(asks.loose(), ["`turns`"]);
 }
 
 /// Every user of a computer can list the arguments of every program.
@@ -345,6 +443,22 @@ fn a_secret_of_somebody_else_is_no_part_of_a_call() {
 
     assert_eq!(description().mistakes_in_call(&task, &call), [""; 0]);
 
+    // Another program can write the same in many ways.
+    task.prompt = format!("  Is \"{KEY}\"\r\nstill\tin \u{fc}se <now>\u{1f600}?\n");
+
+    for same in [
+        format!("Is \"{KEY}\"\nstill in \u{fc}se <now>\u{1f600}?"),
+        format!(r#"{{"prompt":"Is \"{KEY}\"\nstill\tin \u00fcse \u003cnow\u003e\ud83d\ude00?"}}"#),
+        format!(
+            r#"{{\"prompt\":\"Is \\\"{KEY}\\\"\\r\\nstill in \\u00fcse <now>\\ud83d\\ude00?\"}}"#
+        ),
+    ] {
+        call.input = same;
+
+        assert_eq!(description().mistakes_in_call(&task, &call), [""; 0], "{}", call.input);
+    }
+
+    task.prompt = format!("Is \"{KEY}\"\nstill in use?");
     call.input = format!("{} {KEY}", task.prompt);
 
     assert_eq!(description().mistakes_in_call(&task, &call), [secret]);

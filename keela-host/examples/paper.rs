@@ -9,9 +9,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use keela_target::{
-    Answer, Answered, Argument, Asks, Block, Call, Command, Description, Envelope, Existing,
-    Export, Feature, Format, Given, Hiding, Left, Location, Outcome, Output, Proposal, Reply,
-    Scope, Target, Task, Value, is_name, serve,
+    Answer, Answered, Argument, Asked, Asks, Block, Call, Command, Description, Envelope, Existing,
+    Export, Feature, Format, Given, Hiding, Left, Location, Outcome, Output, Proposal, Question,
+    Reply, Scope, Target, Task, Value, is_name, serve,
 };
 
 struct Paper;
@@ -53,6 +53,9 @@ impl Target for Paper {
                 program: "paper".to_owned(),
                 features: vec![feature("agent", "instructions"), feature("agent", "tools")],
                 options: Vec::new(),
+                limits: Vec::new(),
+                only_reads: true,
+                stays_inside: true,
             }),
         }
     }
@@ -392,6 +395,18 @@ fn broken(how: &str) -> io::Result<()> {
 
             write!(answer, "{sound}")
         }
+
+        // It takes whatever an agent wrote for an answer, also one that failed.
+        "trusts" => match serde_json::from_str::<Asked>(&asked).map(|asked| asked.ask) {
+            Ok(Question::Answer(Outcome { output, .. })) if !output.is_empty() => {
+                let answered = Answered::new(Answer::Answer(Reply { text: output }));
+
+                serde_json::to_writer(answer, &answered)?;
+                Ok(())
+            }
+
+            _ => write!(answer, "{sound}"),
+        },
 
         "random" => {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);

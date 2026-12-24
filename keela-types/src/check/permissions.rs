@@ -1,7 +1,7 @@
 //! What a program may do outside of itself, as its `allow { ... }` says.
 
-use keela_syntax::{Code, Span};
 use keela_syntax::tree::{Block, Expression, ExpressionKind, Field, Label, Name, Piece};
+use keela_syntax::{Code, Span};
 
 use super::Checker;
 use super::bodies::unwrapped;

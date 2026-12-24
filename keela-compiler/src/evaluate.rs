@@ -8,7 +8,9 @@ use std::io;
 
 use keela_host::{Options, ProgramError};
 use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Span};
-use keela_target::{Block, Description, Finding, Omission, Place, Value, Verified, verify, verify_for};
+use keela_target::{
+    Block, Description, Finding, Omission, Place, Value, Verified, verify, verify_for,
+};
 use keela_types::{Checked, Id, Problem, Type};
 use wasmtime::{Engine, Module, OptLevel};
 

@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use crate::answers::is_line;
@@ -48,6 +49,18 @@ pub struct Asks {
     /// The names of those options for an agent that count then, too. The same goes for one that is a limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<String>,
+
+    /// The names of the options for an agent that take something away from it, whether they count then or not.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub limits: Vec<String>,
+
+    /// Whether the agent only reads as long as its `allow` says nothing else.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub only_reads: bool,
+
+    /// Whether it reads nothing outside of the folder where it is asked, as long as its `allow` says nothing else.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stays_inside: bool,
 }
 
 /// What an agent has to do.
@@ -86,6 +99,9 @@ pub enum Argument {
     Text(String),
     /// The whole path of a file of this call, by its name. Only Keela knows where that is.
     File(String),
+    /// The schema of the answer, for a program that takes it in no other way. It has the form that the program wants,
+    /// and nothing else is in it.
+    Schema(String),
 }
 
 /// A file that the program gets.
@@ -116,6 +132,34 @@ pub struct Reply {
     pub text: String,
 }
 
+impl Asks {
+    /// The limits that the agent is said to hold, as in `` `budget` ``. Only the plugin says so, and Keela cannot
+    /// find out.
+    pub fn held(&self) -> Vec<String> {
+        let features = self.features.iter().filter_map(|Feature { of, field, .. }| {
+            let is_limit = matches!(&**field, "tools" | "budget") && of == "agent"
+                || of.ends_with(".confirm")
+                || of.ends_with(".deny");
+
+            let block = of.strip_prefix("agent").unwrap_or_default().trim_start_matches('.');
+            let gap = if block.is_empty() { "" } else { "." };
+
+            is_limit.then(|| format!("`{block}{gap}{field}`"))
+        });
+
+        let options = self.options.iter().filter(|name| self.limits.contains(name));
+
+        features.chain(options.map(|name| format!("`{name}`"))).collect()
+    }
+
+    /// The options that are limits, and that the agent does not hold when it is asked.
+    pub fn loose(&self) -> Vec<String> {
+        let limits = self.limits.iter().filter(|name| !self.options.contains(name));
+
+        limits.map(|name| format!("`{name}`")).collect()
+    }
+}
+
 impl Description {
     /// The same target as it is for an agent that is asked, or nothing when none can be.
     pub fn when_asked(&self) -> Option<Self> {
@@ -130,7 +174,7 @@ impl Description {
 
     /// What is wrong with how it gives work to its agent.
     pub(crate) fn mistakes_in_asks(&self) -> Vec<String> {
-        let Some(Asks { program, features, options }) = &self.asks else {
+        let Some(Asks { program, features, options, limits, .. }) = &self.asks else {
             return Vec::new();
         };
 
@@ -173,6 +217,18 @@ impl Description {
             }
         }
 
+        let mut seen = HashSet::new();
+
+        for name in limits {
+            if !self.options_of("agent").any(|option| option.name == *name) {
+                found.push(format!("the limit {name:?} is no option of an agent"));
+            }
+
+            if !seen.insert(name) {
+                found.push(format!("the limit {name:?} is there twice for when it is asked"));
+            }
+        }
+
         found
     }
 
@@ -202,6 +258,8 @@ impl Description {
 
         let mut found = mistakes_in_files(arguments, files);
 
+        found.extend(mistakes_in_schema(task, arguments));
+
         if arguments.iter().any(|argument| argument.text().contains(is_hidden)) {
             found.push("an argument for its agent has a character that nobody sees".to_owned());
         }
@@ -223,23 +281,59 @@ impl Description {
 }
 
 impl Reply {
-    /// What is wrong with it, whatever the task was.
-    pub fn mistakes(&self) -> Vec<String> {
+    /// What is wrong with it for a program that ended like this. An answer of an agent that failed is none, so the
+    /// plugin can only say why.
+    pub fn mistakes(&self, status: i32, has_schema: bool) -> Vec<String> {
         let length = self.text.len();
 
-        let mistake = (length > MOST_ANSWER_BYTES)
-            .then(|| format!("the answer has {length} bytes, and {MOST_ANSWER_BYTES} is the most"));
+        if status != 0 {
+            return vec![format!("it gives an answer, although its agent ended with {status}")];
+        }
 
-        mistake.into_iter().collect()
+        if length > MOST_ANSWER_BYTES {
+            return vec![format!(
+                "the answer has {length} bytes, and {MOST_ANSWER_BYTES} is the most"
+            )];
+        }
+
+        if has_schema && serde_json::from_str::<IgnoredAny>(&self.text).is_err() {
+            return vec!["the answer to a schema is not one JSON value".to_owned()];
+        }
+
+        Vec::new()
     }
 }
 
 impl Argument {
     fn text(&self) -> &str {
         match self {
-            Self::Text(text) | Self::File(text) => text,
+            Self::Text(text) | Self::File(text) | Self::Schema(text) => text,
         }
     }
+
+    fn is_schema(&self) -> bool {
+        matches!(self, Self::Schema(_))
+    }
+}
+
+/// A schema is not searched for the prompt, so nothing else may stand in its place.
+fn mistakes_in_schema(task: &Task, arguments: &[Argument]) -> Option<String> {
+    let mut schemas = arguments.iter().filter(|argument| argument.is_schema());
+
+    let schema = schemas.next()?;
+
+    let is_object = |text: &str| {
+        serde_json::from_str::<serde_json::Value>(text).is_ok_and(|schema| schema.is_object())
+    };
+
+    if task.schema.is_none() || schemas.next().is_some() || !is_object(schema.text()) {
+        return Some(
+            "an argument for the schema has no schema, or the task has none, or there are two of them"
+                .to_owned(),
+        );
+    }
+
+    None
 }
 
 fn mistakes_in_files(arguments: &[Argument], files: &[Given]) -> Vec<String> {
@@ -253,7 +347,7 @@ fn mistakes_in_files(arguments: &[Argument], files: &[Given]) -> Vec<String> {
         .iter()
         .filter_map(|argument| match argument {
             Argument::File(name) => Some(name.as_str()),
-            Argument::Text(_) => None,
+            Argument::Text(_) | Argument::Schema(_) => None,
         })
         .collect();
 
@@ -284,15 +378,16 @@ fn mistakes_in_files(arguments: &[Argument], files: &[Given]) -> Vec<String> {
 fn shows_task(task: &Task, arguments: &[Argument]) -> bool {
     let instructions = task.agent.field("instructions").and_then(|field| field.value.as_text());
 
-    let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let texts: Vec<_> =
+        arguments.iter().filter(|one| !one.is_schema()).map(Argument::text).collect();
 
     // One word after another is the same text for everybody who looks.
-    let line = words(&arguments.iter().map(Argument::text).collect::<Vec<_>>().join(" "));
+    let line = plain(&texts.join(" "));
 
     [Some(task.prompt.as_str()), instructions].into_iter().flatten().any(|text| {
-        let forms = [words(text), words(&quoted(text))];
+        let text = plain(text);
 
-        forms[0].len() >= SHORTEST_SOUGHT && forms.iter().any(|form| line.contains(form))
+        text.len() >= SHORTEST_SOUGHT && line.contains(&text)
     })
 }
 
@@ -307,26 +402,83 @@ fn has_secret(task: &Task, call: &Call) -> bool {
         looks_secret(text) || (name.starts_with('-') && names_secret(name))
     };
 
-    if call.arguments.iter().any(is_secret) {
+    let (schemas, others): (Vec<_>, Vec<_>) =
+        call.arguments.iter().partition(|argument| argument.is_schema());
+
+    if others.into_iter().any(is_secret) {
         return true;
     }
 
-    let mut own = vec![task.prompt.as_str()];
+    let schema = task.schema.as_ref().map(ToString::to_string);
+
+    let mut own: Vec<_> =
+        [Some(task.prompt.as_str()), schema.as_deref()].into_iter().flatten().collect();
 
     task.agent.fields.iter().for_each(|field| texts_in(&field.value, &mut own));
     own.retain(|text| looks_secret(text));
 
-    let texts = call.files.iter().map(|file| &file.text).chain([&call.input]);
+    let own: Vec<_> = own.into_iter().map(plain).filter(|text| !text.is_empty()).collect();
+    let files = call.files.iter().map(|file| file.text.as_str());
+    let texts = files.chain([call.input.as_str()]).chain(schemas.into_iter().map(Argument::text));
 
-    texts.into_iter().any(|text| {
-        let mut rest = text.clone();
-
-        for own in &own {
-            rest = rest.replace(own, " ").replace(&quoted(own), " ");
-        }
+    texts.into_iter().filter(|text| looks_secret(text)).any(|text| {
+        let rest = own.iter().fold(plain(text), |rest, own| rest.replace(own, " "));
 
         looks_secret(&rest)
     })
+}
+
+/// A text without what a program changes when it passes it on: the ends of its lines, the spaces around and
+/// between its words, and what stands for a letter inside of JSON.
+fn plain(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len());
+
+    let mut rest = text;
+
+    while let Some((before, after)) = rest.split_once('\\') {
+        plain.push_str(before);
+
+        // One quoted twice has more of them.
+        let after = after.trim_start_matches('\\');
+
+        rest = match after.chars().next() {
+            Some('n' | 'r' | 't') => {
+                plain.push(' ');
+                &after[1..]
+            }
+
+            Some('u') => match letters(after) {
+                Some((letter, rest)) => {
+                    plain.push(letter);
+                    rest
+                }
+
+                None => after,
+            },
+
+            _ => after,
+        };
+    }
+
+    plain.push_str(rest);
+    plain.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The letter that begins with `u` and four digits in JSON, and what comes after it. Some need a second half.
+fn letters(text: &str) -> Option<(char, &str)> {
+    let unit = |text: &str| u16::from_str_radix(text.strip_prefix('u')?.get(..4)?, 16).ok();
+
+    let first = unit(text)?;
+    let rest = &text[5..];
+
+    if let Some(letter) = char::from_u32(first.into()) {
+        return Some((letter, rest));
+    }
+
+    let half = rest.trim_start_matches('\\');
+    let letter = char::decode_utf16([first, unit(half)?]).next()?.ok()?;
+
+    Some((letter, &half[5..]))
 }
 
 fn texts_in<'v>(value: &'v Value, found: &mut Vec<&'v str>) {
@@ -340,13 +492,6 @@ fn texts_in<'v>(value: &'v Value, found: &mut Vec<&'v str>) {
 
         _ => {}
     }
-}
-
-/// A text as JSON has it, without the quotes around it.
-fn quoted(text: &str) -> String {
-    let text = serde_json::Value::from(text).to_string();
-
-    text[1..text.len() - 1].to_owned()
 }
 
 /// A task that uses everything that counts when an agent is asked, and the same one again and again

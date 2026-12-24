@@ -11,6 +11,7 @@ use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
 use keela_target::{Ability, Command, Description, Left, Omission, PROTOCOL, Suspect};
 use serde::Serialize;
 
+use crate::agree;
 use crate::explain::Explained;
 use crate::export;
 use crate::import;
@@ -456,14 +457,34 @@ struct JsonTarget<'a> {
     from: &'a str,
     /// The programs whose commands it can show.
     programs: &'a [String],
+    /// What the plugin says about giving work to its agent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    asks: Option<JsonAsks<'a>>,
+}
+
+#[derive(Serialize)]
+struct JsonAsks<'a> {
+    program: &'a str,
+    holds: Vec<String>,
+    loose: Vec<String>,
+    only_reads: bool,
+    stays_inside: bool,
 }
 
 impl<'a> From<&'a Installed> for JsonTarget<'a> {
     fn from(installed: &'a Installed) -> Self {
         let Installed { description, sha256, from, .. } = installed;
-        let Description { name, title, version, programs, .. } = description;
+        let Description { name, title, version, programs, asks, .. } = description;
 
-        Self { name, title, version, sha256, from, programs }
+        let asks = asks.as_ref().map(|asks| JsonAsks {
+            program: &asks.program,
+            holds: asks.held(),
+            loose: asks.loose(),
+            only_reads: asks.only_reads,
+            stays_inside: asks.stays_inside,
+        });
+
+        Self { name, title, version, sha256, from, programs, asks }
     }
 }
 
@@ -599,6 +620,21 @@ impl Report {
 
             if !programs.is_empty() {
                 let _ = writeln!(text, "  shows you commands of {}", programs.join(", "));
+            }
+
+            for line in agree::asked_agent(description) {
+                let _ = writeln!(text, "  {}", printable(&line));
+            }
+
+            if description.asks.is_some() {
+                let _ = writeln!(text, "  {}", agree::UNTESTED);
+            }
+        }
+
+        // Somebody who installs one without a question hears of it here.
+        if let (Some([new]), Some(old)) = (self.targets.as_deref(), &self.replaced) {
+            for change in agree::asked_otherwise(&new.description, &old.description) {
+                let _ = writeln!(text, "{}", printable(&change));
             }
         }
 
