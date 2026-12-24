@@ -47,9 +47,9 @@ const MOST_OF_EACH: usize = 200;
 const LONGEST_LINE: usize = 200;
 
 /// The words of the language, which no target can have for a name.
-pub const KEYWORDS: [&str; 27] = [
-    "and", "as", "ask", "break", "const", "continue", "else", "enum", "false", "fn", "for", "if",
-    "in", "match", "none", "not", "or", "parallel", "pub", "record", "return", "to", "true", "use",
+pub const KEYWORDS: [&str; 26] = [
+    "and", "as", "break", "const", "continue", "else", "enum", "false", "fn", "for", "if", "in",
+    "match", "none", "not", "or", "parallel", "pub", "record", "return", "to", "true", "use",
     "var", "while", "with",
 ];
 

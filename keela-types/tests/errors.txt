@@ -525,7 +525,7 @@ fn deeper(text: String) -> String {
 fn again(text: String) -> String { return if text == "" { shown(text) } else { text } }
 fn fine(text: String = shown("b")) -> String { return shown(text) }
 record Page { text: String = asked() }
-fn asked() -> String { return commands.run(["true"]) else "" }
+fn asked() -> String { return commands.run("true") else "" }
 agent reviewer { description = "Reviews" }
 agent "{shown("c")}" { description = "Reviews" }
 =>
