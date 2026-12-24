@@ -191,6 +191,9 @@ it keeps in its files. `PATH` has only its whole paths, so nothing in the folder
 **A plugin can name variables that its agent needs for its login,** such as one with a key. `keela target add` and the question before a program runs show
 their names. The value goes only to the agent. An answer with such a value in it fails, and a failure never shows it. A program cannot name more.
 
+**A denial wins.** When the `deny` of an agent closes a path that its own `allow` opens, or the folder of the work, `ask` fails before the agent starts. Keela compares where the paths
+lead, so another way to write one does not get around it.
+
 **That is order, and no wall.** The agent runs as you. An agent that runs commands, or reads outside of the folder, can read what every program of yours can, such as your files and, on Linux,
 the environment of Keela and of your shell in `/proc`. So start Keela without keys that no agent may see.
 

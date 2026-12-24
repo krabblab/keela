@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use keela_target::Location;
+use keela_target::{Block, Location};
 
 use crate::folders::home;
 use crate::paths::{Key, folded, key};
@@ -65,6 +65,17 @@ impl Area {
         Self(None)
     }
 
+    /// Whether all of it is in another one, by any of its names.
+    fn is_in(&self, other: &Self) -> bool {
+        let (Some(ways), Some(others)) = (&self.0, &other.0) else {
+            return true;
+        };
+
+        others.iter().any(|other| {
+            ways.iter().any(|way| way.from == other.from && way.key.starts_with(&other.key))
+        })
+    }
+
     /// What a permission of an agent covers. Only the agent knows what a pattern means, so this is everything below the
     /// last folder that has a plain name.
     pub fn of_pattern(folder: &Path, text: &str) -> Self {
@@ -99,6 +110,49 @@ impl Area {
 
         Self(ways(&start))
     }
+}
+
+/// What an agent may read or write although its own `deny` closes it, or `.` when that closes the folder of the work. For
+/// some agents the closer of two paths counts, and only here is it known where each of them leads.
+///
+/// A name alone and a pattern count in more than one folder, so those are for the agent and its plugin.
+pub(crate) fn closed_by_itself<'a>(folder: &Path, agent: &'a Block) -> Option<&'a str> {
+    let texts = |kind: &str, fields: &'static [&'static str]| {
+        let permission = agent.field(kind).and_then(|field| field.value.as_block());
+
+        let found = permission
+            .into_iter()
+            .flat_map(move |permission| fields.iter().flat_map(|field| permission.words(field)));
+
+        found.collect::<Vec<_>>()
+    };
+
+    let closes = |field: &'static [&'static str]| -> Vec<_> {
+        let plain = texts("deny", field).into_iter().filter_map(|text| {
+            let path = text.strip_suffix("/**").unwrap_or(text);
+            let is_name = !path.contains(['/', '\\']) && !matches!(path, "." | "~");
+
+            (!is_name && !path.split('/').any(is_pattern)).then(|| Area::of_pattern(folder, path))
+        });
+
+        plain.collect()
+    };
+
+    let is_closed = |path: &str, closed: &[Area]| {
+        let area = Area::of_pattern(folder, path);
+
+        closed.iter().any(|closed| area.is_in(closed))
+    };
+
+    let (unreadable, unwritable) = (closes(&["read"]), closes(&["read", "write"]));
+
+    texts("allow", &["read"])
+        .into_iter()
+        .chain(["."])
+        .find(|path| is_closed(path, &unreadable))
+        .or_else(|| {
+            texts("allow", &["write"]).into_iter().find(|path| is_closed(path, &unwritable))
+        })
 }
 
 fn is_pattern(name: &str) -> bool {
@@ -199,6 +253,8 @@ fn in_folders(path: &Path) -> impl Iterator<Item = Way> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::fs;
 
     use keela_target::Scope;
 
@@ -347,5 +403,69 @@ mod tests {
         ] {
             assert_eq!(spot.is_reached(&Area::of(&work, path)), wanted, "{path}");
         }
+    }
+
+    #[test]
+    fn a_limit_of_an_agent_closes_what_is_in_it_by_every_name() {
+        let around = crate::folders::Temporary::new("closed").unwrap();
+        let work = around.path().join("work");
+
+        fs::create_dir_all(work.join("sub/keys/a")).unwrap();
+
+        let whole = |path: &str| work.join(path).to_str().unwrap().to_owned();
+
+        let found = |kind: &str, open: &str, closed: &str| {
+            let permission = |kind: &str, field: &str, path: &str| {
+                let list = serde_json::json!({ "list": [{ "text": path }] });
+                let fields = serde_json::json!([{ "name": field, "value": list }]);
+                let block = serde_json::json!({ "kind": kind, "name": "", "fields": fields });
+
+                serde_json::json!({ "name": kind, "value": { "block": block } })
+            };
+
+            let fields = [permission("allow", kind, open), permission("deny", "read", closed)];
+            let agent = serde_json::json!({ "kind": "agent", "name": "a", "fields": fields });
+
+            closed_by_itself(&work, &serde_json::from_value(agent).unwrap()).map(str::to_owned)
+        };
+
+        for (open, closed) in [
+            (&*whole("sub/keys/a"), "sub/keys"),
+            ("sub/keys/a", &*whole("sub/keys")),
+            ("sub/keys", "./sub/keys/**"),
+            ("sub/keys/new", "sub/keys"),
+            ("~/notes/a", "~/notes"),
+        ] {
+            assert_eq!(found("read", open, closed).as_deref(), Some(open), "{open} {closed}");
+            assert_eq!(found("write", open, closed).as_deref(), Some(open), "{open} {closed}");
+        }
+
+        assert_eq!(found("read", "docs", &whole("..")).as_deref(), Some("docs"));
+        assert_eq!(found("read", "/srv", ".").as_deref(), Some("."));
+
+        for (open, closed) in [
+            ("sub", "sub/keys"),
+            ("sub/keys", "sub/keys/a"),
+            ("sub/keys2", "sub/keys"),
+            ("sub/keys", "keys"),
+            ("sub/keys", "sub/*.pem"),
+        ] {
+            assert_eq!(found("read", open, closed), None, "{open} {closed}");
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_link_does_not_open_what_a_limit_closes() {
+        let around = crate::folders::Temporary::new("closed-link").unwrap();
+        let keys = around.path().join("keys");
+
+        fs::create_dir(&keys).unwrap();
+        std::os::unix::fs::symlink(&keys, around.path().join("link")).unwrap();
+
+        let area = |name: &str| Area::of_pattern(around.path(), name);
+
+        assert!(area("link/a").is_in(&area("keys")));
+        assert!(!area("keys").is_in(&area("link/a")));
     }
 }

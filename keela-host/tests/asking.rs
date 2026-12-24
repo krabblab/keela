@@ -463,6 +463,41 @@ fn a_program_cannot_reach_the_files_of_a_call() {
     }
 }
 
+/// For some agents the closer of two paths counts, so what a denial closes must not reach them as allowed.
+#[test]
+fn a_denial_of_an_agent_wins_before_it_starts() {
+    let main = r#"agent torn {
+  targets = [paper]
+  tools = [read]
+  allow { write = ["sub/keys/a"] }
+  deny { read = ["./sub/keys"] }
+}
+
+agent shut {
+  targets = [paper]
+  tools = [read]
+  deny { read = ["../work"] }
+}
+
+fn main() {
+  tell(torn, "Count starts")
+  tell(shut, "Count starts")
+}
+"#;
+
+    let place = Place::with("torn", "allow { ask = [\"paper\"], write = [\"sub\"] }", main);
+
+    assert_eq!(
+        place.run(),
+        [
+            "cannot ask `torn`: its `allow` opens \"sub/keys/a\", and its `deny` closes that. Take one of them out",
+            "cannot ask `shut`: its `deny` closes the folder of the work",
+        ]
+    );
+
+    assert!(!place.0.join("work/starts").exists());
+}
+
 /// Somebody who ends the program ends everything, and nothing of it stays.
 #[cfg(unix)]
 #[test]

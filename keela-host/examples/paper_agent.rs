@@ -50,7 +50,7 @@ fn answer() -> Result<Value, String> {
             "--schema" => schema = Some(read()?),
             "--tools" => tools = value,
             // It changes nothing, so it can be allowed anything.
-            "--write" => {}
+            "--write" | "--closed" => {}
             _ => return Err(format!("{flag} is not known")),
         }
     }

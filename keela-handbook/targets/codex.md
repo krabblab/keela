@@ -197,7 +197,7 @@ which needs version 0.138.0 or later, a login that is already there, and your ac
 - **`budget` is not held,** because Codex counts tokens and no money. Use `optional(...)`, and a `timeout`.
 - **Your `config.toml` and rules do not count,** and neither do hooks, plugins, servers, apps, and web search. What an organization has set for the computer
   still does, and can change what is held. `AGENTS.md` is read as always.
-- **`.git`, `.codex`, `.agents`, and `.aws` stay as they are** in a folder that it may write, unless `write` names them.
+- **`.git`, `.codex`, `.agents`, and `.aws` stay as they are** right in each folder that it may write, unless `write` names them.
 - **Codex looks for denied names when a command starts.** What is made after that can be read by the same command.
 - **A pattern can only be a name in `deny`,** as in `*.env`.
 - **For an answer with a type,** it gets the schema with `--output-schema` when every field is needed. Otherwise the schema stands in its input, because the

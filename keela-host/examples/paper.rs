@@ -55,6 +55,7 @@ impl Target for Paper {
                     feature("agent", "instructions"),
                     feature("agent", "tools"),
                     feature("agent.allow", "write"),
+                    feature("agent.deny", "read"),
                 ],
                 options: Vec::new(),
                 limits: Vec::new(),
@@ -144,8 +145,15 @@ impl Target for Paper {
 
         let allow = task.agent.field("allow").and_then(|allow| allow.value.as_block());
 
-        for path in allow.into_iter().flat_map(|allow| allow.words("write")) {
-            call.arguments.extend(["--write", path].map(|word| Argument::Text(word.to_owned())));
+        let deny = task.agent.field("deny").and_then(|deny| deny.value.as_block());
+
+        let written = allow.into_iter().flat_map(|allow| allow.words("write"));
+        let closed = deny.into_iter().flat_map(|deny| deny.words("read"));
+
+        for (flag, path) in
+            written.map(|path| ("--write", path)).chain(closed.map(|path| ("--closed", path)))
+        {
+            call.arguments.extend([flag, path].map(|word| Argument::Text(word.to_owned())));
         }
 
         // Everybody on the computer can see the arguments, so texts of others go into files.

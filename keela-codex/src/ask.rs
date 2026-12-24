@@ -105,6 +105,12 @@ pub fn ask(task: &Task) -> Result<Call, String> {
     }
 
     if let Some(model) = word("model") {
+        if model.starts_with('-') {
+            return Err(format!(
+                "`--model` of Codex cannot take {model:?}, because what begins with `-` is another option there"
+            ));
+        }
+
         call.arguments.extend([text("--model"), text(model)]);
     }
 
@@ -192,9 +198,22 @@ fn profile(agent: &Block) -> Result<String, String> {
         }
     }
 
-    for access in folders.values_mut().filter(|access| access.get(".") == Some(&"write")) {
-        for kept in KEPT {
-            access.entry(kept.to_owned()).or_insert("read");
+    for access in folders.values_mut() {
+        let written = access.iter().filter(|(_, access)| **access == "write");
+        let written: Vec<_> = written.map(|(path, _)| path.clone()).collect();
+
+        for path in written {
+            for kept in KEPT {
+                // The closer path would open again what a name alone closes in every folder.
+                let is_closed =
+                    denied.iter().any(|place| place.is_everywhere() && fits(place.names[0], kept));
+
+                let kept = if path == "." { kept.to_owned() } else { format!("{path}/{kept}") };
+
+                let least = if is_closed { "deny" } else { "read" };
+
+                access.entry(kept).or_insert(least);
+            }
         }
     }
 
@@ -526,6 +545,24 @@ mod tests {
             block("deny", &[("read", &["keys", "*.pem", "/srv", "a/b"])]),
         ]);
 
+        let below = json!([
+            block("allow", &[("write", &["sub", "own/.git"])]),
+            block("deny", &[("read", &[".aws"])]),
+        ]);
+
+        let shown = files(&below);
+
+        for wanted in [
+            r#""sub" = "write""#,
+            r#""sub/.git" = "read""#,
+            r#""sub/.codex" = "read""#,
+            r#""sub/.agents" = "read""#,
+            r#""sub/.aws" = "deny""#,
+            r#""own/.git" = "write""#,
+        ] {
+            assert!(shown.contains(wanted), "{wanted}: {shown}");
+        }
+
         let files = files(&limited);
 
         assert!(files.contains(r#""src" = "write""#), "{files}");
@@ -546,6 +583,16 @@ mod tests {
         let elsewhere = r#""/srv/more" = { "**/.env" = "deny", "**/.env/**" = "deny", "." = "read", ".env" = "deny" }"#;
 
         assert!(arguments(&call).iter().any(|text| text.contains(elsewhere)));
+    }
+
+    #[test]
+    fn a_model_begins_no_other_option() {
+        let model = json!([{ "name": "model", "value": { "text": "--add-dir=/" } }]);
+
+        assert_eq!(
+            ask(&task(&model, None)).unwrap_err(),
+            "`--model` of Codex cannot take \"--add-dir=/\", because what begins with `-` is another option there"
+        );
     }
 
     #[test]

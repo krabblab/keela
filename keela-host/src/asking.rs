@@ -18,6 +18,7 @@ use wasmtime::Linker;
 use crate::agents::Here;
 use crate::amounts::{Amount, Measure};
 use crate::answers::Wanted;
+use crate::areas::closed_by_itself;
 use crate::commands::{LOOK, ended_by};
 use crate::files::{Attempt, cause, finish};
 use crate::folders::{self, Temporary};
@@ -272,6 +273,18 @@ impl Work<'_> {
 
         let cannot = |why: &dyn std::fmt::Display| format!("cannot ask `{name}`: {why}");
         let by_plugin = |error: PluginError| cannot(&format!("the plugin for {title}: {error}"));
+
+        let folder = self.shared.reach.folder().map_err(|error| cannot(&cause(&error)))?;
+
+        if let Some(path) = closed_by_itself(folder, self.agent) {
+            return Err(cannot(&if path == "." {
+                "its `deny` closes the folder of the work".to_owned()
+            } else {
+                format!(
+                    "its `allow` opens {path:?}, and its `deny` closes that. Take one of them out"
+                )
+            }));
+        }
 
         let task = description
             .task(self.agent, prompt.to_owned(), schema)
