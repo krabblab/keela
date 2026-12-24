@@ -1,13 +1,12 @@
 //! Tries a target plugin, so that its author knows that it behaves like the official ones.
 
-use std::fs;
 use std::io;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use keela_target::{Block, Description, Existing, PROTOCOL, Scope, differences, samples, verify};
 
+use crate::fixtures::{self, Fixtures};
 use crate::plugins::{Plugin, PluginError};
+use crate::trial::{Folder, Trial, names_in};
 
 /// Something that every plugin has to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,14 +19,14 @@ pub struct Requirement {
 const SCOPES: [Scope; 2] = [Scope::Project, Scope::Home];
 
 /// Asks a plugin everything, and says which requirements it meets. It runs in an empty folder that
-/// goes away again.
+/// goes away again. With fixtures, it also has to deal with each of them.
 ///
 /// # Errors
 ///
 /// Fails when that folder cannot be made.
-pub fn examine(plugin: &Plugin) -> io::Result<Vec<Requirement>> {
+pub fn examine(plugin: &Plugin, fixtures: Option<&Fixtures>) -> io::Result<Vec<Requirement>> {
     let folder = Folder::new()?;
-    let plugin = plugin.clone().in_folder(folder.0.clone());
+    let plugin = plugin.clone().in_folder(folder.path().to_owned());
     let mut told = Vec::new();
 
     let mut require = |name, found: Result<(), String>| {
@@ -53,10 +52,17 @@ pub fn examine(plugin: &Plugin) -> io::Result<Vec<Requirement>> {
         require("It writes a setup that uses all it has", writes(&plugin, description));
         require("Everything it says it has changes something", uses(&plugin, description));
         require("It writes the same for the same setup", repeats(&plugin, description));
+        require("What it writes can be applied and removed", goes_away(&plugin, description));
         require("It exports what is there, also when it is broken", exports(&plugin, description));
+
+        for (name, found) in
+            fixtures.map(|all| fixtures::examine(&plugin, description, all)).unwrap_or_default()
+        {
+            require(name, found);
+        }
     }
 
-    require("It writes no file itself", folder.is_empty());
+    require("It writes no file itself", wrote_nothing(&folder));
 
     Ok(told)
 }
@@ -121,8 +127,12 @@ fn uses(plugin: &Plugin, description: &Description) -> Result<(), String> {
     let scopes: Vec<_> =
         SCOPES.into_iter().filter(|scope| has_place(description, *scope)).collect();
 
+    // A refusal is an answer, too: somebody hears that the setup needs what is missing.
     let ask = |blocks: &[Block]| {
-        let answers = scopes.iter().map(|scope| plugin.write(description, *scope, blocks));
+        let answers = scopes.iter().map(|scope| match plugin.write(description, *scope, blocks) {
+            Err(PluginError::Failed(why)) => Ok(Err(why)),
+            answer => answer.map(Ok),
+        });
 
         answers.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
     };
@@ -148,6 +158,24 @@ fn repeats(plugin: &Plugin, description: &Description) -> Result<(), String> {
                 return Err("two answers to the same question differ".to_owned());
             }
         }
+    }
+
+    Ok(())
+}
+
+/// Applies the setup that uses everything, and takes it away again.
+fn goes_away(plugin: &Plugin, description: &Description) -> Result<(), String> {
+    let [_, whole] = samples(description);
+
+    for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
+        let outputs =
+            plugin.write(description, scope, &whole).map_err(|error| error.to_string())?;
+
+        let mut trial = Trial::new(description, scope, &[])?;
+
+        trial.apply(&outputs)?;
+        trial.remove()?;
+        trial.is_empty()?;
     }
 
     Ok(())
@@ -188,47 +216,18 @@ fn has_place(description: &Description, scope: Scope) -> bool {
     description.places.iter().any(|place| place.scope == scope)
 }
 
-/// An empty folder that nobody else uses.
-struct Folder(PathBuf);
+/// Whether a plugin left something in the folder that it ran in.
+fn wrote_nothing(folder: &Folder) -> Result<(), String> {
+    const SHOWN: usize = 5;
 
-impl Folder {
-    fn new() -> io::Result<Self> {
-        static COUNT: AtomicU64 = AtomicU64::new(0);
+    let names = names_in(folder.path())?;
 
-        let count = COUNT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("keela-conformance-{}-{count}", std::process::id());
-        let folder = std::env::temp_dir().join(name);
-
-        // It fails when something is there, which could belong to somebody else.
-        fs::create_dir(&folder)?;
-
-        Ok(Self(folder))
+    if names.is_empty() {
+        return Ok(());
     }
 
-    fn is_empty(&self) -> Result<(), String> {
-        const SHOWN: usize = 5;
+    let shown: Vec<_> = names.iter().take(SHOWN).map(|name| format!("`{name}`")).collect();
+    let more = if names.len() > SHOWN { ", and more" } else { "" };
 
-        let entries = fs::read_dir(&self.0).map_err(|error| error.to_string())?;
-
-        let mut names: Vec<_> = entries
-            .filter_map(|entry| Some(entry.ok()?.file_name().to_string_lossy().into_owned()))
-            .collect();
-
-        if names.is_empty() {
-            return Ok(());
-        }
-
-        names.sort();
-
-        let shown: Vec<_> = names.iter().take(SHOWN).map(|name| format!("`{name}`")).collect();
-        let more = if names.len() > SHOWN { ", and more" } else { "" };
-
-        Err(format!("it wrote {}{more}", shown.join(", ")))
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
+    Err(format!("it wrote {}{more}", shown.join(", ")))
 }

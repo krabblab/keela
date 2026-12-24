@@ -398,8 +398,18 @@ Examples:
     #[command(after_help = "\
 Examples:
   keela target test ./my-plugin          Try a program
-  keela target test node my-plugin.js    Try a script with what runs it")]
+  keela target test node my-plugin.js    Try a script with what runs it
+  keela target test --fixtures setups ./my-plugin
+                                         Also try whole setups, each with its files")]
     Test {
+        /// A folder with whole setups to try, each in a folder with a `project` or a `home` in it.
+        #[arg(long, value_name = "FOLDER")]
+        fixtures: Option<PathBuf>,
+
+        /// Store the answers for each setup that has none yet, to compare later ones with.
+        #[arg(long, requires = "fixtures")]
+        record: bool,
+
         /// The program of the plugin.
         #[arg(value_name = "PROGRAM")]
         program: PathBuf,
@@ -471,7 +481,10 @@ fn main() -> ExitCode {
 
             TargetCommand::List => target::list(),
             TargetCommand::Remove { name } => target::remove(&name),
-            TargetCommand::Test { program, arguments } => target::test(program, arguments),
+
+            TargetCommand::Test { fixtures, record, program, arguments } => {
+                target::test(program, arguments, fixtures.as_deref(), record)
+            }
         },
 
         Command::Version => Report::version(),

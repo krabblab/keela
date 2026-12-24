@@ -1,0 +1,633 @@
+[
+  {
+    "file": {
+      "path": ".claude/rules/project.md",
+      "text": "# Shop\n\nThe API is in `api/`, and the pages are in `web/`.\n\n- Run `make test` before you say that something works.\n- Prices are always in cents.\n"
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "model"
+      ],
+      "value": {
+        "text": "sonnet"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "defaultMode"
+      ],
+      "value": {
+        "text": "acceptEdits"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "sandbox",
+        "enabled"
+      ],
+      "value": {
+        "bool": true
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "attribution",
+        "commit"
+      ],
+      "value": {
+        "text": ""
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "attribution",
+        "pr"
+      ],
+      "value": {
+        "text": ""
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "statusLine"
+      ],
+      "value": {
+        "map": [
+          [
+            "type",
+            {
+              "text": "command"
+            }
+          ],
+          [
+            "command",
+            {
+              "text": "git branch --show-current"
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.local.json",
+      "format": "json",
+      "key": [
+        "env",
+        "SHOP_STAGE"
+      ],
+      "value": {
+        "secret": [
+          {
+            "secret": "SHOP_STAGE"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.local.json",
+      "format": "json",
+      "key": [
+        "env",
+        "SHOP_KEY"
+      ],
+      "value": {
+        "secret": [
+          {
+            "secret": "SHOP_KEY"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "allow"
+      ],
+      "value": {
+        "text": "Read(./**)"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "allow"
+      ],
+      "value": {
+        "text": "Edit(/web/**)"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "allow"
+      ],
+      "value": {
+        "text": "Bash(make test *)"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "allow"
+      ],
+      "value": {
+        "text": "Bash(git diff *)"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "allow"
+      ],
+      "value": {
+        "text": "WebFetch(domain:docs.example.com)"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "allow"
+      ],
+      "value": {
+        "text": "Bash(npm run build)"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "allow"
+      ],
+      "value": {
+        "text": "mcp__tickets__search"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "ask"
+      ],
+      "value": {
+        "text": "Bash(git push *)"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "deny"
+      ],
+      "value": {
+        "text": "Read(.env)"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "deny"
+      ],
+      "value": {
+        "text": "Bash(rm -rf *)"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "deny"
+      ],
+      "value": {
+        "text": "Read(/secrets/**)"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "additionalDirectories"
+      ],
+      "value": {
+        "text": "../design"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "enabledPlugins",
+        "formatter@acme"
+      ],
+      "value": {
+        "bool": true
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "enabledPlugins",
+        "noise@acme"
+      ],
+      "value": {
+        "bool": false
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "extraKnownMarketplaces",
+        "acme"
+      ],
+      "value": {
+        "map": [
+          [
+            "source",
+            {
+              "map": [
+                [
+                  "source",
+                  {
+                    "text": "github"
+                  }
+                ],
+                [
+                  "repo",
+                  {
+                    "text": "acme/plugins"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "file": {
+      "path": ".claude/skills/release-notes/SKILL.md",
+      "text": "---\nname: release-notes\ndescription: Writes the notes for a release. Use it when somebody asks what is new.\nargument-hint: \"[version] [format]\"\ndisable-model-invocation: true\nallowed-tools:\n  - Bash(git log *)\n  - Read\nshell: bash\n---\n\n# Release Notes\n\nUse `scripts/changes.sh`, and the example in [example.md](example.md).\n\nThe last release was !`git describe --tags --abbrev=0`.\n"
+    }
+  },
+  {
+    "file": {
+      "path": ".claude/skills/release-notes/example.md",
+      "text": "## 1.2\n\n- Faster search.\n"
+    }
+  },
+  {
+    "file": {
+      "path": ".claude/skills/release-notes/scripts/changes.sh",
+      "text": "#!/bin/sh\ngit log --oneline \"$1\"..\n",
+      "is_executable": true
+    }
+  },
+  {
+    "entry": {
+      "path": ".mcp.json",
+      "format": "json",
+      "key": [
+        "mcpServers",
+        "docs"
+      ],
+      "value": {
+        "map": [
+          [
+            "type",
+            {
+              "text": "http"
+            }
+          ],
+          [
+            "url",
+            {
+              "text": "https://mcp.example.com/docs"
+            }
+          ],
+          [
+            "headers",
+            {
+              "map": [
+                [
+                  "Authorization",
+                  {
+                    "text": "Bearer ${DOCS_TOKEN}"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".mcp.json",
+      "format": "json",
+      "key": [
+        "mcpServers",
+        "tickets"
+      ],
+      "value": {
+        "map": [
+          [
+            "command",
+            {
+              "text": "npx"
+            }
+          ],
+          [
+            "args",
+            {
+              "list": [
+                {
+                  "text": "-y"
+                },
+                {
+                  "text": "@example/tickets"
+                }
+              ]
+            }
+          ],
+          [
+            "env",
+            {
+              "map": [
+                [
+                  "TICKETS_AREA",
+                  {
+                    "text": "${TICKETS_AREA}"
+                  }
+                ],
+                [
+                  "TICKETS_TOKEN",
+                  {
+                    "text": "${TICKETS_TOKEN}"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "hooks",
+        "PostToolUse"
+      ],
+      "value": {
+        "map": [
+          [
+            "matcher",
+            {
+              "text": "Edit|Write"
+            }
+          ],
+          [
+            "hooks",
+            {
+              "list": [
+                {
+                  "map": [
+                    [
+                      "type",
+                      {
+                        "text": "command"
+                      }
+                    ],
+                    [
+                      "command",
+                      {
+                        "text": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format.sh"
+                      }
+                    ],
+                    [
+                      "statusMessage",
+                      {
+                        "text": "Formatting"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "hooks",
+        "PreToolUse"
+      ],
+      "value": {
+        "map": [
+          [
+            "matcher",
+            {
+              "text": "Bash"
+            }
+          ],
+          [
+            "hooks",
+            {
+              "list": [
+                {
+                  "map": [
+                    [
+                      "type",
+                      {
+                        "text": "command"
+                      }
+                    ],
+                    [
+                      "command",
+                      {
+                        "text": "./check-command.sh"
+                      }
+                    ],
+                    [
+                      "timeout",
+                      {
+                        "int": 5
+                      }
+                    ],
+                    [
+                      "if",
+                      {
+                        "text": "Bash(git *)"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "hooks",
+        "SessionStart"
+      ],
+      "value": {
+        "map": [
+          [
+            "matcher",
+            {
+              "text": "startup|resume"
+            }
+          ],
+          [
+            "hooks",
+            {
+              "list": [
+                {
+                  "map": [
+                    [
+                      "type",
+                      {
+                        "text": "command"
+                      }
+                    ],
+                    [
+                      "command",
+                      {
+                        "text": "cat NEWS.md"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "file": {
+      "path": ".claude/rules/wording.md",
+      "text": "Write every text for people in plain words.\n"
+    }
+  },
+  {
+    "file": {
+      "path": ".claude/agents/guide.md",
+      "text": "---\nname: guide\ndescription: \"Explains how the shop works. Use it for questions such as: where are the prices? Example: \\\"How is the tax added?\\\"\"\ntools: Read, Grep, Glob\n---\n\nAnswer with the files that you read.\n"
+    }
+  },
+  {
+    "file": {
+      "path": ".claude/agents/helper.md",
+      "text": "---\nname: helper\ndescription: Looks things up in the code.\ntools: Read, Grep\n---\n"
+    }
+  },
+  {
+    "file": {
+      "path": ".claude/agents/planner.md",
+      "text": "---\nname: planner\ndescription: Splits a change into steps\ntools: Read\npermissionMode: default\n---\n\nWrite one line for each step.\n"
+    }
+  },
+  {
+    "file": {
+      "path": ".claude/agents/reviewer.md",
+      "text": "---\nname: reviewer\ndescription: \"Reviews a change: use it before every commit\"\ntools: Read, Grep, Glob, Bash, mcp__tickets__*\nmodel: opus\ndisallowedTools: Write\npermissionMode: plan\nmaxTurns: 30\nskills:\n  - release-notes\nmemory: project\ncolor: purple\nmcpServers:\n  - tickets\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: \"./only-reads.sh\"\n---\n\nLook for mistakes first, and for style last.\n\n---\n\nSay where each mistake is.\n"
+    }
+  }
+]

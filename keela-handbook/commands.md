@@ -34,7 +34,7 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela target add PROGRAM` | Installs a [target plugin](plugins.md#install-a-plugin), once you agree to trust it. `--sha256 HEX` takes only the file with this checksum, and `--allow` agrees without a question, also to replace another version |
 | `keela target list` | Shows the installed plugins with their checksums |
 | `keela target remove NAME` | Removes a plugin, also a damaged one. What it wrote for a setup stays |
-| `keela target test PROGRAM [ARGUMENT]...` | Tries a [target plugin](plugins.md), and says which requirements it meets |
+| `keela target test [--fixtures FOLDER [--record]] PROGRAM [ARGUMENT]...` | Tries a [target plugin](plugins.md), and says which requirements it meets |
 | `keela fmt [PATH]...` | Lays out files in the one style of Keela, in place. Looks through this folder unless it is given files or other folders |
 | `keela fmt --check` | Changes nothing, and lists the files that are not formatted |
 | `keela version` | Shows the installed version |
@@ -143,7 +143,7 @@ $ keela export paper
 Left out .paper/stamp.txt: only the agents are read
 Exported 1 part of the setup of Paper into paper.keela.
 It is not all of it. The file says what is missing, too.
-It has no value of a server's `environment` or `headers`. Whoever uses it needs one for `TICKETS_TOKEN`.
+It has no value of an `environment` or of `headers`. Whoever uses it needs one for `TICKETS_TOKEN`.
 Read it before you share it: only you know what is private in it.
 ```
 

@@ -31,7 +31,7 @@ INERT_NAMES = {'README.md', 'AGENTS.md', 'AGENTS.reference.md', 'CHANGELOG.md'}
 
 # The examples of these pages run as tests of this package, and of the ones that depend on it.
 EXAMPLES = ('README.md', 'keela-handbook/commands.md', 'keela-handbook/errors.md',
-            'keela-handbook/language/')
+            'keela-handbook/language/', 'keela-handbook/targets/')
 
 EXAMPLES_OWNER = 'keela-syntax'
 

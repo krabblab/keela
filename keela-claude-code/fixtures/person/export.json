@@ -1,0 +1,404 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Answer in short sentences.\n\nMy notes are in @~/notes/README.md"
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "opus"
+          }
+        },
+        {
+          "name": "skills",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "skill",
+                  "name": "tidy",
+                  "fields": [
+                    {
+                      "name": "description",
+                      "value": {
+                        "text": "Sorts the list, and takes out what is there twice."
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "Sorts the list, and takes out what is there twice."
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "calendar",
+                  "fields": [
+                    {
+                      "name": "url",
+                      "value": {
+                        "text": "https://mcp.example.com/calendar"
+                      }
+                    },
+                    {
+                      "name": "headers",
+                      "value": {
+                        "map": [
+                          [
+                            "Authorization",
+                            {
+                              "text": "Bearer abc-123-not-real"
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "files",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "files-server"
+                          },
+                          {
+                            "text": "--folder"
+                          },
+                          {
+                            "text": "~/notes"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "environment",
+                      "value": {
+                        "map": [
+                          [
+                            "FILES_KEY",
+                            {
+                              "text": "not-a-real-key"
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "hooks",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "end_1",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "end"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "./tidy.sh"
+                      }
+                    },
+                    {
+                      "name": "timeout",
+                      "value": {
+                        "duration": "10"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "finish_1",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "finish"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "notify-send done"
+                      }
+                    },
+                    {
+                      "name": "claude_code",
+                      "value": {
+                        "block": {
+                          "kind": "claude_code",
+                          "fields": [
+                            {
+                              "name": "async",
+                              "value": {
+                                "bool": true
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "prompt_1",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "prompt"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "date"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "allow",
+          "value": {
+            "block": {
+              "kind": "allow",
+              "fields": [
+                {
+                  "name": "read",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "~/notes/**"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "write",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "drafts"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "deny",
+          "value": {
+            "block": {
+              "kind": "deny",
+              "fields": [
+                {
+                  "name": "read",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "~/.ssh/**"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "claude_code",
+          "value": {
+            "block": {
+              "kind": "claude_code",
+              "fields": [
+                {
+                  "name": "permission_mode",
+                  "value": {
+                    "text": "auto"
+                  }
+                },
+                {
+                  "name": "effort",
+                  "value": {
+                    "text": "high"
+                  }
+                },
+                {
+                  "name": "output_style",
+                  "value": {
+                    "text": "Explanatory"
+                  }
+                },
+                {
+                  "name": "language",
+                  "value": {
+                    "text": "italian"
+                  }
+                },
+                {
+                  "name": "main_agent",
+                  "value": {
+                    "text": "planner"
+                  }
+                },
+                {
+                  "name": "thinking",
+                  "value": {
+                    "bool": true
+                  }
+                },
+                {
+                  "name": "auto_memory",
+                  "value": {
+                    "bool": false
+                  }
+                },
+                {
+                  "name": "cleanup_days",
+                  "value": {
+                    "int": 20
+                  }
+                },
+                {
+                  "name": "allow_rules",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "WebSearch"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "environment",
+                  "value": {
+                    "map": [
+                      [
+                        "EDITOR",
+                        {
+                          "text": "vim"
+                        }
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "planner",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Makes a plan before any change."
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Ask what is unclear, and then write the plan."
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "inherit"
+          }
+        },
+        {
+          "name": "claude_code",
+          "value": {
+            "block": {
+              "kind": "claude_code",
+              "fields": [
+                {
+                  "name": "background",
+                  "value": {
+                    "bool": false
+                  }
+                },
+                {
+                  "name": "effort",
+                  "value": {
+                    "text": "max"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".claude.json, `projects`",
+      "why": "it has servers that are only for one project on this computer"
+    },
+    {
+      "what": ".claude/CLAUDE.md, `@`",
+      "why": "it takes in other files, which do not come with it, and are looked for from another folder then"
+    },
+    {
+      "what": ".claude/settings.json, `theme`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".claude/skills/synced/",
+      "why": "they come from an account of claude.ai, which keeps them itself"
+    }
+  ]
+}

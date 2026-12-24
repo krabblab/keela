@@ -14,6 +14,7 @@ anywhere, and scripts the work agents do. Its programs can be checked, formatted
 | `keela-compiler/` | Compilation to WebAssembly and from there to native code, and working out constants |
 | `keela-host/` | The runtime with its values and their memory, the cache, the one place that enforces permissions, installs and runs target plugins, fetches imported repositories with Git and compares them with their checksums, reads what targets have, writes the files that plugins propose, changes single entries of shared files, remembers what Keela owns, plans and applies what a setup changes, and shows what somebody changed since |
 | `keela-target/` | The protocol for target plugins, what a target can take, what is wrong with a setup, what it lets a target do, and how one becomes source without its secrets, without vendor names |
+| `keela-claude-code/` | The target plugin for Claude Code, a program of its own, with fixtures of whole setups. Its rules come from the documentation of Claude Code |
 | `keela-fuzz/` | The search for source that breaks Keela, outside of the workspace |
 | `keela-scripts/` | Checks that the Makefile and CI run, and what packs a release |
 | `install.sh`, `install.ps1` | The installers, which each release carries with its version |
@@ -22,7 +23,8 @@ anywhere, and scripts the work agents do. Its programs can be checked, formatted
 
 A crate depends only on crates earlier in the path from source to program: syntax, target,
 types, host, then compiler. The compiler also takes the engine's settings from the host, because native code loads
-only into the engine it was compiled for. Extend this map as modules land.
+only into the engine it was compiled for. A target plugin depends only on `keela-target`, as one of anybody else would,
+and no crate depends on it. Extend this map as modules land.
 
 ## Non-Negotiables
 

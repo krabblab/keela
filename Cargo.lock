@@ -970,6 +970,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "keela-claude-code"
+version = "0.1.0"
+dependencies = [
+ "keela-compiler",
+ "keela-host",
+ "keela-target",
+ "keela-types",
+ "serde_json",
+]
+
+[[package]]
 name = "keela-compiler"
 version = "0.1.0"
 dependencies = [

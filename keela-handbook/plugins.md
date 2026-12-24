@@ -258,10 +258,39 @@ and `failure` for each.
 | It refuses a version of the protocol that it does not know | It answers with `speaks` |
 | It answers what is no question with an error | It answers with `failed`, and does not crash |
 | It writes a setup that uses all it has | One setup with every feature and option becomes files in its places |
-| Everything it says it has changes something | Without a feature or an option, the answer is another one. What a block always has, such as `hook.run`, gets another value. For `words`, only the first ones are tried |
+| Everything it says it has changes something | Without a feature or an option, the answer is another one, or `failed`. What a block always has, such as `hook.run`, gets another value. For `words`, only the first ones are tried |
 | It writes the same for the same setup | Two answers are equal |
+| What it writes can be applied and removed | Keela applies that setup in an empty folder, has nothing to change then, and leaves nothing once it is removed |
 | It exports what is there, also when it is broken | No files give nothing, and broken ones give an answer |
 | It writes no file itself | The folder is still empty |
+
+### Try It With Whole Setups
+
+Real setups have more in them than a made-up one. Keep some as files, and let Keela try each of them:
+
+```text
+setups/
+  team/
+    project/          the files of a project, such as project/.paper/reviewer.md
+  person/
+    home/             the files of a home folder
+```
+
+```bash
+keela target test --fixtures setups --record ./my-plugin
+```
+
+`--record` stores the answers beside each setup, as `export.json` and `write.json`, where there are none yet. Read them once: later
+runs compare with them. To accept another answer, delete the file and record it again. Use only made-up names and keys in there.
+
+| Requirement | Means |
+| --- | --- |
+| It exports every fixture | Its files can be read, the answer follows the rules above, and it has blocks or something in `left` |
+| It gives the answers that are stored with a fixture | `export` and `write` answer as before. `write` gets what was exported, with names instead of secrets. Without a stored answer, this is not met |
+| It writes every fixture so that an export says the same again | What was exported is applied in an empty folder, and exported from there. Only the names of secrets can differ |
+| It can be applied beside every fixture, and removed without a trace | A setup with everything is added to the files that are there. Nothing replaces a whole file that is there. Once it is removed, each is as before |
+
+A failure begins with the name of the fixture. The plugin runs in its own folder and never gets to know where these are.
 
 [`paper.rs`](../keela-host/examples/paper.rs) is a whole plugin in Rust to begin with. The crate `keela-target` does
 the reading and answering there.

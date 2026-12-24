@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "model": "sonnet",
+  "permissions": {
+    "allow": [
+      "Bash(make test:*)",
+      "Bash(git diff *)",
+      "Bash(npm run build)",
+      "Edit(/web/**)",
+      "Read(./**)",
+      "WebFetch(domain:docs.example.com)",
+      "mcp__tickets__search"
+    ],
+    "ask": [
+      "Bash(git push *)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(/secrets/**)",
+      "Bash(rm -rf *)"
+    ],
+    "additionalDirectories": [
+      "../design"
+    ],
+    "defaultMode": "acceptEdits",
+    "disableBypassPermissionsMode": "disable"
+  },
+  "env": {
+    "SHOP_STAGE": "test"
+  },
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "sandbox": {
+    "enabled": true,
+    "excludedCommands": [
+      "docker"
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "git branch --show-current",
+    "padding": 1
+  },
+  "enabledPlugins": {
+    "formatter@acme": true,
+    "noise@acme": false
+  },
+  "extraKnownMarketplaces": {
+    "acme": {
+      "source": {
+        "source": "github",
+        "repo": "acme/plugins"
+      }
+    },
+    "pinned": {
+      "source": {
+        "source": "github",
+        "repo": "acme/more",
+        "ref": "v2"
+      }
+    }
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./check-command.sh",
+            "if": "Bash(git *)",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format.sh",
+            "statusMessage": "Formatting"
+          },
+          {
+            "type": "http",
+            "url": "https://hooks.example.com/edited"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat NEWS.md"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./save.sh"
+          }
+        ]
+      }
+    ]
+  },
+  "companyAnnouncements": [
+    "Hello"
+  ]
+}
