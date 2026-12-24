@@ -29,8 +29,9 @@ and each one is a plugin.
 
 ## A First Look
 
-This is how Keela is written. One function describes a reviewer, and a loop gives one for each language to Claude Code and
-to Codex. Programs can be checked, formatted, and run already. Setting agents up comes next, and installing them after that:
+This is how Keela is written. One function describes a reviewer, and a loop gives one for each
+language to Claude Code and to Codex. Programs can be checked, formatted, and run already.
+Setting agents up comes next, and installing them after that:
 
 ```keela
 fn reviewer(language: String) -> Agent {
