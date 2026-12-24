@@ -283,6 +283,51 @@ pub fn is_suspect(text: &str) -> bool {
     reason(text, &Hidden::default()).is_some()
 }
 
+/// Whether a line has the first or the last mark of a private key.
+pub fn has_private_key(text: &str) -> bool {
+    text.contains("PRIVATE KEY-----") || text.contains("PRIVATE KEY BLOCK-----")
+}
+
+/// Whether the word after this one is most likely a secret, as in `--token abc`.
+pub fn names_secret(word: &str) -> bool {
+    word == "--key" || is_telling(word)
+}
+
+/// What a line has for a name such as `password`, or nothing when it only has the name. Unlike
+/// [`is_suspect`], this takes every value for a secret, also a short word. It is for places where covering
+/// too much harms nobody.
+pub fn asked_value(line: &str) -> Option<&str> {
+    let is_part = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    let is_around = |c: char| c.is_whitespace() || "\"'`\\*,[](){}".contains(c);
+    let mut rest = line;
+    let mut found = None;
+
+    while let Some(start) = rest.find(is_part) {
+        rest = &rest[start..];
+
+        let (name, after) = rest.split_at(rest.find(|c| !is_part(c)).unwrap_or(rest.len()));
+
+        rest = after;
+
+        if !names_secret(name) {
+            continue;
+        }
+
+        let value = match after.trim_start_matches(is_around).strip_prefix(['=', ':']) {
+            Some(value) => value.trim_start_matches(['=', '>']),
+            None if name.starts_with('-') => after,
+            None => continue,
+        };
+
+        match value.trim_matches(is_around) {
+            "" => found = Some(""),
+            value => return Some(value),
+        }
+    }
+
+    found
+}
+
 /// Looks for secrets in everything else, so that a person can look at them before anybody gets them.
 pub fn suspects(blocks: &[Block], hidden: &Hidden) -> Vec<Suspect> {
     let mut search = Search { hidden, found: Vec::new() };
@@ -352,7 +397,7 @@ impl Search<'_> {
                 let words: Vec<_> = items.iter().filter_map(Value::as_text).collect();
 
                 let is_named = words.windows(2).any(|pair| {
-                    pair[0].starts_with('-') && is_telling(pair[0]) && is_value(pair[1], true)
+                    pair[0].starts_with('-') && names_secret(pair[0]) && is_value(pair[1], true)
                 });
 
                 if is_named {
@@ -393,7 +438,7 @@ fn reason(text: &str, hidden: &Hidden) -> Option<&'static str> {
         return Some("it has a value that is a secret somewhere else");
     }
 
-    if text.contains("PRIVATE KEY-----") {
+    if has_private_key(text) {
         return Some("it has a private key");
     }
 

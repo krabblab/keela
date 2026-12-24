@@ -77,7 +77,8 @@ Examples:
     ///
     /// It compares the setup with the files that its targets read in this folder, or in your home folder.
     /// It lists what would be added, changed, and removed, what could run then, and which of it gets
-    /// each secret. The value of a secret comes from the environment variable with its name.
+    /// each secret. What somebody changed since Keela wrote it is there with the lines that differ. The value
+    /// of a secret comes from the environment variable with its name.
     #[command(after_help = "\
 Examples:
   keela plan                       Compare main.keela with this folder
@@ -97,6 +98,11 @@ Examples:
         #[arg(long)]
         home: bool,
 
+        /// Overwrite this part, although somebody changed it since Keela wrote it. `keela plan` shows its
+        /// name. Can be there several times.
+        #[arg(long, value_name = "NAME")]
+        overwrite: Vec<String>,
+
         /// Keep the plan in this file. It has no value of a secret.
         #[arg(long, short, value_name = "FILE")]
         output: Option<PathBuf>,
@@ -105,7 +111,8 @@ Examples:
     /// Give a setup to its agents, after you agree to every change.
     ///
     /// It shows the same as `keela plan`, asks, and does all of it or nothing. It asks once more before
-    /// anything new can run. What you wrote yourself is never changed.
+    /// anything new can run. What you wrote yourself is never changed, and what you changed since Keela
+    /// wrote it stays until you choose otherwise.
     #[command(after_help = "\
 Examples:
   keela apply                      Give main.keela to the agents of this folder
@@ -125,8 +132,13 @@ Examples:
         #[arg(long)]
         home: bool,
 
+        /// Overwrite this part, although somebody changed it since Keela wrote it. `keela plan` shows its
+        /// name. Can be there several times.
+        #[arg(long, value_name = "NAME")]
+        overwrite: Vec<String>,
+
         /// Do a plan that `keela plan --output` kept, when everything is still the same.
-        #[arg(long, value_name = "FILE", conflicts_with_all = ["file", "target", "home"])]
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["file", "target", "home", "overwrite"])]
         plan: Option<PathBuf>,
 
         /// Agree to the changes without a question.
@@ -140,8 +152,8 @@ Examples:
 
     /// Take a setup away again, and leave everything else.
     ///
-    /// It removes what Keela wrote for this setup and nobody changed since. The file of the setup can be
-    /// gone already.
+    /// It removes what Keela wrote for this setup, and asks about what somebody changed since. The
+    /// file of the setup can be gone already.
     Remove {
         /// The file that has the setup.
         #[arg(default_value = "main.keela")]
@@ -154,6 +166,11 @@ Examples:
         /// Remove it from what a person has for all projects, instead of this folder.
         #[arg(long)]
         home: bool,
+
+        /// Remove this part, too, although somebody changed it since Keela wrote it. The question
+        /// shows its name. Can be there several times.
+        #[arg(long, value_name = "NAME")]
+        overwrite: Vec<String>,
 
         /// Agree to the changes without a question.
         #[arg(long, short)]
@@ -339,18 +356,25 @@ fn main() -> ExitCode {
 
         Command::Fmt { paths, check } => fmt::run(&paths, check),
 
-        Command::Plan { file, target, home, output } => {
-            plan::run(&file, &plan::Wish { target, is_home: home, output, is_change: false })
+        Command::Plan { file, target, home, overwrite, output } => {
+            let overwrite = overwrite.into_iter().collect();
+            let wish = plan::Wish { target, is_home: home, overwrite, output, is_change: false };
+
+            plan::run(&file, &wish)
         }
 
-        Command::Apply { file, target, home, plan, yes, allow } => {
-            let wish = plan::Wish { target, is_home: home, output: None, is_change: true };
+        Command::Apply { file, target, home, overwrite, plan, yes, allow } => {
+            let overwrite = overwrite.into_iter().collect();
+            let wish =
+                plan::Wish { target, is_home: home, overwrite, output: None, is_change: true };
 
             apply::run(&file, wish, plan.as_deref(), &apply::Answers { yes, allow })
         }
 
-        Command::Remove { file, target, home, yes } => {
-            let wish = plan::Wish { target, is_home: home, output: None, is_change: true };
+        Command::Remove { file, target, home, overwrite, yes } => {
+            let overwrite = overwrite.into_iter().collect();
+            let wish =
+                plan::Wish { target, is_home: home, overwrite, output: None, is_change: true };
 
             apply::remove(&file, &wish, &apply::Answers { yes, allow: false })
         }

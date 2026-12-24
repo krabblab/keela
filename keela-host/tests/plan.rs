@@ -1,10 +1,11 @@
 //! A plan says everything that will change, and touches nothing of somebody else.
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
-use keela_host::{Action, Ownership, Plan, PlanRequest, Wanted, apply, plan};
+use keela_host::{Action, Drift, Ownership, Plan, PlanRequest, Wanted, apply, plan};
 use keela_target::{Ability, AbilityKind, Output};
 use serde_json::{Value, json};
 
@@ -40,8 +41,28 @@ impl Folder {
     }
 
     fn plan_of(&self, source: &str, wanted: &[Wanted], only: Option<&str>) -> Plan {
+        self.plan_over(source, wanted, only, &[])
+    }
+
+    /// A plan that overwrites some parts, whatever somebody made of them.
+    fn plan_over(
+        &self,
+        source: &str,
+        wanted: &[Wanted],
+        only: Option<&str>,
+        names: &[&str],
+    ) -> Plan {
         let root = self.0.join("project");
-        let request = PlanRequest { root: &root, source, section: "team", wanted, only };
+        let overwrite = names.iter().map(|name| (*name).to_owned()).collect();
+
+        let request = PlanRequest {
+            root: &root,
+            source,
+            section: "team",
+            wanted,
+            only,
+            overwrite: &overwrite,
+        };
 
         let value_of = |name: &str| (name != "MISSING").then(|| format!("value of {name}"));
 
@@ -223,27 +244,709 @@ fn what_keela_did_not_write_stops_the_plan() {
     folder.apply(folder.plan(&[]));
 
     assert_eq!(folder.read(".desk/a.md").unwrap(), "One.");
+}
 
-    // Neither does what somebody changed later.
-    fs::remove_file(folder.0.join("project/.desk/a.md")).unwrap();
-    folder.apply(folder.plan(&setup));
+/// What somebody changed: the name of each part, what overwriting does, and the lines that differ.
+fn drifts(plan: &Plan) -> Vec<(String, Action, String)> {
+    let short = |drift: &Drift| {
+        let line = |line: &keela_host::DiffLine| {
+            format!("{} {}", if line.is_new { '+' } else { '-' }, line.text)
+        };
 
-    folder.write(".desk/a.md", "One, and more.");
+        let lines: Vec<_> = drift.diff.lines.iter().map(line).collect();
+
+        (drift.part.name(), drift.action, lines.join("\n"))
+    };
+
+    plan.drift.iter().map(short).collect()
+}
+
+#[test]
+fn what_somebody_changed_stays_until_somebody_overwrites_it() {
+    use Action::{Change, Remove};
+
+    let folder = Folder::new("drift");
+    let path = ".desk/settings.json";
+    let mine = "{\n  // Mine.\n  \"b\": 1, \"a\": [ 2,3 ]\n}\n";
+
+    folder.write(path, mine);
+    folder.write("DESK.md", "# Mine\n");
+
+    let theme = |value: &str| entry(&["theme"], value);
+
+    let setup = |text: &str, theme: Value| {
+        [wanted(json!([file(text), server("files"), theme, section("Be kind.")]))]
+    };
+
+    folder.apply(folder.plan(&setup("One.\nTwo.\n", theme("dark"))));
+
+    let edited =
+        folder.read(path).unwrap().replace("\"command\": \"files\"", "\"command\":  \"other\"");
+
+    folder.write(".desk/a.md", "One.\nMine.\n");
+    folder.write(path, &edited);
     folder.write("DESK.md", &folder.read("DESK.md").unwrap().replace("kind", "rude"));
 
-    let plan = folder.plan(&setup);
+    // The rest changes, and each edit stays with what the setup has beside it.
+    let second = setup("One.\nTwo.\n", theme("light"));
 
-    assert_eq!(plan.conflicts.len(), 2, "{}", why(&plan));
-    assert!(why(&plan).contains("it was changed since Keela wrote it"));
+    let found = [
+        (".desk/a.md".to_owned(), Change, "- Mine.\n+ Two.".to_owned()),
+        (
+            format!("{path}:mcp.files"),
+            Change,
+            "- files.command = \"other\"\n+ files.command = \"files\"".to_owned(),
+        ),
+        ("DESK.md:team".to_owned(), Change, "- Be rude.\n+ Be kind.".to_owned()),
+    ];
 
-    let plan = folder.plan(&[]);
+    let plan = folder.plan(&second);
 
-    assert_eq!((why(&plan).as_str(), plan.notes.len()), ("", 2));
+    assert_eq!(drifts(&plan), found);
+    assert!(plan.drift.iter().all(|drift| !drift.is_overwritten));
+    assert_eq!(changes(&plan), [(Change, path)]);
 
     folder.apply(plan);
 
-    assert_eq!(folder.read(".desk/a.md").unwrap(), "One, and more.");
+    assert_eq!(folder.read(path).unwrap(), edited.replace("\"dark\"", "\"light\""));
+    assert_eq!(folder.read(".desk/a.md").unwrap(), "One.\nMine.\n");
     assert!(folder.read("DESK.md").unwrap().contains("Be rude."));
+
+    // Leaving it alone forgets nothing, and another name overwrites nothing.
+    let plan = folder.plan_over("/team.keela", &second, None, &["DESK.md", ".desk"]);
+
+    assert_eq!((drifts(&plan), plan.files.len()), (found.to_vec(), 0));
+
+    // Only the part with that name changes, and nothing beside it.
+    let name = format!("{path}:mcp.files");
+    let plan = folder.plan_over("/team.keela", &second, None, &[&name]);
+
+    assert_eq!(changes(&plan), [(Change, path)]);
+
+    let chosen: Vec<_> = plan.drift.iter().map(|drift| drift.is_overwritten).collect();
+
+    assert_eq!(chosen, [false, true, false]);
+
+    folder.apply(plan);
+
+    assert_eq!(drifts(&folder.plan(&second)).len(), 2);
+    assert_eq!(folder.read(".desk/a.md").unwrap(), "One.\nMine.\n");
+
+    // The same goes for what has to go away.
+    let plan = folder.plan_over("/team.keela", &[], None, &["DESK.md:team"]);
+
+    assert_eq!(
+        drifts(&plan),
+        [
+            (".desk/a.md".to_owned(), Remove, "- One.\n- Mine.\n- ".to_owned()),
+            ("DESK.md:team".to_owned(), Remove, "- Be rude.\n- ".to_owned()),
+        ]
+    );
+
+    folder.apply(plan);
+
+    assert_eq!(folder.read(path).unwrap(), mine);
+    assert_eq!(folder.read("DESK.md").unwrap(), "# Mine\n");
+    assert_eq!(folder.read(".desk/a.md").unwrap(), "One.\nMine.\n");
+    assert_eq!(folder.1.borrow().owned(), [], "what stayed belongs to that person");
+}
+
+#[test]
+fn nothing_new_goes_into_an_edit_that_leaves_the_setup() {
+    let folder = Folder::new("drift-over");
+    let path = ".desk/settings.json";
+    let note = json!({ "section": { "path": path, "text": "Hi." } });
+    let into_file = json!({ "section": { "path": ".desk/a.md", "text": "Hi." } });
+
+    for (old, next, name, edited) in [
+        (file("One."), into_file, ".desk/a.md", "Mine.".to_owned()),
+        (entry(&["a"], "1"), entry(&["a", "b"], "2"), "a", "{ \"a\": { \"x\": 1 } }".to_owned()),
+        (entry(&["a"], "1"), item(&["a", "b"], "2"), "a", "{ \"a\": { \"x\": 1 } }".to_owned()),
+        (entry(&["a"], "1"), note, "a", "{ \"a\": \"mine\" }".to_owned()),
+    ] {
+        let (place, name) = match name {
+            "a" => (path, format!("{path}:a")),
+            name => (name, name.to_owned()),
+        };
+
+        folder.apply(folder.plan(&[wanted(json!([old]))]));
+        folder.write(place, &edited);
+
+        let next = [wanted(json!([next]))];
+        let plan = folder.plan(&next);
+
+        assert_eq!((plan.conflicts.len(), plan.files.len()), (1, 0), "{next:?}");
+
+        // The conflict says it all, so the edit is not there once more.
+
+        assert_eq!((plan.drift.len(), plan.changes.len()), (0, 0));
+
+        let why = &plan.conflicts[0].why;
+
+        assert!(why.contains("somebody changed it, and the setup has something new"), "{why}");
+        assert!(why.contains(&format!("`--overwrite` with `{name}`")), "{why}");
+
+        folder.apply(folder.plan_over("/team.keela", &next, None, &[&name]));
+
+        assert_eq!(folder.plan(&next).unchanged, 1);
+
+        folder.apply(folder.plan(&[]));
+
+        assert_eq!(folder.read(place), None, "nothing of the edit is left");
+    }
+}
+
+#[test]
+fn a_file_with_something_in_the_way_is_not_an_edit_too() {
+    let folder = Folder::new("drift-conflict");
+
+    let path = ".desk/settings.json";
+
+    folder.apply(folder.plan(&[wanted(json!([file("One."), entry(&["a"], "1")]))]));
+    folder.write(".desk/a.md", "Mine.");
+    folder.write(path, "{ \"a\": \"mine\", \"b\": \"mine\" }");
+
+    let both = json!([file("One."), entry(&["a"], "1"), entry(&["b"], "2")]);
+    let plan = folder.plan(&[wanted(both)]);
+    let edits: Vec<_> = drifts(&plan).into_iter().map(|(name, ..)| name).collect();
+
+    assert_eq!(plan.conflicts.len(), 1);
+    assert_eq!(edits, [".desk/a.md"], "only the file without a conflict");
+}
+
+#[test]
+fn an_item_that_the_setup_has_by_now_is_no_edit_of_another() {
+    let folder = Folder::new("drift-coming");
+    let path = ".desk/settings.json";
+
+    folder.apply(folder.plan(&[wanted(json!([hook("a")]))]));
+    folder.write(path, "{ \"hooks\": { \"stop\": [\"b\"] } }");
+
+    let plan = folder.plan(&[wanted(json!([hook("a"), hook("b")]))]);
+
+    assert_eq!((plan.drift.len(), plan.notes.len()), (0, 1), "{:?}", plan.notes);
+    assert_eq!(changes(&plan), [(Action::Add, path)]);
+}
+
+#[test]
+fn a_name_that_means_two_edits_overwrites_none() {
+    let folder = Folder::new("drift-names");
+    let path = ".desk/settings.json";
+    let setup = [wanted(json!([entry(&["a.b", "c"], "1"), entry(&["a", "b.c"], "1")]))];
+
+    folder.apply(folder.plan(&setup));
+
+    let edited = folder.read(path).unwrap().replacen("\"1\"", "\"mine\"", 1);
+
+    folder.write(path, &edited);
+
+    assert_eq!(folder.plan(&setup).drift.len(), 1);
+
+    // It would take the second one as well, once somebody changes that, too.
+    let name = format!("{path}:a.b.c");
+    let plan = folder.plan_over("/team.keela", &setup, None, &[&name]);
+
+    assert_eq!(plan.files.len(), 0);
+
+    assert!(
+        plan.conflicts[0].why.contains(&format!("`{name}` is the name of more than one part")),
+        "{:?}",
+        plan.conflicts
+    );
+}
+
+#[test]
+fn an_edit_that_says_what_the_setup_has_by_now_is_no_drift() {
+    let folder = Folder::new("caught-up");
+
+    folder.apply(folder.plan(&[wanted(json!([file("One.")]))]));
+    folder.write(".desk/a.md", "Two.");
+
+    let plan = folder.plan(&[wanted(json!([file("Two.")]))]);
+
+    assert_eq!((plan.drift.len(), plan.files.len(), plan.unchanged), (0, 0, 1));
+
+    folder.apply(plan);
+    folder.apply(folder.plan(&[]));
+
+    assert_eq!(folder.read(".desk/a.md"), None);
+}
+
+#[test]
+fn no_secret_is_in_a_difference() {
+    let folder = Folder::new("drift-secrets");
+
+    let paths = [(".desk/settings.json", "json"), (".desk/settings.toml", "toml")];
+
+    let server = |path: &str, format: &str| {
+        let value = json!({ "map": [
+            ["command", { "text": "files" }],
+            ["args", { "list": [{ "text": "--log" }, { "text": "all" }] }],
+            ["env", { "map": [
+                ["TOKEN", { "secret": [{ "text": "Bearer " }, { "secret": "TOKEN" }] }],
+                ["LEVEL", { "text": "low" }]
+            ] }]
+        ] });
+
+        json!({ "entry": { "path": path, "format": format, "key": ["mcp"], "value": value } })
+    };
+
+    let outputs: Vec<_> = paths.iter().map(|(path, format)| server(path, format)).collect();
+
+    let ability = Ability {
+        kind: AbilityKind::Server,
+        name: "files".to_owned(),
+        does: "runs `files`, where `TOKEN` is `Bearer ${TOKEN}`".to_owned(),
+    };
+
+    let setup = [Wanted {
+        abilities: vec![ability],
+        ..wanted(json!([outputs[0], outputs[1], file("Hello.\n")]))
+    }];
+
+    folder.apply(folder.plan(&setup));
+
+    // One is in the place of the secret, and the others are where somebody could put one by mistake.
+    let edits = [
+        ("Bearer value of TOKEN", "pasted-by-hand"),
+        ("\"low\"", "\"value of TOKEN\""),
+        ("\"--log\"", "\"--token\""),
+        ("\"all\"", "\"hidden-behind-1t\""),
+    ];
+
+    for (path, _) in paths {
+        let text = folder.read(path).unwrap();
+        let text = edits.iter().fold(text, |text, (old, new)| text.replace(old, new));
+
+        let text = if path.ends_with("toml") {
+            text + "\n[mcp.more]\nPIN = 1234\n"
+        } else {
+            text.replacen("\"command\"", "\"more\": { \"PIN\": 1234 },\n    \"command\"", 1)
+        };
+
+        folder.write(path, &text);
+    }
+
+    folder.write(".desk/a.md", "Use value of TOKEN here.\npassword = hunter2abc\nHello.\n");
+
+    for wanted in [&setup[..], &[]] {
+        let plan = folder.plan(wanted);
+
+        assert_eq!(plan.drift.len(), 3);
+
+        for drift in &plan.drift {
+            let shown = format!("{drift:?}");
+
+            for secret in ["pasted", "value of", "hidden-behind", "1234", "hunter2"] {
+                assert!(!shown.contains(secret), "{secret}: {shown}");
+            }
+        }
+
+        if wanted.is_empty() {
+            continue;
+        }
+
+        for (_, _, lines) in drifts(&plan).iter().skip(1) {
+            assert!(lines.contains("- mcp.env.TOKEN = [not shown]"), "{lines}");
+            assert!(lines.contains("+ mcp.env.TOKEN = \"Bearer ${TOKEN}\""), "{lines}");
+            assert!(lines.contains("- mcp.more.PIN = [not shown]"), "{lines}");
+        }
+    }
+}
+
+#[test]
+fn a_place_that_got_a_secret_is_never_shown() {
+    let secret = || json!({ "secret": [{ "secret": "PIN" }] });
+    let text = |text: &str| json!({ "text": text });
+
+    let setup = |path: &str, format: &str, pin: Value, code: Value| {
+        let value = json!({ "map": [
+            ["env", { "map": [["PIN", pin], ["LEVEL", text("low")]] }],
+            ["args", { "list": [text("--pin"), code] }]
+        ] });
+
+        let entry = json!({ "entry": {
+            "path": path, "format": format, "key": ["mcp"], "value": value
+        } });
+
+        [wanted(json!([entry]))]
+    };
+
+    for (path, format) in [("a.json", "json"), ("a.toml", "toml")] {
+        let folder = Folder::new("drift-places");
+
+        folder.apply(folder.plan(&setup(path, format, secret(), secret())));
+
+        // In the list, the edit moves the secret to a place where the setup has none.
+        let edited = folder.read(path).unwrap().replace("low", "high");
+        let edited = edited.replace("\"--pin\"", "\"value of PIN\"");
+
+        folder.write(path, &edited.replace("value of PIN", "0ld"));
+
+        // The setup has no secret any more, or has another value for it.
+        for next in [
+            setup(path, format, text("none"), text("none")),
+            setup(path, format, secret(), secret()),
+        ] {
+            let plan = folder.plan(&next);
+            let lines = &drifts(&plan)[0].2;
+
+            assert!(!lines.contains("0ld"), "{lines}");
+            assert!(lines.contains("- mcp.env.PIN = [not shown]"), "{lines}");
+            assert!(lines.contains("- mcp.args[0] = [not shown]"), "{lines}");
+            assert!(lines.contains("- mcp.env.LEVEL = [not shown]"), "{lines}");
+
+            // It stays covered as long as the edit stays.
+            folder.apply(plan);
+        }
+
+        let places = folder.1.borrow().owned()[0].secrets.clone();
+
+        let places: Vec<_> = places.iter().map(|place| place.join(".")).collect();
+
+        assert_eq!(places, ["args", "env.PIN"]);
+    }
+}
+
+#[test]
+fn a_secret_that_moved_is_not_shown_wherever_it_is() {
+    let path = "a.json";
+
+    let entry = |value: Value| {
+        let entry = json!({ "entry": {
+            "path": path, "format": "json", "key": ["mcp"], "value": value
+        } });
+
+        [wanted(json!([entry]))]
+    };
+
+    let text = |text: &str| json!({ "text": text });
+    let secret = || json!({ "secret": [{ "secret": "PIN" }] });
+    let env = |env: Value| entry(json!({ "map": [["env", env], ["LEVEL", text("low")]] }));
+    let one = |key: &str, value: Value| env(json!({ "map": [[key, value]] }));
+
+    let two = |pin: Value| env(json!({ "map": [["PIN", pin], ["CODE", text("none")]] }));
+
+    // What the setup has by now, and what somebody made of the entry.
+    let cases = [
+        (env(text("none")), json!({ "env": "PIN=0ld", "LEVEL": "low" })),
+        (env(json!({ "list": [text("none")] })), json!({ "env": ["0ld"], "LEVEL": "low" })),
+        (one("CODE", text("none")), json!({ "env": { "CODE": "0ld" }, "LEVEL": "low" })),
+        (one("PIN", text("none")), json!({ "env": { "PIN": "none" }, "LEVEL": "0ld" })),
+        (one("PIN", text("none")), json!({ "env": {}, "LEVEL": "0ld" })),
+        (one("PIN", secret()), json!({ "env": { "PIN": "low" }, "LEVEL": "0ld" })),
+        (two(secret()), json!({ "env": { "PIN": "x", "CODE": "0ld" }, "LEVEL": "low" })),
+        (entry(text("none")), json!("PIN=0ld")),
+        (entry(json!({ "list": [text("none")] })), json!(["0ld"])),
+    ];
+
+    for (index, (next, found)) in cases.into_iter().enumerate() {
+        let folder = Folder::new("drift-moved");
+
+        folder.apply(folder.plan(&one("PIN", secret())));
+        folder.write(path, &json!({ "mcp": found }).to_string());
+
+        let plan = folder.plan(&next);
+        let lines = &drifts(&plan)[0].2;
+
+        assert!(lines.contains("[not shown]") && !lines.contains("0ld"), "{index}: {lines}");
+    }
+
+    // With each secret where it belongs, everything else can be read.
+    let folder = Folder::new("drift-moved");
+
+    folder.apply(folder.plan(&two(secret())));
+
+    let edited = folder.read(path).unwrap().replace("none", "mine").replace("low", "high");
+
+    folder.write(path, &edited);
+
+    let lines = &drifts(&folder.plan(&two(secret())))[0].2;
+
+    assert!(lines.contains("- mcp.env.CODE = \"mine\""), "{lines}");
+    assert!(lines.contains("- mcp.LEVEL = \"high\""), "{lines}");
+}
+
+#[test]
+fn a_secret_that_somebody_typed_in_is_not_shown() {
+    let folder = Folder::new("drift-typed");
+    let path = ".desk/settings.json";
+    let words = |words: &[&str]| words.iter().map(|word| json!({ "text": word })).collect();
+
+    let setup = |args: Vec<Value>| {
+        let value = json!({ "map": [["args", { "list": args }], ["PASSWORD", { "text": "x" }]] });
+
+        let entry = json!({ "entry": {
+            "path": path, "format": "json", "key": ["mcp"], "value": value
+        } });
+
+        [wanted(json!([entry]))]
+    };
+
+    let setup = setup(words(&["--name", "one", "two"]));
+
+    folder.apply(folder.plan(&setup));
+
+    for args in [
+        ["--token", "abcdefghij", "two"],
+        ["--password", "hunter2", "two"],
+        ["--key", "hunter2", "two"],
+        ["--password=hunter2", "one", "two"],
+        ["--header", "X-Token: hunter2", "two"],
+    ] {
+        let text = json!({ "mcp": { "args": args, "PASSWORD": "hunter2" } }).to_string();
+
+        folder.write(path, &text);
+
+        let lines = &drifts(&folder.plan(&setup))[0].2;
+
+        assert!(!lines.contains("hunter2") && !lines.contains("abcdefghij"), "{lines}");
+        assert!(lines.contains("- mcp.args[0] = "), "{lines}");
+    }
+}
+
+#[test]
+fn a_hook_that_somebody_changed_is_not_there_twice() {
+    let folder = Folder::new("drift-item");
+
+    let path = ".desk/settings.json";
+    let setup = [wanted(json!([hook("a"), hook("b")]))];
+
+    folder.apply(folder.plan(&setup));
+    folder.write(path, &folder.read(path).unwrap().replace("\"a\"", "\"a --loud\""));
+
+    let edited = folder.read(path).unwrap();
+    let plan = folder.plan(&setup);
+
+    assert_eq!(
+        drifts(&plan),
+        [(format!("{path}:hooks.stop"), Action::Add, "+ stop = \"a\"".to_owned())]
+    );
+
+    folder.apply(plan);
+
+    assert_eq!(folder.read(path).unwrap(), edited);
+
+    folder.apply(folder.plan_over(
+        "/team.keela",
+        &setup,
+        None,
+        &[".desk/settings.json:hooks.stop"],
+    ));
+
+    let both = folder.read(path).unwrap();
+
+    assert!(both.contains("\"a --loud\"") && both.contains("\"a\""), "{both}");
+    assert_eq!(folder.plan(&setup).unchanged, 2);
+
+    // Without another item, it is only gone, and comes back.
+    folder.write(path, "{ \"hooks\": { \"stop\": [\"b\"] } }");
+
+    let plan = folder.plan(&setup);
+
+    assert_eq!((plan.drift.len(), plan.notes.len()), (0, 0));
+    assert_eq!(changes(&plan), [(Action::Add, path)]);
+}
+
+fn tickets(does: &str) -> Ability {
+    Ability { kind: AbilityKind::Server, name: "tickets".to_owned(), does: does.to_owned() }
+}
+
+fn able(outputs: Value, abilities: &[Ability]) -> [Wanted; 1] {
+    [Wanted { abilities: abilities.to_vec(), ..wanted(outputs) }]
+}
+
+/// What a plan says about the abilities: the action, what each does, what it did, and whether an edit makes
+/// that unsure.
+fn asked(plan: &Plan) -> Vec<(Action, &str, Option<&str>, bool)> {
+    let mut found = Vec::new();
+
+    for one in &plan.abilities {
+        found.push((one.action, one.ability.does.as_str(), one.before.as_deref(), one.is_unsure));
+    }
+
+    found
+}
+
+#[test]
+fn what_an_edit_holds_up_is_asked_about_again() {
+    let folder = Folder::new("drift-able");
+    let path = ".desk/settings.json";
+
+    let setup =
+        |command: &str| able(json!([server(command)]), &[tickets(&format!("runs `{command}`"))]);
+
+    folder.apply(folder.plan(&setup("one")));
+    folder.write(path, &folder.read(path).unwrap().replace("\"one\"", "\"mine\""));
+
+    assert_eq!(asked(&folder.plan(&setup("one"))), []);
+
+    let plan = folder.plan(&setup("two"));
+
+    // The edited server can still do what the old one did.
+
+    assert_eq!(asked(&plan), [(Action::Change, "runs `two`", Some("runs `one`"), true)]);
+
+    folder.apply(plan);
+
+    // Somebody agreed, and nothing else happens as long as the edit stays.
+    let plan = folder.plan(&setup("two"));
+
+    assert_eq!((asked(&plan), plan.changes.len()), (vec![], 0));
+
+    folder.apply(plan);
+
+    // Only now it can run for the first time.
+    let name = ".desk/settings.json:mcp.files";
+    let plan = folder.plan_over("/team.keela", &setup("two"), None, &[name]);
+
+    assert_eq!(asked(&plan), [(Action::Add, "runs `two`", None, true)]);
+
+    folder.apply(plan);
+
+    assert_eq!(asked(&folder.plan(&setup("two"))), []);
+}
+
+#[test]
+fn what_went_away_beside_an_edit_is_asked_about_when_it_comes_back() {
+    let folder = Folder::new("drift-back");
+    let can = [tickets("runs `files`")];
+
+    folder.apply(folder.plan(&able(json!([file("One."), server("files")]), &can)));
+    folder.write(".desk/a.md", "Mine.");
+
+    let without = able(json!([file("Two.")]), &[]);
+    let plan = folder.plan(&without);
+
+    assert_eq!(asked(&plan), [(Action::Remove, "runs `files`", None, true)]);
+
+    folder.apply(plan);
+
+    assert_eq!(folder.read(".desk/settings.json"), None);
+
+    // It is gone, and nobody has to hear that twice.
+
+    assert_eq!(asked(&folder.plan(&without)), []);
+
+    let with = able(json!([file("Two."), server("files")]), &can);
+    let plan = folder.plan(&with);
+
+    assert_eq!(asked(&plan), [(Action::Add, "runs `files`", None, false)]);
+
+    folder.apply(plan);
+
+    assert_eq!(asked(&folder.plan(&with)), [], "it is there, and somebody agreed");
+}
+
+#[test]
+fn rights_that_grow_shrink_and_grow_beside_an_edit_are_asked_about_each_time() {
+    let folder = Folder::new("drift-wide");
+
+    // Another text for each, because the agent has to know what it may do.
+    let setup = |text: &str, does: &str| {
+        able(json!([file(text), entry(&["tools"], does)]), &[tickets(does)])
+    };
+
+    folder.apply(folder.plan(&setup("One.", "wide")));
+    folder.write(".desk/a.md", "Mine.");
+
+    for (text, does, before) in [("Two.", "narrow", "wide"), ("Three.", "wide", "narrow")] {
+        let plan = folder.plan(&setup(text, does));
+
+        assert_eq!(asked(&plan), [(Action::Change, does, Some(before), true)]);
+
+        folder.apply(plan);
+
+        assert_eq!(asked(&folder.plan(&setup(text, does))), []);
+    }
+}
+
+/// Changes something, and gives the setup that comes next.
+type Way<'w> = &'w dyn Fn(&Folder) -> [Wanted; 1];
+
+#[test]
+fn what_an_edit_held_up_is_asked_about_wherever_it_comes_from() {
+    let path = ".desk/settings.json";
+    let can = [tickets("runs `two`")];
+    let one = able(json!([file("One."), server("one")]), &[tickets("runs `one`")]);
+    let two = able(json!([file("One."), server("two")]), &can);
+
+    // Each way in which the held one can come: written again, and in another place of the setup.
+    let deleted = |folder: &Folder| {
+        fs::remove_file(folder.0.join("project").join(path)).unwrap();
+        two.clone()
+    };
+
+    let restored = |folder: &Folder| {
+        folder.write(path, &folder.read(path).unwrap().replace("\"mine\"", "\"one\""));
+        two.clone()
+    };
+
+    let moved = |_: &Folder| able(json!([file("Runs two."), server("two")]), &can);
+
+    let dropped = |_: &Folder| {
+        able(json!([file("One."), { "file": { "path": ".desk/b.md", "text": "two" } }]), &can)
+    };
+
+    let ways: [Way<'_>; 4] = [&deleted, &restored, &moved, &dropped];
+
+    for (index, way) in ways.into_iter().enumerate() {
+        let folder = Folder::new("drift-ways");
+
+        folder.apply(folder.plan(&one));
+        folder.write(path, &folder.read(path).unwrap().replace("\"one\"", "\"mine\""));
+        folder.apply(folder.plan(&two));
+
+        let next = way(&folder);
+        let plan = folder.plan(&next);
+
+        assert_eq!(asked(&plan), [(Action::Add, "runs `two`", None, true)], "{index}");
+
+        folder.apply(plan);
+
+        assert_eq!(asked(&folder.plan(&next)), [], "{index}");
+    }
+}
+
+#[test]
+fn an_edit_that_leaves_the_setup_can_still_do_what_it_could() {
+    let folder = Folder::new("drift-leaves");
+    let path = ".desk/settings.json";
+    let both = json!([server("files"), hook("a")]);
+
+    folder.apply(folder.plan(&able(both.clone(), &[tickets("runs `files`")])));
+
+    let before = folder.read(path).unwrap();
+
+    for (old, new) in [("\"files\"", "\"files\""), ("\"TOKEN\"", "\"MINE\""), ("\"a\"", "\"b\"")] {
+        folder.write(path, &before.replace(old, new));
+
+        assert_eq!(
+            asked(&folder.plan(&[])),
+            [(Action::Remove, "runs `files`", None, old != new)],
+            "{new}"
+        );
+    }
+}
+
+#[test]
+fn an_edit_of_a_shared_part_leaves_it_with_both_targets() {
+    let folder = Folder::new("drift-share");
+
+    let both = |text: &str| [wanted(json!([section(text)])), for_paper(json!([section(text)]))];
+
+    folder.apply(folder.plan(&both("Be kind.")));
+    folder.write("DESK.md", &folder.read("DESK.md").unwrap().replace("kind", "rude"));
+
+    let before = folder.1.borrow().owned().to_vec();
+
+    folder.apply(folder.plan(&both("Be brief.")));
+
+    assert_eq!(folder.1.borrow().owned(), before);
+
+    folder.apply(folder.plan_of("/team.keela", &both("Be kind.")[1..], Some("paper")));
+
+    assert_eq!(folder.1.borrow().owned(), before);
 }
 
 #[test]
@@ -398,6 +1101,65 @@ fn a_path_that_leads_elsewhere_is_never_read_or_written() {
         symlink("real", folder.0.join("project/.desk")).unwrap();
 
         assert!(why().contains(".desk is a link"), "{}", why());
+
+        // Also the file itself, and a link to nothing, which would come to life where it leads.
+        fs::remove_file(folder.0.join("project/.desk")).unwrap();
+        fs::create_dir_all(folder.0.join("project/.desk")).unwrap();
+        fs::write(folder.0.join("outside.md"), "Mine.").unwrap();
+
+        for to in ["../../outside.md", "../../nothing.md", "/etc/hostname", "b.md"] {
+            symlink(to, folder.0.join("project/.desk/a.md")).unwrap();
+
+            assert!(why().contains(".desk/a.md is a link"), "{to}: {}", why());
+
+            fs::remove_file(folder.0.join("project/.desk/a.md")).unwrap();
+        }
+
+        assert_eq!(fs::read_to_string(folder.0.join("outside.md")).unwrap(), "Mine.");
+        assert!(!folder.0.join("nothing.md").exists());
+    }
+}
+
+#[test]
+fn a_path_that_leads_out_stops_everything() {
+    let folder = Folder::new("out");
+
+    let outside = folder.0.join("outside.md").display().to_string();
+
+    let paths = [
+        "../outside.md",
+        ".desk/../../outside.md",
+        ".desk/../a.md",
+        "..",
+        "/outside.md",
+        &outside,
+        "..\\outside.md",
+        ".desk\\..\\..\\outside.md",
+        "C:\\outside.md",
+        "C:/outside.md",
+        "C:outside.md",
+        "\\\\server\\share\\a.md",
+        "//server/share/a.md",
+        "\\\\?\\C:\\outside.md",
+        ".desk/a.md:stream",
+        ".desk/nul",
+        ".desk/a.md.",
+        "~/outside.md",
+    ];
+
+    for path in paths {
+        let output = json!({ "file": { "path": path, "text": "One." } });
+        let plan = folder.plan(&[wanted(json!([file("Fine."), output]))]);
+
+        assert_eq!(plan.conflicts.len(), 1, "{path}");
+        assert!(plan.conflicts[0].why.contains("it leads out of the folder"), "{path}");
+
+        // What is fine beside it does not happen either.
+        let root = folder.0.join("project");
+
+        assert!(apply(&root, &plan, &mut folder.1.borrow_mut()).is_err());
+        assert_eq!(fs::read_dir(root).unwrap().count(), 0, "{path}");
+        assert!(!folder.0.join("outside.md").exists(), "{path}");
     }
 }
 
@@ -631,6 +1393,7 @@ fn a_name_that_cannot_be_used_stops_the_plan() {
         section: "con",
         wanted: &setup,
         only: None,
+        overwrite: &BTreeSet::new(),
     };
 
     let plan = plan(&request, &folder.1.borrow(), |_| None).unwrap();

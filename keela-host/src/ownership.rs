@@ -62,6 +62,14 @@ pub struct Owned {
     /// The other targets of the same setup that need exactly this, too. It stays until none does.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub shared_with: BTreeSet<String>,
+    /// The keys inside of an entry that lead to a value with a secret, or to the list around one. Neither the
+    /// value nor its checksum is here. Without this, a secret can be anywhere in it.
+    #[serde(default = "everywhere")]
+    pub secrets: BTreeSet<Vec<String>>,
+}
+
+fn everywhere() -> BTreeSet<Vec<String>> {
+    BTreeSet::from([Vec::new()])
 }
 
 /// Where it is, below the folder of a project or a person.
@@ -95,6 +103,10 @@ pub struct Able {
     pub target: String,
     pub source: String,
     pub ability: Ability,
+    /// Whether somebody agreed to it while an edit held up a part, which can be the one that brings it. The
+    /// question comes again when it could come.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_waiting: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -362,6 +374,18 @@ impl Part {
         }
     }
 
+    /// How somebody names it who wants to overwrite it. Several items of one list share a name.
+    pub fn name(&self) -> String {
+        match self {
+            Self::File { path } => path.clone(),
+            Self::Section { path, name } => format!("{path}:{name}"),
+
+            Self::Entry { path, key, .. } | Self::Item { path, key, .. } => {
+                format!("{path}:{}", key.join("."))
+            }
+        }
+    }
+
     fn is_sound(&self) -> bool {
         is_inside(self.path())
             && match self {
@@ -517,7 +541,7 @@ fn is_of(owned: &[Owned], able: &[Able]) -> bool {
     let setups: HashSet<_> = owned.iter().flat_map(of).collect();
     let mut seen = HashSet::new();
 
-    able.iter().all(|Able { target, source, ability }| {
+    able.iter().all(|Able { target, source, ability, .. }| {
         setups.contains(&(target, source))
             && seen.insert((target, source, ability.kind, &ability.name))
     })

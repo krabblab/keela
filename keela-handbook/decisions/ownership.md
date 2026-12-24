@@ -1,7 +1,7 @@
 # How Keela Remembers What It Owns
 
 Keela writes into folders where people keep their own files, and into files that they share with it. It may change
-and remove only what it wrote, and only while nobody else changed it. This record says how it knows.
+and remove only what it wrote, and only while nobody else changed it or somebody says that the [edit](plans.md) can go. This record says how it knows.
 
 ## Decision
 
@@ -9,7 +9,11 @@ and remove only what it wrote, and only while nobody else changed it. This recor
   with a checksum of each. Nothing else belongs to Keela, even when it looks the same.
 - **The record is in the user's folder for data,** closed to everybody else, and never in the project. So a project from
   somebody else cannot bring a record that claims files which Keela never wrote.
-- **It has what each setup can run,** in the words of [a plan](plans.md), and only the names of secrets.
+- **It has what each setup can run,** in the words of [a plan](plans.md), and only the names of secrets. What somebody agreed to while
+  an edit held up a part has a mark, so that the question can come again.
+- **It has the places in an entry that got a secret,** as keys and without the value or a checksum of it. They end at a list, because an
+  edit can move what is in one. Without them, a plan would show the old secret once the setup has none there. A record that does not
+  name them counts as if a secret could be anywhere in the entry.
 - **It has checksums and no contents of files.** Each begins with a salt of that record, which comes from a random key that each user has. A secret that is short could
   otherwise be found in a list of checksums.
 - **A checksum is for what an entry says.** Spaces, comments, and the order of names in a file can change, and the entry still
