@@ -13,6 +13,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+cranelift-codegen.workspace = true
 keela-host.workspace = true
 keela-syntax.workspace = true
 keela-types.workspace = true

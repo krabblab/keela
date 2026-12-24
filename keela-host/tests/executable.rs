@@ -8,6 +8,7 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
+use keela_host::{System, runtime_of};
 use keela_types::{Project, checked};
 
 const RUNTIME: &str = env!("CARGO_BIN_EXE_keela-runtime");
@@ -39,11 +40,19 @@ fn compiled(source: &str) -> Vec<u8> {
     let project = Project::load(&files, "main").unwrap();
     let checked = checked(&project).unwrap();
 
-    keela_compiler::compile(&checked).unwrap().native().unwrap().bytes().unwrap()
+    keela_compiler::compile(&checked).unwrap().build(System::here().unwrap()).unwrap()
 }
 
 fn error(output: &Output) -> String {
     String::from_utf8(output.stderr.clone()).unwrap()
+}
+
+#[test]
+fn a_runtime_says_what_it_is_for() {
+    let runtime = fs::read(RUNTIME).unwrap();
+    let here = System::here().unwrap();
+
+    assert_eq!(runtime_of(&runtime), Some((env!("CARGO_PKG_VERSION"), here.name)));
 }
 
 #[test]

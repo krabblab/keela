@@ -47,7 +47,7 @@ for command in awk cat find rg wc; do
 done
 
 rust_lines=$(find "$root" -type f -name '*.rs' \
-        ! -path "$root/target/*" \
+        ! -path "*/target/*" \
         ! -path "$root/.git/*" \
         -exec cat {} + | awk 'END { print NR + 0 }')
 script_lines=$(find "$root/keela-scripts" -type f \( -name '*.sh' -o -name '*.py' \) \
@@ -55,7 +55,7 @@ script_lines=$(find "$root/keela-scripts" -type f \( -name '*.sh' -o -name '*.py
 
 # rg exits 1 when nothing matches, which is a count of zero here and not a failure.
 status=0
-matches=$(rg -o --glob '*.rs' --glob '!target/**' --glob '!.git/**' \
+matches=$(rg -o --glob '*.rs' --glob '!**/target/**' --glob '!.git/**' \
     '#\[(tokio::test|test)\]' "$root") || status=$?
 
 if ((status > 1)); then

@@ -94,15 +94,53 @@ impl Permissions {
 
     /// Every place that the program asks for, seen from a folder.
     pub fn asked(&self, folder: &Path) -> Vec<Asked> {
-        let read = self.read.iter().map(|path| ask("read", folder, path));
-        let write = self.write.iter().map(|path| ask("write and remove", folder, path));
-        let run = self.run.iter().map(|name| ask_to_run(folder, name));
+        let places = self.listed().map(|(kind, what, path)| match kind {
+            Kind::File => ask(what, folder, path),
+            Kind::Command => ask_to_run(what, folder, path),
+            Kind::Host => ask_to_connect(what, path),
+        });
 
-        let connect = self.connect.iter().map(|host| ask_to_connect(host, true));
-        let unverified = self.connect_unverified.iter().map(|host| ask_to_connect(host, false));
-
-        read.chain(write).chain(run).chain(connect).chain(unverified).collect()
+        places.collect()
     }
+
+    /// What a program may do and with what, in words for people. Nothing is looked up, so it is the
+    /// same on every computer.
+    pub fn list(&self) -> impl Iterator<Item = (&'static str, &str)> {
+        self.listed().map(|(_, what, path)| (what, path))
+    }
+
+    fn listed(&self) -> impl Iterator<Item = (Kind, &'static str, &str)> {
+        let read = self.read.iter().map(|path| (Kind::File, "read", path));
+        let write = self.write.iter().map(|path| (Kind::File, "write and remove", path));
+        let run = self.run.iter().map(|name| (Kind::Command, "run", name));
+
+        let connect = self.connect.iter().map(|host| {
+            let is_encrypted = !host.starts_with("http://");
+
+            (
+                Kind::Host,
+                if is_encrypted { "connect to" } else { "connect without encryption to" },
+                host,
+            )
+        });
+
+        let unverified = self
+            .connect_unverified
+            .iter()
+            .map(|host| (Kind::Host, "connect without checking who answers to", host));
+
+        read.chain(write)
+            .chain(run)
+            .chain(connect)
+            .chain(unverified)
+            .map(|(kind, what, path)| (kind, what, path.as_str()))
+    }
+}
+
+enum Kind {
+    File,
+    Command,
+    Host,
 }
 
 fn ask(what: &'static str, folder: &Path, path: &str) -> Asked {
@@ -112,21 +150,15 @@ fn ask(what: &'static str, folder: &Path, path: &str) -> Asked {
 }
 
 /// A command keeps the links on its way, because some look at the name they were called by.
-fn ask_to_run(folder: &Path, name: &str) -> Asked {
+fn ask_to_run(what: &'static str, folder: &Path, name: &str) -> Asked {
     let written = plain(&folder.join(name));
     let real = if is_path(name) { Ok(written.clone()) } else { search(name) };
 
-    Asked { what: "run", path: name.to_owned(), written, real }
+    Asked { what, path: name.to_owned(), written, real }
 }
 
 /// A host is no place on this machine, so it leads to nothing but itself.
-fn ask_to_connect(host: &str, is_verified: bool) -> Asked {
-    let what = match (is_verified, host.starts_with("http://")) {
-        (false, _) => "connect without checking who answers to",
-        (true, true) => "connect without encryption to",
-        (true, false) => "connect to",
-    };
-
+fn ask_to_connect(what: &'static str, host: &str) -> Asked {
     let itself = PathBuf::from(host);
 
     Asked { what, path: host.to_owned(), written: itself.clone(), real: Ok(itself) }
@@ -215,7 +247,7 @@ impl Reach {
 
         let run = folder.as_ref().map_or_else(
             |_| Vec::new(),
-            |folder| permissions.run.iter().map(|name| ask_to_run(folder, name)).collect(),
+            |folder| permissions.run.iter().map(|name| ask_to_run("", folder, name)).collect(),
         );
 
         let hosts = Hosts::new(&permissions.connect, &permissions.connect_unverified);
@@ -382,7 +414,7 @@ fn after_link(folder: &Path, way: &Path) -> Option<PathBuf> {
 }
 
 /// Where a path leads, with all links on the way. Its end does not have to be there.
-fn real(path: &Path) -> io::Result<PathBuf> {
+pub fn real(path: &Path) -> io::Result<PathBuf> {
     let mut known = path;
     let mut missing: Vec<OsString> = Vec::new();
 

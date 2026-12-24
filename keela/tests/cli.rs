@@ -1133,3 +1133,183 @@ fn a_failed_write_is_reported_on_standard_error() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8(output.stderr).unwrap().starts_with("keela: "));
 }
+
+/// Keela in a folder of its own, beside runtimes that only say what they are for.
+fn installed(folder: &Folder, runtimes: &[(&str, &str)]) -> PathBuf {
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let keela = folder.0.join(format!("keela{suffix}"));
+
+    // A second name is enough, and a copy would take long.
+    if fs::hard_link(env!("CARGO_BIN_EXE_keela"), &keela).is_err() {
+        fs::copy(env!("CARGO_BIN_EXE_keela"), &keela).unwrap();
+    }
+
+    for (name, text) in runtimes {
+        fs::write(folder.0.join(name), [text.as_bytes(), &[0; 64]].concat()).unwrap();
+    }
+
+    keela
+}
+
+fn build(folder: &Folder, keela: &Path, arguments: &[&str]) -> (i32, String, String) {
+    let output = Command::new(keela).arg("build").args(arguments).current_dir(&folder.0).output();
+    let output = output.unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap().replace('\\', "/");
+
+    (output.status.code().unwrap(), text(output.stdout), text(output.stderr))
+}
+
+fn here() -> String {
+    format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
+}
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[test]
+fn build_puts_a_program_and_its_runtime_into_one_file() {
+    let main = "allow {\n  read = [\"notes\"]\n  run = [\"git\"]\n}\n\nfn main() {}\n";
+    let folder = Folder::new("build", &[("tasks/clean.keela", main)]);
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let runtime = format!("keela-runtime {VERSION} {}\n", here());
+    let keela = installed(&folder, &[(&format!("keela-runtime{suffix}"), &runtime)]);
+
+    let (code, result, beside) = build(&folder, &keela, &["tasks/clean.keela"]);
+    let (first, rest) = result.split_once('\n').unwrap();
+
+    assert_eq!((code, beside.as_str()), (0, ""));
+    assert!(first.starts_with(&format!("Built clean{suffix} for {}, 0.", here())), "{first}");
+
+    assert_eq!(
+        rest,
+        "It does not ask whoever runs it, and may
+  read `notes`
+  run `git`
+A command can do everything that you can, also what is not in this list.\n"
+    );
+
+    let made = folder.0.join(format!("clean{suffix}"));
+    let bytes = fs::read(&made).unwrap();
+
+    assert!(bytes.starts_with(runtime.as_bytes()));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        assert_eq!(made.metadata().unwrap().permissions().mode() & 0o100, 0o100);
+    }
+
+    // The next one takes its place, and says the same to a tool.
+    let (code, result, _) = build(&folder, &keela, &["tasks/clean.keela", "--json"]);
+
+    let built = format!(
+        r#""built":{{"file":"clean{suffix}","system":"{}","bytes":{},"allows":["read `notes`","run `git`"]}}}}"#,
+        here(),
+        bytes.len()
+    );
+
+    assert_eq!(code, 0);
+    assert!(result.trim_end().ends_with(&built), "{result}");
+    assert_eq!(fs::read(&made).unwrap(), bytes, "the same program gives the same file");
+    assert_eq!(files_in(&folder.0).len(), 4, "nothing is left behind");
+}
+
+#[test]
+fn build_does_not_replace_what_keela_did_not_build() {
+    let folder = Folder::new("build-over", &[("main.keela", "fn main() {}\n"), ("mine", "text")]);
+    let runtime = format!("keela-runtime {VERSION} {}\n", here());
+    let name = format!("keela-runtime{}", std::env::consts::EXE_SUFFIX);
+    let keela = installed(&folder, &[(&name, &runtime)]);
+
+    fs::create_dir(folder.0.join("folder")).unwrap();
+
+    for output in ["mine", "folder", "main.keela"] {
+        let (code, result, beside) = build(&folder, &keela, &["--output", output]);
+
+        assert_eq!((code, result.as_str()), (3, ""));
+
+        assert_eq!(
+            beside,
+            format!(
+                "{output} is there already, and Keela did not build it. Choose another name with `--output`. [K005]\n"
+            )
+        );
+    }
+
+    assert_eq!(folder.read("mine"), "text");
+    assert_eq!(folder.read("main.keela"), "fn main() {}\n");
+
+    let (code, _, beside) = build(&folder, &keela, &["--output", "nowhere/main"]);
+
+    assert_eq!(code, 3);
+    assert!(beside.starts_with("cannot write nowhere/main: "), "{beside}");
+}
+
+#[test]
+fn build_takes_only_the_right_runtime() {
+    let folder = Folder::new("build-runtime", &[("main.keela", "fn main() {}\n")]);
+
+    let keela = installed(
+        &folder,
+        &[
+            ("keela-runtime-linux-x86_64", &format!("keela-runtime {VERSION} linux-aarch64\n")),
+            ("keela-runtime-linux-aarch64", "keela-runtime 0.0.1 linux-aarch64\n"),
+            ("keela-runtime-macos-x86_64", "something else"),
+            (
+                "keela-runtime-windows-x86_64.exe",
+                &format!("keela-runtime {VERSION} windows-x86_64\n"),
+            ),
+        ],
+    );
+
+    let system = |name: &str| build(&folder, &keela, &["--system", name]);
+
+    // The runtime of this system has no name of a system.
+    for (name, expected) in [
+        (
+            "linux-x86_64",
+            format!(
+                "is the runtime of Keela {VERSION} for linux-aarch64, and not of Keela {VERSION} for linux-x86_64. Take it from Keela {VERSION} on that system.\n"
+            ),
+        ),
+        (
+            "linux-aarch64",
+            format!(
+                "is the runtime of Keela 0.0.1 for linux-aarch64, and not of Keela {VERSION} for linux-aarch64. Take it from Keela {VERSION} on that system.\n"
+            ),
+        ),
+        (
+            "macos-x86_64",
+            format!("is no runtime of Keela. Take it from Keela {VERSION} on that system.\n"),
+        ),
+        ("macos-aarch64", format!("is not there. Take it from Keela {VERSION} on that system.\n")),
+    ] {
+        let (code, result, beside) = system(name);
+
+        if name == here() {
+            assert!(beside.ends_with("is not there. Install Keela again.\n"), "{beside}");
+        } else {
+            assert!(beside.ends_with(&expected), "{beside}");
+        }
+
+        assert_eq!((code, result.as_str()), (3, ""), "{name}");
+    }
+
+    if here() != "windows-x86_64" {
+        let (code, result, beside) = system("windows-x86_64");
+
+        assert_eq!((code, beside.as_str()), (0, ""));
+        assert!(result.starts_with("Built main.exe for windows-x86_64, "), "{result}");
+    }
+
+    assert_eq!(system("amiga").0, 2);
+}
+
+#[test]
+fn build_shows_the_mistakes_of_a_program() {
+    let folder = Folder::new("build-mistake", &[("main.keela", "fn main() {\n  print(a)\n}\n")]);
+    let (code, result, _) = folder.run(&["build"]);
+
+    assert_eq!(code, 1);
+    assert!(result.contains("main.keela:2:9: there is no `a` here"), "{result}");
+}

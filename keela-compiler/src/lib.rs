@@ -19,7 +19,7 @@ mod representation;
 mod units;
 mod write;
 
-use keela_host::{Image, Options, Permissions, ProgramError, Stop, Usage, Why};
+use keela_host::{Image, Options, Permissions, ProgramError, Stop, System, Usage, Why};
 use keela_syntax::tree::ItemKind;
 use keela_syntax::{Code, Diagnostic, Span};
 use keela_types::{Checked, Id, Meaning, Problem};
@@ -104,9 +104,22 @@ impl Compiled {
     ///
     /// Fails only because of a mistake in Keela.
     pub fn native(&self) -> Result<Native, CompileError> {
-        let module = engine().and_then(|engine| Module::new(&engine, &self.0.wasm));
+        let module = engine(&target_lexicon::HOST.to_string())
+            .and_then(|engine| Module::new(&engine, &self.0.wasm));
 
         Ok(Native { module: module.map_err(CompileError)?, image: self.0.image.clone() })
+    }
+
+    /// Compiles the program for any system, into one piece that its runtime can run.
+    ///
+    /// # Errors
+    ///
+    /// Fails only because of a mistake in Keela.
+    pub fn build(&self, system: &System) -> Result<Vec<u8>, CompileError> {
+        engine(system.triple)
+            .and_then(|engine| engine.precompile_module(&self.0.wasm))
+            .map(|native| self.0.image.join(&native))
+            .map_err(CompileError)
     }
 
     /// The mistake in the source that ended the program, if it was one.
@@ -167,12 +180,12 @@ fn too_large(TooLarge(file, span): &TooLarge) -> Problem {
     Problem { file: *file, diagnostic }
 }
 
-fn engine() -> wasmtime::Result<Engine> {
+fn engine(triple: &str) -> wasmtime::Result<Engine> {
     let mut config = keela_host::config();
 
     // Naming the target, even this one, keeps the features of this processor out of the program,
     // which would otherwise refuse to run on an older one.
-    config.target(&target_lexicon::HOST.to_string())?;
+    config.target(triple)?;
 
     Engine::new(&config)
 }
@@ -182,6 +195,7 @@ mod tests {
     use std::collections::HashMap;
     use std::hash::{DefaultHasher, Hash, Hasher};
 
+    use keela_host::SYSTEMS;
     use keela_types::{Project, checked};
 
     use super::*;
@@ -201,7 +215,9 @@ mod tests {
         // Both processors that Keela supports have optional features on every current machine, so
         // equal settings would mean that this one's leaked into the program.
 
-        assert_ne!(compatibility(&engine().unwrap()), compatibility(&inferred));
+        let named = engine(&target_lexicon::HOST.to_string()).unwrap();
+
+        assert_ne!(compatibility(&named), compatibility(&inferred));
     }
 
     #[test]
@@ -220,6 +236,29 @@ mod tests {
         };
 
         assert!(build() == build());
+    }
+
+    #[test]
+    fn a_program_can_be_built_for_every_system() {
+        let files = HashMap::from([("main".to_owned(), "fn main() { print(1) }\n".to_owned())]);
+        let project = Project::load(&files, "main").unwrap();
+        let compiled = compile(&checked(&project).unwrap()).unwrap();
+
+        for system in &SYSTEMS {
+            let program = compiled.build(system).unwrap();
+
+            // The engine writes there which system it is for, and refuses to load it on another.
+            let is_for =
+                |triple: &str| program.windows(triple.len()).any(|part| part == triple.as_bytes());
+
+            let named: Vec<_> = SYSTEMS
+                .iter()
+                .filter(|system| is_for(system.triple))
+                .map(|system| system.name)
+                .collect();
+
+            assert_eq!(named, [system.name]);
+        }
     }
 
     #[test]

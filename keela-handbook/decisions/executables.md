@@ -23,9 +23,10 @@ Nothing is compiled on the machine that runs the program.
 
 ## Measurements
 
-`make footprint` packs a hand-written program that prints one line, and times 50 starts. CI
-runs it on every platform and fails when a limit is broken. These are its results for commit
-`476c124`:
+`make footprint` builds a program that prints one line, and times 50 starts. CI runs it on every
+platform and fails when a limit is broken. On `main` it also adds the results to a
+[table](https://github.com/krabblab/keela/blob/measurements/footprint.csv). Before `keela build`
+existed, a program that was packed by hand at commit `476c124` gave:
 
 | Platform | Size | Median Start | Slowest Start | First Start | Memory | Compile And Pack |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -36,7 +37,7 @@ runs it on every platform and fails when a limit is broken. These are its result
 | Windows x86_64 | 0.8 MB | 8.7 ms | 10.8 ms | 18.8 ms | 4.7 MB | 8.3 ms |
 | Windows aarch64 | 0.7 MB | 14.0 ms | 15.2 ms | 25.4 ms | 5.8 MB | 8.7 ms |
 
-Memory on Windows is the peak of the whole run. Elsewhere it is what the program holds at its
+Memory on Windows was the peak of the whole run. Elsewhere it was what the program held at its
 first print. Building the runtime took between 21 seconds and under three minutes on these machines, but only
 when Keela itself is built. A person who writes programs never waits for it.
 

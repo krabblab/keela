@@ -61,7 +61,7 @@ Every file ends in `.keela`, and the command decides what happens to it:
 | `keela check` | Finds mistakes, without running anything. Works today. |
 | `keela fmt` | Lays out files in one style. Works today. |
 | `keela export` | Turns an existing agent setup into code, with secrets replaced by references. |
-| `keela build` | Generates the agent's own files, to inspect or copy by hand, or an executable from a script. |
+| `keela build` | Generates the agent's own files, to inspect or copy by hand, or an executable from a script, which works today. |
 | `keela plan` | Shows what applying a setup would change. |
 | `keela apply` | Makes those changes and records what Keela owns. |
 | `keela remove` | Removes an applied setup, touching only what Keela owns. |
@@ -83,7 +83,7 @@ plan first. Keela hands work to agents and is never an agent itself.
 ## Development
 
 Keela is written in Rust. It reads source files and packs a program into one executable, and
-the parts between them come next, as planned in [v0.1](ROADMAP.md#v01--first-pinch). To build
+its blocks for agents come next, as planned in [v0.1](ROADMAP.md#v01--first-pinch). To build
 what is there:
 
 ```bash

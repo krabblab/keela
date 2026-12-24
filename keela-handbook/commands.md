@@ -8,11 +8,12 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela run [FILE]` | Checks a program, compiles it, and runs it from its `fn main()`. Begins with `main.keela` unless it is given another file |
 | `keela run --memory MB` | Lets the values of the program take so much memory instead of 1000 MB |
 | `keela run --allow` | Agrees to what the program asks for, without a question |
+| `keela build [FILE]` | Checks a program, and puts it into one executable with everything it needs to run. Begins with `main.keela` unless it is given another file |
+| `keela build --output FILE` | Chooses where the executable goes, instead of this folder and the name of the program |
+| `keela build --system NAME` | Builds for another system |
 | `keela fmt [PATH]...` | Lays out files in the one style of Keela, in place. Looks through this folder unless it is given files or other folders |
 | `keela fmt --check` | Changes nothing, and lists the files that are not formatted |
 | `keela version` | Shows the installed version |
-
-`keela build` arrives with the part of the compiler it needs.
 
 ## Permissions
 
@@ -35,6 +36,39 @@ After a no, the program does not run, the exit code is 3, and the next run asks 
 standard error, also with `--json`. When standard input or standard error is no terminal, nobody can answer, so
 the program does not run unless `--allow` is there. With `--json`, `stopped` says so.
 
+## Executables
+
+`keela build` makes one file that runs on a computer without Keela, a compiler, or a virtual machine:
+
+```text
+$ keela build tasks/clean.keela
+Built clean for linux-x86_64, 4.6 MB.
+It does not ask whoever runs it, and may
+  write and remove `cache`
+```
+
+The list in `allow` is a part of the executable, which can do nothing beyond it. Only the commands it runs
+can do whatever the person who started it can. Unlike `keela run`, it asks
+nobody, as with any other program. Its paths begin in the folder where somebody runs it. Whoever can change
+the file can change what it does, so get it from somebody you trust.
+
+The systems are `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, `macos-aarch64`, `windows-x86_64`, and
+`windows-aarch64`. An executable begins with the runtime of its system, which is a file beside `keela`:
+
+| File | For |
+| --- | --- |
+| `keela-runtime` | This system. `make install` puts it there |
+| `keela-runtime-NAME` | Another one, such as `keela-runtime-macos-aarch64`, from the same version of Keela on that system |
+
+On Windows, and for it, these names end in `.exe`. `keela build` says so when a runtime is missing, belongs to
+another version, or is for another system, and then it makes nothing.
+
+The folder for `--output` has to be there. Windows runs only a file whose name ends in `.exe`, which
+`--output` does not add.
+
+A file that is there already is replaced only when Keela built it. Building the same program again gives the
+same file.
+
 ## Exit Codes
 
 Every command uses the same ones:
@@ -44,7 +78,7 @@ Every command uses the same ones:
 | 0 | All is well |
 | 1 | The source has mistakes, `fmt --check` found a file that is not formatted, or a program ended with a failure |
 | 2 | The command was called in a wrong way |
-| 3 | A file could not be read or written, nobody agreed to what a program asks for, or its output had no place, so the work is not complete |
+| 3 | A file could not be read or written, nobody agreed to what a program asks for, its output had no place, or the runtime for `keela build` is not there, so the work is not complete |
 
 ## Output
 
@@ -91,6 +125,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `errors` | At most 100 mistakes for each program or file, with lines and columns that count characters from 1. `help` can be `null`, and so can `start` and `end` when the error is about a whole file. For `run`, the failure that ended the program is one of them |
 | `stopped` | Only when something without a place in the source kept the command from its work: the reason |
 | `changed` | Only for `fmt`: the files it formatted, or would format with `--check` |
+| `built` | Only for `build`, once it worked: the `file`, its `system`, its size in `bytes`, and what it `allows`, in words for people |
 | `keela` | Only for `version`: the version of Keela |
 
 With `keela run`, this line comes last, after what the program printed.
