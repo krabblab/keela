@@ -72,6 +72,9 @@ pub(crate) struct Shared {
     /// Whether a round stopped the program. The others end as soon as they can.
     pub is_stopping: AtomicBool,
 
+    /// How many requests are open, with those that nobody waits for any more.
+    pub requests: Arc<AtomicUsize>,
+
     /// How many times a thread found no memory left, and asked the others to look for garbage.
     pub calls: AtomicUsize,
 }
@@ -244,6 +247,11 @@ pub(crate) fn failed(host: &mut Host<'_>, message: Text, place: Text) -> Outcome
 
     Ok(Value::Failed(Node::new(Failure { message, place }, 0, charge)))
 }
+
+/// What the outside answers with is a record too. None of the program has these numbers.
+pub(crate) const FINISHED: u32 = u32::MAX;
+
+pub(crate) const REPLY: u32 = u32::MAX - 1;
 
 pub(crate) fn record(host: &mut Host<'_>, of: u32, fields: Vec<Value>) -> Outcome<Value> {
     spend(host, fields.len())?;

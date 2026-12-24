@@ -15,7 +15,7 @@ use crate::types::{Answer, Id, Kind, Signature, Type};
 use crate::units::Measure;
 
 /// Types that are always there.
-const SIMPLE: [(&str, Type); 16] = [
+const SIMPLE: [(&str, Type); 17] = [
     ("Bool", Type::Bool),
     ("Int", Type::Int),
     ("Decimal", Type::Decimal),
@@ -28,6 +28,7 @@ const SIMPLE: [(&str, Type); 16] = [
     ("Any", Type::Any),
     ("Error", Type::Error),
     ("Finished", Type::Answer(Answer::Finished)),
+    ("Reply", Type::Answer(Answer::Reply)),
     ("Agent", Type::Block(Kind::Agent)),
     ("Skill", Type::Block(Kind::Skill)),
     ("Hook", Type::Block(Kind::Hook)),
@@ -661,8 +662,8 @@ impl<'p> Checker<'p> {
         match of {
             Type::Any => true,
 
-            // Data has plain numbers, and nothing there says which unit is meant. How a command ended is
-            // for Keela to say.
+            // Data has plain numbers, and nothing there says which unit is meant. How something
+            // outside ended is for Keela to say.
             Type::Amount(_) | Type::Answer(_) => false,
 
             Type::List(inner) | Type::Map(inner) | Type::Option(inner) => self.is_answerable(inner),

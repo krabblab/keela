@@ -10,18 +10,35 @@ use crate::units::Measure;
 /// when it worked.
 type Function = (&'static str, usize, fn() -> Vec<Type>, fn() -> Type);
 
-const FUNCTIONS: [Function; 6] = [
+const FUNCTIONS: [Function; 9] = [
     ("files.read", 1, || vec![Type::Text], || Type::Text),
     ("files.write", 2, || vec![Type::Text, Type::Text], || Type::Nothing),
     ("files.list", 1, || vec![Type::Text], || Type::list(Type::Text)),
     ("files.remove", 1, || vec![Type::Text], || Type::Nothing),
     ("commands.run", 1, command, || Type::Text),
     ("commands.attempt", 1, command, || Type::Answer(Answer::Finished)),
+    ("http.get", 1, || vec![Type::Text, headers(), limit()], || Type::Text),
+    ("http.post", 2, || vec![Type::Text, Type::Text, headers(), limit()], || Type::Text),
+    (
+        "http.send",
+        2,
+        || vec![Type::Text, Type::Text, Type::Text, headers(), limit()],
+        || Type::Answer(Answer::Reply),
+    ),
 ];
 
 /// The command, what is given to it, and how long it may take.
 fn command() -> Vec<Type> {
-    vec![Type::Text, Type::list(Type::Text), Type::Amount(Measure::Duration)]
+    vec![Type::Text, Type::list(Type::Text), limit()]
+}
+
+fn headers() -> Type {
+    Type::map(Type::Text)
+}
+
+/// How long something outside may take.
+fn limit() -> Type {
+    Type::Amount(Measure::Duration)
 }
 
 /// The names of the functions behind a word, or nothing when it is an ordinary one.

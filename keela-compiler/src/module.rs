@@ -357,6 +357,8 @@ impl<'p> Program<'p> {
                 read: asked.read.clone(),
                 write: asked.write.clone(),
                 run: asked.run.clone(),
+                connect: asked.connect.clone(),
+                connect_unverified: asked.connect_unverified.clone(),
             };
 
             exports.export("main", ExportKind::Func, self.unit(Unit::Main(main)));

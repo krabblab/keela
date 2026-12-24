@@ -30,6 +30,7 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
 
     crate::files::add_to(linker)?;
     crate::commands::add_to(linker)?;
+    crate::requests::add_to(linker)?;
     crate::numbers::add_to(linker)?;
     crate::texts::add_to(linker)?;
     crate::collections::add_to(linker)?;

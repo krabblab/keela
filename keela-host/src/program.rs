@@ -182,6 +182,7 @@ fn start(
         threads: Mutex::new(threads),
         running: AtomicUsize::new(0),
         is_stopping: AtomicBool::new(false),
+        requests: Arc::default(),
         calls: AtomicUsize::new(0),
     });
 

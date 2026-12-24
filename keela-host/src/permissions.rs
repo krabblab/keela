@@ -3,10 +3,13 @@
 use std::ffi::OsString;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use cap_std::ambient_authority;
 use cap_std::fs::Dir;
 use serde::{Deserialize, Serialize};
+
+use crate::hosts::Hosts;
 
 /// As many as Linux follows before it calls them endless.
 const MOST_LINKS: usize = 40;
@@ -20,6 +23,9 @@ pub struct Permissions {
     pub write: Vec<String>,
     /// Commands, by a name that is looked for like in a terminal, or by a path.
     pub run: Vec<String>,
+    /// Hosts, whose certificates are checked.
+    pub connect: Vec<String>,
+    pub connect_unverified: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +55,7 @@ pub(crate) struct Reach {
     read: Vec<Asked>,
     write: Vec<Asked>,
     run: Vec<Asked>,
+    pub hosts: Arc<Hosts>,
 }
 
 /// A file or folder that the program may use.
@@ -80,7 +87,9 @@ impl From<io::Error> for Refusal {
 
 impl Permissions {
     pub fn is_empty(&self) -> bool {
-        self.read.is_empty() && self.write.is_empty() && self.run.is_empty()
+        let Self { read, write, run, connect, connect_unverified } = self;
+
+        [read, write, run, connect, connect_unverified].iter().all(|list| list.is_empty())
     }
 
     /// Every place that the program asks for, seen from a folder.
@@ -89,7 +98,10 @@ impl Permissions {
         let write = self.write.iter().map(|path| ask("write and remove", folder, path));
         let run = self.run.iter().map(|name| ask_to_run(folder, name));
 
-        read.chain(write).chain(run).collect()
+        let connect = self.connect.iter().map(|host| ask_to_connect(host, true));
+        let unverified = self.connect_unverified.iter().map(|host| ask_to_connect(host, false));
+
+        read.chain(write).chain(run).chain(connect).chain(unverified).collect()
     }
 }
 
@@ -105,6 +117,19 @@ fn ask_to_run(folder: &Path, name: &str) -> Asked {
     let real = if is_path(name) { Ok(written.clone()) } else { search(name) };
 
     Asked { what: "run", path: name.to_owned(), written, real }
+}
+
+/// A host is no place on this machine, so it leads to nothing but itself.
+fn ask_to_connect(host: &str, is_verified: bool) -> Asked {
+    let what = match (is_verified, host.starts_with("http://")) {
+        (false, _) => "connect without checking who answers to",
+        (true, true) => "connect without encryption to",
+        (true, false) => "connect to",
+    };
+
+    let itself = PathBuf::from(host);
+
+    Asked { what, path: host.to_owned(), written: itself.clone(), real: Ok(itself) }
 }
 
 fn is_path(name: &str) -> bool {
@@ -173,6 +198,7 @@ impl Reach {
                 read: Vec::new(),
                 write: Vec::new(),
                 run: Vec::new(),
+                hosts: Arc::default(),
             };
         }
 
@@ -192,7 +218,9 @@ impl Reach {
             |folder| permissions.run.iter().map(|name| ask_to_run(folder, name)).collect(),
         );
 
-        Self { folder, read, write, run }
+        let hosts = Hosts::new(&permissions.connect, &permissions.connect_unverified);
+
+        Self { folder, read, write, run, hosts: Arc::new(hosts) }
     }
 
     /// Finds a command, and the folder it runs in.

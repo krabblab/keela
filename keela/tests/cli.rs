@@ -875,6 +875,29 @@ fn somebody_who_agrees_to_a_command_knows_what_it_can_do() {
     assert!(errors.starts_with("main.keela wants to run `git`"), "{errors}");
 }
 
+#[test]
+fn somebody_who_agrees_to_a_host_sees_how_it_is_reached() {
+    let source = "allow {
+  connect = [\"api.example.com\", \"http://localhost:3000\"]
+  connect_unverified = [\"nas.local\"]
+}
+
+fn main() {}
+";
+
+    let folder = Folder::new("asks-to-connect", &[("main.keela", source)]);
+    let (code, _, errors) = folder.run(&["run"]);
+
+    assert_eq!(code, 3);
+
+    assert!(
+        errors.starts_with(
+            "main.keela wants to connect to `api.example.com`, connect without encryption to `http://localhost:3000`, connect without checking who answers to `nas.local`. "
+        ),
+        "{errors}"
+    );
+}
+
 const ASKS: &str = "allow {
   read = [\"notes\"]
   write = [\"notes\", \"..\"]
@@ -1017,6 +1040,64 @@ fn a_command_comes_with_a_warning() {
 
     assert!(shown.contains("A command can do everything that you can"), "{shown}");
     assert!(shown.contains("it ran"), "{shown}");
+}
+
+#[test]
+fn a_proxy_that_cannot_be_used_is_not_left_out() {
+    let source = "allow {
+  connect = [\"http://localhost:1\"]
+  connect_unverified = [\"localhost:1\"]
+}
+
+fn main() {
+  print(http.get(\"http://localhost:1/\") else error { error.message })
+  print(http.get(\"https://localhost:1/\") else error { error.message })
+}
+";
+
+    let folder = Folder::new("proxy", &[("main.keela", source)]);
+
+    let run = |name: &str, value: &str, except: &str| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_keela"));
+
+        for name in ["ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"] {
+            command.env_remove(name).env_remove(name.to_lowercase());
+        }
+
+        let ran = command
+            .args(["run", "--allow"])
+            .env(name, value)
+            .env("NO_PROXY", "")
+            .env("no_proxy", except)
+            .current_dir(&folder.0)
+            .output()
+            .unwrap();
+
+        String::from_utf8(ran.stdout).unwrap()
+    };
+
+    let socks = run("ALL_PROXY", "socks5://me:secret@localhost:1", "");
+
+    assert!(socks.contains("`ALL_PROXY` in the environment is a kind of proxy"), "{socks}");
+    assert!(!socks.contains("secret"), "{socks}");
+
+    let wrong = run("https_proxy", "htp://me:secret@localhost:1", "");
+
+    assert!(wrong.contains("in the environment is no address of a proxy"), "{wrong}");
+    assert!(!wrong.contains("secret"), "{wrong}");
+
+    // Without the check of the host, nobody would check the proxy either.
+    let encrypted = run("HTTPS_PROXY", "https://me:secret@localhost:1", "");
+
+    assert!(encrypted.contains("does not work through the encrypted proxy"), "{encrypted}");
+    assert!(encrypted.contains("the proxy in `HTTPS_PROXY` does not answer"), "{encrypted}");
+
+    // Nobody looks at a proxy that is not used.
+    for value in ["socks5://localhost:1", "htp://localhost:1"] {
+        let direct = run("ALL_PROXY", value, "none.example, localhost");
+
+        assert_eq!(direct.matches("nobody answers there").count(), 2, "{direct}");
+    }
 }
 
 #[test]

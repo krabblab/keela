@@ -62,6 +62,9 @@ operations! {
     FilesRemove "files_remove" (REF, REF) -> REF;
     CommandsRun "commands_run" (REF, REF, REF, REF) -> REF;
     CommandsAttempt "commands_attempt" (REF, REF, REF, REF) -> REF;
+    HttpGet "http_get" (REF, REF, REF, REF) -> REF;
+    HttpPost "http_post" (REF, REF, REF, REF, REF) -> REF;
+    HttpSend "http_send" (REF, REF, REF, REF, REF, REF) -> REF;
     Ask "ask" (REF, REF, REF) -> REF;
     Finish "finish" (REF);
     Constant "constant" (I32) -> REF;
