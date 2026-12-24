@@ -99,7 +99,7 @@ impl Place {
 
         command.current_dir(self.0.join("work")).env("PATH", self.0.join("bin"));
 
-        for name in ["HOME", "USERPROFILE", "LOCALAPPDATA", "XDG_DATA_HOME"] {
+        for name in ["HOME", "USERPROFILE", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CACHE_HOME"] {
             command.env(name, &home);
         }
 
@@ -113,10 +113,14 @@ impl Place {
 
     /// What the program prints, line by line. In the end, no file of a call is left.
     fn run(&self) -> Vec<String> {
+        self.run_as(self.command())
+    }
+
+    fn run_as(&self, mut command: Command) -> Vec<String> {
         let started = {
             let _guard = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
 
-            self.command().stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap()
+            command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap()
         };
 
         let output = started.wait_with_output().unwrap();
@@ -129,13 +133,25 @@ impl Place {
     }
 
     fn is_tidy(&self) {
-        let files = fs::read_dir(self.0.join("tmp")).unwrap().map(|file| file.unwrap().file_name());
+        let folders = [self.0.join("tmp"), self.calls()];
+
+        let files = folders
+            .iter()
+            .flat_map(|folder| fs::read_dir(folder).into_iter().flatten())
+            .map(|file| file.unwrap().file_name());
 
         // A run that measures coverage leaves its own file, because a plugin does not get to know a better place.
         let left: Vec<_> =
             files.filter(|name| !name.to_string_lossy().ends_with(".profraw")).collect();
 
         assert!(left.is_empty(), "{left:?}");
+    }
+
+    /// Where the files of a call are when the program can reach the folder for temporary ones.
+    fn calls(&self) -> PathBuf {
+        let caches = if cfg!(target_os = "macos") { "Library/Caches/" } else { "" };
+
+        self.0.join(format!("home/{caches}keela/calls"))
     }
 
     /// Whether whatever makes this file longer has ended.
@@ -184,7 +200,10 @@ fn an_agent_works_and_answers() {
 
     let work = place.0.join("work").canonicalize().unwrap();
 
-    assert_eq!(lines[2].trim_start_matches("in "), work.to_str().unwrap());
+    // Windows writes a whole path in a way that many programs cannot use, so no agent gets that.
+
+    assert_eq!(lines[2], format!("in {}", work.to_str().unwrap().trim_start_matches(r"\\?\")));
+    assert!(!lines.iter().any(|line| line.contains(r"\\?\")), "{lines:?}");
 
     let has =
         |name: &str| lines.iter().any(|line| line.eq_ignore_ascii_case(&format!("has {name}")));
@@ -291,32 +310,7 @@ fn only_an_update_can_change_what_is_asked() {
 
     assert_eq!(place.run(), ["replaced", "Be short. | read | Hello"]);
 
-    // The program itself may not be the one who does it, neither in the place nor where a link leads.
-    let writes = "allow { ask = [\"paper\"], write = [\"WHERE\"] }";
-
-    for (number, folder) in ["../bin", "../real", "../between"].into_iter().enumerate() {
-        let name = format!("written-{number}");
-        let main = "fn main() { tell(clerk, \"Hello\") }\n";
-        let place = Place::with(&name, &writes.replace("WHERE", folder), main);
-
-        for folder in ["real", "between"] {
-            fs::create_dir(place.0.join(folder)).unwrap();
-        }
-
-        fs::rename(place.agent(), place.0.join("real/paper")).unwrap();
-        std::os::unix::fs::symlink("../real/paper", place.0.join("between/paper")).unwrap();
-        std::os::unix::fs::symlink("../between/paper", place.agent()).unwrap();
-
-        assert_eq!(
-            place.run(),
-            [format!(
-                "cannot ask `clerk`: this program may write `{}`, and could put another one there. Name less in `write`",
-                place.agent().display()
-            )]
-        );
-    }
-
-    // The same while the agent works, whose answer nobody can read then.
+    // Nobody can read the answer once the plugin is another one.
     let plugin = checksum(&fs::read(env!("CARGO_BIN_EXE_keela-paper")).unwrap());
     let main = main.replace("FILE", &format!("targets/{plugin}"));
     let place = Place::new("replaced-plugin", &main);
@@ -327,6 +321,93 @@ fn only_an_update_can_change_what_is_asked() {
     let wanted = "cannot ask `clerk`: the plugin for `paper` is not what you installed any more. Install it again";
 
     assert_eq!(place.run(), [wanted; 2]);
+}
+
+const INVENTORY: &str = "fn main() { tell(clerk, \"Inventory\") }\n";
+
+/// A folder without a whole path would be another one for each folder that an agent works in.
+#[test]
+fn an_agent_finds_programs_only_in_whole_folders() {
+    let place = Place::new("folders", INVENTORY);
+    let mut command = place.command();
+
+    let bin = place.0.join("bin");
+    let folders = ["".into(), "tools".into(), bin.clone(), "./more".into()];
+
+    command.env("PATH", std::env::join_paths::<_, &PathBuf>(&folders).unwrap());
+
+    let lines = place.run_as(command);
+    let found = lines.iter().filter_map(|line| line.strip_prefix("looks for programs in "));
+
+    assert_eq!(found.collect::<Vec<_>>(), [bin.to_str().unwrap()]);
+
+    let is_told = lines.iter().any(|line| line == "has NoDefaultCurrentDirectoryInExePath");
+
+    assert_eq!(is_told, cfg!(windows), "{lines:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_agent_holds_nothing_that_was_left_open() {
+    let place = Place::new("handles", INVENTORY);
+    let known = place.command();
+    let mut command = Command::new("/bin/sh");
+
+    command.args(["-c", "exec \"$0\" 7</dev/null"]).arg(place.program());
+    command.current_dir(place.0.join("work"));
+
+    for (name, value) in known.get_envs() {
+        command.env(name, value.unwrap_or_default());
+    }
+
+    let lines = place.run_as(command);
+
+    assert!(!lines.iter().any(|line| line.starts_with("holds")), "{lines:?}");
+}
+
+/// What an agent has to know could be changed before it reads that.
+#[test]
+fn a_program_cannot_reach_the_files_of_a_call() {
+    let role = |lines: &[String]| {
+        let mut arguments = lines.iter().filter_map(|line| line.strip_prefix("gets "));
+
+        PathBuf::from(arguments.next_back().unwrap())
+    };
+
+    let near = Place::new("near", INVENTORY);
+
+    assert!(role(&near.run()).starts_with(near.0.join("tmp")));
+
+    for (number, (access, folder)) in
+        [("write", "../tmp"), ("read", "../tmp"), ("write", "../TMP"), ("read", "link")]
+            .into_iter()
+            .enumerate()
+    {
+        let allow = format!("allow {{ ask = [\"paper\"], {access} = [\"{folder}\"] }}");
+
+        let place = Place::with(&format!("reached-{number}"), &allow, INVENTORY);
+
+        if folder == "link" {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink("../tmp", place.0.join("work/link")).unwrap();
+
+            #[cfg(not(unix))]
+            continue;
+        }
+
+        let role = role(&place.run());
+
+        assert!(role.starts_with(place.calls()), "{folder}: {}", role.display());
+    }
+
+    let place = Place::with("all", "allow { ask = [\"paper\"], write = [\"..\"] }", INVENTORY);
+
+    assert_eq!(
+        place.run(),
+        [
+            "cannot ask `clerk`: this program may read or write every folder where Keela could keep what its agent has to know. Name less in `read` and `write`"
+        ]
+    );
 }
 
 /// Somebody who ends the program ends everything, and nothing of it stays.

@@ -345,6 +345,10 @@ impl Targets {
         self.folder.join(format!("{sha256}{}", std::env::consts::EXE_SUFFIX))
     }
 
+    pub(crate) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     /// Whether there is a folder yet. One that is open to others is an error.
     fn is_there(&self) -> Result<bool, TargetsError> {
         match fs::metadata(&self.folder) {

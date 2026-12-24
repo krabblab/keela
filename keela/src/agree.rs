@@ -1,9 +1,13 @@
 //! Asks the user before a program may do something outside of itself.
 
+use std::collections::BTreeMap;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Component, Path};
 
-use keela_host::{Agents, Asked, Cache, Here, Permissions, printable, working_folder};
+use keela_host::{
+    Agents, Asked, Cache, Exposed, Exposure, Here, Permissions, printable, working_folder,
+};
+
 use keela_target::{Asks, Description, Grant, Suspect, quoted};
 
 use crate::export;
@@ -16,8 +20,15 @@ pub const COMMANDS: &str =
 pub const AGENTS: &str = "Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its \
                           model.";
 
+/// What everybody should know who builds a program that writes and asks. Nobody knows here what is there.
+pub const ELSEWHERE: &str = "If it or its agents may write the settings of an agent, or a folder of `PATH`, where it runs, it can run anything \
+                             there.";
+
 /// What a yes to agents is worth. A built program asks for none.
 const KEPT: &str = "A yes is kept. It also counts after the agent is updated.";
+
+/// How many reasons one line has. The first ones are enough to say no.
+const MOST_REASONS: usize = 4;
 
 /// How many letters a question has. In a longer one, what is dangerous would scroll away.
 const MOST_LETTERS: usize = 10_000;
@@ -87,15 +98,33 @@ pub fn ask(
         .iter()
         .map(|asked| Line { text: printable(&line(asked, &folder)), inside: Vec::new() });
 
-    let lines: Vec<_> = by_danger(permissions, chosen)
+    let exposed: BTreeMap<&str, Vec<String>> = permissions
+        .ask
+        .iter()
+        .map(|target| (&**target, agents.exposed(target, permissions, chosen, &folder)))
+        .filter(|(_, exposed)| !exposed.is_empty())
+        .map(|(target, exposed)| (target, exposed.iter().map(can_run).collect()))
+        .collect();
+
+    let lines: Vec<_> = by_danger(permissions, chosen, |target| exposed.contains_key(target))
         .into_iter()
-        .map(|target| asks(target, agents, chosen, &quoted(&shown(&folder))))
+        .map(|target| {
+            let mut line = asks(target, agents, chosen, &quoted(&shown(&folder)));
+
+            line.inside.splice(..0, exposed.get(&**target).into_iter().flatten().cloned());
+            line
+        })
         .chain(places)
         .collect();
 
     let mut what = agreement(&file.canonicalize().map_err(lost)?, &folder, &asked, origins);
 
     what.extend(together(&agreed_agents(permissions, agents, chosen)));
+
+    // A folder of `PATH` can be a new one.
+    what.extend(together(
+        &exposed.values().flatten().map(|line| line.clone().into_bytes()).collect::<Vec<_>>(),
+    ));
 
     let cache = Cache::open();
 
@@ -119,7 +148,7 @@ pub fn ask(
         ));
     }
 
-    let mut warnings = warnings(permissions, chosen.iter().copied());
+    let mut warnings = warnings(permissions, chosen.iter().copied(), !exposed.is_empty());
 
     if !permissions.ask.is_empty() {
         warnings.push(KEPT);
@@ -175,12 +204,49 @@ fn asks(target: &str, agents: &Agents, chosen: &[&Grant], folder: &str) -> Line 
     Line { text: printable(&text), inside: about(target, chosen.iter().copied(), folder) }
 }
 
-/// The targets that a program can ask, and first those whose agents run commands.
-fn by_danger<'p>(permissions: &'p Permissions, grants: &[&Grant]) -> Vec<&'p String> {
+/// Who can make anything run without a permission for it, and how.
+fn can_run(exposed: &Exposed) -> String {
+    let names: Vec<_> = exposed.agents.iter().map(|name| format!("`{name}`")).collect();
+    let who = if names.is_empty() { "this program".to_owned() } else { names.join(", ") };
+
+    let mut what: Vec<_> = exposed
+        .what
+        .iter()
+        .map(|exposure| match exposure {
+            Exposure::Settings(title) => format!("the settings of {title}"),
+            Exposure::Plugins => "the plugins of Keela".to_owned(),
+            Exposure::Programs(folder) => format!("a program in {}", quoted(&shown(folder))),
+        })
+        .collect();
+
+    if what.len() > MOST_REASONS {
+        what.truncate(MOST_REASONS - 1);
+        what.push("more".to_owned());
+    }
+
+    let last = what.pop().unwrap_or_default();
+
+    let what = match &*what {
+        [] => last,
+        [first] => format!("{first} and {last}"),
+        all => format!("{}, and {last}", all.join(", ")),
+    };
+
+    printable(&format!("{who} can run anything as you, because it can change {what}"))
+}
+
+/// The targets that a program can ask, and first those around which anything can run.
+fn by_danger<'p>(
+    permissions: &'p Permissions,
+    grants: &[&Grant],
+    is_exposed: impl Fn(&str) -> bool,
+) -> Vec<&'p String> {
     let mut targets: Vec<_> = permissions.ask.iter().collect();
 
     targets.sort_by_key(|target| {
-        !grants.iter().any(|grant| grant.target == **target && grant.runs_commands())
+        let runs = |grant: &&Grant| grant.target == **target && grant.runs_commands();
+
+        !is_exposed(target) && !grants.iter().any(runs)
     });
 
     targets
@@ -237,8 +303,9 @@ fn lines_of(grant: &Grant, names: &[&str], folder: &str) -> Vec<String> {
 pub fn warnings<'g>(
     permissions: &Permissions,
     mut agents: impl Iterator<Item = &'g Grant>,
+    is_exposed: bool,
 ) -> Vec<&'static str> {
-    let runs = !permissions.run.is_empty() || agents.any(Grant::runs_commands);
+    let runs = is_exposed || !permissions.run.is_empty() || agents.any(Grant::runs_commands);
 
     let asks = !permissions.ask.is_empty();
 
@@ -252,7 +319,7 @@ pub fn warnings<'g>(
 pub fn list(permissions: &Permissions) -> Vec<Line> {
     let grants: Vec<_> = permissions.agents.iter().flatten().collect();
 
-    let agents = by_danger(permissions, &grants).into_iter().map(|target| Line {
+    let agents = by_danger(permissions, &grants, |_| false).into_iter().map(|target| Line {
         text: format!("ask `{target}`, with the account and money of whoever runs it"),
         inside: about(target, grants.iter().copied(), "the folder where it runs"),
     });

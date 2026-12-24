@@ -129,6 +129,21 @@ fn looks() -> String {
     lines.extend(std::env::args().skip(1).map(|argument| format!("gets {argument}")));
     lines.extend(std::env::vars().map(|(name, _)| format!("has {name}")));
 
+    let folders = std::env::var_os("PATH").unwrap_or_default();
+
+    lines.extend(
+        std::env::split_paths(&folders)
+            .map(|folder| format!("looks for programs in {}", folder.display())),
+    );
+
+    // Whoever started this could have left them open.
+    #[cfg(unix)]
+    lines.extend(
+        (3..20)
+            .filter(|number| Path::new(&format!("/dev/fd/{number}")).exists())
+            .map(|number| format!("holds {number}")),
+    );
+
     #[cfg(unix)]
     for file in std::env::args().filter(|argument| Path::new(argument).is_absolute()) {
         use std::os::unix::fs::PermissionsExt;

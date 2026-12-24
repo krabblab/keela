@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use rustix::io::Errno;
 
 use rustix::process::{
-    Pid, Signal, WaitId, WaitIdOptions, kill_process, kill_process_group, waitid,
+    Pid, Signal, WaitId, WaitIdOptions, getpgid, kill_process, kill_process_group, waitid,
 };
 
 use signal_hook::consts::{SIGCHLD, SIGHUP, SIGINT, SIGQUIT, SIGTERM};
@@ -52,8 +52,12 @@ impl Group {
         let Hold { memory, is_agent } = hold;
         let kin = is_agent.then(|| Kin::new(command));
 
+        // A command of the user gets them like in a terminal. An agent works for whoever wrote its prompt.
+        let left_open = if is_agent { left_open() } else { Vec::new() };
+
         // SAFETY: this runs between the two halves of a start, where only plain calls to the system
-        // are allowed. `setsid` is one, and so are those that read and set a limit, or a signal.
+        // are allowed. `setsid` is one, and so are those that read and set a limit, a signal, or what a
+        // file descriptor does at a start. Nothing here asks for memory.
         unsafe {
             command.pre_exec(move || {
                 rustix::process::setsid()?;
@@ -67,6 +71,10 @@ impl Group {
                 #[cfg(target_os = "linux")]
                 if is_agent {
                     rustix::process::set_parent_process_death_signal(Some(Signal::TERM))?;
+                }
+
+                for number in &left_open {
+                    libc::fcntl(*number, libc::F_SETFD, libc::FD_CLOEXEC);
                 }
 
                 Ok(())
@@ -155,6 +163,8 @@ impl Held {
         // It fails only when everything has ended already.
         let _ = kill_process_group(first, signal);
 
+        living = apart_from(first, living);
+
         for _ in 0..MOST_LOOKS {
             for process in &living {
                 let _ = kill_process(*process, signal);
@@ -174,6 +184,31 @@ impl Held {
             thread::sleep(Duration::from_millis(5));
         }
     }
+}
+
+/// What whoever started the program left open for everything that starts from here. Whatever the program opens itself
+/// ends at such a start.
+#[allow(unsafe_code)]
+fn left_open() -> Vec<i32> {
+    let numbers = std::fs::read_dir("/dev/fd").into_iter().flatten().flatten();
+
+    numbers
+        .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+        .filter(|number| *number > libc::STDERR_FILENO)
+        .filter(|number| {
+            // SAFETY: this only reads a number of the system, also when nothing is open there any more.
+            let flags = unsafe { libc::fcntl(*number, libc::F_GETFD) };
+
+            flags >= 0 && flags & libc::FD_CLOEXEC == 0
+        })
+        .collect()
+}
+
+/// Those that are not in a group. Many programs take a second request to end for one to leave everything as it is.
+fn apart_from(group: Pid, mut processes: Vec<Pid>) -> Vec<Pid> {
+    processes.retain(|process| getpgid(Some(*process)) != Ok(group));
+
+    processes
 }
 
 /// Makes sure that no command outlives the program when somebody ends it.
@@ -285,6 +320,39 @@ fn is_ignored(signal: i32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whoever_is_in_the_group_is_asked_to_end_once() {
+        let mut command = Command::new("sh");
+
+        command.args(["-c", "sleep 60 & sleep 60"]);
+
+        let hold = Hold { is_agent: true, ..Hold::default() };
+        let (child, group) = Group::start(&mut command, hold).unwrap();
+        let mut other = Command::new("sleep").arg("60").process_group(0).spawn().unwrap();
+        let elsewhere = Pid::from_child(&other);
+
+        let living = running()
+            .as_mut()
+            .unwrap()
+            .get_mut(&group.0)
+            .unwrap()
+            .kin
+            .as_mut()
+            .unwrap()
+            .living(group.0);
+
+        assert!(living.contains(&group.0), "{living:?}");
+
+        let asked = [living, vec![elsewhere]].concat();
+
+        assert_eq!(apart_from(group.0, asked), [elsewhere]);
+
+        group.stop();
+        group.wait(child).unwrap();
+        other.kill().unwrap();
+        other.wait().unwrap();
+    }
 
     #[test]
     fn the_memory_of_a_group_is_that_of_everything_in_it() {
