@@ -60,9 +60,8 @@ allow {
 
 ## Agents
 
-`ask` in `allow` names the targets whose agents the program can ask, as `keela target list` shows them. **Asking does not work yet:** a program
-can be checked, shown, and agreed to, and then every `ask` in it gives a failed result that says so. The three plugins that come with Keela say that their
-agents cannot be asked, so a program that names one is a mistake until they can.
+`ask` in `allow` names the targets whose agents the program can ask, as `keela target list` shows them. The three plugins that come with
+Keela say that their agents cannot be asked, so a program that names one is a mistake until they can. An answer is a text: an `ask` with `as` fails for now.
 
 ```keela rejected
 allow { ask = ["phone", "desc"] }
@@ -138,6 +137,41 @@ fn main() {
 still read what it is allowed to read, and send it to whoever runs its model. With a command or a host in its `allow` it can send it elsewhere, too.
 Keela starts and stops its program. Everything inside of it is held by the agent's own controls, or by nothing. So give an agent that reads
 the text of strangers no commands, and run it where no secrets are.
+
+### How It Works
+
+- **Keela starts the agent, and its plugin only says how.** It runs in the folder where the program runs.
+- **It has a time limit:** its `timeout`, or 10 minutes without one. A `timeout` of more than 1 day is a mistake. For one call, change the agent, as in
+  `ask (fixer with { timeout = 2.minutes }) "..."`. The time begins when the agent starts, and Keela gives its plugin up to 30 seconds
+  before and after that.
+- **It ends with everything that it started,** at its limit, when it has answered, and when the program ends. It is asked to end first, and has 10
+  seconds for that. Windows gives it none. What it did until then stays.
+- **At most 4 agents work at once** for one program. The others wait for their turn, which does not count as their time.
+- **It writes at most 4 MB,** and an answer has at most 1 MB. Both are text in UTF-8.
+- **Nothing is tried again.** A failure says why, and never holds the prompt.
+- **What you agreed to is what runs.** Keela looks at the plugin and the program again right before each start. When one of them is not what it was when the
+  program began, also after an update, `ask` fails. Run the program again then.
+
+The agent gets these variables of the environment and no others, because the others often hold keys:
+
+| For | Variables |
+| --- | --- |
+| Its files and its login | `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR` |
+| The language and the time | `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ` |
+| Its way to its model | `ALL_PROXY`, `HTTPS_PROXY`, `HTTP_PROXY`, and `NO_PROXY`, also in small letters, `SSL_CERT_FILE`, `SSL_CERT_DIR` |
+| Windows | `TEMP`, `TMP`, `USERPROFILE`, `USERNAME`, `USERDOMAIN`, `HOMEDRIVE`, `HOMEPATH`, `APPDATA`, `LOCALAPPDATA`, `PROGRAMDATA`, `PROGRAMFILES`, `PROGRAMFILES(X86)`, `PROGRAMW6432`, `COMMONPROGRAMFILES`, `SYSTEMROOT`, `SYSTEMDRIVE`, `WINDIR`, `COMSPEC`, `PATHEXT`, `OS`, `NUMBER_OF_PROCESSORS`, `PROCESSOR_ARCHITECTURE` |
+
+`KEELA_CALLS` comes with them. By this mark, Keela finds what the agent started, also when it went into a group of its own. So an agent uses the login that
+it keeps in its files. **A key that stands only in the environment does not reach it,** and neither does a variable that moves its folder.
+
+Some things can get away:
+
+- **On Linux and macOS,** what drops the mark, and whose starter ends within the first second. macOS does not show the mark of its own programs, so there this goes for
+  them, too. The same goes for what runs with the rights of another user.
+- **When the system ends Keela with force,** as `kill -9` does, Linux asks the agent to end, and nobody ends what does not listen. On macOS the agent goes on. Windows
+  ends everything.
+- **The files of a call,** which hold what the agent has to know, are in a folder for temporary files that only you can open. They stay there when Keela ends with force, and
+  on Windows also when somebody stops the program.
 
 ## Files
 
@@ -221,9 +255,8 @@ fn main() -> Result {
 - **It runs in the folder where the program runs,** with the same environment.
 - **It ends with the program.** At its limit, or when the program ends, a command and what it started are asked to
   end. The command has 2 seconds for that, and Windows gives it none. What is left when the command itself has ended
-  is stopped at once. Three things get away from this: on Linux and macOS, what moves into a process group of its own,
-  as `timeout` does; on Windows, what a command starts in its very first moment; and everything, when the system kills
-  the program with force.
+  is stopped at once. Two things get away from this on Linux and macOS: what moves into a process group of its own, as `timeout` does,
+  and everything, when the system kills the program with force.
 - **Its output is text in UTF-8,** and at most 10 MB. The same goes for what it says about errors, where other bytes are
   replaced.
 

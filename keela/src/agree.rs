@@ -166,7 +166,7 @@ fn shown(path: &Path) -> String {
 /// One target whose agent can be asked, with the program that would run and what each agent may do.
 fn asks(target: &str, agents: &Agents, chosen: &[&Grant]) -> Line {
     let text = match agents.of(target) {
-        Some(Ok(Here { installed, program })) => format!(
+        Some(Ok(Here { installed, program, .. })) => format!(
             "ask {} (`{}`), with your account and money",
             installed.description.title,
             shown(program)
@@ -258,7 +258,7 @@ fn agreed_agents(permissions: &Permissions, agents: &Agents, chosen: &[&Grant]) 
     for target in &permissions.ask {
         parts.push(target.as_bytes().to_vec());
 
-        if let Some(Ok(Here { installed, program })) = agents.of(target) {
+        if let Some(Ok(Here { installed, program, .. })) = agents.of(target) {
             parts.push(installed.sha256.as_bytes().to_vec());
             parts.push(program.as_os_str().as_encoded_bytes().to_vec());
         }

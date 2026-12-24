@@ -112,3 +112,26 @@ fn what_nobody_was_shown_is_found() {
     assert_eq!(gap.beyond([&shown, &gap].into_iter()), None);
     assert_eq!(lack.beyond([&shown, &gap].into_iter()).unwrap(), "`fixer` goes without `model`");
 }
+
+#[test]
+fn an_agent_gets_some_time_and_not_more_than_a_day() {
+    let asked = |seconds: &str| {
+        desk().grant(&agent(&[("timeout", json!({ "duration": seconds }))])).unwrap()
+    };
+
+    for seconds in ["0.001", "600", "86400"] {
+        assert!(asked(seconds).is_ok(), "{seconds}");
+    }
+
+    for seconds in ["0", "-1", "86400.001"] {
+        let found = asked(seconds).unwrap_err();
+
+        assert_eq!(found.len(), 1, "{seconds}");
+        assert_eq!(found[0].help, "Write another one, as in `timeout = 30.minutes`");
+
+        assert_eq!(
+            found[0].message,
+            "the `timeout` of an agent that is asked is more than nothing, and at most 1 day"
+        );
+    }
+}

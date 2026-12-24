@@ -15,6 +15,9 @@ const MOST_POWERS: usize = 20;
 /// it leads.
 const LONGEST: usize = 200;
 
+/// How many seconds an agent may take at the most, which is a day. Nobody waits longer without a mistake.
+const LONGEST_TASK: f64 = 86_400.0;
+
 /// What Keela itself takes care of, and what says nothing about the work.
 const FOR_KEELA: [&str; 3] = ["targets", "description", "timeout"];
 
@@ -112,12 +115,15 @@ impl Description {
     pub fn grant(&self, agent: &Block) -> Option<Result<Grant, Vec<Finding>>> {
         let (asks, target) = (self.asks.as_ref()?, self.when_asked()?);
         let mut agent = agent.clone();
+        let time = agent.field("timeout").and_then(mistake_in_time);
 
         agent.fields.retain(|field| !FOR_KEELA.contains(&field.name.as_str()));
 
         let of_agent = owner(&agent);
         let found = verify_for(std::slice::from_ref(&agent), &target, None);
         let mut mistakes = found.mistakes;
+
+        mistakes.extend(time);
 
         let gaps = found.omitted.into_iter().map(|omission| {
             omission.what.strip_suffix(&of_agent).map(str::to_owned).unwrap_or(omission.what)
@@ -183,6 +189,22 @@ impl Description {
             left_out,
         }))
     }
+}
+
+/// What is wrong with how long an agent may take. Keela holds it, so it is the same for each target.
+fn mistake_in_time(field: &Field) -> Option<Finding> {
+    let Value::Duration(seconds) = &field.value else {
+        return None;
+    };
+
+    let is_fine = seconds.parse().is_ok_and(|time| 0.0 < time && time <= LONGEST_TASK);
+
+    (!is_fine).then(|| Finding {
+        place: field.place,
+        message: "the `timeout` of an agent that is asked is more than nothing, and at most 1 day"
+            .to_owned(),
+        help: "Write another one, as in `timeout = 30.minutes`".to_owned(),
+    })
 }
 
 /// The fields of the blocks inside of an agent, each with the kind of its block.

@@ -44,7 +44,10 @@ fn plugin(name: &str, asks: &str) -> String {
 
     format!(
         r#"#!/bin/sh
-cat > /dev/null
+case "$(cat)" in
+  *'"ask":{{"ask":'*) echo '{{"protocol":2,"answer":{{"ask":{{"arguments":[],"input":"x"}}}}}}'; exit;;
+  *'"ask":{{"answer":'*) echo '{{"protocol":2,"answer":{{"answer":{{"text":"It is done"}}}}}}'; exit;;
+esac
 echo '{{"protocol":2,"answer":{{"description":{{"name":"{name}","title":"{title}","version":"1.2",
 "features":[{FEATURES}],"options":[{{"of":"agent","name":"turns","takes":"int","note":"How long"}},{{"of":"agent","name":"color","takes":"text","note":"Its color"}}],
 "places":[{{"scope":"home","path":".{name}/"}}]{asks}}}}}}}'
@@ -78,7 +81,7 @@ impl Place {
         place
     }
 
-    /// Something that can be started. Nothing here may ever do that.
+    /// Something that can be started, and leaves a file when it is.
     fn program(&self, name: &str) -> PathBuf {
         let path = self.0.0.join(name);
 
@@ -163,6 +166,7 @@ Allow this? [y/N] ",
     let (code, _, said) = place.run(&["run"]);
 
     assert_eq!(code, 3);
+    assert!(!place.0.0.join("started").exists());
 
     assert!(
         said.contains(
@@ -174,9 +178,9 @@ Allow this? [y/N] ",
 
     let yes = place.shown("bin", "y\n");
 
-    assert_eq!(yes.matches("this version of Keela cannot ask agents yet").count(), 2, "{yes}");
-    assert_eq!(place.run(&["run"]).0, 0);
-    assert!(!place.0.0.join("started").exists());
+    assert_eq!(yes.matches("It is done").count(), 2, "{yes}");
+    assert!(place.0.0.join("started").exists());
+    assert_eq!(place.run(&["run"]).1, "It is done\nIt is done\n");
 }
 
 #[cfg(target_os = "linux")]
@@ -275,6 +279,11 @@ fn a_program_asks_only_whom_it_names() {
             "  targets = [desk]\n",
             "",
             "a program asks `triager`, and nothing says on which target [K604]",
+        ),
+        (
+            "2.minutes",
+            "2.days",
+            "the `timeout` of an agent that is asked is more than nothing, and at most 1 day [K604]",
         ),
         ("optional(1.usd)", "1.usd", "Desk has nothing like `budget` for this agent [K604]"),
         (
@@ -394,18 +403,18 @@ fn main() {
 
     assert_eq!(code, 0, "{text}{said}");
 
-    let yet = "this version of Keela cannot ask agents yet";
+    let done = "It is done";
     let top = "Write this agent at the top of a file, so that Keela can show it";
 
     assert_eq!(
         text.lines().collect::<Vec<_>>(),
         [
-            yet,
-            yet,
+            done,
+            done,
             &format!("nobody agreed that `maker` changes `/` on Desk. {top}"),
             &format!("nobody agreed that `fixer` runs `make` on Desk. {top}"),
-            yet,
-            yet,
+            done,
+            done,
             "this program may not ask `till`. Add it to `ask = [...]` in the `allow` of its main file",
             "nothing says on which target `lost` is asked. Write `targets = [...]` in it",
         ]
@@ -489,4 +498,30 @@ Only its plugin says that an agent is held to this, and Keela cannot test it. Wh
         ),
         "{json}"
     );
+}
+
+/// Nothing makes this agent end by itself.
+#[test]
+fn an_agent_that_does_not_listen_is_stopped() {
+    let main = "agent fixer { targets = [desk], timeout = 1.seconds }\n\nallow { ask = [\"desk\"] }\n\nfn main() -> Result { print(ask fixer \"Hello\"?) }\n";
+    let place = Place::new("agents-deaf", main);
+
+    let deaf = "#!/bin/sh\ntrap '' TERM HUP INT\nwhile :; do echo . >> beats; sleep 0.05; done\n";
+
+    fs::write(place.0.0.join("bin/desk"), deaf).unwrap();
+
+    let (code, _, said) = place.run(&["run", "--allow"]);
+    let length = || fs::metadata(place.0.0.join("beats")).unwrap().len();
+    let before = length();
+
+    assert_eq!(code, 1);
+
+    assert!(
+        said.contains("`fixer` took longer than its `timeout` of 1 second, and was stopped"),
+        "{said}"
+    );
+
+    std::thread::sleep(std::time::Duration::from_millis(300));
+
+    assert_eq!(length(), before);
 }

@@ -1,10 +1,67 @@
 //! Where Keela keeps things for its user, closed to everybody else.
 
+use std::collections::BTreeSet;
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
+
+/// The folders that go away again, also when somebody ends the program.
+static TEMPORARY: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+/// An empty folder that nobody else uses or opens. It goes away again.
+#[derive(Debug)]
+pub struct Temporary(PathBuf);
+
+impl Temporary {
+    pub fn new(what: &str) -> io::Result<Self> {
+        static COUNT: AtomicU64 = AtomicU64::new(0);
+
+        let count = COUNT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("keela-{what}-{}-{count}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+
+        let mut builder = fs::DirBuilder::new();
+
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+
+        let mut temporary = TEMPORARY.lock().unwrap_or_else(PoisonError::into_inner);
+
+        // It fails when something is there, which could belong to somebody else.
+        builder.recursive(false).create(&folder)?;
+        temporary.insert(folder.clone());
+
+        Ok(Self(folder))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+
+        TEMPORARY.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.0);
+    }
+}
+
+/// Removes the folders of a program that is about to end, and keeps it from making others.
+#[cfg(unix)]
+pub fn remove_temporary() {
+    let temporary = TEMPORARY.lock().unwrap_or_else(PoisonError::into_inner);
+
+    for folder in temporary.iter() {
+        let _ = fs::remove_dir_all(folder);
+    }
+
+    std::mem::forget(temporary);
+}
 
 /// The folder for what can be made again.
 pub fn caches() -> Option<PathBuf> {

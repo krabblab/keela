@@ -11,7 +11,7 @@ Semantic Versioning.
 - `keela check` finds the mistakes in a program, and says where each one is and how to fix it.
 - Describe agents, skills, hooks, and MCP servers in typed fields. `keela check` finds what would not work, and `keela explain` shows every field.
 - Name a secret with `secret("NAME")`. Its value never enters your source.
-- Write a plugin for any agent. It answers questions in JSON, only Keela writes files, and `keela target test` tells you what is missing. It can also say how its agent is started for work, which no program uses yet.
+- Write a plugin for any agent. It answers questions in JSON, only Keela writes files, and `keela target test` tells you what is missing. It can also say how its agent is started for work.
 - Try a plugin with whole setups: `keela target test --fixtures FOLDER` exports each one, writes and applies it, and compares the answers with those that `--record` stored.
 - Set up Claude Code, for a project or for yourself: instructions, settings, permissions, skills, subagents, hooks, MCP servers, and plugins. `keela export claude_code` turns what you have into source, and what it cannot say is named.
 - Set up Codex, for a project or for yourself: instructions, settings, approvals, profiles, MCP servers, skills, subagents, and hooks. A project cannot turn off questions or the sandbox for everyone who works there.
@@ -30,6 +30,7 @@ Semantic Versioning.
 - Use a setup from a Git repository with `keela import add`. The source names one commit, `keela.lock` keeps the checksum of its files, and another checksum is refused. Only `keela import` fetches anything, and it runs nothing from the repository.
 - `keela fmt` lays out files in one style.
 - `keela build` puts a program into one executable, for Linux, macOS, and Windows, that needs nothing else.
-- Name the targets whose agents a program can ask, with `ask` in `allow`. Before it runs, Keela shows which program is started, what each agent may do, and which limits nobody holds. Asking itself does not work yet.
+- Name the targets whose agents a program can ask, with `ask` in `allow`. Before it runs, Keela shows which program is started, what each agent may do, and which limits nobody holds.
+- Give work to an agent with `ask`, and get its answer as a text. Keela starts the agent, gives it 10 minutes or its own `timeout`, and ends everything that it started, also when you stop the program. At most 4 agents work at once. None of the three plugins offers this yet.
 - Read and write files, run commands, and ask hosts over HTTP. A program lists what it needs in `allow`, and you agree before it runs.
 - Install Keela with one command, which checks what it downloads.

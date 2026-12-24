@@ -265,12 +265,14 @@ impl Reach {
         Self { folder, read, write, run, hosts: Arc::new(hosts) }
     }
 
+    /// The folder in which the program runs, and everything that it starts.
+    pub fn folder(&self) -> io::Result<&Path> {
+        self.folder.as_deref().map_err(|error| error.kind().into())
+    }
+
     /// Finds a command, and the folder it runs in.
     pub fn command(&self, name: &str) -> Result<(&Path, &Path), Refusal> {
-        let folder = match &self.folder {
-            Ok(folder) => folder,
-            Err(error) => return Err(Refusal::Failed(error.kind().into())),
-        };
+        let folder = self.folder()?;
 
         // It stands in the program as it stands in the list, so nothing has to be compared but that.
         let Some(asked) = self.run.iter().find(|asked| asked.path == name) else {
@@ -309,10 +311,7 @@ impl Reach {
             return Err(Refusal::Failed(ErrorKind::InvalidInput.into()));
         }
 
-        let folder = match &self.folder {
-            Ok(folder) => folder,
-            Err(error) => return Err(Refusal::Failed(error.kind().into())),
-        };
+        let folder = self.folder()?;
 
         // With its `..` left in, a path could ask about folders that it only passes.
         let whole = plain(&folder.join(path));

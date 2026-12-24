@@ -11,12 +11,12 @@ example in it runs as a test: one that must fail shows the exact error.
 | [Expressions](expressions.md) | Values, operators, choices, repetition | Is read and checked |
 | [Types](types.md) | What a value can be, failures, and what is refused | Works |
 | [Files And Projects](modules.md) | How files use each other, and other repositories | Works |
-| [Evaluation](evaluation.md) | What a program does when it runs | Works, except for `ask` |
+| [Evaluation](evaluation.md) | What a program does when it runs | Works, except for `ask` with `as` |
 | [Setups](setups.md) | Agents, skills, hooks, MCP servers, secrets, and what a target lacks | Is checked. No target takes one yet |
 | [Permissions](permissions.md) | What a program may do outside of itself, and how it uses files, commands, and HTTP | Works |
 
 `keela check` finds the mistakes that these chapters describe, `keela fmt` lays out a file, and
-`keela run` runs a program. `ask` always gives a failure until the part of the runtime that it needs is there. The examples on declarations, statements, and expressions show how something is
+`keela run` runs a program. `ask` gives a text. With `as`, it always gives a failure until the part of the runtime that it needs is there. The examples on declarations, statements, and expressions show how something is
 written, so they use names that they do not declare.
 
 The reasons behind the main choices are in [How Keela Is Written](../decisions/syntax.md),

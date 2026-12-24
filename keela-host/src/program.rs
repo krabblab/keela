@@ -172,7 +172,7 @@ fn start(
 
     operations::add_to(&mut linker)?;
 
-    if !image.permissions.run.is_empty() {
+    if !image.permissions.run.is_empty() || !image.permissions.ask.is_empty() {
         crate::group::watch();
     }
 
@@ -197,6 +197,7 @@ fn start(
         threads: Mutex::new(threads),
         running: AtomicUsize::new(0),
         is_stopping: AtomicBool::new(false),
+        asking: Mutex::default(),
         requests: Arc::default(),
         calls: AtomicUsize::new(0),
     });

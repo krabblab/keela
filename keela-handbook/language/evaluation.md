@@ -207,7 +207,7 @@ fn main() {
 1 3 5 7
 ```
 
-The rounds of a `parallel for` run at the same time, as many as fit the machine. What they give comes
+The rounds of a `parallel for` run at the same time, as many as fit the machine, and at most 4 of them wait for an agent. What they give comes
 in the order of the items, and what they print in any order. When several rounds end the program, the first
 one in the order of the items says why.
 

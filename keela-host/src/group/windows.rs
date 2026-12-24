@@ -3,8 +3,15 @@
 
 use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, ExitStatus};
 use std::sync::{Arc, Mutex, PoisonError};
+
+use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+};
 
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_JOB_MEMORY,
@@ -12,28 +19,37 @@ use windows_sys::Win32::System::JobObjects::{
     JobObjectExtendedLimitInformation, SetInformationJobObject,
 };
 
+use windows_sys::Win32::System::Threading::{
+    CREATE_SUSPENDED, OpenThread, ResumeThread, THREAD_SUSPEND_RESUME,
+};
+
+use super::Hold;
+
 #[derive(Debug, Clone)]
 pub(crate) struct Group(Arc<Mutex<Option<OwnedHandle>>>);
 
 impl Group {
     /// Starts a command in a job of its own. With a limit, everything in it together can have so many bytes
     /// of memory.
-    pub fn start(command: &mut Command, memory: Option<u64>) -> io::Result<(Child, Self)> {
-        let job = job(memory)?;
-        let mut child = command.spawn()?;
+    pub fn start(command: &mut Command, hold: Hold) -> io::Result<(Child, Self)> {
+        let job = job(hold.memory)?;
 
-        if let Err(error) = put(&child, &job) {
-            // It can have ended already, and then there is nothing to hold.
-            if child.try_wait()?.is_none() {
-                child.kill()?;
-                child.wait()?;
+        // It runs only once it is in the job, so nothing that it starts can be outside.
+        let mut child = command.creation_flags(CREATE_SUSPENDED).spawn()?;
 
-                return Err(error);
-            }
+        if let Err(error) = put(&child, &job).and_then(|()| resume(&child)) {
+            child.kill()?;
+            child.wait()?;
+
+            return Err(error);
         }
 
         Ok((child, Self(Arc::new(Mutex::new(Some(job))))))
     }
+
+    /// Nothing gets out of the job.
+    #[allow(clippy::unused_self)]
+    pub fn look(&self) {}
 
     /// The job takes care of it.
     #[allow(clippy::unused_self)]
@@ -102,4 +118,49 @@ fn put(child: &Child, job: &OwnedHandle) -> io::Result<()> {
     let is_in = unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) };
 
     if is_in == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
+}
+
+/// Lets a command run that waits since its start. It has only one thread until then.
+#[allow(unsafe_code)]
+fn resume(child: &Child) -> io::Result<()> {
+    let process = child.id();
+
+    // SAFETY: the list and the thread are new handles that belong to nobody else. The entry has the size that it says,
+    // and lives longer than the calls that fill it.
+    unsafe {
+        let list = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+
+        if list == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+
+        let list = OwnedHandle::from_raw_handle(list);
+
+        let mut entry =
+            THREADENTRY32 { dwSize: size_of::<THREADENTRY32>() as u32, ..Default::default() };
+
+        let mut has_more = Thread32First(list.as_raw_handle(), &raw mut entry) != 0;
+
+        while has_more {
+            if entry.th32OwnerProcessID == process {
+                let thread = OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID);
+
+                if thread.is_null() {
+                    return Err(io::Error::last_os_error());
+                }
+
+                let thread = OwnedHandle::from_raw_handle(thread);
+
+                return if ResumeThread(thread.as_raw_handle()) == u32::MAX {
+                    Err(io::Error::last_os_error())
+                } else {
+                    Ok(())
+                };
+            }
+
+            has_more = Thread32Next(list.as_raw_handle(), &raw mut entry) != 0;
+        }
+    }
+
+    Err(io::Error::other("its first thread is not there"))
 }

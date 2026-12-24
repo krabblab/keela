@@ -250,6 +250,7 @@ impl Plugin {
             most_memory: None,
             most_output: MAX_MESSAGE_BYTES,
             most_said: MAX_SAID_BYTES,
+            keeps_end: false,
         };
 
         let ended = Running::start_with(&mut command, question, None)?.finish(&limits, || true);

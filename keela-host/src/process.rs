@@ -7,7 +7,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::group::Group;
+use crate::group::{Group, Hold};
 
 /// How much is read at once.
 const PIECE_BYTES: usize = 64 * 1024;
@@ -15,8 +15,9 @@ const PIECE_BYTES: usize = 64 * 1024;
 /// How many pieces wait for the program, which counts them only when it takes them.
 const WAITING: usize = 4;
 
-/// How long a command gets to end by itself after it was asked to.
-const PATIENCE: Duration = Duration::from_secs(2);
+/// How long to wait for the rest of the output once the command has ended. Something that it started
+/// can hold on to it, and got away from its group.
+pub(crate) const REST: Duration = Duration::from_secs(1);
 
 /// How often somebody looks at what a command does elsewhere.
 const BETWEEN_LOOKS: Duration = Duration::from_millis(100);
@@ -42,8 +43,9 @@ pub(crate) struct Limits {
     /// How many bytes of memory it can have. It is only for a command that began with the same limit.
     pub most_memory: Option<u64>,
     pub most_output: usize,
-    /// How much is kept of what it says beside its output. The rest goes nowhere.
+    /// How much is kept of what it says beside its output, and whether that is the end of it. The rest goes nowhere.
     pub most_said: usize,
+    pub keeps_end: bool,
 }
 
 /// What came out of a command that ended.
@@ -71,6 +73,7 @@ pub(crate) enum Unended {
 pub(crate) struct Running {
     events: Receiver<Event>,
     group: Group,
+    hold: Hold,
     has_ended: bool,
 }
 
@@ -81,7 +84,7 @@ impl Running {
 
         command.args(arguments).current_dir(folder).stdin(Stdio::null());
 
-        Self::begin(&mut command, Vec::new(), None)
+        Self::begin(&mut command, Vec::new(), Hold::default())
     }
 
     /// Starts a command that reads all of this, and then the end of its input.
@@ -90,19 +93,29 @@ impl Running {
         input: Vec<u8>,
         most_memory: Option<u64>,
     ) -> io::Result<Self> {
-        Self::begin(command.stdin(Stdio::piped()), input, most_memory)
+        let hold = Hold { memory: most_memory, is_agent: false };
+
+        Self::begin(command.stdin(Stdio::piped()), input, hold)
     }
 
-    fn begin(command: &mut Command, input: Vec<u8>, most_memory: Option<u64>) -> io::Result<Self> {
+    /// Starts an agent that reads all of this, and then the end of its input. It ends with everything that it
+    /// started, also with what left its group.
+    pub fn start_agent(command: &mut Command, input: Vec<u8>) -> io::Result<Self> {
+        let hold = Hold { memory: None, is_agent: true };
+
+        Self::begin(command.stdin(Stdio::piped()), input, hold)
+    }
+
+    fn begin(command: &mut Command, input: Vec<u8>, hold: Hold) -> io::Result<Self> {
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
 
-        let (mut child, group) = Group::start(command, most_memory)?;
+        let (mut child, group) = Group::start(command, hold)?;
         let to_command = child.stdin.take();
         let (send, events) = sync_channel(WAITING);
         let (output, errors) = (child.stdout.take(), child.stderr.take());
 
         // From here on, an error stops the command on its way out.
-        let running = Self { events, group: group.clone(), has_ended: false };
+        let running = Self { events, group: group.clone(), hold, has_ended: false };
 
         // Whoever waits gives the number of the process back, so this comes first.
         let ended = send.clone();
@@ -155,10 +168,20 @@ impl Running {
         let (mut output, mut said) = (Vec::new(), Vec::new());
         let (mut open, mut status) = (2, None);
         let mut look = Instant::now() + BETWEEN_LOOKS;
+        let mut until = limits.until;
 
         while open > 0 || status.is_none() {
-            let event = self.next(limits.until.min(look));
+            let event = self.next(until.min(look));
             let now = Instant::now();
+
+            // One that never stops talking leaves no moment without an event.
+            if now >= until && !matches!(event, Some(Event::Ended(_))) {
+                if status.is_some() {
+                    break;
+                }
+
+                return Err(Unended::Slow);
+            }
 
             if now >= look {
                 if !is_fine() {
@@ -169,15 +192,18 @@ impl Running {
                     return Err(Unended::Large);
                 }
 
+                self.group.look();
                 look = Instant::now() + BETWEEN_LOOKS;
             }
 
             match event {
-                None if now >= limits.until => return Err(Unended::Slow),
-
                 None => {}
                 Some(Event::Closed) => open -= 1,
-                Some(Event::Ended(ended)) => status = Some(ended.map_err(Unended::Lost)?),
+
+                Some(Event::Ended(ended)) => {
+                    status = Some(ended.map_err(Unended::Lost)?);
+                    until = now + REST;
+                }
 
                 Some(Event::Piece(Stream::Output, piece)) => {
                     if output.len() + piece.len() > limits.most_output {
@@ -185,6 +211,11 @@ impl Running {
                     }
 
                     output.extend(piece);
+                }
+
+                Some(Event::Piece(Stream::Errors, piece)) if limits.keeps_end => {
+                    said.extend(piece);
+                    said.drain(..said.len().saturating_sub(limits.most_said));
                 }
 
                 Some(Event::Piece(Stream::Errors, piece)) => {
@@ -214,10 +245,10 @@ impl Drop for Running {
 
         self.group.ask_to_stop();
 
-        let until = Instant::now() + PATIENCE;
+        let until = Instant::now() + self.hold.patience();
 
         // What it still says goes nowhere, but it could not end while nobody takes that.
-        while !self.has_ended && self.next(until).is_some() {}
+        while !self.has_ended && Instant::now() < until && self.next(until).is_some() {}
 
         self.group.stop();
     }

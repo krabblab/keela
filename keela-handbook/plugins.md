@@ -317,8 +317,8 @@ what, and one of at most 200 characters for why. One block that breaks a rule ma
 
 ## Ask
 
-`ask` in a program gives work to an agent and waits for the answer. **Keela does not do that yet:** today a person can see and
-[agree to](language/permissions.md#agents) what an agent may do, and only `keela target test` asks these two questions, so that plugins can be ready. The plugin says how the program of the agent is started, and what
+`ask` in a program gives work to an agent and waits for the answer. Somebody has [agreed to](language/permissions.md#agents) what the agent may do
+before. For now a task never has a `schema`, except in `keela target test`. The plugin says how the program of the agent is started, and what
 its output means. It never starts the agent itself. Keela does, so the time limit and the end of everything that the agent started are
 the same for every target.
 
@@ -404,12 +404,12 @@ it does not.
 | --- | --- |
 | `arguments` | What the program gets, one by one. No shell splits them. A `text` stays as it is, a `file` becomes the whole path of one of the `files`, and a `schema` is for a program that takes the schema in no other way |
 | `input` | What the program reads from its input |
-| `files` | Files with a plain `name` and a `text`. Keela will make them in an empty folder that only the user can open, and remove them in the end |
+| `files` | Files with a plain `name` and a `text`. Keela makes them in an empty folder that only the user can open, and removes them in the end |
 
 - **Start the agent with the least it needs.** What the agent does not say, such as a permission, is not allowed. An agent that is asked
   may only read, unless its `allow` says more. When the program cannot be held to something, answer with `failed`.
-- **The program is no part of the answer.** It is always the one in the description, in the environment of the user and the folder where the
-  program of Keela runs. A plugin cannot change either.
+- **The program is no part of the answer.** It is always the one in the description, in the folder where the program of Keela runs, and
+  with [a few variables](language/permissions.md#how-it-works) of the environment. A plugin cannot change any of it.
 - **Everybody who uses the computer can see arguments.** So the prompt and the instructions go into the input or a file. Keela refuses an answer
   that has them in the arguments, as far as it finds them. A schema can be there as a `schema`, for an agent that takes it no other way. Keela does not
   look for the prompt in it, so it has to be one JSON object and nothing else.
@@ -440,7 +440,7 @@ it does not.
 { "protocol": 2, "answer": { "answer": { "text": "{\"verdict\":\"approve\"}" } } }
 ```
 
-`status` is the exit code, and `errors` what the program wrote to its error output. The `text` has at most 1,000,000 bytes. With a schema it is
+`status` is the exit code, and `errors` the last 100,000 bytes that the program wrote to its error output. The `text` has at most 1,000,000 bytes. With a schema it is
 one JSON value and nothing around it, and Keela refuses anything else. Keela will compare it with the schema itself, so the plugin does not have to.
 
 After a `status` other than 0 there is no answer, whatever the output looks like. The plugin is asked all the same, because it knows where its

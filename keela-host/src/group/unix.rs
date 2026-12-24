@@ -1,6 +1,6 @@
 //! Groups of processes, and what happens to them when somebody ends the program.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus};
@@ -9,22 +9,36 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rustix::io::Errno;
-use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
+
+use rustix::process::{
+    Pid, Signal, WaitId, WaitIdOptions, kill_process, kill_process_group, waitid,
+};
+
 use signal_hook::consts::{SIGCHLD, SIGHUP, SIGINT, SIGQUIT, SIGTERM};
 use signal_hook::iterator::Signals;
 use signal_hook::low_level::emulate_default_handler;
 
-/// How long the commands get to end by themselves when somebody ends the program.
-const PATIENCE: Duration = Duration::from_secs(2);
+use super::Hold;
+use super::kin::Kin;
+
+/// How many times somebody looks for what is left. What is being ended can still start something.
+const MOST_LOOKS: usize = 100;
 
 /// The first process of each group that runs. As long as one is here, the system gives its number to
 /// nobody else, so a signal cannot reach a stranger.
-static RUNNING: Mutex<Option<HashSet<Pid>>> = Mutex::new(None);
+static RUNNING: Mutex<Option<HashMap<Pid, Held>>> = Mutex::new(None);
+
+#[derive(Debug)]
+struct Held {
+    hold: Hold,
+    /// What an agent started.
+    kin: Option<Kin>,
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct Group(Pid);
 
-fn running() -> MutexGuard<'static, Option<HashSet<Pid>>> {
+fn running() -> MutexGuard<'static, Option<HashMap<Pid, Held>>> {
     RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -34,9 +48,12 @@ impl Group {
     ///
     /// With a limit, each process in it can have so many bytes of memory.
     #[allow(unsafe_code)]
-    pub fn start(command: &mut Command, memory: Option<u64>) -> io::Result<(Child, Self)> {
+    pub fn start(command: &mut Command, hold: Hold) -> io::Result<(Child, Self)> {
+        let Hold { memory, is_agent } = hold;
+        let kin = is_agent.then(|| Kin::new(command));
+
         // SAFETY: this runs between the two halves of a start, where only plain calls to the system
-        // are allowed. `setsid` is one, and so are those that read and set a limit.
+        // are allowed. `setsid` is one, and so are those that read and set a limit, or a signal.
         unsafe {
             command.pre_exec(move || {
                 rustix::process::setsid()?;
@@ -46,13 +63,19 @@ impl Group {
                     limit(memory)?;
                 }
 
+                // Nothing else is left to stop an agent when the system ends the program with force.
+                #[cfg(target_os = "linux")]
+                if is_agent {
+                    rustix::process::set_parent_process_death_signal(Some(Signal::TERM))?;
+                }
+
                 Ok(())
             });
         }
 
         // Only Linux keeps such a limit. For the others, `is_within` looks.
         #[cfg(not(target_os = "linux"))]
-        let _ = memory;
+        let _ = (memory, is_agent);
 
         // Nothing can start while the program is being ended.
         let mut running = running();
@@ -60,7 +83,7 @@ impl Group {
         let child = command.spawn()?;
         let first = Pid::from_child(&child);
 
-        running.get_or_insert_default().insert(first);
+        running.get_or_insert_default().insert(first, Held { hold, kin });
 
         Ok((child, Self(first)))
     }
@@ -87,10 +110,16 @@ impl Group {
         self.send(Signal::KILL);
     }
 
+    /// Remembers what an agent started so far, because that can leave it.
+    pub fn look(&self) {
+        if let Some(kin) = running().as_mut().and_then(|all| all.get_mut(&self.0)?.kin.as_mut()) {
+            kin.look(self.0);
+        }
+    }
+
     fn send(&self, signal: Signal) {
-        if running().as_ref().is_some_and(|running| running.contains(&self.0)) {
-            // It fails only when everything has ended already.
-            let _ = kill_process_group(self.0, signal);
+        if let Some(held) = running().as_mut().and_then(|running| running.get_mut(&self.0)) {
+            held.send(self.0, signal);
         }
     }
 
@@ -118,6 +147,35 @@ impl Group {
     }
 }
 
+impl Held {
+    fn send(&mut self, first: Pid, signal: Signal) {
+        // Once one of them has ended, nobody can tell any more whom it started.
+        let mut living = self.kin.as_mut().map(|kin| kin.living(first)).unwrap_or_default();
+
+        // It fails only when everything has ended already.
+        let _ = kill_process_group(first, signal);
+
+        for _ in 0..MOST_LOOKS {
+            for process in &living {
+                let _ = kill_process(*process, signal);
+            }
+
+            // Only what nobody can refuse is worth another look.
+            let Some(kin) = self.kin.as_mut().filter(|_| signal == Signal::KILL) else {
+                return;
+            };
+
+            living = kin.living(first);
+
+            if living.is_empty() {
+                return;
+            }
+
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
 /// Makes sure that no command outlives the program when somebody ends it.
 pub(crate) fn watch() {
     static ONCE: Once = Once::new();
@@ -138,9 +196,10 @@ pub(crate) fn watch() {
         thread::spawn(move || {
             for signal in signals.forever() {
                 // Holding this until the end keeps the program from starting anything else.
-                let running = running();
+                let mut running = running();
 
-                end_all(running.iter().flatten().copied());
+                end_all(running.get_or_insert_default());
+                crate::folders::remove_temporary();
 
                 // The program ends as if nobody had listened, so that others see why.
                 let _ = emulate_default_handler(signal);
@@ -175,20 +234,20 @@ fn memory_of(group: Pid) -> Option<u64> {
     Some(used.sum::<u64>() * 1024)
 }
 
-fn end_all(groups: impl Iterator<Item = Pid>) {
-    let groups: Vec<_> = groups.collect();
-    let until = Instant::now() + PATIENCE;
+fn end_all(groups: &mut HashMap<Pid, Held>) {
+    let patience = groups.values().map(|held| held.hold.patience()).max().unwrap_or_default();
+    let until = Instant::now() + patience;
 
-    for group in &groups {
-        let _ = kill_process_group(*group, Signal::TERM);
+    for (first, held) in groups.iter_mut() {
+        held.send(*first, Signal::TERM);
     }
 
-    while Instant::now() < until && groups.iter().any(|group| is_running(*group)) {
+    while Instant::now() < until && groups.keys().any(|first| is_running(*first)) {
         thread::sleep(Duration::from_millis(10));
     }
 
-    for group in &groups {
-        let _ = kill_process_group(*group, Signal::KILL);
+    for (first, held) in groups.iter_mut() {
+        held.send(*first, Signal::KILL);
     }
 }
 
@@ -237,7 +296,7 @@ mod tests {
 
         command.args(["-c", "sleep 60 & sleep 60"]);
 
-        let (child, group) = Group::start(&mut command, None).unwrap();
+        let (child, group) = Group::start(&mut command, Hold::default()).unwrap();
         let used = memory_of(group.0).unwrap();
 
         group.stop();

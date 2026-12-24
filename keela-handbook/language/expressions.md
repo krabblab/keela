@@ -177,7 +177,8 @@ const names = people.map(person => {
 
 `ask` hands work to an agent. The agent comes first and then the prompt. What follows is about
 the answer: `as` gives it a type, and `?` passes a failure on. An agent that is defined on the spot,
-or a list in place of a prompt, stands in parentheses.
+or a list in place of a prompt, stands in parentheses. [Permissions](permissions.md#agents) has who does the work, and how
+long it can take.
 
 ```ebnf
 ask = "ask" value { member } value { member }

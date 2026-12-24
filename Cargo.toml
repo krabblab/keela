@@ -73,6 +73,6 @@ unicode-width = "0.2"
 # Speaks HTTP. Its certificates come with it, so a program behaves the same on every machine.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 wasm-encoder = "0.264"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Threading"] }
 # A long-term support release: every twelfth version gets fixes for two years.
 wasmtime = { version = "48", default-features = false, features = ["backtrace", "gc-drc", "runtime", "std"] }

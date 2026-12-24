@@ -172,6 +172,18 @@ impl Description {
         Some(asked)
     }
 
+    /// What an agent has to do, with only what counts for it here. There is none when it cannot be asked.
+    pub fn task(&self, agent: &Block, prompt: String) -> Option<Task> {
+        let asked = self.when_asked()?;
+
+        // It is still an agent when nothing holds it to anything.
+        let agent = only_for(std::slice::from_ref(agent), &asked)
+            .pop()
+            .unwrap_or_else(|| Block { fields: Vec::new(), ..agent.clone() });
+
+        Some(Task { agent, prompt, schema: None })
+    }
+
     /// What is wrong with how it gives work to its agent.
     pub(crate) fn mistakes_in_asks(&self) -> Vec<String> {
         let Some(Asks { program, features, options, limits, .. }) = &self.asks else {
