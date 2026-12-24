@@ -49,9 +49,16 @@ impl Importer {
         (output.status.code().unwrap(), text(output.stdout), text(output.stderr))
     }
 
+    /// Where Keela keeps what was fetched, which macOS has a folder of its own for.
+    fn imports(&self) -> PathBuf {
+        let caches = if cfg!(target_os = "macos") { "Library/Caches" } else { "" };
+
+        self.folder.0.join(".cache").join(caches).join("keela/imports")
+    }
+
     /// The files with what was fetched.
     fn kept(&self) -> Vec<PathBuf> {
-        let entries = fs::read_dir(self.folder.0.join(".cache/keela/imports")).unwrap();
+        let entries = fs::read_dir(self.imports()).unwrap();
         let paths = entries.map(|entry| entry.unwrap().path());
 
         paths.filter(|path| path.extension().is_some_and(|end| end == "json")).collect()
@@ -269,7 +276,7 @@ fn an_imported_setup_is_planned_and_applied_without_a_network() {
     assert_eq!(place.run(&["remove", "team.keela", "--yes"]).0, 0);
 
     // Without what was fetched, nothing goes on, and nothing gets it by itself.
-    fs::remove_dir_all(place.folder.0.join(".cache/keela/imports")).unwrap();
+    fs::remove_dir_all(place.imports()).unwrap();
 
     for command in ["check", "plan", "build", "run"] {
         let (code, result, _) = place.run(&[command, "team.keela"]);
@@ -644,7 +651,7 @@ fn what_is_here_already_needs_nobody_to_wait() {
 
     assert_eq!(place.run(&add).0, 0);
 
-    let lock = fs::File::create(place.folder.0.join(".cache/keela/imports/.lock")).unwrap();
+    let lock = fs::File::create(place.imports().join(".lock")).unwrap();
 
     lock.lock().unwrap();
     place.go_offline();
