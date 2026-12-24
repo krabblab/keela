@@ -270,13 +270,30 @@ impl Reach {
         self.folder.as_deref().map_err(|error| error.kind().into())
     }
 
-    /// Whether the program can put something else in this place, or where a link there leads.
+    /// Whether the program can put something else in this place, or in one that a link on the way leads to.
     pub fn can_replace(&self, path: &Path) -> bool {
-        let Some(path) = path.to_str() else {
-            return false;
+        let is_open = |path: &Path| {
+            path.to_str().is_some_and(|path| self.find_itself(Access::Write, path).is_ok())
         };
 
-        [Self::find, Self::find_itself].iter().any(|find| find(self, Access::Write, path).is_ok())
+        let mut place = path.to_owned();
+
+        for _ in 0..MOST_LINKS {
+            // A folder on the way can be a link, too.
+            if is_open(&place) || real(&place).is_ok_and(|real| is_open(&real)) {
+                return true;
+            }
+
+            let Ok(target) = place.read_link() else {
+                return false;
+            };
+
+            let folder = place.parent().map(real).and_then(Result::ok).unwrap_or_default();
+
+            place = plain(&folder.join(short(&target)));
+        }
+
+        true
     }
 
     /// Finds a command, and the folder it runs in.

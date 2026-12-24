@@ -288,14 +288,18 @@ fn only_an_update_can_change_what_is_asked() {
     // The program itself may not be the one who does it, neither in the place nor where a link leads.
     let writes = "allow { ask = [\"paper\"], write = [\"WHERE\"] }";
 
-    for (number, folder) in ["../bin", "../real"].into_iter().enumerate() {
+    for (number, folder) in ["../bin", "../real", "../between"].into_iter().enumerate() {
         let name = format!("written-{number}");
         let main = "fn main() { tell(clerk, \"Hello\") }\n";
         let place = Place::with(&name, &writes.replace("WHERE", folder), main);
 
-        fs::create_dir(place.0.join("real")).unwrap();
+        for folder in ["real", "between"] {
+            fs::create_dir(place.0.join(folder)).unwrap();
+        }
+
         fs::rename(place.agent(), place.0.join("real/paper")).unwrap();
-        std::os::unix::fs::symlink(place.0.join("real/paper"), place.agent()).unwrap();
+        std::os::unix::fs::symlink("../real/paper", place.0.join("between/paper")).unwrap();
+        std::os::unix::fs::symlink("../between/paper", place.agent()).unwrap();
 
         assert_eq!(
             place.run(),
@@ -340,7 +344,7 @@ fn an_agent_ends_with_the_program() {
         let mut running = start(place);
 
         waits_for("nobody works", || {
-            ["waits", "too"].iter().all(|file| place.0.join("work").join(file).exists())
+            ["waits", "left", "too"].iter().all(|file| place.0.join("work").join(file).exists())
         });
 
         let id = running.id().to_string();
