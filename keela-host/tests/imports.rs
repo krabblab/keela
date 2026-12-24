@@ -493,7 +493,10 @@ fn two_can_fetch_at_the_same_time() {
     assert!(place.imports.change().is_ok(), "Git takes long, and nobody waits for it");
 
     drop(fetching);
-    drop(lock);
+
+    // Closing it is not enough while another test starts a program, which holds each open file for a moment.
+    lock.unlock().unwrap();
+
     drop(place.imports.begin().unwrap());
 
     assert_eq!(place.files(), [""; 0]);

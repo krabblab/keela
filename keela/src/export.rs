@@ -18,7 +18,8 @@ use keela_types::{Problem, Project, checked, is_file_name, is_taken};
 use crate::agree;
 use crate::report::{Exported, Report, count};
 
-/// How many lines the source has about what is missing. The report has all of them.
+/// How many lines the source has about what is missing, beside those about places of the target. The
+/// report has all of them.
 const MOST_NAMED: usize = 50;
 
 /// How many blocks and values a setup can have. Checking many more would take minutes.
@@ -75,7 +76,7 @@ fn export(
 
     let (target, plugin) = installed(name)?;
 
-    let (mut blocks, mut left) = read(&target, &plugin, scope)?;
+    let Setup { mut blocks, mut left, places } = read(&target, &plugin, scope)?;
 
     if blocks.iter().map(size).sum::<usize>() > LARGEST {
         return Err(format!(
@@ -89,7 +90,7 @@ fn export(
     cover(&mut left, &hidden);
 
     let review = suspects(&blocks, &hidden);
-    let text = written(&target, &blocks, &left)?;
+    let text = written(&target, &blocks, &left, places)?;
 
     let mut exported = Exported {
         file: output.display().to_string(),
@@ -169,12 +170,16 @@ fn installed(name: &str) -> Result<(Description, Plugin), String> {
     Ok((found.description, plugin))
 }
 
+/// What a target has, and everything that is missing in it.
+struct Setup {
+    blocks: Vec<Block>,
+    left: Vec<Left>,
+    /// How many of `left` are places of the target, which come first.
+    places: usize,
+}
+
 /// Reads what the target has, and gives the blocks and everything that they leave out.
-fn read(
-    target: &Description,
-    plugin: &Plugin,
-    scope: Scope,
-) -> Result<(Vec<Block>, Vec<Left>), String> {
+fn read(target: &Description, plugin: &Plugin, scope: Scope) -> Result<Setup, String> {
     let title = &target.title;
 
     let (root, elsewhere) = match scope {
@@ -189,7 +194,7 @@ fn read(
     let found = gather(&root, target, scope)
         .map_err(|error| format!("cannot open {}: {error}", root.display()))?;
 
-    if found.files.is_empty() && found.left.is_empty() {
+    if found.files.is_empty() && found.places_left.is_empty() && found.left.is_empty() {
         return Err(nothing("has nothing in"));
     }
 
@@ -197,10 +202,12 @@ fn read(
         format!("the plugin for {title} cannot read the setup: {}", said(&error))
     })?;
 
-    let mut left = [found.left, export.left].concat();
+    // The files inside of folders come last: there can be many, and few of them matter.
+    let places = found.places_left.len();
+    let mut left = [found.places_left, export.left, found.left].concat();
 
     if !export.blocks.is_empty() {
-        return Ok((export.blocks, left));
+        return Ok(Setup { blocks: export.blocks, left, places });
     }
 
     cover(&mut left, &Hidden::default());
@@ -233,7 +240,12 @@ fn said(error: &PluginError) -> String {
 }
 
 /// The whole file, which is certain to pass `keela check` where this target is installed.
-fn written(target: &Description, blocks: &[Block], left: &[Left]) -> Result<String, String> {
+fn written(
+    target: &Description,
+    blocks: &[Block],
+    left: &[Left],
+    places: usize,
+) -> Result<String, String> {
     let Description { name, title, version, .. } = target;
 
     let mut text = format!("// Exported from {title} by its plugin {version}.\n");
@@ -241,11 +253,13 @@ fn written(target: &Description, blocks: &[Block], left: &[Left]) -> Result<Stri
     if !left.is_empty() {
         text.push_str("//\n// This is only a part of the setup. It leaves out:\n");
 
-        for Left { what, why } in left.iter().take(MOST_NAMED) {
+        let most = places + MOST_NAMED;
+
+        for Left { what, why } in left.iter().take(most) {
             text.push_str(&format!("// - {}: {}\n", printable(what), printable(why)));
         }
 
-        if let Some(more @ 1..) = left.len().checked_sub(MOST_NAMED) {
+        if let Some(more @ 1..) = left.len().checked_sub(most) {
             text.push_str(&format!("// - {more} more\n"));
         }
     }

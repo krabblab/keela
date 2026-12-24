@@ -1,5 +1,6 @@
 //! Reads the files of a target, which anybody could have written.
 
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read};
 use std::path::Path;
@@ -28,18 +29,29 @@ const MOST_IN_FOLDER: usize = 5_000;
 /// How many files and folders are looked at, also those that are left out.
 const MOST_ENTRIES: usize = 50_000;
 
-/// How many files are named that are left out. After that, one line stands for the rest.
+/// How many files inside of folders are named that are left out. After that, one line stands for the
+/// rest.
 const MOST_LEFT: usize = 50;
+
+/// The same for the places of a target itself. Only a pattern can find that many.
+const MOST_PLACES_LEFT: usize = 1_000;
 
 /// What a target has in a project or in the home of a person.
 #[derive(Debug, Default)]
 pub struct Gathered {
     pub files: Vec<Existing>,
-    /// What is there and was not read.
+    /// Places of the target that were not read as a whole. No number of other files hides them.
+    pub places_left: Vec<Left>,
+    /// What was not read inside of the folders of the target.
     pub left: Vec<Left>,
     bytes: u64,
     entries: usize,
+    /// The places of the target, and the files that its patterns found.
+    places: BTreeSet<String>,
+    /// What was looked at, so that a folder around a place does not read it again.
+    seen: BTreeSet<String>,
     /// How many more there are that nobody named.
+    more_places: usize,
     more: usize,
 }
 
@@ -52,41 +64,53 @@ pub fn gather(root: &Path, target: &Description, scope: Scope) -> io::Result<Gat
     let folder = Dir::open_ambient_dir(root, ambient_authority())?;
     let mut gathered = Gathered::default();
 
-    let mut places: Vec<_> = target
-        .reads
-        .iter()
-        .filter(|place| place.scope == scope && place.pattern().is_none())
-        .map(|place| place.path.trim_end_matches('/'))
+    let reads = || target.reads.iter().filter(|place| place.scope == scope);
+    let patterns: Vec<_> = reads().filter_map(Location::pattern).collect();
+
+    let mut places: Vec<_> = reads()
+        .filter(|place| place.pattern().is_none())
+        .map(|place| place.path.as_str())
         .collect();
 
     places.sort_unstable();
     places.dedup();
 
-    // One place can be inside of another one.
-    let is_inside = |place: &&&str| {
-        let holds =
-            |other: &&str| place.strip_prefix(other).is_some_and(|rest| rest.starts_with('/'));
+    let named = places.iter().map(|place| place.trim_end_matches('/'));
+    let named = named.chain(patterns.iter().map(|pattern| pattern.folder));
 
-        places.iter().any(holds)
-    };
+    gathered.places = named.map(str::to_owned).collect();
 
-    for place in places.iter().filter(|place| !is_inside(place)) {
-        gathered.look(&folder, place, DEEPEST);
+    let (folders, files): (Vec<_>, Vec<_>) =
+        places.into_iter().partition(|place| place.ends_with('/'));
+
+    // Folders can use up every limit, so the files that a target names come first.
+    for file in files {
+        gathered.look(&folder, file, DEEPEST);
     }
 
-    let patterns = target.reads.iter().filter(|place| place.scope == scope);
-
-    for pattern in patterns.filter_map(Location::pattern) {
+    for pattern in patterns {
         gathered.look_for(&folder, pattern);
+    }
+
+    // One folder can be inside of another one.
+    let is_inside =
+        |place: &&&str| folders.iter().any(|other| other != *place && place.starts_with(other));
+
+    for place in folders.iter().filter(|place| !is_inside(place)) {
+        gathered.look(&folder, place.trim_end_matches('/'), DEEPEST);
     }
 
     gathered.files.sort_by(|one, other| one.path.cmp(&other.path));
 
-    if gathered.more > 0 {
-        gathered.left.push(Left {
-            what: format!("{} more files", gathered.more),
-            why: "they are left out for reasons like these".to_owned(),
-        });
+    let Gathered { places_left, left, more_places, more, .. } = &mut gathered;
+
+    for (left, more) in [(places_left, *more_places), (left, *more)] {
+        if more > 0 {
+            left.push(Left {
+                what: format!("{more} more files"),
+                why: "they are left out for reasons like these".to_owned(),
+            });
+        }
     }
 
     Ok(gathered)
@@ -94,6 +118,10 @@ pub fn gather(root: &Path, target: &Description, scope: Scope) -> io::Result<Gat
 
 impl Gathered {
     fn look(&mut self, folder: &Dir, path: &str, deeper: usize) {
+        if !self.seen.insert(path.to_owned()) {
+            return;
+        }
+
         let is_link = match folder.symlink_metadata(path) {
             Ok(found) => found.is_symlink(),
             Err(error) if error.kind() == ErrorKind::NotFound => return,
@@ -160,16 +188,12 @@ impl Gathered {
         };
 
         for name in self.names_in(folder, path) {
-            match name.to_str() {
-                Some(name) if !name.contains(char::is_control) => {
-                    self.look(folder, &format!("{path}/{name}"), deeper);
-                }
+            let inner = format!("{path}/{}", name.to_string_lossy());
 
-                _ => {
-                    let shown = format!("{path}/{}", name.to_string_lossy());
-
-                    self.leave(&shown, "its name has characters that cannot be shown");
-                }
+            if name.to_str().is_some_and(|name| !name.contains(char::is_control)) {
+                self.look(folder, &inner, deeper);
+            } else {
+                self.leave(&inner, "its name has characters that cannot be shown");
             }
         }
     }
@@ -184,10 +208,11 @@ impl Gathered {
             let name = name.to_string_lossy();
             let path = format!("{}/{name}", pattern.folder);
 
-            // Another place can have it too.
-            if !pattern.fits(&name) || self.files.iter().any(|file| file.path == path) {
+            if !pattern.fits(&name) {
                 continue;
             }
+
+            self.places.insert(path.clone());
 
             if folder.is_dir(&path) {
                 self.leave(&path, "it is no file");
@@ -234,10 +259,23 @@ impl Gathered {
     }
 
     fn leave(&mut self, path: &str, why: &str) {
-        if self.left.len() >= MOST_LEFT {
-            self.more += 1;
+        let (left, more, most) = if self.places.contains(path) {
+            (&mut self.places_left, &mut self.more_places, MOST_PLACES_LEFT)
         } else {
-            self.left.push(Left { what: printable(path), why: why.to_owned() });
+            (&mut self.left, &mut self.more, MOST_LEFT)
+        };
+
+        let one = Left { what: printable(path), why: why.to_owned() };
+
+        // A pattern and a folder around it can both come here.
+        if left.contains(&one) {
+            return;
+        }
+
+        if left.len() >= most {
+            *more += 1;
+        } else {
+            left.push(one);
         }
     }
 }
