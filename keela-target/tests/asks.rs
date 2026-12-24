@@ -75,6 +75,12 @@ fn a_description_only_promises_what_an_agent_can_be_held_to() {
     let variables = "the variables that its agent needs are at most 10 names in capital letters, each once, with at \
                      most 60 letters and without `KEELA_` before them";
 
+    let loading = |name: &str| {
+        format!(
+            "its agent cannot get the variable {name}, because that one can make a program run something else"
+        )
+    };
+
     for (path, value, wanted) in [
         ("program", json!("./paper"), program),
         ("program", json!("sh"), program),
@@ -124,6 +130,11 @@ fn a_description_only_promises_what_an_agent_can_be_held_to() {
             "the limit \"color\" is there twice for when it is asked",
         ),
         ("variables", json!(["paper_key"]), variables),
+        ("variables", json!(["LD_PRELOAD"]), &*loading("LD_PRELOAD")),
+        ("variables", json!(["DYLD_INSERT_LIBRARIES"]), &*loading("DYLD_INSERT_LIBRARIES")),
+        ("variables", json!(["PAPER_KEY", "NODE_OPTIONS"]), &*loading("NODE_OPTIONS")),
+        ("variables", json!(["PATH"]), &*loading("PATH")),
+        ("variables", json!(["BASH_ENV"]), &*loading("BASH_ENV")),
         ("variables", json!([KEY]), variables),
         ("variables", json!(["KEELA_CALLS"]), variables),
         ("variables", json!(["A=B"]), variables),

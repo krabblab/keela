@@ -22,6 +22,7 @@ use crate::areas::closed_by_itself;
 use crate::commands::{LOOK, ended_by};
 use crate::files::{Attempt, cause, finish};
 use crate::folders::{self, Temporary};
+use crate::keys::Keys;
 use crate::operations::{MODULE, items};
 use crate::paths::plain_form;
 use crate::permissions::program_folders;
@@ -291,7 +292,11 @@ impl Work<'_> {
             .ok_or_else(|| cannot(&format!("the plugin for {title} cannot ask its agent")))?;
 
         // Somebody could have changed it since the program began, also while the agent worked.
-        let plugin = || self.here.plugin().map_err(|error| cannot(&error));
+        let plugin = || {
+            let plugin = self.here.plugin().map_err(|error| cannot(&error))?;
+
+            Ok::<_, String>(plugin.without_keys(self.keys()))
+        };
 
         let call = plugin()?.call(description, &task).map_err(by_plugin)?;
 
@@ -306,24 +311,28 @@ impl Work<'_> {
         let output = String::from_utf8(output)
             .map_err(|_| format!("cannot read what `{name}` wrote: it is not text"))?;
 
-        let errors = String::from_utf8_lossy(&said).into_owned();
-        let has_schema = task.schema.is_some();
-        let outcome = target::Outcome { status, output, errors, has_schema };
-
         let keys = self.keys();
+        let errors = String::from_utf8_lossy(&said);
+
+        // Only the end is kept of a long one, which can begin in the middle of a key.
+        let errors = if said.len() >= MOST_SAID {
+            keys.without_at_start(&errors)
+        } else {
+            keys.without(&errors)
+        };
+
+        let outcome = target::Outcome { status, output, errors, has_schema: task.schema.is_some() };
 
         match plugin()?.reply(outcome) {
-            Ok(reply) => match keys.iter().find(|(_, key)| reply.text.contains(key)) {
-                Some((variable, _)) => Err(format!(
+            Ok(reply) => match keys.in_text(&reply.text) {
+                Some(variable) => Err(format!(
                     "the answer of `{name}` has the value of `{variable}` in it, so nobody gets it"
                 )),
 
                 None => Ok(reply.text),
             },
 
-            Err(PluginError::Failed(why)) => {
-                Err(format!("`{name}` gave no answer: {}", without_keys(why, &keys)))
-            }
+            Err(PluginError::Failed(why)) => Err(format!("`{name}` gave no answer: {why}")),
 
             Err(error) => {
                 Err(format!("cannot read the answer of `{name}`: the plugin for {title}: {error}"))
@@ -337,11 +346,12 @@ impl Work<'_> {
     }
 
     /// Those that could be a key, each with its value, which no text of the agent may show. A short one can be a word.
-    fn keys(&self) -> Vec<(&String, String)> {
-        let values = self.variables().filter_map(|name| Some((name, std::env::var(name).ok()?)));
-
+    fn keys(&self) -> Keys {
         // The others say where something is, and an answer can well name that.
-        values.filter(|(name, value)| names_secret(name) && value.len() >= SHORTEST_KEY).collect()
+        let names = self.variables().filter(|name| names_secret(name));
+        let values = names.filter_map(|name| Some((name.clone(), std::env::var(name).ok()?)));
+
+        Keys::new(values.filter(|(_, value)| value.len() >= SHORTEST_KEY))
     }
 
     /// Starts the agent as its plugin says, and waits for its end.
@@ -473,11 +483,6 @@ impl Work<'_> {
 
         Ok(own)
     }
-}
-
-/// A failure can repeat what the agent got.
-fn without_keys(text: String, keys: &[(&String, String)]) -> String {
-    keys.iter().fold(text, |text, (name, key)| text.replace(key, &format!("the value of {name}")))
 }
 
 /// Where the files of calls are when a program can reach the folder for temporary ones.

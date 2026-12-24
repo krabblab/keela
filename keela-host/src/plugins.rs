@@ -13,6 +13,7 @@ use keela_target::{
     MAX_MESSAGE_BYTES, Outcome, PROTOCOL, Proposal, Question, Reply, Scope, Task, Versions,
 };
 
+use crate::keys::Keys;
 use crate::process::{Ended, Limits, Running, Unended};
 use crate::stop::printable;
 
@@ -48,6 +49,8 @@ pub struct Plugin {
     /// The folder it runs in, which is also its home. Without one it has the home of the user.
     folder: Option<PathBuf>,
     patience: Duration,
+    /// What no error may show, because the agent whose output it reads got it.
+    keys: Keys,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -80,7 +83,13 @@ pub enum PluginError {
 
 impl Plugin {
     pub fn new(program: impl Into<PathBuf>, arguments: Vec<String>) -> Self {
-        Self { program: program.into(), arguments, folder: None, patience: PATIENCE }
+        Self {
+            program: program.into(),
+            arguments,
+            folder: None,
+            patience: PATIENCE,
+            keys: Keys::default(),
+        }
     }
 
     /// Lets it run in a folder that it takes for its home, to see what it does there.
@@ -92,6 +101,10 @@ impl Plugin {
         Self { patience, ..self }
     }
 
+    pub(crate) fn without_keys(self, keys: Keys) -> Self {
+        Self { keys, ..self }
+    }
+
     /// # Errors
     ///
     /// Fails when it gives no answer, or one that breaks the protocol.
@@ -100,7 +113,7 @@ impl Plugin {
             return Err(PluginError::Other);
         };
 
-        right(description.mistakes())?;
+        self.right(&description.mistakes())?;
 
         Ok(*description)
     }
@@ -118,7 +131,7 @@ impl Plugin {
     ) -> Result<Export, PluginError> {
         match self.ask(Question::Export { scope, files })? {
             Answer::Export(export) => {
-                right(description.mistakes_in_export(&export))?;
+                self.right(&description.mistakes_in_export(&export))?;
 
                 Ok(export)
             }
@@ -145,8 +158,8 @@ impl Plugin {
             return Err(PluginError::Other);
         };
 
-        right(description.mistakes_in(scope, &proposal.outputs))?;
-        right(description.mistakes_in_commands(&proposal))?;
+        self.right(&description.mistakes_in(scope, &proposal.outputs))?;
+        self.right(&description.mistakes_in_commands(&proposal))?;
 
         Ok(proposal)
     }
@@ -162,7 +175,7 @@ impl Plugin {
             return Err(PluginError::Other);
         };
 
-        right(description.mistakes_in_call(task, &call))?;
+        self.right(&description.mistakes_in_call(task, &call))?;
 
         Ok(call)
     }
@@ -180,7 +193,7 @@ impl Plugin {
             return Err(PluginError::Other);
         };
 
-        right(reply.mistakes(status, has_schema))?;
+        self.right(&reply.mistakes(status, has_schema))?;
 
         Ok(reply)
     }
@@ -203,7 +216,8 @@ impl Plugin {
 
         let answer = self.run(question)?;
 
-        let Envelope { protocol } = serde_json::from_slice(&answer).map_err(unreadable)?;
+        let Envelope { protocol } =
+            serde_json::from_slice(&answer).map_err(|error| self.unreadable(&error))?;
 
         // This answer is the same in every version.
         if let Ok(Versions { answer }) = serde_json::from_slice(&answer) {
@@ -214,8 +228,11 @@ impl Plugin {
             return Err(PluginError::Foreign(protocol));
         }
 
-        match serde_json::from_slice::<Answered>(&answer).map_err(unreadable)?.answer {
-            Answer::Failed(why) => Err(PluginError::Failed(short(&why))),
+        match serde_json::from_slice::<Answered>(&answer)
+            .map_err(|error| self.unreadable(&error))?
+            .answer
+        {
+            Answer::Failed(why) => Err(PluginError::Failed(self.short(&why))),
             answer => Ok(answer),
         }
     }
@@ -271,38 +288,44 @@ impl Plugin {
 
         // It can say why it failed, and then end like a program that did.
         if let Ok(Answered { answer: Answer::Failed(why), .. }) = serde_json::from_slice(&answer) {
-            return Err(PluginError::Failed(short(&why)));
+            return Err(PluginError::Failed(self.short(&why)));
         }
 
+        // It can repeat everything that it read, and it can have been cut off.
+        let is_cut = said.len() >= MAX_SAID_BYTES;
         let said = String::from_utf8_lossy(&said);
-        let said = short(said.trim());
+
+        let said = if is_cut { self.keys.without_at_end(&said) } else { said.into_owned() };
+
+        let said = self.short(said.trim());
         let gap = if said.is_empty() { "" } else { ": " };
 
         Err(PluginError::Ended(format!(", with {status}{gap}{said}")))
     }
-}
 
-/// A text of a plugin as it can be shown, without what would fill a screen.
-fn short(text: &str) -> String {
-    let mut shown: String = printable(&text.chars().take(MAX_SHOWN).collect::<String>());
+    /// A text of a plugin as it can be shown, without a key and without what would fill a screen.
+    fn short(&self, text: &str) -> String {
+        let text = self.keys.without(text);
+        let mut shown: String = printable(&text.chars().take(MAX_SHOWN).collect::<String>());
 
-    if text.chars().nth(MAX_SHOWN).is_some() {
-        shown.push_str("...");
+        if text.chars().nth(MAX_SHOWN).is_some() {
+            shown.push_str("...");
+        }
+
+        shown
     }
 
-    shown
-}
-
-fn unreadable(error: serde_json::Error) -> PluginError {
-    PluginError::Unreadable(short(&error.to_string()))
-}
-
-fn right(mistakes: Vec<String>) -> Result<(), PluginError> {
-    if mistakes.is_empty() {
-        return Ok(());
+    fn unreadable(&self, error: &serde_json::Error) -> PluginError {
+        PluginError::Unreadable(self.short(&error.to_string()))
     }
 
-    Err(PluginError::Wrong(mistakes.iter().map(|mistake| short(mistake)).collect()))
+    fn right(&self, mistakes: &[String]) -> Result<(), PluginError> {
+        if mistakes.is_empty() {
+            return Ok(());
+        }
+
+        Err(PluginError::Wrong(mistakes.iter().map(|mistake| self.short(mistake)).collect()))
+    }
 }
 
 fn versions(versions: &[u32]) -> String {
