@@ -918,8 +918,10 @@ fn an_answer_needs_a_type_that_data_can_have() {
         let more = "record Job { name: String, who: Agent }\n";
 
         let ask = format!("const got = ask who \"Hello\" as {of}\n");
+
         let main =
             MAIN.replace("fn about(who: Agent) {", &format!("fn about(who: Agent) {{\n{ask}"));
+
         let found = place.mistakes(&format!("{more}{main}"));
 
         assert!(found.contains(&format!("{of} cannot be read from data")), "{of}: {found}");
