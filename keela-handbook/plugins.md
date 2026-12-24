@@ -327,8 +327,11 @@ An agent that can be asked has `asks` in its description:
 | `options` | The names of those `options` for an agent that count then, too. One that takes a `text_map` cannot, because its values can be secrets |
 
 `features` can have `description`, `instructions`, `model`, `tools`, and `budget` of an `agent`, and everything in its `allow`, `confirm`, and
-`deny`. Some of them are limits: `tools`, `budget`, and all of `confirm` and `deny`. **List a limit, or an option that is one, only when the agent holds it.** Whoever runs a program agrees to it because of this list. Nobody is there to
-answer a question of the agent, so with `confirm` it has to refuse. The `timeout` is not in here, because Keela stops the agent.
+`deny`. The `timeout` is not in here, because Keela stops the agent.
+
+Some of them are limits: `tools`, `budget`, and all of `confirm` and `deny`. **List a limit, or an option that is one, only when the
+agent holds it.** Whoever runs a program agrees to it because of this list. Nobody is there to answer a question of the agent, so
+what is in `confirm` has to be refused.
 
 ### How It Is Started
 
