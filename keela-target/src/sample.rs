@@ -141,8 +141,8 @@ fn sample(target: &Description, kind: &str, name: &str) -> Block {
             .iter()
             .filter(|feature| feature.of == of)
             .map(|feature| {
-                // One path in two fields would hide that the second one counts.
-                let value = text(&format!("{name}-{}", feature.field));
+                // One path in two fields would hide that both of them count.
+                let value = text(&format!("{name}-{permission}-{}", feature.field));
 
                 field(&feature.field, Value::List(vec![value]))
             })
