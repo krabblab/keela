@@ -12,7 +12,38 @@ cargo build --release --package keela-claude-code
 keela target add target/release/keela-claude-code
 ```
 
-Then `keela export claude_code` writes what a project has as Keela source, and `--home` does the same for your own setup.
+## Begin With What You Have
+
+```bash
+keela export claude_code
+```
+
+This writes `claude_code.keela` with the setup of the project that you are in. With `--home`, it is your own setup, and `plan`, `apply`,
+and `remove` take `--home`, too. Read the file, change it, and then:
+
+```bash
+keela check claude_code.keela
+keela plan claude_code.keela
+keela apply claude_code.keela
+keela remove claude_code.keela
+```
+
+They find mistakes, show what would change, change it, and take it away again. [Commands](../commands.md) says more about each.
+
+**An export turns every variable into a secret**, also a harmless one, because nobody can tell them apart. To write one back, put the
+text where the secret is, for instance `"SHOP_STAGE" = "test"` instead of `"SHOP_STAGE" = secret("SHOP_STAGE")`. It then stands in the
+source, and nobody needs to set it.
+
+**In the place that it came from**, the setup finds its own files. Keela overwrites nothing that it did not write, so `keela apply` ends
+with things in the way. Commit or copy your setup first. Then:
+
+1. Move `CLAUDE.md` and `.claude/CLAUDE.md` away. Their text is in the setup now, and Claude Code would read it twice. When a project
+   also has an `AGENTS.md`, Claude Code reads that from then on.
+2. Move away each whole file that `keela plan` says is in the way, most often those in `.claude/agents/` and `.claude/skills/`.
+3. Where only an entry is in the way, take out that entry, as in `.claude/settings.json`, `.mcp.json`, or `~/.claude.json`. Leave
+   these files where they are: they also have what the setup leaves out.
+
+What `keela plan` leaves alone is there already. It works, and stays yours.
 
 ## An Example
 
@@ -76,7 +107,9 @@ folder with `CLAUDE_CONFIG_DIR`, `--home` does not find it: a plugin never sees 
 - **Instructions get a file of their own** instead of a part of `CLAUDE.md`. Claude Code reads both in the same way, and a new `CLAUDE.md`
   would make it stop reading the `AGENTS.md` of a project.
 - **Secrets stay out of what a project shares.** `.mcp.json` only gets `${TICKETS_TOKEN}`, and Claude Code puts the value there when it
-  starts, so the variable has to be set then. `.claude/settings.local.json` gets real values. Keep it out of Git.
+  starts, so the variable has to be set then. `.claude/settings.local.json` gets real values, and Keela does not look
+  whether Git ignores it. Before you apply such a setup, `git check-ignore .claude/settings.local.json` has to print that path. If it
+  prints nothing, add the path to `.gitignore`.
 - **`~/.claude.json` is also where Claude Code keeps its own state.** End its sessions before you apply a setup with servers to your home, so that
   none of them writes an older copy back.
 - **Claude Code asks about the servers of a project** once more when it finds them, and about the project itself.
@@ -112,8 +145,6 @@ between its words, unless a shorter one says more.
 | `setup` | `marketplaces` | `List<String>` | Where plugins come from, as in name=owner/repository, name=https://..., or name=./folder |
 | `setup` | `environment` | names with a `String` or a secret | Variables for it and for everything that it starts |
 | `setup` | `status_line` | `String` | A command that prints the line below the prompt |
-| `agent` | `other_tools` | `List<String>` | More of the only tools it has, by their names |
-| `hook` | `matcher` | `String` | What else it runs for, by the names of tools, or a pattern for them or for another event |
 | `setup` | `permission_mode` | `"default"`, `"acceptEdits"`, `"plan"`, `"auto"`, `"dontAsk"`, `"bypassPermissions"` | What it asks about when no rule says it. A project cannot choose auto or bypassPermissions |
 | `setup` | `effort` | `"low"`, `"medium"`, `"high"`, `"xhigh"` | How long it thinks. At home, models since Opus 5.5 do not look at this |
 | `setup` | `output_style` | `String` | The name of the style of its answers |
@@ -125,6 +156,7 @@ between its words, unless a shorter one says more.
 | `setup` | `cleanup_days` | `Int` | How many days it keeps conversations |
 | `setup` | `commit_attribution` | `String` | What it adds to the message of a commit. An empty text adds nothing |
 | `setup` | `pull_request_attribution` | `String` | What it adds to a pull request. An empty text adds nothing |
+| `agent` | `other_tools` | `List<String>` | More of the only tools it has, by their names |
 | `agent` | `disallowed_tools` | `List<String>` | The tools it never gets, by their names |
 | `agent` | `permission_mode` | `"default"`, `"acceptEdits"`, `"plan"`, `"auto"`, `"dontAsk"`, `"bypassPermissions"` | What it asks about |
 | `agent` | `max_turns` | `Int` | How many steps it can take |
@@ -152,6 +184,7 @@ between its words, unless a shorter one says more.
 | `skill` | `shell` | `"bash"`, `"powershell"` | What runs the commands inside of its text, which happens as soon as it is read |
 | `skill` | `license` | `String` | Its license |
 | `skill` | `compatibility` | `String` | What it needs to work |
+| `hook` | `matcher` | `String` | What else it runs for, by the names of tools, or a pattern for them or for another event |
 | `hook` | `condition` | `String` | The rule that a tool has to match, as in `Bash(git *)` |
 | `hook` | `async` | `Bool` | Whether nothing waits for it |
 | `hook` | `status_message` | `String` | What people see while it runs |
@@ -173,9 +206,8 @@ An export says each of these with its reason. Nothing of it is changed.
 - `AGENTS.md`, because other agents read it too, commands, output styles, scripts in `.claude/hooks/`, and rules with `paths`.
 - Hooks for other events, and those that do not run a command. Servers of the types `sse` and `ws`, and those inside of an agent.
 - Settings that no option has, each by its name.
-
-The text of `CLAUDE.md` becomes the `instructions` of the setup. So where the export came from, applying it gives Claude Code the same text
-twice. Take one of them away there.
+- A server of an agent whose `tools` do not have `mcp__NAME__*`, since a setup would give the agent all tools of it.
+- A skill with a `.claude-plugin`, which is a whole plugin with hooks and servers of its own. A setup cannot write one either.
 
 ## Sources
 
