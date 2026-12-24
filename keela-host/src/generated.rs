@@ -460,21 +460,7 @@ impl<'t> Around<'t> {
                 Scope::Home => &homes,
             };
 
-            folders.iter().map(|folder| {
-                let shown = folder.join(&location.path);
-                let pattern = location.pattern();
-                let path = pattern.map_or_else(|| shown.clone(), |names| folder.join(names.folder));
-
-                // Nobody reads a place that cannot be found.
-                let real = resolved(&path).unwrap_or(path);
-
-                let pattern = pattern.map(|_| Location {
-                    scope: location.scope,
-                    path: location.path.to_lowercase(),
-                });
-
-                Live { path: small(&real), pattern, shown }
-            })
+            folders.iter().flat_map(|folder| Live::at(folder, location))
         });
 
         Self { targets, live: live.collect() }
@@ -502,14 +488,52 @@ impl<'t> Around<'t> {
 }
 
 impl Live {
-    /// Whether a path in small letters is there.
-    fn reads(&self, path: &Path) -> bool {
-        let Some(pattern) = self.pattern.as_ref().and_then(Location::pattern) else {
-            return path.starts_with(&self.path);
+    /// A place in a folder. A pattern also has the files that are there already, because each can be a link that
+    /// leads somewhere else.
+    fn at(folder: &Path, location: &Location) -> Vec<Self> {
+        let shown = folder.join(&location.path);
+
+        let Some(names) = location.pattern() else {
+            return vec![Self { path: small(&led_to(&shown)), pattern: None, shown }];
         };
 
+        let folder = folder.join(names.folder);
+
+        let small_names = Location { scope: location.scope, path: location.path.to_lowercase() };
+
+        let place = Self { path: small(&led_to(&folder)), pattern: Some(small_names), shown };
+
+        let links = fs::read_dir(&folder).into_iter().flatten().flatten().filter(|entry| {
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+
+            is_link && place.fits(&name)
+        });
+
+        let links = links.map(|entry| {
+            let shown = entry.path();
+
+            Self { path: small(&led_to(&shown)), pattern: None, shown }
+        });
+
+        let mut found: Vec<_> = links.collect();
+
+        found.push(place);
+        found
+    }
+
+    fn fits(&self, name: &str) -> bool {
+        self.pattern.as_ref().and_then(Location::pattern).is_some_and(|pattern| pattern.fits(name))
+    }
+
+    /// Whether a path in small letters is there.
+    fn reads(&self, path: &Path) -> bool {
+        if self.pattern.is_none() {
+            return path.starts_with(&self.path);
+        }
+
         path.parent() == Some(&*self.path)
-            && path.file_name().is_some_and(|name| pattern.fits(&name.to_string_lossy()))
+            && path.file_name().is_some_and(|name| self.fits(&name.to_string_lossy()))
     }
 }
 
@@ -535,6 +559,18 @@ impl Entry {
     fn again(&self) -> Self {
         Self { path: self.path.clone(), sha256: self.sha256.clone() }
     }
+}
+
+/// Where a path leads. The end of a link can be a file that is yet to be made. Nobody reads a place that cannot
+/// be found, so that one stays as it is.
+fn led_to(path: &Path) -> PathBuf {
+    let next = || {
+        let end = fs::read_link(path).ok()?;
+
+        resolved(&path.parent()?.join(end)).ok()
+    };
+
+    resolved(path).ok().or_else(next).unwrap_or_else(|| path.to_owned())
 }
 
 /// Where a path really is, also when its last folders are not there yet.
