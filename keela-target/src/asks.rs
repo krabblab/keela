@@ -41,10 +41,11 @@ pub struct Asks {
     /// The program of the agent, by its plain name. Keela starts no other one for this target.
     pub program: String,
 
-    /// What the agent is held to when it is asked. That can be more or less than what its files can say.
+    /// The fields that count when it is asked, which can be others than those that its files have. A limit is only
+    /// here when the agent holds it.
     pub features: Vec<Feature>,
 
-    /// The names of those options for an agent that count then, too.
+    /// The names of those options for an agent that count then, too. The same goes for one that is a limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<String>,
 }
@@ -53,7 +54,7 @@ pub struct Asks {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Task {
-    /// Has only what the target can hold it to.
+    /// Has only what counts for this target.
     pub agent: Block,
     /// Can be from anywhere, and no part of it is for the plugin.
     pub prompt: String,
@@ -348,7 +349,7 @@ fn quoted(text: &str) -> String {
     text[1..text.len() - 1].to_owned()
 }
 
-/// A task that uses everything the target holds an agent to when it is asked, and the same one again and again
+/// A task that uses everything that counts when an agent is asked, and the same one again and again
 /// with one difference each, whose name comes with it. There is none when the agent cannot be asked.
 pub fn sample_tasks(target: &Description) -> Option<(Task, Vec<(String, Task)>)> {
     let asked = target.when_asked()?;

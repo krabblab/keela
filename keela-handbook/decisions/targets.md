@@ -34,6 +34,12 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
   as the file is not what the setup says, because it would take that along.
 - **A file that hides another one is only looked for.** The plugin names it in its description, and never hears whether it is there, and Keela opens
   nothing. It is a warning and no conflict: the file is of a person, who can want it exactly so.
+- **A plugin says how its agent is started, and Keela starts it.** So flags and formats of a vendor stay in the plugin, and the time limit, the
+  end of every process, and the permission are in one place. It takes two questions, one before and one after, because a list of rules for
+  reading the output would grow with each agent. The answer names no program: the only one is in the description, which somebody saw.
+- **A prompt is never an argument.** Every user of a computer can list those. Files have only names, and Keela knows the folder.
+- **An agent can be held to other things when it is asked.** Its files and its program rarely take the same, so there are two lists, and one is
+  never taken for the other.
 - **What is unknown is refused.** An older Keela that ignored a new field would do less than the plan
   of the plugin says, and nobody would see it.
 - **The environment is not passed on.** It holds keys of other programs, which end in logs when a plugin fails.

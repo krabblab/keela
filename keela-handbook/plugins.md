@@ -323,11 +323,11 @@ An agent that can be asked has `asks` in its description:
 | Field | Holds |
 | --- | --- |
 | `program` | The program of the agent, by its plain name. A shell, or another program that runs what follows it, is refused, as in [`programs`](#what-is-left-to-a-person) |
-| `features` | What the agent is held to when it is asked, in the same form as the other `features`. A program often takes more than its files, or less |
+| `features` | The fields that count when it is asked, in the same form as the other `features`. A program often takes more than its files, or less |
 | `options` | The names of those `options` for an agent that count then, too. One that takes a `text_map` cannot, because its values can be secrets |
 
 `features` can have `description`, `instructions`, `model`, `tools`, and `budget` of an `agent`, and everything in its `allow`, `confirm`, and
-`deny`. **List only what really holds the agent.** Whoever runs a program agrees to it because of this list. Nobody is there to
+`deny`. Some of them are limits: `tools`, `budget`, and all of `confirm` and `deny`. **List a limit, or an option that is one, only when the agent holds it.** Whoever runs a program agrees to it because of this list. Nobody is there to
 answer a question of the agent, so with `confirm` it has to refuse. The `timeout` is not in here, because Keela stops the agent.
 
 ### How It Is Started
@@ -478,7 +478,7 @@ and `failure` for each.
 | What it writes can be applied and removed | Keela applies that setup in an empty folder, has nothing to change then, and leaves nothing once it is removed |
 | It exports what is there, also when it is broken | No files give nothing, and broken ones give an answer |
 | It starts its agent as it may | Only with `asks`. The [start](#how-it-is-started) follows the rules above for a task with every feature, and is the same twice |
-| Everything it says its agent is held to changes how it starts | Only with `asks`. Without a feature or an option, or with another prompt or no schema, the start is another one, or `failed` |
+| Everything that counts for its agent changes how it starts | Only with `asks`. Without a feature or an option, or with another prompt or no schema, the start is another one, or `failed` |
 | It says what its agent answered, and when there is no answer | Only with `asks`. When the agent wrote nothing, it says `failed`, and broken output gives an answer or `failed` |
 | It writes no file itself | The folder is still empty |
 

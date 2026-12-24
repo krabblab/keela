@@ -68,7 +68,7 @@ pub fn examine(plugin: &Plugin, fixtures: Option<&Fixtures>) -> io::Result<Vec<R
             require("It starts its agent as it may", starts(&plugin, description, &task, &others));
 
             require(
-                "Everything it says its agent is held to changes how it starts",
+                "Everything that counts for its agent changes how it starts",
                 holds(&plugin, description, &task, &others),
             );
 
