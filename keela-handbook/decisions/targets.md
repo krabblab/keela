@@ -36,6 +36,8 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
   nothing. It is a warning and no conflict: the file is of a person, who can want it exactly so.
 - **A program that takes a file is run by Keela, and not by its plugin.** The commands are fixed words in the description, so whoever installs the plugin sees all that
   can ever run, and no text of a setup becomes one. What comes of them needs the plugin, because each program says it in its own way. Commands that depend on a setup stay with a person.
+  One yes is for the whole plan, also for a restart, as people know it from Terraform. An edit in the program holds back the whole file, because Keela would otherwise have to write
+  something into the file of a setup that the setup does not say.
 - **What is unknown is refused.** An older Keela that ignored a new field would do less than the plan
   of the plugin says, and nobody would see it.
 - **The environment is not passed on.** It holds keys of other programs, which end in logs when a plugin fails.
@@ -57,6 +59,5 @@ This keeps mistakes away and not attacks. A plugin has the rights of its user, s
 
 ## Open Again When
 
-- a target can only be changed by running its own commands, or people keep forgetting the ones that are left to them. The protocol then
-  needs a third kind of change, which somebody agrees to like to every other one;
+- a program needs commands with something from a setup in them, which no list of fixed words has;
 - starting a plugin takes long enough to be felt.

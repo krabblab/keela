@@ -15,7 +15,7 @@ Semantic Versioning.
 - Try a plugin with whole setups: `keela target test --fixtures FOLDER` exports each one, writes and applies it, and compares the answers with those that `--record` stored.
 - Set up Claude Code, for a project or for yourself: instructions, settings, permissions, skills, subagents, hooks, MCP servers, and plugins. `keela export claude_code` turns what you have into source, and what it cannot say is named.
 - Set up Codex, for a project or for yourself: instructions, settings, approvals, profiles, MCP servers, skills, subagents, and hooks. A project cannot turn off questions or the sandbox for everyone who works there.
-- Set up Krabb, for a project or for yourself: models, presets and roles, channels, clients, agents, limits, and plugins, in a `Krabbfile` that `krabb import` takes. The whole file belongs to your setups, a channel that names nobody gets no tools, and a project cannot name people, run commands, or turn off questions for everyone who imports it.
+- Set up Krabb, for a project or for yourself: models, presets and roles, channels, clients, agents, limits, and plugins, in a `Krabbfile`. The whole file belongs to your setups, a channel that names nobody gets no tools, and a project cannot name people, run commands, or turn off questions for everyone who imports it.
 - Compare the targets in one page of tables, [What Each Target Has](keela-handbook/targets/features.md), which is made from what the plugins say about themselves.
 - Install a plugin with `keela target add`. Keela keeps the exact file that you trusted, and `keela check --target` compares a setup with it.
 - Build the files of a setup with `keela build`, into a folder that no agent reads. Secrets stay names, and Keela tells you where their values belong.
@@ -23,7 +23,8 @@ Semantic Versioning.
 - See what a setup would change with `keela plan`: every file and entry, what could run then, and which of it gets a secret. It changes nothing.
 - See everything of yours in the way with one `keela plan`, with advice for each entry: remove what the setup has already, or bring over what it lacks.
 - Find out in a script whether anything is not as a setup says, with `keela plan --check` or the field `differs`. The last line of `keela plan` and `keela apply` says so, too, also when somebody deleted something.
-- See which commands are left to you after a plan and an apply, such as an import or a restart, each with its reason. Keela never runs one, and `keela plan --commands` shows them again. `keela target add` says which programs a plugin can name for that.
+- See which commands are left to you after a plan and an apply, each with its reason. `keela plan --commands` shows them again. `keela target add` says which programs a plugin can name for that.
+- Set up Krabb itself, and not only its file: `keela apply` has it import the `Krabbfile` and start again, once you agreed to the plan. It keeps a copy first, takes over a Krabb that somebody else set up only with your word, and leaves one that would lose something to you. `--files-only` writes only the file.
 - Get a warning when a file of yours hides what a setup writes. Keela only looks whether it is there.
 - Give a setup to your agents with `keela apply`, and take it away with `keela remove`. Keela asks first, asks once more before anything new can run, does all of it or nothing, and never changes what you wrote yourself.
 - Notice what somebody changed since Keela wrote it. `keela plan` shows it as `drift` with a difference and without secrets, and it stays until you name it with `--overwrite` or agree to it.

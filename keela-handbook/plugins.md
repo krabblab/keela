@@ -239,7 +239,8 @@ not have is left out as a whole.
 ### What Is Left To A Person
 
 Some agents take a file only through a command of their own, or read it only when they start. `commands` lists what somebody has to run
-once the outputs are there, in this order. Leave it out when there is nothing. **Keela only shows them.** It never runs one, also not with `--yes`:
+once the outputs are there, in this order. Leave it out when there is nothing. **Keela only shows them.** It never runs one, also not with `--yes`.
+What it can run itself stands in [`takes`](#a-program-that-takes-a-file):
 
 ```text
 These are left to you for paper, in /home/ada/shop. Keela runs none of them.
@@ -276,8 +277,8 @@ command would take that edit along.
 ### A Program That Takes A File
 
 Some programs keep their settings themselves, and take a file only through a command. With `takes` in the description, Keela can run that
-command, so that a setup really counts after `keela apply`. The plugin only names the commands and says what came of them. **Keela does not run them yet:**
-a plugin can describe them and `keela target test` tries that, and until then the commands in `write` are left to a person.
+command, so that a setup really counts after `keela apply`. The plugin only names the commands and says what came of them. The commands in `write` are left to a person only when
+Keela cannot do it. [Programs That Take A File](commands.md#programs-that-take-a-file) says what people see.
 
 | Field | Holds |
 | --- | --- |
@@ -285,7 +286,7 @@ a plugin can describe them and `keela target test` tries that, and until then th
 | `file` | The one file of the `places` that it takes |
 | `steps` | What Keela can do. Each `does` is there at most once, and has 1 to 3 `commands`, which run one after the other. A command that fails ends the step |
 | `variables` | The names of the variables of the environment that say where its settings are, at most 10, in capital letters. None that makes a program load or run something else, such as `LD_PRELOAD`, `NODE_OPTIONS`, or `PATH`, and none of Keela itself |
-| `folder` | How a setup names another place than the usual one, for people who have the program more than once: the `option` of a `setup`, which takes a text, and the one of the `variables` in which the program gets it. Leave it out when there is no such thing |
+| `folder` | How a setup names another place than the usual one, for people who have the program more than once: the `option` of a `setup`, which takes a text, and the one of the `variables` in which the program gets it. It gets none of the others then, and Keela does not start it again, because a service can be the one of the usual program. Leave it out when there is no such thing |
 
 | Step | Does | Is Needed |
 | --- | --- | --- |

@@ -1,0 +1,650 @@
+//! Shows what a program does with the file of a setup, and has it take that once somebody agreed.
+
+use std::collections::BTreeSet;
+use std::fmt::Write;
+use std::path::{Path, PathBuf};
+
+use anstyle::Style;
+use keela_host::{Taken, TakenNote, Taker, Targets, is_still, printable, whole_folder};
+use keela_target::{Description, Does, Setting, Stands};
+use serde::{Deserialize, Serialize};
+
+use crate::plan::quoted;
+use crate::report::count;
+
+/// How many names of settings one line has. The plan as JSON has all of them.
+const MOST_NAMES: usize = 5;
+
+const DIM: Style = Style::new().dimmed();
+
+/// What Keela does with a program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Act {
+    /// It is as the setup says, or an edit stays.
+    Nothing,
+    /// The commands are left to a person, and this is why.
+    Leave(String),
+    /// Something is wrong, so nothing at all is changed.
+    Stop(String),
+    /// It has no settings yet.
+    Take,
+    /// All of its settings are replaced.
+    Replace,
+    /// It has the file already, and only the note about that is missing.
+    Settle,
+    /// It has the file already, and still runs with what it had before.
+    Restart,
+}
+
+/// A setting that somebody changed in the program since Keela gave it the file.
+pub struct Edit {
+    pub setting: String,
+    /// How somebody names it who wants to overwrite it.
+    pub name: String,
+    pub is_overwritten: bool,
+}
+
+/// What a setup and a person want.
+#[derive(Clone, Copy)]
+pub struct Want<'w> {
+    /// The setup, by its whole path.
+    pub source: &'w str,
+    /// What the program gets. Nothing when the file is not what the setup says.
+    pub text: Option<&'w str>,
+    pub overwrite: &'w BTreeSet<String>,
+}
+
+/// One program that takes a file.
+pub struct Program {
+    pub target: String,
+    pub title: String,
+    /// Its file, below the root.
+    pub file: String,
+    here: Result<Taker, String>,
+    /// Why the setup itself is wrong, which no other program makes good.
+    wrong: Option<String>,
+    pub stands: Option<Stands>,
+    taken: Option<Taken>,
+    /// What it has now, when that could be asked.
+    now: Option<(String, Vec<Setting>)>,
+    pub act: Act,
+    pub edits: Vec<Edit>,
+    /// The setup of whoever set it up until now, or nobody that Keela knows.
+    pub takes_over: Option<Option<String>>,
+    /// The settings that get another value.
+    pub different: Vec<String>,
+    /// The settings that the file does not name.
+    pub others: Vec<String>,
+    /// What people hear when it is done.
+    pub said: Vec<String>,
+    is_finished: bool,
+}
+
+/// A program in a saved plan, by everything that somebody saw of it.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedProgram {
+    pub target: String,
+    does: String,
+    version: Option<String>,
+    home: Option<String>,
+    running: bool,
+    /// A salted checksum of all of its settings.
+    settings: Option<String>,
+}
+
+impl Program {
+    /// Finds out how the program of a target is here. It looks at it, and changes nothing.
+    pub fn find(
+        target: &Description,
+        folder: Result<Option<String>, String>,
+        want: Want<'_>,
+    ) -> Option<Self> {
+        let takes = target.takes.clone()?;
+        let file = takes.file.clone();
+        let Description { name, title, .. } = target;
+
+        let installed = Targets::open().map_err(|error| error.to_string()).and_then(|targets| {
+            let mut all = targets.usable().0.into_iter();
+
+            all.find(|one| one.description.name == *name)
+                .ok_or_else(|| "its plugin was just removed".to_owned())
+        });
+
+        let folder = folder.and_then(|folder| folder.as_deref().map(whole_folder).transpose());
+
+        let (folder, wrong) = match folder {
+            Ok(folder) => (folder, None),
+            Err(why) => (None, Some(why)),
+        };
+
+        let mut program = Self {
+            target: name.clone(),
+            title: title.clone(),
+            file,
+            here: installed.and_then(|installed| Taker::find(installed, takes, folder)),
+            wrong,
+            stands: None,
+            taken: None,
+            now: None,
+            act: Act::Nothing,
+            edits: Vec::new(),
+            takes_over: None,
+            different: Vec::new(),
+            others: Vec::new(),
+            said: Vec::new(),
+            is_finished: false,
+        };
+
+        if let Some(why) = program.wrong.clone() {
+            program.act = Act::Stop(why);
+        } else if let Err(why) = program.look() {
+            program.act = Act::Stop(why);
+        } else {
+            program.decide(want);
+        }
+
+        Some(program)
+    }
+
+    fn look(&mut self) -> Result<(), String> {
+        let Ok(taker) = &self.here else { return Ok(()) };
+
+        let stands = taker.look()?;
+
+        // Only once, because this Keela holds the note from then on.
+        if self.taken.is_none() {
+            self.taken = Some(Taken::open(&self.target, &self.title, &stands.home)?);
+        }
+
+        self.now =
+            (stands.is_set_up && stands.cannot.is_none()).then(|| taker.show()).transpose()?;
+
+        self.stands = Some(stands);
+
+        Ok(())
+    }
+
+    /// Decides what happens, from what is known already.
+    pub fn decide(&mut self, want: Want<'_>) {
+        if self.stands.is_none() && self.here.is_ok() {
+            return;
+        }
+
+        self.edits = Vec::new();
+        self.takes_over = None;
+        self.different = Vec::new();
+        self.others = Vec::new();
+
+        self.act = match want.text {
+            // The plan has said why.
+            None => Act::Nothing,
+            Some(text) => self.decided(want, text).unwrap_or_else(Act::Stop),
+        };
+    }
+
+    fn decided(&mut self, want: Want<'_>, text: &str) -> Result<Act, String> {
+        let taker = match &self.here {
+            Ok(taker) => taker,
+            Err(why) => return Ok(Act::Leave(why.clone())),
+        };
+
+        let (Some(stands), Some(taken)) = (&self.stands, &self.taken) else {
+            return Ok(Act::Nothing);
+        };
+
+        let note = taken.note.as_ref();
+        let is_ours = note.is_some_and(|note| note.source == want.source);
+        let has_it = is_ours && taken.is_same(text) && note.is_some_and(|note| note.is_taken);
+        let restarts = stands.is_running && note.is_some_and(|note| note.restarts);
+
+        if let Some(why) = &stands.cannot {
+            let is_done = has_it && !restarts && stands.is_set_up;
+
+            let act = if is_done { Act::Nothing } else { Act::Leave(why.clone()) };
+
+            return Ok(act);
+        }
+
+        let Some((_, now)) = &self.now else {
+            taker.check(text).map_err(|why| self.refused(&why))?;
+
+            return Ok(Act::Take);
+        };
+
+        if is_ours && note.is_some_and(|note| note.is_taken) {
+            let edit = |setting: String| {
+                let name = format!("{}:{setting}", self.target);
+
+                Edit { is_overwritten: want.overwrite.contains(&name), setting, name }
+            };
+
+            self.edits = taken.changed(now).into_iter().map(edit).collect();
+
+            // It would only take the whole file.
+            let is_kept = self.edits.iter().any(|edit| !edit.is_overwritten);
+
+            if is_kept || (has_it && self.edits.is_empty()) {
+                let act = if restarts { Act::Restart } else { Act::Nothing };
+
+                return Ok(act);
+            }
+        }
+
+        let wanted = taker.settings_in(text)?;
+
+        let value = |all: &[Setting], name: &str| {
+            all.iter().find(|one| one.name == name).map(|one| one.value.clone())
+        };
+
+        let different: Vec<_> = wanted
+            .iter()
+            .filter(|one| value(now, &one.name).as_ref() != Some(&one.value))
+            .map(|one| one.name.clone())
+            .collect();
+
+        // Something stopped Keela right after the program took it.
+        if is_ours && taken.is_same(text) && !has_it && different.is_empty() {
+            return Ok(Act::Settle);
+        }
+
+        if !taker.has(Does::Replace) {
+            return Ok(Act::Leave(
+                "it is set up already, and Keela can only fill an empty one".to_owned(),
+            ));
+        }
+
+        taker.check(text).map_err(|why| self.refused(&why))?;
+
+        self.takes_over = (!is_ours).then(|| note.map(|note| note.source.clone()));
+        self.different = different;
+
+        self.others = now
+            .iter()
+            .filter(|one| value(&wanted, &one.name).is_none())
+            .map(|one| one.name.clone())
+            .collect();
+
+        Ok(Act::Replace)
+    }
+
+    fn refused(&self, why: &str) -> String {
+        format!("{} refuses {}: {why}", self.title, self.file)
+    }
+
+    pub fn is_act(&self) -> bool {
+        !self.is_finished
+            && matches!(self.act, Act::Take | Act::Replace | Act::Settle | Act::Restart)
+    }
+
+    /// Whether the program is not as the setup says, as far as Keela could change that.
+    pub fn differs(&self) -> bool {
+        self.is_act() || self.edits.iter().any(|edit| !edit.is_overwritten)
+    }
+
+    /// Whether the commands of its plugin are left to a person.
+    pub fn is_left(&self) -> bool {
+        matches!(self.act, Act::Leave(_))
+    }
+
+    /// Whether it runs and begins again.
+    fn restarts(&self) -> bool {
+        self.is_act()
+            && self.stands.as_ref().is_some_and(|stands| stands.is_running)
+            && self.here.as_ref().is_ok_and(|taker| taker.has(Does::Restart) && taker.is_usual())
+    }
+
+    /// Whether it runs, and only a person can start it again.
+    fn waits(&self) -> bool {
+        self.is_act()
+            && !self.restarts()
+            && self.stands.as_ref().is_some_and(|stands| stands.is_running)
+    }
+
+    /// Whether a copy comes first. Later ones would only have what Keela put there.
+    fn saves(&self) -> bool {
+        let has_copy =
+            self.note().is_some_and(|note| note.before.is_some() && self.takes_over.is_none());
+
+        self.act == Act::Replace && !has_copy
+    }
+
+    fn note(&self) -> Option<&TakenNote> {
+        self.taken.as_ref()?.note.as_ref()
+    }
+
+    pub fn does(&self) -> &'static str {
+        match self.act {
+            Act::Nothing => "nothing",
+            Act::Leave(_) => "leave",
+            Act::Stop(_) => "stop",
+            Act::Take => "take",
+            Act::Replace => "replace",
+            Act::Settle => "settle",
+            Act::Restart => "restart",
+        }
+    }
+
+    pub fn saved(&self) -> SavedProgram {
+        let stands = self.stands.as_ref();
+        let settings = self.taken.as_ref().zip(self.now.as_ref());
+
+        SavedProgram {
+            target: self.target.clone(),
+            does: self.does().to_owned(),
+            version: stands.map(|stands| stands.version.clone()),
+            home: stands.map(|stands| stands.home.clone()),
+            running: stands.is_some_and(|stands| stands.is_running),
+            settings: settings.map(|(taken, (_, now))| taken.sum(now)),
+        }
+    }
+
+    /// The commands that Keela runs, in their order.
+    pub fn runs(&self, root: &Path) -> Vec<String> {
+        let Ok(taker) = &self.here else { return Vec::new() };
+
+        let mut steps = Vec::new();
+
+        if self.saves() {
+            steps.push(Does::Save);
+        }
+
+        match self.act {
+            Act::Take => steps.push(Does::Take),
+            Act::Replace => steps.push(Does::Replace),
+
+            _ => {}
+        }
+
+        if self.restarts() {
+            steps.push(Does::Restart);
+        }
+
+        let file = root.join(&self.file);
+
+        steps.into_iter().flat_map(|does| taker.lines(does, &file)).collect()
+    }
+
+    /// What happens, one line for each thing. `place` is the folder of a project, when it is about one.
+    pub fn lines(&self, root: &Path, is_home: bool) -> Vec<String> {
+        let title = &self.title;
+        let mut lines = Vec::new();
+
+        match &self.act {
+            Act::Take => lines.push(format!("It has no settings yet, and takes {}", self.file)),
+
+            Act::Replace => {
+                lines.push(match &self.takes_over {
+                    None => format!("It takes {} in the place of all its settings", self.file),
+
+                    Some(from) => {
+                        let who = match from {
+                            Some(source) => format!("for {source}"),
+                            None => "and not by Keela".to_owned(),
+                        };
+
+                        format!(
+                            "It is set up already, {who}. This takes over: {} takes the place of all its settings",
+                            self.file
+                        )
+                    }
+                });
+
+                if !self.different.is_empty() {
+                    lines.push(format!("Another value for {}", names(&self.different)));
+                }
+
+                if !self.others.is_empty() {
+                    lines.push(format!(
+                        "Not in the file, so {title} decides what becomes of {}",
+                        names(&self.others)
+                    ));
+                }
+            }
+
+            Act::Settle => lines.push(format!("It has {} already", self.file)),
+            Act::Restart => lines.push("It still runs with what it had before".to_owned()),
+            Act::Nothing | Act::Leave(_) | Act::Stop(_) => return lines,
+        }
+
+        if self.saves() {
+            lines.push("Keela keeps a copy of its settings first".to_owned());
+        }
+
+        if self.restarts() {
+            lines.push("It starts again, which ends what it does at that moment".to_owned());
+        }
+
+        if self.waits() {
+            lines.push(format!("It runs, and Keela does not start it again. Do that yourself, so that {title} reads the file"));
+        }
+
+        let is_own = self.here.as_ref().is_ok_and(|taker| taker.folder().is_none());
+
+        if !is_home && is_own && matches!(self.act, Act::Take | Act::Replace) {
+            lines.push(format!(
+                "This is your own {title}, so the change holds outside of {} as well",
+                root.display()
+            ));
+        }
+
+        lines
+    }
+
+    /// The same for a plan that people read.
+    pub fn text(&self, root: &Path, is_home: bool, is_done: bool) -> String {
+        let mut text = String::new();
+        let title = printable(&self.title);
+
+        if let Act::Leave(why) = &self.act {
+            let _ = writeln!(
+                text,
+                "{title} does not get {} from Keela: {}.",
+                self.file,
+                printable(why)
+            );
+        }
+
+        let lines = self.lines(root, is_home);
+
+        if let (Some(stands), false) = (&self.stands, lines.is_empty() || is_done) {
+            let _ = writeln!(
+                text,
+                "What {title} {} does then, with its settings in {}",
+                printable(&stands.version),
+                printable(&stands.home)
+            );
+
+            for line in lines {
+                let _ = writeln!(text, "  {}", printable(&line));
+            }
+
+            for line in self.runs(root) {
+                let _ = writeln!(text, "  {DIM}Keela runs: {}{DIM:#}", printable(&line));
+            }
+        }
+
+        for Edit { setting, name, is_overwritten } in &self.edits {
+            let setting = printable(setting);
+
+            if *is_overwritten {
+                let _ = writeln!(
+                    text,
+                    "Somebody changed `{setting}` in {title}, and it is overwritten."
+                );
+            } else {
+                let _ = writeln!(
+                    text,
+                    "Somebody changed `{setting}` in {title}, and it stays. Until then, {title} takes nothing from \
+                     this setup. To write what the setup has, add `--overwrite {}`.",
+                    quoted(name)
+                );
+            }
+        }
+
+        text
+    }
+
+    /// Looks once more right before the change, and keeps a copy of what is there.
+    pub fn prepare(&mut self) -> Result<Copies, String> {
+        if !self.is_act() {
+            return Ok(Copies::default());
+        }
+
+        let before = self.saved();
+
+        self.look()?;
+
+        if self.saved() != before {
+            return Err(format!(
+                "{} is different since the plan was made, so nothing was changed. Try again",
+                self.title
+            ));
+        }
+
+        if !self.saves() {
+            return Ok(Copies::default());
+        }
+
+        let (Ok(taker), Some(taken), Some((shown, _))) = (&self.here, &self.taken, &self.now)
+        else {
+            return Ok(Copies::default());
+        };
+
+        let cannot = |why: String| {
+            format!("cannot keep a copy of {} first, so nothing was changed: {why}", self.title)
+        };
+
+        let own = taken.keep(shown).map_err(&cannot)?;
+        let place = taken.place("saved").map_err(&cannot)?;
+        let saved = taker.save(&place).map_err(cannot)?;
+
+        Ok(Copies { own: Some(own), saved })
+    }
+
+    /// Has the program take the file that was just written.
+    pub fn finish(
+        &mut self,
+        copies: Copies,
+        source: &str,
+        root: &Path,
+        text: &str,
+    ) -> Result<(), String> {
+        let (restarts, waits) = (self.restarts(), self.waits());
+        let is_taken = matches!(self.act, Act::Take | Act::Replace);
+        let is_replaced = self.act == Act::Replace;
+
+        let (Ok(taker), Some(taken)) = (&self.here, &mut self.taken) else {
+            return Ok(());
+        };
+
+        let title = &self.title;
+        let file = root.join(&self.file);
+
+        if is_taken {
+            is_still(&file, text)?;
+            taken.begin(source, text, copies.own, copies.saved, restarts)?;
+
+            taker.take(&file, is_replaced).map_err(|why| {
+                format!(
+                    "{title} did not take {}: {why}{}",
+                    self.file,
+                    back(taker, taken.note.as_ref())
+                )
+            })?;
+        }
+
+        if is_taken || self.act == Act::Settle {
+            let (_, now) = taker.show()?;
+
+            taken.end(&taker.settings_in(text)?, &now)?;
+            self.said.push(format!("{title} has {} now.", self.file));
+        }
+
+        if restarts {
+            taker.restart().map_err(|why| {
+                format!("{title} has the setup, and still runs with what it had before: {why}")
+            })?;
+
+            self.said.push(format!("{title} started again."));
+        }
+
+        if waits {
+            self.said.push(format!(
+                "{title} still runs with what it had before. Start it again yourself."
+            ));
+        }
+
+        // One that does not run begins with what it has.
+        if taken.note.as_ref().is_some_and(|note| note.restarts) {
+            taken.restarted()?;
+        }
+
+        if is_replaced {
+            self.said
+                .push(back(taker, taken.note.as_ref()).trim_start_matches(". ").to_owned() + ".");
+        }
+
+        self.is_finished = true;
+
+        Ok(())
+    }
+}
+
+/// The copies of what a program had.
+#[derive(Default)]
+pub struct Copies {
+    own: Option<PathBuf>,
+    saved: Option<String>,
+}
+
+/// How somebody gets back what was there before Keela, as the end of a sentence.
+fn back(taker: &Taker, note: Option<&TakenNote>) -> String {
+    let Some(before) = note.and_then(|note| note.before.as_deref()) else {
+        return String::new();
+    };
+
+    let lines = taker.lines(Does::Replace, before);
+    let lines: Vec<_> = lines.iter().map(|line| format!("`{line}`")).collect();
+
+    let saved = note.and_then(|note| note.saved.as_ref());
+    let saved = saved.map(|at| format!(", and its own copy is in {at}")).unwrap_or_default();
+
+    format!(". To bring back the settings from before Keela, run {}{saved}", lines.join(" and "))
+}
+
+fn names(all: &[String]) -> String {
+    let mut shown: Vec<_> = all.iter().take(MOST_NAMES).map(|name| format!("`{name}`")).collect();
+
+    if all.len() > MOST_NAMES {
+        shown.push(count(all.len() - MOST_NAMES, "more setting"));
+    }
+
+    match shown.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, first)) => format!("{} and {last}", first.join(", ")),
+        None => String::new(),
+    }
+}
+
+/// What programs keep of a setup that is gone. Their settings are more than what Keela gave them.
+pub fn stays(source: &str, target: Option<&str>) -> Vec<String> {
+    keela_host::notes_of(source)
+        .into_iter()
+        .filter(|note| target.is_none_or(|target| target == note.target))
+        .map(|note| {
+            let before = note.before.map(|before| {
+                format!(
+                    " What it had before Keela is in {}.",
+                    printable(&before.display().to_string())
+                )
+            });
+
+            format!(
+                "{} keeps the settings that it took.{}",
+                printable(&note.title),
+                before.unwrap_or_default()
+            )
+        })
+        .collect()
+}

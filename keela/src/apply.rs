@@ -4,9 +4,10 @@ use std::path::{Path, PathBuf};
 
 use keela_host::{Action, apply, printable, read_up_to, working_folder};
 
-use crate::agree;
 use crate::plan::{self, Kept, Saved, Wish, Worked};
 use crate::report::{Report, count};
+use crate::take::Program;
+use crate::{agree, take};
 
 /// What somebody agreed to beforehand.
 pub struct Answers {
@@ -33,6 +34,8 @@ pub fn run(file: &Path, wish: Wish, saved: Option<&Path>, answers: &Answers) -> 
                 target: saved.target.clone(),
                 is_home: saved.home,
                 overwrite: saved.overwrite.clone(),
+                replace: saved.replace.clone(),
+                is_files_only: saved.files_only,
                 ..wish
             };
 
@@ -51,7 +54,19 @@ pub fn remove(file: &Path, wish: &Wish, answers: &Answers) -> Report {
     let mut report = Report::new("remove");
 
     match plan::work_out_removal(file, wish, &mut report) {
-        Ok(worked) => finish(worked, wish, None, answers, &mut report),
+        Ok(worked) => {
+            let source = worked.place.source.clone();
+
+            finish(worked, wish, None, answers, &mut report);
+
+            if report.planned.as_ref().is_some_and(|worked| worked.is_done) {
+                for line in take::stays(&source, wish.target.as_deref()) {
+                    report.summary.push('\n');
+                    report.summary.push_str(&line);
+                }
+            }
+        }
+
         Err(why) => report.stop(why),
     }
 
@@ -66,12 +81,15 @@ fn finish(
     report: &mut Report,
 ) {
     match change(&mut worked, wish, saved, answers) {
-        Ok(()) => {
-            worked.is_done = true;
-            report.summary = plan::summary(&worked.plan, true);
-        }
-
+        Ok(()) => {}
         Err(why) => report.stop(why),
+    }
+
+    if worked.is_done {
+        let said = worked.programs.iter().flat_map(|program| &program.said).cloned();
+
+        report.summary =
+            std::iter::once(plan::summary_of(&worked)).chain(said).collect::<Vec<_>>().join("\n");
     }
 
     report.planned = Some(worked);
@@ -98,13 +116,37 @@ fn change(
         choose(worked, wish)?;
     }
 
+    let is_known = |target: &String| worked.programs.iter().any(|one| one.target == *target);
+
+    if let Some(target) = wish.replace.iter().find(|target| !is_known(target)) {
+        return Err(format!("no program of `{}` takes a file of this setup", printable(target)));
+    }
+
+    // At a terminal, the question below is about it, too.
+    if answers.yes || saved.is_some() {
+        let is_silent =
+            |one: &&Program| one.takes_over.is_some() && !wish.replace.contains(&one.target);
+
+        if let Some(Program { target, title, .. }) = worked.programs.iter().find(is_silent) {
+            return Err(format!(
+                "{title} is set up already, and not by this setup, so nothing was changed. Read `keela plan`, and add \
+                 `--replace {target}` if it is right that this one takes over"
+            ));
+        }
+    }
+
     if worked.has_change() {
         agree(worked, saved.is_some(), answers)?;
     }
 
+    let copies = worked.programs.iter_mut().map(Program::prepare).collect::<Result<Vec<_>, _>>()?;
+
     // Also without a change, because the record can have to say something else.
     apply(&worked.place.root, &worked.plan, &mut worked.place.ownership)
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+
+    worked.is_done = true;
+    worked.have_taken(copies)
 }
 
 /// Asks about each edit of somebody else whether it goes. Everything but a clear yes keeps it, also when
@@ -120,6 +162,17 @@ fn choose(worked: &mut Worked, wish: &Wish) -> Result<(), String> {
         }
     }
 
+    for (name, setting, title) in worked.kept_in_programs() {
+        let shown = format!(
+            "Somebody changed `{}` in {title} since Keela set it up.\n",
+            printable(&setting)
+        );
+
+        if agree::change(&shown, "Overwrite it?") == Some(true) {
+            names.insert(name);
+        }
+    }
+
     if names == wish.overwrite {
         return Ok(());
     }
@@ -131,7 +184,7 @@ fn choose(worked: &mut Worked, wish: &Wish) -> Result<(), String> {
 /// Asks about the changes, and once more about what can run. Whoever has a saved plan read it already.
 fn agree(worked: &mut Worked, is_saved: bool, answers: &Answers) -> Result<(), String> {
     if !answers.yes && !is_saved {
-        let shown = format!("{}{}\n", plan::text(worked), plan::summary(&worked.plan, false));
+        let shown = format!("{}{}\n", plan::text(worked), plan::summary_of(worked));
 
         match agree::change(&shown, "Make these changes?") {
             Some(true) => worked.is_shown = true,

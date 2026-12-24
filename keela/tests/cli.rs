@@ -9,6 +9,10 @@ use std::process::{Command, Output, Stdio};
 #[path = "cli/imports.rs"]
 mod imports;
 
+#[cfg(unix)]
+#[path = "cli/programs.rs"]
+mod programs;
+
 fn keela(arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_keela")).args(arguments).output().unwrap()
 }
@@ -962,6 +966,11 @@ fn a_name_cannot_change_what_is_asked() {
 /// Runs a command in a terminal of its own, types something, and returns what the terminal shows.
 #[cfg(target_os = "linux")]
 fn in_terminal(folder: &Folder, arguments: &[&str], typed: &str) -> String {
+    command_in_terminal(folder.command(arguments), typed)
+}
+
+#[cfg(target_os = "linux")]
+fn command_in_terminal(mut command: Command, typed: &str) -> String {
     use std::io::Write;
 
     use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
@@ -973,8 +982,6 @@ fn in_terminal(folder: &Folder, arguments: &[&str], typed: &str) -> String {
 
     let name = ptsname(&ours, Vec::new()).unwrap();
     let open = || fs::File::options().read(true).write(true).open(name.to_str().unwrap()).unwrap();
-
-    let mut command = folder.command(arguments);
 
     command.stdin(open()).stdout(open()).stderr(open());
 
