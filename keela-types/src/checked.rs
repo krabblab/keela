@@ -108,6 +108,11 @@ impl<'p> Checked<'p> {
         &self.asking.asks
     }
 
+    /// Where it wants the answer to have a type, in the same way.
+    pub fn typed_asks(&self) -> &[(usize, Span)] {
+        &self.asking.typed
+    }
+
     /// The constants and blocks that can hold an agent which the program asks, each with the place where it is
     /// used first. One that is only made while the program runs is not among them.
     pub fn askable(&self) -> impl Iterator<Item = (Id, (usize, Span))> {

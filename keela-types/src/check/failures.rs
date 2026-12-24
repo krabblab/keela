@@ -82,6 +82,7 @@ impl Checker<'_> {
         let of = self.type_of(written);
 
         let given = if let ExpressionKind::Ask(agent, prompt) = &unwrapped(inner).kind {
+            self.outside_uses.type_answer(written.span);
             self.ask(agent, prompt)
         } else {
             self.value(inner, None)

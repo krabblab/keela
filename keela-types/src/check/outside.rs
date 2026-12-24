@@ -30,6 +30,8 @@ pub(crate) struct Asking {
     pub asks: Vec<(usize, Span)>,
     /// What is mentioned on the way there, each once and with its first place. Any of it can hold an agent.
     pub mentioned: Vec<(Id, (usize, Span))>,
+    /// Each type that one of them wants its answer to have.
+    pub typed: Vec<(usize, Span)>,
     /// Whether anything on the way there makes an agent, or a changed copy of one.
     pub makes_agents: bool,
 }
@@ -43,6 +45,8 @@ pub(super) struct Outside {
     reached: Vec<(Place, &'static str)>,
     /// Each mention of a declaration.
     mentioned: Vec<(Place, Id)>,
+    /// Each type that an answer has to have.
+    typed: Vec<Place>,
     /// Each part that makes an agent.
     makes_agents: HashSet<Part>,
 }
@@ -71,6 +75,10 @@ impl Outside {
         self.mentioned.push((self.place(span), id));
     }
 
+    pub fn type_answer(&mut self, span: Span) {
+        self.typed.push(self.place(span));
+    }
+
     pub fn make_agent(&mut self) {
         self.makes_agents.insert(self.part);
     }
@@ -86,7 +94,7 @@ impl Checker<'_> {
     ///
     /// Then it says what the program does with agents.
     pub(super) fn report_outside(&mut self) -> Asking {
-        let Outside { reached, mentioned, makes_agents, .. } =
+        let Outside { reached, mentioned, typed, makes_agents, .. } =
             std::mem::take(&mut self.outside_uses);
         let mut users: HashMap<Id, Vec<Id>> = HashMap::new();
 
@@ -120,7 +128,7 @@ impl Checker<'_> {
             }
         }
 
-        let asking = self.asking(&reached, &mentioned, &makes_agents);
+        let asking = self.asking(&reached, &mentioned, &typed, &makes_agents);
 
         for (place, id) in mentioned {
             let inside = matches!(place.part, Part::Item(user) if self.is_function(user));
@@ -146,6 +154,7 @@ impl Checker<'_> {
         &self,
         reached: &[(Place, &str)],
         mentioned: &[(Place, Id)],
+        typed: &[Place],
         makes_agents: &HashSet<Part>,
     ) -> Asking {
         let main = match self.names[0].get("main") {
@@ -194,6 +203,11 @@ impl Checker<'_> {
         Asking {
             asks: asks.collect(),
             mentioned: mentioned.collect(),
+            typed: typed
+                .iter()
+                .filter(|place| counts(place))
+                .map(|place| (place.file, place.span))
+                .collect(),
             makes_agents: makes_agents.iter().any(|part| on_the_way.contains(part)),
         }
     }

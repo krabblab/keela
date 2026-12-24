@@ -61,7 +61,7 @@ allow {
 ## Agents
 
 `ask` in `allow` names the targets whose agents the program can ask, as `keela target list` shows them. The three plugins that come with
-Keela say that their agents cannot be asked, so a program that names one is a mistake until they can. An answer is a text: an `ask` with `as` fails for now.
+Keela say that their agents cannot be asked, so a program that names one is a mistake until they can. An answer is a text for now: a program that asks with `as` is a mistake.
 
 ```keela rejected
 allow { ask = ["phone", "desc"] }

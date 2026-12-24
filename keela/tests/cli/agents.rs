@@ -750,6 +750,27 @@ fn main() { for who in [looker, runner] { print(ask who "Hello" else "") } }
     assert!(at("runner: runs `make`") < at("looker: reads"), "{said}");
 }
 
+/// The agent would work and cost money, and then the answer would fail.
+#[test]
+fn an_answer_with_a_type_is_refused_before_anything_starts() {
+    let place = Place::new("agents-typed", MAIN);
+    let wanted = "an agent can only answer with a text for now [K306]";
+
+    let typed = "record Label { name: String }\nfn label(who: Agent) -> Result<Label> { return ask who \"Hello\" as Label }\n";
+
+    // Nothing asks for it.
+    place.write(&format!("{typed}{MAIN}"));
+
+    assert_eq!(place.run(&["check"]).0, 0);
+
+    let main = MAIN.replace("{ about(who) }", "{ print(label(who)?.name) }");
+    let found =
+        place.mistakes(&format!("{typed}{main}").replace("fn main()", "fn main() -> Result"));
+
+    assert!(found.contains(wanted), "{found}");
+    assert!(!place.0.0.join("started").exists());
+}
+
 #[test]
 fn an_amount_below_zero_stops_the_program() {
     let main = r#"agent fixer { targets = [desk], budget = optional(1.usd) }
