@@ -173,6 +173,17 @@ fn what_claude_code_would_not_do_is_refused() {
             "skills",
             "skill",
             "a",
+            json!([{ "name": "files", "value": { "map": [["b/.git/config", { "text": "x" }]] } }])
+        )),
+        "the skill `a` has a file `b/.git/config` of a Git repository, and Git runs commands that one names, also \
+         when somebody only looks at it. Take the repository out"
+    );
+
+    assert_eq!(
+        project(inner(
+            "skills",
+            "skill",
+            "a",
             json!([{ "name": "instructions", "value": { "text": "Look at !`git diff`" } }])
         )),
         "the skill `a` runs a command as soon as it is read: `git diff`. Say so with `shell = \"bash\"`, so that \
@@ -408,6 +419,11 @@ fn nothing_is_left_out_without_a_word() {
             left(Scope::Home, ".claude/skills/a/.claude-plugin/plugin.json", "{}"),
             ".claude/skills/a/: it has a `.claude-plugin` inside, which Claude Code loads by itself, with \
              commands that a setup cannot show",
+        ),
+        (
+            left(Scope::Home, ".claude/skills/a/b/.Git/config", "x"),
+            ".claude/skills/a/: it has `b/.Git/config` of a Git repository inside, and Git runs commands that one \
+             names, which a setup cannot show",
         ),
         (
             left(Scope::Home, ".claude/skills/a/b/.CLAUDE/skills/z/SKILL.md", "x"),
