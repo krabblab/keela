@@ -1035,6 +1035,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "keela-krabb"
+version = "0.1.0"
+dependencies = [
+ "keela-compiler",
+ "keela-host",
+ "keela-target",
+ "keela-types",
+ "serde_json",
+]
+
+[[package]]
 name = "keela-syntax"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,383 @@
+[
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "version"
+      ],
+      "value": {
+        "text": "0.1"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "model"
+      ],
+      "value": {
+        "text": "default"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "provider"
+      ],
+      "value": {
+        "text": "openrouter"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "approval"
+      ],
+      "value": {
+        "text": "prompt"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "roles",
+        "member",
+        "preset"
+      ],
+      "value": {
+        "text": "standard"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "name"
+      ],
+      "value": {
+        "text": "Krabb"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "inference",
+        "max_seconds"
+      ],
+      "value": {
+        "int": 3600
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "inference",
+        "queue_seconds"
+      ],
+      "value": {
+        "int": 60
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "operations",
+        "max_seconds"
+      ],
+      "value": {
+        "int": 86400
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "channels",
+        "telegram",
+        "tools"
+      ],
+      "value": {
+        "bool": false
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "channels",
+        "telegram",
+        "shell"
+      ],
+      "value": {
+        "bool": false
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "channels",
+        "telegram",
+        "worktree"
+      ],
+      "value": {
+        "bool": false
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "channels",
+        "telegram",
+        "allow"
+      ],
+      "value": {
+        "list": [
+          {
+            "text": "-1001234567890"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "channels",
+        "telegram",
+        "mention"
+      ],
+      "value": {
+        "text": "@krabb"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "channels",
+        "telegram",
+        "owner"
+      ],
+      "value": {
+        "text": "42"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "channels",
+        "telegram",
+        "admin"
+      ],
+      "value": {
+        "list": [
+          {
+            "text": "7"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "channels",
+        "telegram",
+        "member"
+      ],
+      "value": {
+        "list": [
+          {
+            "text": "9"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "channels",
+        "telegram",
+        "topic"
+      ],
+      "value": {
+        "list": [
+          {
+            "text": "12"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "channels",
+        "telegram",
+        "thread"
+      ],
+      "value": {
+        "list": [
+          {
+            "text": "topic-12"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "clients",
+        "tui",
+        "tools"
+      ],
+      "value": {
+        "bool": true
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "clients",
+        "tui",
+        "shell"
+      ],
+      "value": {
+        "bool": false
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "clients",
+        "tui",
+        "theme"
+      ],
+      "value": {
+        "bool": true
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "agents",
+        "travel"
+      ],
+      "value": {
+        "map": [
+          [
+            "provider",
+            {
+              "text": "openai"
+            }
+          ],
+          [
+            "model",
+            {
+              "text": "gpt-5.5"
+            }
+          ],
+          [
+            "instructions",
+            {
+              "text": "Plan trips by rail."
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "plugins"
+      ],
+      "value": {
+        "list": []
+      }
+    }
+  }
+]

@@ -1,0 +1,64 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "krabb",
+          "value": {
+            "block": {
+              "kind": "krabb",
+              "fields": [
+                {
+                  "name": "preset",
+                  "value": {
+                    "text": "loose"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "setup",
+      "name": "telegram",
+      "fields": [
+        {
+          "name": "krabb",
+          "value": {
+            "block": {
+              "kind": "krabb",
+              "fields": [
+                {
+                  "name": "channel",
+                  "value": {
+                    "text": "telegram"
+                  }
+                },
+                {
+                  "name": "allow",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "-1001234567890"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": "Krabbfile, `config.channels.telegram.roles.guest`",
+      "why": "it says what strangers can do where a channel names nobody, and with a setup they only chat. Name the people there instead"
+    }
+  ]
+}

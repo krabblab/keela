@@ -1,0 +1,52 @@
+[
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "version"
+      ],
+      "value": {
+        "text": "0.1"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "approval"
+      ],
+      "value": {
+        "text": "off"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "shell"
+      ],
+      "value": {
+        "bool": false
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "plugins"
+      ],
+      "value": {
+        "list": []
+      }
+    }
+  }
+]

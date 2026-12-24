@@ -1,0 +1,9 @@
+{
+  "blocks": [],
+  "left": [
+    {
+      "what": "Krabfile",
+      "why": "it is no TOML, so Krabb cannot read it either: line 2"
+    }
+  ]
+}

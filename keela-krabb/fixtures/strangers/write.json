@@ -1,0 +1,58 @@
+[
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "version"
+      ],
+      "value": {
+        "text": "0.1"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "preset"
+      ],
+      "value": {
+        "text": "standard"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "config",
+        "channels",
+        "discord",
+        "allow"
+      ],
+      "value": {
+        "list": [
+          {
+            "text": "987654321098765432"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": "Krabbfile",
+      "format": "toml",
+      "key": [
+        "plugins"
+      ],
+      "value": {
+        "list": []
+      }
+    }
+  }
+]

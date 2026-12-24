@@ -1,0 +1,38 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "project",
+      "fields": [
+        {
+          "name": "krabb",
+          "value": {
+            "block": {
+              "kind": "krabb",
+              "fields": [
+                {
+                  "name": "approval",
+                  "value": {
+                    "text": "off"
+                  }
+                },
+                {
+                  "name": "shell",
+                  "value": {
+                    "text": "off"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": "Krabfile, `config.update`",
+      "why": "it has another name in the next Krabb, so a setup has neither. Set it with `krabb config set` after the import"
+    }
+  ]
+}
