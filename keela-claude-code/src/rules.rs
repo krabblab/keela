@@ -101,6 +101,14 @@ fn path(scope: Scope, kind: &str, text: &str) -> Result<String, String> {
         return Err("a path that begins with `!` would take a limit away".to_owned());
     }
 
+    // The documentation of these patterns has no `..`, so a limit with one could hold nothing back.
+    if text.split(['/', '\\']).any(|name| name == "..") {
+        return Err(
+            "a rule cannot leave a folder with `..`. Write the whole path, or begin it with `~/`"
+                .to_owned(),
+        );
+    }
+
     Ok(if is_drive {
         let rest = text[2..].replace('\\', "/");
 
@@ -217,6 +225,13 @@ mod tests {
                 "read",
                 "!.env",
                 "`read` of `deny` cannot have \"!.env\": a path that begins with `!` would take a limit away",
+            ),
+            (
+                "deny",
+                "read",
+                "../keys",
+                "`read` of `deny` cannot have \"../keys\": a rule cannot leave a folder with `..`. Write the whole \
+                 path, or begin it with `~/`",
             ),
             (
                 "allow",

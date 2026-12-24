@@ -18,11 +18,22 @@ const NEVER_SENT: [&str; 5] = [
     "NPM_TOKEN",
 ];
 
+/// Names of servers that Claude Code has itself. It skips another one with such a name. See
+/// <https://code.claude.com/docs/en/mcp#configuration-warnings>.
+const RESERVED: [&str; 3] = ["workspace", "claude-in-chrome", "computer-use"];
+
 /// The entry of a server.
 ///
 /// People commit the file of a project, and Claude Code fills in `${NAME}` there itself. So no secret goes into
 /// it, only the name. The file of a person gets the value.
 pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
+    if RESERVED.contains(&server.name.as_str()) {
+        return Err(format!(
+            "Claude Code has a server `{}` of its own, and skips another one. Give it another name",
+            server.name
+        ));
+    }
+
     let filled = |value: &Value| match scope {
         Scope::Project => with_variables(value),
         Scope::Home => value.clone(),
@@ -82,6 +93,10 @@ pub fn read(
     json: &serde_json::Value,
     left: &mut Vec<(String, String)>,
 ) -> Result<Block, String> {
+    if RESERVED.contains(&name) {
+        return Err("Claude Code has a server with this name itself, and skips this one".to_owned());
+    }
+
     let server = from_json(json).ok_or("it has a `null`, which says nothing")?;
     let kind = get(&server, "type").and_then(Value::as_text);
     let word = |key: &str| get(&server, key).and_then(Value::as_text);

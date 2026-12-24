@@ -152,6 +152,11 @@ fn what_claude_code_would_not_do_is_refused() {
     );
 
     assert_eq!(
+        project(inner("mcp", "mcp", "workspace", json!([]))),
+        "Claude Code has a server `workspace` of its own, and skips another one. Give it another name"
+    );
+
+    assert_eq!(
         project(inner(
             "mcp",
             "mcp",
