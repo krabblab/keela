@@ -80,9 +80,15 @@ exactly that version. When something fails, Krabb puts the configuration and the
 
    Note the `[[config.rules]]` and the `[config.clients]` in it, because you need them for step 6. Then delete `krabb-now.toml`.
 
-3. Run `keela plan`, and import nothing while it names any `drift` or shows a line with `+` or `-`. Then somebody changed the file after
+3. Look whether the file is still what your setup says, and import nothing unless this ends with `Nothing to change.` and exit code 0:
+
+   ```bash
+   keela plan --check krabb.keela
+   ```
+
+   Add `--home` when you applied it with that. With any other end, the file is not what the setup says. Somebody can have changed it after
    Keela wrote it, such as an owner, an approval, or a `shell = false` that is gone, and Krabb would take that. `keela apply` leaves such
-   an edit alone and still ends with exit code 0.
+   an edit alone and ends with exit code 0, and only its last line says so.
 
 4. Check the file, and import it. Name it each time: without `--path`, Krabb 0.1.4 takes a `Krabfile` that lies beside it, and Keela has
    checked nothing in that one. `keela plan` cannot see it, so look for it yourself, and delete it when you do not need it.
@@ -217,7 +223,7 @@ A `plugin_source` that is one plain word is a plugin of the index, too. A folder
   `Krabbfile` by themselves, and for a `Krabfile` only where there is no other. An export goes by the same rule: with both, it reads the
   `Krabbfile` and names the other one. Delete the old one, or Krabb 0.1.4 imports it when you forget `--path`.
 - **The whole file belongs to your setups**, because an import takes everything in it. When a `Krabbfile` is there with a setting or a plugin
-  that your setups do not have, `keela plan` says that it is in the way, and nothing is applied. When somebody adds one later, `keela plan`
+  that your setups do not have, `keela plan` names it as in the way, and nothing is applied. When somebody adds one later, `keela plan`
   names it as drift and leaves it there. Read what it names before you import the file.
 - **A setting can only be said once.** `name` and the limits count for all of Krabb, also in a setup for a channel.
 

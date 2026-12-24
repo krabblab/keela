@@ -172,3 +172,13 @@ fn the_page_says_what_keela_cannot_see() {
         assert!(page.contains(said), "{said}");
     }
 }
+
+/// An import takes whatever is in the file, so a person has to look first, in a way that a script can use.
+#[test]
+fn the_page_checks_the_file_before_it_is_imported() {
+    let check = PAGE.find("\n   keela plan --check krabb.keela\n").unwrap();
+
+    let import = PAGE.find("\n   krabb import --path Krabbfile --force\n").unwrap();
+
+    assert!(check < import);
+}

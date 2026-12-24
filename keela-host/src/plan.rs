@@ -13,7 +13,7 @@ use keela_target::{
     Ability, Format, Output, Part as TextPart, Value, is_inside, is_name, is_variable,
 };
 
-use crate::drift::{self, Diff, Drift};
+use crate::drift::{self, Beyond, Diff, Drift};
 use crate::ownership::{Able, Made, Owned, Ownership, Part, Unended};
 use crate::shared::{self, Edited};
 
@@ -57,6 +57,8 @@ pub struct Change {
     pub part: Part,
     /// The names of the secrets that it receives.
     pub secrets: BTreeSet<String>,
+    /// Whether Keela wrote it before, and somebody deleted it since.
+    pub was_deleted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,6 +95,8 @@ pub struct Plan {
     pub abilities: Vec<AbilityChange>,
     /// What somebody changed since Keela wrote it, also when it stays as it is.
     pub drift: Vec<Drift>,
+    /// How many items that the setup has no more were changed, and stay. Nobody can say which ones.
+    pub edited_items: usize,
     /// How many parts are there already as they have to be.
     pub unchanged: usize,
     /// What stays although one could think that it goes.
@@ -172,20 +176,27 @@ pub fn plan(
         let is_moved = |old: &&&str| !wanted.is_empty() && is_one_place(old, path);
 
         let compared = match gone.iter().find(is_moved) {
-            Some(old) => Err(format!(
+            Some(old) => Err(vec![format!(
                 "Keela wrote {old} for this setup, and both cannot be there. Take the target `{}` out of \
                  the setup, apply that, and then add it again",
                 wanted[0].0
-            )),
+            )]),
 
             None => planner.compare(path, &mine, &wanted, &others),
         };
 
-        if let Err(why) = compared {
+        if let Err(whys) = compared {
             // Nothing happens to a file with something in the way.
             planner.plan.changes.retain(|change| change.part.path() != path);
-            planner.plan.drift.retain(|drift| drift.part.path() != path);
-            planner.plan.conflicts.push(Note { path: path.to_owned(), why });
+            planner.hide_edits(path);
+
+            // What is wrong with the whole file is so for each of its entries, and has to be said once.
+            let mut said = BTreeSet::new();
+            let whys = whys.into_iter().filter(|why| said.insert(why.clone()));
+
+            let conflicts = whys.map(|why| Note { path: path.to_owned(), why });
+
+            planner.plan.conflicts.extend(conflicts);
         }
     }
 
@@ -256,6 +267,7 @@ struct NewItem<'w> {
     output: &'w Output,
     part: Part,
     print: String,
+    was_deleted: bool,
 }
 
 /// A place that something is in, or will be.
@@ -362,7 +374,7 @@ impl<'w> Planner<'w> {
         }
     }
 
-    /// Everything about one file. An error is why nothing can be done with it.
+    /// Everything about one file. An error is all that is in the way there.
     ///
     /// What is old goes away first, then what Keela made around it, and only then comes what is new. So
     /// nothing that Keela wrote itself is ever in the way.
@@ -372,27 +384,28 @@ impl<'w> Planner<'w> {
         mine: &[&Owned],
         wanted: &[(&'w str, &'w Output)],
         others: &[Owned],
-    ) -> Result<(), String> {
+    ) -> Result<(), Vec<String>> {
         // Each was checked before, and this is the last place where one can still do no harm.
         if !is_inside(path) {
-            return Err("it leads out of the folder, so nothing goes there".to_owned());
+            return Err(vec!["it leads out of the folder, so nothing goes there".to_owned()]);
         }
 
         if let Some(name) = self.unclear_name(mine) {
-            return Err(format!(
+            return Err(vec![format!(
                 "`{name}` is the name of more than one part there, so nobody can say which one to overwrite. \
                  Change it back by hand, or take it out of the setup"
-            ));
+            )]);
         }
 
         let others: Vec<_> = others.iter().filter(|other| other.part.path() == path).collect();
 
-        let (text, is_executable) = match read_in(&self.folder, path)? {
+        let (text, is_executable) = match read_in(&self.folder, path).map_err(|why| vec![why])? {
             Some((text, is_executable)) => (Some(text), is_executable),
             None => (None, false),
         };
 
-        let wanted = self.settle(path, wanted, &others)?;
+        // One look finds everything in the way, so that nobody has to plan again after each step.
+        let (mut wanted, mut whys) = self.settle(path, wanted, &others);
 
         let before = text.clone();
         let was_executable = is_executable;
@@ -412,9 +425,18 @@ impl<'w> Planner<'w> {
 
         // First, because an item of Keela's own entry is not one that somebody else put there.
         for owned in &gone {
-            if self.remove(&mut file, owned)? {
-                self.change(Action::Remove, &owned.target, &owned.part, BTreeSet::new());
-                continue;
+            match self.remove(&mut file, owned) {
+                Ok(false) => {}
+
+                Ok(true) => {
+                    self.change(Action::Remove, &owned.target, &owned.part, BTreeSet::new());
+                    continue;
+                }
+
+                Err(why) => {
+                    whys.push(why);
+                    continue;
+                }
             }
 
             let is_left = self.dropped.iter().any(|left| left.part == owned.part);
@@ -423,23 +445,35 @@ impl<'w> Planner<'w> {
             if is_left && wanted.iter().any(|(_, output)| is_over(output)) {
                 let name = owned.part.name();
 
-                return Err(format!(
+                whys.push(format!(
                     "somebody changed it, and the setup has something new for the same place. Move the edit \
                      away, or add `--overwrite` with `{name}` to remove it"
                 ));
+
+                // The edit would be in their way once more, as something that Keela did not write.
+                wanted.retain(|(_, output)| !is_over(output));
             }
         }
 
-        let (mut new, old) = self.compare_items(&file, items, &wanted)?;
+        let (mut new, old) = self.compare_items(&file, items, &wanted);
 
         for owned in &old {
-            if !self.remove(&mut file, owned)? {
-                continue;
+            match self.remove(&mut file, owned) {
+                Ok(true) => {}
+                Ok(false) => continue,
+
+                Err(why) => {
+                    whys.push(why);
+                    continue;
+                }
             }
 
             // One that takes its place is a change for people, and not two.
             let next = new.iter_mut().find(|new| {
-                new.action == Action::Add && new.part == owned.part && new.target == owned.target
+                new.action == Action::Add
+                    && !new.was_deleted
+                    && new.part == owned.part
+                    && new.target == owned.target
             });
 
             match next {
@@ -456,25 +490,37 @@ impl<'w> Planner<'w> {
             staying.chain(kept.iter().copied()).map(|one| one.part.clone()).collect();
         let was_there: Vec<_> = mine.iter().chain(&others).map(|owned| &owned.part).collect();
 
-        clean(&mut file, &was_there, staying.iter().chain(&coming))?;
+        if let Err(why) = clean(&mut file, &was_there, staying.iter().chain(&coming)) {
+            whys.push(why);
+        }
 
         for item in new {
-            self.add_item(&mut file, item)?;
+            if let Err(why) = self.add_item(&mut file, item) {
+                whys.push(why);
+            }
         }
 
         for (target, output) in &wanted {
             let old = kept.iter().find(|owned| self.is_for(&owned.part, output)).copied();
 
-            match output {
+            let done = match output {
                 Output::File { text, is_executable, .. } => {
-                    self.whole(&mut file, target, text, *is_executable, old)?;
+                    self.whole(&mut file, target, text, *is_executable, old)
                 }
 
-                Output::Section { text, .. } => self.part_of_text(&mut file, target, text, old)?,
-                Output::Entry { .. } => self.entry(&mut file, target, output, old)?,
+                Output::Section { text, .. } => self.part_of_text(&mut file, target, text, old),
+                Output::Entry { .. } => self.entry(&mut file, target, output, old),
 
-                Output::Item { .. } => {}
+                Output::Item { .. } => Ok(()),
+            };
+
+            if let Err(why) = done {
+                whys.push(why);
             }
+        }
+
+        if !whys.is_empty() {
+            return Err(whys);
         }
 
         // Something of somebody else can be where a part of Keela was about to go.
@@ -484,7 +530,7 @@ impl<'w> Planner<'w> {
         let now: Vec<_> = owned.iter().copied().chain(&coming).collect();
         let known = if now.is_empty() { &was_there } else { &now };
 
-        clean(&mut file, known, owned.iter().copied())?;
+        clean(&mut file, known, owned.iter().copied()).map_err(|why| vec![why])?;
 
         let is_shared = owned.iter().any(|part| !matches!(part, Part::File { .. }));
 
@@ -563,14 +609,16 @@ impl<'w> Planner<'w> {
         None
     }
 
-    /// Leaves each part with one target, and finds what cannot be there together.
+    /// Leaves each part with one target, and finds what cannot be there together. That is left out, with the
+    /// reason for each.
     fn settle(
         &mut self,
         path: &str,
         wanted: &[(&'w str, &'w Output)],
         others: &[&Owned],
-    ) -> Result<Vec<(&'w str, &'w Output)>, String> {
+    ) -> (Vec<(&'w str, &'w Output)>, Vec<String>) {
         let mut settled: Vec<(&str, &Output)> = Vec::new();
+        let mut whys = Vec::new();
 
         for (target, output) in wanted {
             let same = settled.iter().find(|(_, other)| self.is_equal(other, output));
@@ -584,39 +632,49 @@ impl<'w> Planner<'w> {
                 continue;
             }
 
-            for other in others {
-                let is_same_item =
-                    matches!(output, Output::Item { .. }) && self.is_same(other, output);
+            let part = self.part_of(output);
 
-                if !is_same_item && !is_in_the_way(&other.part, &self.part_of(output)) {
-                    continue;
-                }
+            let taken = others.iter().find(|other| {
+                let is_item = matches!(output, Output::Item { .. });
 
-                return Err(if other.source == self.source {
-                    format!("this setup has it for `{}` already. Plan both together", other.target)
+                is_in_the_way(&other.part, &part) || is_item && self.is_same(other, output)
+            });
+
+            if let Some(other) = taken {
+                let what = key_of(&part).map_or_else(|| "it".to_owned(), |key| format!("`{key}`"));
+
+                whys.push(if other.source == self.source {
+                    format!(
+                        "this setup has {what} for `{}` already. Plan both together",
+                        other.target
+                    )
                 } else {
                     format!(
-                        "the setup {} has it for `{}` already. Remove it there first",
+                        "the setup {} has {what} for `{}` already. Remove it there first",
                         other.source, other.target
                     )
                 });
-            }
 
-            let part = self.part_of(output);
+                continue;
+            }
 
             if let Some((other, _)) =
                 settled.iter().find(|(_, other)| is_in_the_way(&self.part_of(other), &part))
             {
-                return Err(format!(
-                    "`{other}` and `{target}` need something else in the same place. Give this to only \
+                let what = key_of(&part).map_or_else(String::new, |key| format!("`{key}`: "));
+
+                whys.push(format!(
+                    "{what}`{other}` and `{target}` need something else in the same place. Give this to only \
                      one of them"
                 ));
+
+                continue;
             }
 
             settled.push((*target, *output));
         }
 
-        Ok(settled)
+        (settled, whys)
     }
 
     /// Where something goes.
@@ -695,11 +753,22 @@ impl<'w> Planner<'w> {
         let found = file.text.as_deref().map(|found| shared::print_text(found, self.salt));
         let is_right = file.is_executable == is_executable || cfg!(not(unix));
 
-        let step = step(found.as_deref(), &print, old, is_right)?;
+        let is_same = found.as_ref() == Some(&print);
+        let step = step(found.as_deref(), &print, old, is_right);
+
+        if step == Step::InTheWay && is_same {
+            return Err("it is there already with the same text, and only its rights are different. Remove \
+                        it, and Keela writes it"
+                .to_owned());
+        }
 
         let step = self.choose(step, target, &part, old, &print, |planner| {
             Diff::of_text(file.text(), Some(text), &planner.values())
         });
+
+        if step == Step::InTheWay {
+            return Err(NOT_KEELAS.to_owned());
+        }
 
         if step == Step::Theirs {
             self.note(file.path, "it is there already as the setup needs it, and stays yours");
@@ -710,7 +779,7 @@ impl<'w> Planner<'w> {
         if let Step::Do(action) = step {
             file.text = Some(text.to_owned());
             file.is_executable = is_executable;
-            self.change(action, target, &part, BTreeSet::new());
+            self.write(action, target, &part, BTreeSet::new(), old.is_some());
         } else if step == Step::Nothing {
             self.plan.unchanged += 1;
         } else {
@@ -744,13 +813,17 @@ impl<'w> Planner<'w> {
         let inside = shared::section(&before, self.section).map_err(|error| error.to_string())?;
         let found = inside.map(|inside| shared::print_text(inside, self.salt));
 
-        let step = step(found.as_deref(), &print, old, true)?;
+        let step = step(found.as_deref(), &print, old, true);
 
         let step = self.choose(step, target, &part, old, &print, |planner| {
             let wanted = format!("{}\n", text.trim_end());
 
             Diff::of_text(inside.unwrap_or_default(), Some(&wanted), &planner.values())
         });
+
+        if step == Step::InTheWay {
+            return Err(NOT_KEELAS.to_owned());
+        }
 
         if step == Step::Theirs {
             self.note(file.path, "its section is there already, and stays yours");
@@ -763,7 +836,7 @@ impl<'w> Planner<'w> {
 
             self.made(file, Vec::new());
             file.text = Some(after.map_err(|error| error.to_string())?);
-            self.change(action, target, &part, BTreeSet::new());
+            self.write(action, target, &part, BTreeSet::new(), old.is_some());
         } else if step == Step::Nothing {
             self.plan.unchanged += 1;
         } else {
@@ -795,8 +868,22 @@ impl<'w> Planner<'w> {
         let places = places_of(value);
         let is_known = secrets.is_disjoint(&self.plan.missing);
 
-        let step = step(found.as_deref(), &print, old, is_known)
-            .map_err(|why| format!("`{}`: {why}", key.join(".")))?;
+        let step = step(found.as_deref(), &print, old, is_known);
+
+        if step == Step::InTheWay {
+            let tree = shared::tree(&before, *format).ok();
+            let found = tree.as_ref().and_then(|tree| tree.at(key).ok().flatten());
+            let fill = |name: &str| self.value_of(name);
+
+            let why = found.map_or_else(
+                || NOT_KEELAS.to_owned(),
+                |found| {
+                    Beyond::new(key, found, (*format, value), &fill, &self.values()).why(&secrets)
+                },
+            );
+
+            return Err(format!("`{}`: {why}", key.join(".")));
+        }
 
         let step = self.choose(step, target, &part, old, &print, |planner| {
             // Nobody can say where a secret is that the setup has no more.
@@ -820,7 +907,7 @@ impl<'w> Planner<'w> {
                     .map_err(|error| error.to_string())?;
 
             self.take(file, edited);
-            self.change(action, target, &part, secrets);
+            self.write(action, target, &part, secrets, old.is_some());
         } else if step == Step::Nothing {
             self.plan.unchanged += 1;
         } else {
@@ -904,7 +991,7 @@ impl<'w> Planner<'w> {
         file: &Working<'_>,
         mut old: Vec<&'o Owned>,
         wanted: &[(&'w str, &'w Output)],
-    ) -> Result<(Vec<NewItem<'w>>, Vec<&'o Owned>), String> {
+    ) -> (Vec<NewItem<'w>>, Vec<&'o Owned>) {
         let mut new = Vec::new();
 
         let written = self.plan.owned.iter().chain(old.iter().copied());
@@ -928,6 +1015,15 @@ impl<'w> Planner<'w> {
 
             let same = old.iter().position(|owned| self.is_same(owned, output));
 
+            let item = |part, print, was_deleted| NewItem {
+                action: Action::Add,
+                target,
+                output,
+                part,
+                print,
+                was_deleted,
+            };
+
             match same {
                 Some(same) if is_there => {
                     old.remove(same);
@@ -948,7 +1044,7 @@ impl<'w> Planner<'w> {
                     let diff = Diff::of_item(key, *format, value, &self.values());
 
                     if self.drift(target, &part, Action::Add, diff) {
-                        new.push(NewItem { action: Action::Add, target, output, part, print });
+                        new.push(item(part, print, false));
                     } else {
                         self.hold(target, old, &print);
                     }
@@ -956,18 +1052,18 @@ impl<'w> Planner<'w> {
 
                 Some(same) => {
                     old.remove(same);
-                    new.push(NewItem { action: Action::Add, target, output, part, print });
+                    new.push(item(part, print, true));
                 }
 
-                None => new.push(NewItem { action: Action::Add, target, output, part, print }),
+                None => new.push(item(part, print, false)),
             }
         }
 
-        Ok((new, old))
+        (new, old)
     }
 
     fn add_item(&mut self, file: &mut Working<'_>, item: NewItem<'_>) -> Result<(), String> {
-        let NewItem { action, target, output, part, print } = item;
+        let NewItem { action, target, output, part, print, was_deleted } = item;
         let Output::Item { format, key, value, .. } = output else { return Ok(()) };
 
         let edited =
@@ -975,7 +1071,7 @@ impl<'w> Planner<'w> {
                 .map_err(|error| error.to_string())?;
 
         self.take(file, edited);
-        self.change(action, target, &part, secrets_of(output));
+        self.write(action, target, &part, secrets_of(output), was_deleted);
         self.own(target, part, print, BTreeSet::new());
 
         Ok(())
@@ -1047,6 +1143,7 @@ impl<'w> Planner<'w> {
 
                 if place.is_none() && !found.is_empty() {
                     self.dropped.push(owned.clone());
+                    self.plan.edited_items += 1;
                 }
 
                 place
@@ -1220,7 +1317,23 @@ impl<'w> Planner<'w> {
     fn change(&mut self, action: Action, target: &str, part: &Part, secrets: BTreeSet<String>) {
         let (target, part) = (target.to_owned(), part.clone());
 
-        self.plan.changes.push(Change { action, target, part, secrets });
+        self.plan.changes.push(Change { action, target, part, secrets, was_deleted: false });
+    }
+
+    /// Something that goes into a file. What Keela wrote there before and has to add again was deleted.
+    fn write(
+        &mut self,
+        action: Action,
+        target: &str,
+        part: &Part,
+        secrets: BTreeSet<String>,
+        was_there: bool,
+    ) {
+        self.change(action, target, part, secrets);
+
+        if let Some(change) = self.plan.changes.last_mut() {
+            change.was_deleted = was_there && action == Action::Add;
+        }
     }
 
     fn own(&mut self, target: &str, part: Part, print: String, secrets: BTreeSet<Vec<String>>) {
@@ -1234,8 +1347,42 @@ impl<'w> Planner<'w> {
         });
     }
 
+    /// Takes the edits of a file out that has something in the way, and says that they are there.
+    fn hide_edits(&mut self, path: &str) {
+        let is_here = |drift: &Drift| drift.part.path() == path;
+        let is_edit = |drift: &&Drift| is_here(drift) && drift.action != Action::Remove;
+
+        let edits = self.plan.drift.iter().filter(is_edit).count();
+
+        self.plan.drift.retain(|drift| !is_here(drift));
+
+        let what = match edits {
+            0 => return,
+            1 => "1 thing in it was changed outside Keela, and shows".to_owned(),
+            edits => format!("{edits} things in it were changed outside Keela, and show"),
+        };
+
+        self.note(path, &format!("{what} once nothing is in the way"));
+    }
+
     fn note(&mut self, path: &str, why: &str) {
         self.plan.notes.push(Note { path: path.to_owned(), why: why.to_owned() });
+    }
+}
+
+impl Plan {
+    /// The edits that stay as somebody made them.
+    pub fn kept(&self) -> impl Iterator<Item = &Drift> {
+        self.drift.iter().filter(|drift| !drift.is_overwritten)
+    }
+
+    /// Whether what is there is not what the setup says, also when it is not Keela's to change. Once the plan
+    /// `is_done`, only an edit that stays makes a difference.
+    pub fn differs(&self, is_done: bool) -> bool {
+        let has_change =
+            !self.changes.is_empty() || !self.abilities.is_empty() || !self.conflicts.is_empty();
+
+        !is_done && has_change || self.edited_items > 0 || self.kept().next().is_some()
     }
 }
 
@@ -1255,30 +1402,35 @@ enum Step {
     Drifted,
     /// It is like that, and stays.
     Held,
+    /// Somebody else put something else there.
+    InTheWay,
 }
 
+const NOT_KEELAS: &str = "it is there already, and Keela did not write it. Bring what the setup lacks of it into the setup, and then \
+     move it away";
+
 /// What to do with one part. `is_right` is about everything that the checksum does not say.
-fn step(
-    found: Option<&str>,
-    print: &str,
-    old: Option<&Owned>,
-    is_right: bool,
-) -> Result<Step, String> {
-    let Some(found) = found else { return Ok(Step::Do(Action::Add)) };
+fn step(found: Option<&str>, print: &str, old: Option<&Owned>, is_right: bool) -> Step {
+    let Some(found) = found else { return Step::Do(Action::Add) };
 
     let is_same = found == print && is_right;
 
     match old {
-        Some(_) if is_same => Ok(Step::Nothing),
-        Some(old) if old.prints.contains(found) => Ok(Step::Do(Action::Change)),
+        Some(_) if is_same => Step::Nothing,
+        Some(old) if old.prints.contains(found) => Step::Do(Action::Change),
 
-        Some(_) => Ok(Step::Drifted),
+        Some(_) => Step::Drifted,
 
-        None if is_same => Ok(Step::Theirs),
+        None if is_same => Step::Theirs,
+        None => Step::InTheWay,
+    }
+}
 
-        None => Err("it is there already, and Keela did not write it. Move it away, or export it \
-                     into the setup"
-            .to_owned()),
+/// The name of an entry in its file. Everything else is the file itself, or stands alone in it.
+fn key_of(part: &Part) -> Option<String> {
+    match part {
+        Part::Entry { key, .. } | Part::Item { key, .. } => Some(key.join(".")),
+        Part::File { .. } | Part::Section { .. } => None,
     }
 }
 

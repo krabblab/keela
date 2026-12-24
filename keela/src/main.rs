@@ -85,6 +85,7 @@ Examples:
   keela plan                       Compare main.keela with this folder
   keela plan team.keela --home     Compare it with what you have for all projects
   keela plan --target paper        Plan everything in the setup for one target
+  keela plan --check               End with 4 when anything is not as the setup says
   keela plan --output team.plan    Keep the plan, to apply exactly that later")]
     Plan {
         /// The file that has the setup.
@@ -103,6 +104,10 @@ Examples:
         /// name. Can be there several times.
         #[arg(long, value_name = "NAME")]
         overwrite: Vec<String>,
+
+        /// End with the exit code 4 when anything here is not what the setup says, also an edit that stays.
+        #[arg(long)]
+        check: bool,
 
         /// Keep the plan in this file. It has no value of a secret.
         #[arg(long, short, value_name = "FILE")]
@@ -437,25 +442,44 @@ fn main() -> ExitCode {
 
         Command::Fmt { paths, check } => fmt::run(&paths, check),
 
-        Command::Plan { file, target, home, overwrite, output } => {
+        Command::Plan { file, target, home, overwrite, check, output } => {
             let overwrite = overwrite.into_iter().collect();
-            let wish = plan::Wish { target, is_home: home, overwrite, output, is_change: false };
+            let wish = plan::Wish {
+                target,
+                is_home: home,
+                overwrite,
+                output,
+                is_change: false,
+                is_check: check,
+            };
 
             plan::run(&file, &wish)
         }
 
         Command::Apply { file, target, home, overwrite, plan, yes, allow } => {
             let overwrite = overwrite.into_iter().collect();
-            let wish =
-                plan::Wish { target, is_home: home, overwrite, output: None, is_change: true };
+            let wish = plan::Wish {
+                target,
+                is_home: home,
+                overwrite,
+                output: None,
+                is_change: true,
+                is_check: false,
+            };
 
             apply::run(&file, wish, plan.as_deref(), &apply::Answers { yes, allow })
         }
 
         Command::Remove { file, target, home, overwrite, yes } => {
             let overwrite = overwrite.into_iter().collect();
-            let wish =
-                plan::Wish { target, is_home: home, overwrite, output: None, is_change: true };
+            let wish = plan::Wish {
+                target,
+                is_home: home,
+                overwrite,
+                output: None,
+                is_change: true,
+                is_check: false,
+            };
 
             apply::remove(&file, &wish, &apply::Answers { yes, allow: false })
         }
