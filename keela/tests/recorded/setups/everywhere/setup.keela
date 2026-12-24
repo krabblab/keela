@@ -1,0 +1,51 @@
+// One setup for the whole team, whatever agent somebody works with. What an agent has nothing for is optional.
+
+skill release_notes {
+  description = "Writes the notes for a release"
+  instructions = "Run `scripts/changes.sh`, and write one line for each change that people notice."
+  files = { "scripts/changes.sh" = "#!/bin/sh\ngit log --oneline \"$1\"..\n" }
+}
+
+mcp tickets {
+  run = ["npx", "-y", "@example/tickets"]
+  environment = { "TICKETS_TOKEN" = secret("TICKETS_TOKEN") }
+}
+
+mcp docs {
+  url = "https://docs.example.com/mcp"
+  headers = { "Authorization" = "Bearer {secret("DOCS_TOKEN")}" }
+}
+
+hook tidy {
+  on = after_tool
+  tools = [edit]
+  run = "make format"
+  timeout = 1.minutes
+}
+
+agent reviewer {
+  description = optional("Reviews a change before it is merged")
+  instructions = "Look for mistakes first, and for style last."
+
+  claude_code { max_turns = 30 }
+  codex { model_reasoning_effort = "high" }
+  krabb { provider = "openai" }
+}
+
+pub setup shop {
+  targets = [claude_code, codex, krabb]
+  instructions = optional("Run `make test` before you say that something works. Prices are always in cents.")
+  skills = optional([release_notes])
+  mcp = optional([tickets, docs])
+  hooks = optional([tidy])
+  agents = [reviewer]
+
+  claude_code { permission_mode = "plan" }
+
+  codex {
+    approval_policy = "on-request"
+    sandbox_mode = "workspace-write"
+  }
+
+  krabb { preset = "standard" }
+}

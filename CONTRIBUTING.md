@@ -42,6 +42,13 @@ It needs `cargo install cargo-fuzz --version 0.13.2 --locked`. Move an input tha
 `keela-fuzz/artifacts` to `keela-fuzz/seeds` together with the fix, and every test run reads it from
 then on.
 
+`make record` stores what the target plugins say and do: the page
+[What Each Target Has](keela-handbook/targets/features.md), and what Keela answers when whole setups are exported, built,
+planned, applied, edited, and removed. The tests compare with it, so record again after a change of a plugin, of a text in the
+command line, or of the version, and read the difference before you commit it. The setups are the `fixtures` of each
+plugin that `keela/tests/recorded/setups.rs` names, and those in `keela/tests/recorded/setups/` for several targets. Use only
+made-up names and keys in there.
+
 `make spacing` adds the blank lines the spacing check asks for, and `make help` lists the rest.
 In a pull request, CI checks, tests, and builds on Linux, on x86_64 and aarch64. macOS and Windows
 follow on `main` after each merge, so a pull request never waits for their runners. For a change
@@ -98,7 +105,7 @@ Each [ROADMAP](ROADMAP.md) release gets a milestone with the same name, such as
 A release starts by itself, and only from `main`:
 
 1. A pull request changes the version in `Cargo.toml` and moves what is under `[Unreleased]` in the
-   changelog to a section such as `## [0.1.0] - 2027-01-31`.
+   changelog to a section such as `## [0.1.0] - 2027-01-31`. `make record` writes the version into what is stored.
 2. After the merge, Main tests that commit on all six systems. When it fails, nothing is released, and
    a pull request with the fix follows.
 3. Release then packs each system, installs that as a person would, builds a program with it, and

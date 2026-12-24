@@ -167,6 +167,8 @@ With `--home` you choose them for yourself, and `keela plan` shows each. An expo
 | `skills` and `mcp` of an agent | Files and entries for the whole conversation, because an agent has what the conversation has that starts it |
 | `files` of a skill | Files beside it. Codex finds a `SKILL.md` in any folder below, so a skill cannot have another one inside |
 
+[What Each Target Has](features.md) compares the targets, field by field.
+
 `keela check` reports what Codex has nothing for: `tools`, `hooks`, `agents`, `budget`, `timeout`, and permissions of a single agent, and
 `tools` and permissions of a whole setup. Use `optional(...)` for `hooks`, `agents`, `budget`, and `timeout` where a setup is fine without
 them. Limits cannot be optional, so take out `tools` and permissions. `allow`, `confirm`, and `deny` have no

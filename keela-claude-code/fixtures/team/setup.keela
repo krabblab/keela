@@ -1,0 +1,190 @@
+// Exported from Claude Code by its plugin 0.1.0.
+//
+// This is only a part of the setup. It leaves out:
+// - .mcp.json, `old`: it is of the type `sse`, and a setup only has `http` for a server elsewhere
+// - .claude/rules/api.md: it is only for some files, and the instructions of a setup are for all
+// - .claude/rules/web/pages.md: only rules directly in this folder are read, with a plain name that ends in `.md`
+// - .claude/settings.local.json, `permissions`: it is only for this person on this computer
+// - .claude/settings.json, `extraKnownMarketplaces.pinned`: a setup only has the address of a marketplace, and this one has more
+// - .claude/settings.json, `permissions.disableBypassPermissionsMode`: it has a say in what can run or what people are asked, and a setup has nothing for it
+// - .claude/settings.json, `sandbox.excludedCommands`: it has a say in what can run or what people are asked, and a setup has nothing for it
+// - .claude/settings.json, `hooks`, PostToolUse, number 2: a setup only has hooks that run a command
+// - .claude/settings.json, `hooks`, PreCompact: a setup has no event like this
+// - .claude/agents/notes.md: it has no `name`, so it is no agent
+// - .claude/agents/planner.md, `mcpServers`, `tickets`: its `tools` do not have `mcp__tickets__*`, and a setup would give it all tools of the server
+// - .claude/agents/reviewer.md, `mcpServers`: a setup has no server that only one agent sees. Move it to the others
+// - .claude/commands/release.md: it is a command, the older form of a skill. Make a skill of it first
+// - .claude/hooks/format.sh: a setup can run a script in a hook, and cannot hold it. Share it on its own
+// - AGENTS.md: other agents read it too, so it stays a file of its own
+// - .claude/settings.json, `statusLine.padding`: a setup has nothing for this setting
+// - .claude/settings.json, `companyAnnouncements`: a setup has nothing for this setting
+// - .claude/skills/release-notes/SKILL.md, `metadata`: a setup has nothing for this field of a skill
+// - .claude/agents/helper.md, `future`: a setup has nothing for this field of an agent
+
+const release_notes = skill "release-notes" {
+  description = "Writes the notes for a release. Use it when somebody asks what is new."
+  instructions = """
+    # Release Notes
+
+    Use `scripts/changes.sh`, and the example in [example.md](example.md).
+
+    The last release was !`git describe --tags --abbrev=0`.
+    """
+  files = { "example.md" = """
+    ## 1.2
+
+    - Faster search.
+
+    """, "scripts/changes.sh" = """
+    #!/bin/sh
+    git log --oneline "$1"..
+
+    """ }
+  claude_code {
+    argument_hint = "[version] [format]"
+    disable_model_invocation = true
+    allowed_tools = ["Bash(git log *)", "Read"]
+    shell = "bash"
+  }
+}
+
+mcp docs {
+  url = "https://mcp.example.com/docs"
+  headers = { "Authorization" = "Bearer {secret("DOCS_TOKEN")}" }
+}
+
+mcp tickets {
+  run = ["npx", "-y", "@example/tickets"]
+  environment = { "TICKETS_AREA" = secret("TICKETS_AREA"), "TICKETS_TOKEN" = secret("TICKETS_TOKEN") }
+}
+
+hook after_tool_1 {
+  on = after_tool
+  run = "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format.sh"
+  tools = [edit]
+  claude_code {
+    status_message = "Formatting"
+  }
+}
+
+hook before_tool_1 {
+  on = before_tool
+  run = "./check-command.sh"
+  tools = [run]
+  timeout = 5.seconds
+  claude_code {
+    condition = "Bash(git *)"
+  }
+}
+
+hook start_1 {
+  on = start
+  run = "cat NEWS.md"
+  claude_code {
+    matcher = "startup|resume"
+  }
+}
+
+pub setup project {
+  targets = [claude_code]
+  instructions = """
+    # Shop
+
+    The API is in `api/`, and the pages are in `web/`.
+
+    - Run `make test` before you say that something works.
+    - Prices are always in cents.
+    """
+  model = "sonnet"
+  skills = [release_notes]
+  mcp = [docs, tickets]
+  hooks = [after_tool_1, before_tool_1, start_1]
+  allow {
+    read = ["."]
+    write = ["web/**"]
+    run = ["make test", "git diff"]
+    connect = ["docs.example.com"]
+  }
+  confirm {
+    run = ["git push"]
+  }
+  deny {
+    read = [".env"]
+    run = ["rm -rf"]
+  }
+  claude_code {
+    permission_mode = "acceptEdits"
+    sandbox = true
+    commit_attribution = ""
+    pull_request_attribution = ""
+    allow_rules = ["Bash(npm run build)", "mcp__tickets__search"]
+    deny_rules = ["Read(/secrets/**)"]
+    additional_directories = ["../design"]
+    status_line = "git branch --show-current"
+    environment = { "SHOP_STAGE" = secret("SHOP_STAGE"), "SHOP_KEY" = secret("SHOP_KEY") }
+    plugins = ["formatter@acme", "noise@acme=off"]
+    marketplaces = ["acme=acme/plugins"]
+  }
+}
+
+pub setup wording {
+  targets = [claude_code]
+  instructions = "Write every text for people in plain words."
+}
+
+pub agent guide {
+  targets = [claude_code]
+  description = "Explains how the shop works. Use it for questions such as: where are the prices? Example: \"How is the tax added?\""
+  instructions = "Answer with the files that you read."
+  tools = [read, search]
+}
+
+pub agent helper {
+  targets = [claude_code]
+  description = "Looks things up in the code."
+  tools = [read]
+  claude_code {
+    other_tools = ["Grep"]
+  }
+}
+
+pub agent planner {
+  targets = [claude_code]
+  description = "Splits a change into steps"
+  instructions = "Write one line for each step."
+  tools = [read]
+  claude_code {
+    permission_mode = "default"
+  }
+}
+
+hook reviewer_before_tool_1 {
+  on = before_tool
+  run = "./only-reads.sh"
+  tools = [run]
+}
+
+pub agent reviewer {
+  targets = [claude_code]
+  description = "Reviews a change: use it before every commit"
+  instructions = """
+    Look for mistakes first, and for style last.
+
+    ---
+
+    Say where each mistake is.
+    """
+  model = "opus"
+  tools = [read, search, run]
+  mcp = [tickets]
+  hooks = [reviewer_before_tool_1]
+  claude_code {
+    other_tools = ["mcp__tickets__*"]
+    disallowed_tools = ["Write"]
+    permission_mode = "plan"
+    max_turns = 30
+    preload_skills = ["release-notes"]
+    memory = "project"
+    color = "purple"
+  }
+}

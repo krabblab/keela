@@ -1,0 +1,84 @@
+// Exported from Claude Code by its plugin 0.1.0.
+//
+// This is only a part of the setup. It leaves out:
+// - .claude.json, `projects`: it has servers that are only for one project on this computer
+// - .claude/CLAUDE.md, `@`: it takes in other files, which do not come with it, and are looked for from another folder then
+// - .claude/skills/synced/: they come from an account of claude.ai, which keeps them itself
+// - .claude/settings.json, `theme`: a setup has nothing for this setting
+
+skill tidy {
+  description = "Sorts the list, and takes out what is there twice."
+  instructions = "Sorts the list, and takes out what is there twice."
+}
+
+mcp calendar {
+  url = "https://mcp.example.com/calendar"
+  headers = { "Authorization" = "Bearer {secret("CALENDAR_AUTHORIZATION")}" }
+}
+
+const files_mcp = mcp "files" {
+  run = ["files-server", "--folder", "~/notes"]
+  environment = { "FILES_KEY" = secret("FILES_KEY") }
+}
+
+hook end_1 {
+  on = end
+  run = "./tidy.sh"
+  timeout = 10.seconds
+}
+
+hook finish_1 {
+  on = finish
+  run = "notify-send done"
+  claude_code {
+    async = true
+  }
+}
+
+hook prompt_1 {
+  on = prompt
+  run = "date"
+}
+
+pub setup personal {
+  targets = [claude_code]
+  instructions = """
+    Answer in short sentences.
+
+    My notes are in @~/notes/README.md
+    """
+  model = "opus"
+  skills = [tidy]
+  mcp = [calendar, files_mcp]
+  hooks = [end_1, finish_1, prompt_1]
+  allow {
+    read = ["~/notes/**"]
+    write = ["drafts"]
+  }
+  deny {
+    read = ["~/.ssh/**"]
+  }
+  claude_code {
+    permission_mode = "auto"
+    effort = "high"
+    output_style = "Explanatory"
+    language = "italian"
+    main_agent = "planner"
+    thinking = true
+    auto_memory = false
+    cleanup_days = 20
+    allow_rules = ["WebSearch"]
+    environment = { "EDITOR" = secret("EDITOR") }
+  }
+}
+
+pub agent planner {
+  targets = [claude_code]
+  description = "Makes a plan before any change."
+  instructions = "Ask what is unclear, and then write the plan."
+  model = "inherit"
+  claude_code {
+    background = false
+    effort = "max"
+  }
+}
