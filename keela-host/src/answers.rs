@@ -21,6 +21,10 @@ use crate::value::{Node, Value};
 /// How many values can be inside of each other in an answer.
 const DEEPEST: usize = 64;
 
+/// How many values an answer can have. Every other answer that is small enough to be read has less, because only what it
+/// leaves out takes no room in it.
+const MOST_VALUES: usize = 2_000_000;
+
 /// Many agents only take a schema of an object, so everything else is the only field of one.
 const ONLY: &str = "answer";
 
@@ -71,7 +75,7 @@ impl Wanted<'_> {
             let whole: &RawValue = serde_json::from_str(answer)
                 .map_err(|_| Unread::Wrong("it is not one JSON value".to_owned()))?;
 
-            let mut reader = Reader { host, wanted: self, defaults };
+            let mut reader = Reader { host, wanted: self, defaults, left: MOST_VALUES };
 
             if !self.is_wrapped() {
                 return reader.value(&self.note.of, whole, &At::Whole, DEEPEST);
@@ -136,6 +140,8 @@ impl<'w> Schemas<'w> {
         match of {
             Shape::Any => json!({}),
             Shape::Bool => json!({ "type": "boolean" }),
+            // Without the smallest and the largest one, because the strict schemas of
+            // <https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules> refuse a limit.
             Shape::Int => json!({ "type": "integer" }),
             Shape::Decimal => json!({ "type": "number" }),
             Shape::Text => json!({ "type": "string" }),
@@ -254,15 +260,35 @@ struct Reader<'r, 'h, 'i> {
     host: &'r mut Host<'h>,
     wanted: &'r Wanted<'i>,
     defaults: &'r [Value],
+    /// How many more values fit.
+    left: usize,
 }
 
 type Read<T> = Result<T, Unread>;
 
 impl Reader<'_, '_, '_> {
+    /// Few letters can stand for many values, because a record also has the fields that are left out.
+    fn takes(&mut self, values: usize) -> Read<()> {
+        let left = self.left.checked_sub(values);
+
+        self.left = left.ok_or_else(|| {
+            let many = "has more than 2000000 values, with the fields that it leaves out";
+
+            At::Whole.wrong(many)
+        })?;
+
+        Ok(())
+    }
+
     fn value(&mut self, of: &Shape, raw: &RawValue, at: &At<'_>, deeper: usize) -> Read<Value> {
         let Some(deeper) = deeper.checked_sub(1) else {
             return Err(at.wrong(&format!("is inside of more than {DEEPEST} other values")));
         };
+
+        // This one is looked at again, with a type.
+        if !matches!(of, Shape::Any) {
+            self.takes(1)?;
+        }
 
         let (written, wanted) = (raw.get(), self.wanted);
         let expected = || with_article(&name_of(of, wanted.image));
@@ -274,7 +300,8 @@ impl Reader<'_, '_, '_> {
             Shape::Option(_) if written == "null" => Value::None,
 
             Shape::Option(inner) => {
-                let value = self.value(inner, raw, at, deeper)?;
+                // In the answer, it is no value around another one.
+                let value = self.value(inner, raw, at, deeper + 1)?;
 
                 Value::Some(wrap(self.host, value)?)
             }
@@ -346,6 +373,8 @@ impl Reader<'_, '_, '_> {
     fn record(&mut self, of: u32, raw: &RawValue, at: &At<'_>, deeper: usize) -> Read<Value> {
         let (names, slots) = self.wanted.fields(of);
 
+        self.takes(slots.len())?;
+
         let mut fields: Vec<Option<Value>> = vec![None; slots.len()];
 
         for (name, value) in self.entries(raw, "a record", at)? {
@@ -390,8 +419,8 @@ impl Reader<'_, '_, '_> {
             Some(b'"') => Shape::Text,
             Some(b't' | b'f') => Shape::Bool,
             Some(b'n') => return Ok(Value::None),
-            _ if written.contains(['.', 'e', 'E']) => Shape::Decimal,
-            _ => Shape::Int,
+            _ if written.parse::<i64>().is_ok() => Shape::Int,
+            _ => Shape::Decimal,
         };
 
         self.value(&of, raw, at, deeper + 1)
@@ -417,8 +446,13 @@ impl Reader<'_, '_, '_> {
         what: &str,
         at: &At<'_>,
     ) -> Read<Vec<(String, &'t RawValue)>> {
+        if !raw.get().starts_with('{') {
+            return Err(at.wrong(&format!("is {}, and {what} was expected", kind(raw.get()))));
+        }
+
+        // Everything else about it was read already.
         let Entries(entries) = serde_json::from_str(raw.get())
-            .map_err(|_| at.wrong(&format!("is {}, and {what} was expected", kind(raw.get()))))?;
+            .map_err(|_| at.wrong("has a name with a letter that does not exist"))?;
 
         let mut seen = HashSet::new();
 
@@ -520,6 +554,208 @@ impl<'t> Deserialize<'t> for Entries<'t> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::sync::{Arc, Mutex, OnceLock};
+
+    use wasmtime::{Engine, Func, Linker, Module, Store};
+
+    use crate::agents::Agents;
+    use crate::image::Named;
+    use crate::memory::Meter;
+    use crate::permissions::Reach;
+    use crate::program::config;
+    use crate::state::{Shared, State};
+
+    const MEMORY: usize = 200_000_000;
+
+    /// Two records with the same name, as two files can have them, and one with many fields.
+    fn image() -> Image {
+        let named = |name: &str, parts: Vec<String>| Named { name: name.to_owned(), parts };
+        let many = (0..200).map(|number| format!("field{number}")).collect();
+
+        Image {
+            records: vec![
+                named("Node", vec!["next".to_owned()]),
+                named("Node", vec!["one".to_owned(), "two".to_owned()]),
+                named("Wide", many),
+            ],
+            ..Image::default()
+        }
+    }
+
+    fn slot(of: Shape) -> Slot {
+        Slot { of, default: None }
+    }
+
+    fn maybe(of: Shape) -> Shape {
+        Shape::Option(Box::new(of))
+    }
+
+    fn list_of(of: Shape) -> Shape {
+        Shape::List(Box::new(of))
+    }
+
+    /// The fields of the three records of the image.
+    fn note(of: Shape) -> AnswerNote {
+        let node = || slot(maybe(Shape::Record(0)));
+
+        let records = [
+            (0, vec![node()]),
+            (1, vec![node(), slot(maybe(Shape::Record(1)))]),
+            (2, vec![slot(maybe(Shape::Int)); 200]),
+        ];
+
+        AnswerNote { of, records: records.into() }
+    }
+
+    /// What an answer is, in a program without any code.
+    fn read(of: Shape, answer: &str, memory: usize) -> Attempt<Value> {
+        let engine = Engine::new(&config()).unwrap();
+        let (image, meter) = (Arc::new(image()), Arc::new(Meter::new(memory)));
+
+        let shared = Arc::new(Shared {
+            literals: Vec::new(),
+            constants: Vec::new(),
+            image: image.clone(),
+            meter,
+            output: Mutex::new(Box::new(std::io::sink())),
+            reach: Reach::new(&image.permissions),
+            agents: Agents::default(),
+            module: Module::new(&engine, b"\0asm\x01\0\0\0").unwrap(),
+            linker: OnceLock::from(Linker::new(&engine)),
+            counts: false,
+            threads: Mutex::new(0),
+            running: 0.into(),
+            is_stopping: false.into(),
+            asking: Mutex::default(),
+            requests: Arc::default(),
+            calls: 0.into(),
+        });
+
+        let mut store = Store::new(&engine, State::new(shared));
+
+        let found = Arc::new(Mutex::new(None));
+        let (keeps, answer) = (found.clone(), answer.to_owned());
+
+        let reads = Func::wrap(&mut store, move |mut host: Host<'_>| {
+            let note = note(of.clone());
+            let value = Wanted { image: &image, note: &note }.read(&mut host, &answer, &[]);
+
+            *keeps.lock().unwrap() = Some(value);
+        });
+
+        reads.typed::<(), ()>(&store).unwrap().call(&mut store, ()).unwrap();
+
+        found.lock().unwrap().take().unwrap()
+    }
+
+    fn found(of: Shape, answer: &str) -> Result<Value, String> {
+        read(of, answer, MEMORY).unwrap()
+    }
+
+    #[test]
+    fn only_what_is_inside_of_another_value_in_the_answer_is_deeper() {
+        let nodes = |count: usize| {
+            format!("{}{{}}{}", r#"{"next":"#.repeat(count - 1), "}".repeat(count - 1))
+        };
+
+        assert!(found(Shape::Record(0), &nodes(64)).is_ok());
+
+        assert!(
+            found(Shape::Record(0), &nodes(65))
+                .unwrap_err()
+                .ends_with("is inside of more than 64 other values")
+        );
+    }
+
+    #[test]
+    fn a_short_answer_cannot_stand_for_too_many_values() {
+        let records = |count: usize| format!(r#"{{"answer":[{}]}}"#, vec!["{}"; count].join(","));
+
+        assert!(found(list_of(Shape::Record(2)), &records(9_000)).is_ok());
+
+        assert_eq!(
+            found(list_of(Shape::Record(2)), &records(10_000)).unwrap_err(),
+            "it has more than 2000000 values, with the fields that it leaves out"
+        );
+
+        // As many as fit into an answer without that.
+        let numbers = format!(r#"{{"answer":[{}]}}"#, vec!["1"; 499_990].join(","));
+
+        assert!(found(list_of(maybe(Shape::Int)), &numbers).is_ok());
+    }
+
+    /// Reading takes memory of its own, which no value shows.
+    #[test]
+    fn an_answer_has_to_leave_room_for_reading_it() {
+        let text = format!(r#"{{"answer":"{}"}}"#, "a".repeat(100_000));
+
+        assert!(read(Shape::Text, &text, 1_000_000).is_ok());
+        assert!(read(Shape::Text, &text, 500_000).is_err());
+    }
+
+    #[test]
+    fn what_has_no_type_keeps_its_own() {
+        let answer = r#"{"answer":[1,-9223372036854775808,99999999999999999999,1.0,"a",null,true,{"b":[]}]}"#;
+
+        let Value::List(items) = found(Shape::Any, answer).unwrap() else {
+            panic!("a list was expected");
+        };
+
+        let items = &items.of.buffer.read().unwrap().items;
+
+        let [
+            Value::Int(1),
+            Value::Int(i64::MIN),
+            Value::Decimal(large),
+            Value::Decimal(_),
+            Value::Text(_),
+            Value::None,
+            Value::Bool(true),
+            Value::Map(_),
+        ] = items.as_slice()
+        else {
+            panic!("{items:?}");
+        };
+
+        assert_eq!(large.of.to_string(), "99999999999999999999");
+
+        assert_eq!(
+            found(Shape::Any, r#"{"answer":123456789012345678901234567890}"#).unwrap_err(),
+            "it has more digits than a Decimal can have"
+        );
+    }
+
+    #[test]
+    fn only_the_field_that_was_asked_for_has_the_answer() {
+        for answer in ["{}", r#"{"other":1}"#, r#"{"answer":1,"other":1}"#] {
+            assert_eq!(
+                found(Shape::Int, answer).unwrap_err(),
+                "it is no object with the field `answer` alone"
+            );
+        }
+
+        assert_eq!(
+            found(Shape::Record(0), r#"{"\ud800":1}"#).unwrap_err(),
+            "it has a name with a letter that does not exist"
+        );
+    }
+
+    #[test]
+    fn two_records_with_one_name_have_two_schemas() {
+        let mut note = note(Shape::Record(1));
+
+        // Only a type that is in the answer is in a note.
+        note.records.remove(&2);
+
+        let schema = Wanted { image: &image(), note: &note }.schema();
+
+        let to = |name: &str| json!({ "anyOf": [{ "$ref": format!("#/$defs/{name}") }, { "type": "null" }] });
+
+        assert_eq!(schema["properties"], json!({ "one": to("Node"), "two": to("Node2") }));
+        assert_eq!(schema["$defs"]["Node"]["properties"], json!({ "next": to("Node") }));
+        assert_eq!(schema["$defs"]["Node2"]["properties"]["two"], to("Node2"));
+    }
 
     #[test]
     fn a_number_is_exact_or_none() {
