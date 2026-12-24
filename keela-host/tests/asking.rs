@@ -372,7 +372,7 @@ fn an_agent_finds_programs_only_in_whole_folders() {
     let lines = place.run_as(command);
     let found = lines.iter().filter_map(|line| line.strip_prefix("looks for programs in "));
 
-    assert_eq!(found.collect::<Vec<_>>(), [bin.to_str().unwrap()]);
+    assert_eq!(found.collect::<Vec<_>>(), [plain(&bin).to_str().unwrap()]);
 
     let is_told = lines.iter().any(|line| line == "has NoDefaultCurrentDirectoryInExePath");
 
