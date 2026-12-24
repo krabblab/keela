@@ -6,6 +6,7 @@ members = [
     "keela-compiler",
     "keela-host",
     "keela-target",
+    "keela-claude-code",
 ]
 resolver = "3"
 

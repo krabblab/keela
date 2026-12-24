@@ -1,0 +1,36 @@
+{
+  "numStartups": 12,
+  "oauthAccount": {
+    "emailAddress": "somebody@example.com"
+  },
+  "projects": {
+    "/work/shop": {
+      "mcpServers": {
+        "local": {
+          "command": "local-server"
+        }
+      },
+      "hasTrustDialogAccepted": true
+    }
+  },
+  "mcpServers": {
+    "calendar": {
+      "type": "http",
+      "url": "https://mcp.example.com/calendar",
+      "headers": {
+        "Authorization": "Bearer abc-123-not-real"
+      }
+    },
+    "files": {
+      "type": "stdio",
+      "command": "files-server",
+      "args": [
+        "--folder",
+        "~/notes"
+      ],
+      "env": {
+        "FILES_KEY": "not-a-real-key"
+      }
+    }
+  }
+}

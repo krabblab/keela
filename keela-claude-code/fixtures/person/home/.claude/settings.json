@@ -1,0 +1,59 @@
+{
+  "model": "opus",
+  "language": "italian",
+  "effortLevel": "high",
+  "outputStyle": "Explanatory",
+  "agent": "planner",
+  "alwaysThinkingEnabled": true,
+  "autoMemoryEnabled": false,
+  "cleanupPeriodDays": 20,
+  "permissions": {
+    "allow": [
+      "Read(~/notes/**)",
+      "Edit(drafts/**)",
+      "WebSearch"
+    ],
+    "deny": [
+      "Read(~/.ssh/**)"
+    ],
+    "defaultMode": "auto"
+  },
+  "env": {
+    "EDITOR": "vim"
+  },
+  "theme": "dark",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "notify-send done",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "date"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./tidy.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

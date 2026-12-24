@@ -1,0 +1,26 @@
+{
+  "mcpServers": {
+    "tickets": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@example/tickets"
+      ],
+      "env": {
+        "TICKETS_TOKEN": "${TICKETS_TOKEN}",
+        "TICKETS_AREA": "shop"
+      }
+    },
+    "docs": {
+      "type": "http",
+      "url": "https://mcp.example.com/docs",
+      "headers": {
+        "Authorization": "Bearer ${DOCS_TOKEN}"
+      }
+    },
+    "old": {
+      "type": "sse",
+      "url": "https://old.example.com/sse"
+    }
+  }
+}

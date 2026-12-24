@@ -1,0 +1,879 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "project",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "# Shop\n\nThe API is in `api/`, and the pages are in `web/`.\n\n- Run `make test` before you say that something works.\n- Prices are always in cents."
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "sonnet"
+          }
+        },
+        {
+          "name": "skills",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "skill",
+                  "name": "release-notes",
+                  "fields": [
+                    {
+                      "name": "description",
+                      "value": {
+                        "text": "Writes the notes for a release. Use it when somebody asks what is new."
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "# Release Notes\n\nUse `scripts/changes.sh`, and the example in [example.md](example.md).\n\nThe last release was !`git describe --tags --abbrev=0`."
+                      }
+                    },
+                    {
+                      "name": "files",
+                      "value": {
+                        "map": [
+                          [
+                            "example.md",
+                            {
+                              "text": "## 1.2\n\n- Faster search.\n"
+                            }
+                          ],
+                          [
+                            "scripts/changes.sh",
+                            {
+                              "text": "#!/bin/sh\ngit log --oneline \"$1\"..\n"
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "claude_code",
+                      "value": {
+                        "block": {
+                          "kind": "claude_code",
+                          "fields": [
+                            {
+                              "name": "argument_hint",
+                              "value": {
+                                "text": "[version]"
+                              }
+                            },
+                            {
+                              "name": "disable_model_invocation",
+                              "value": {
+                                "bool": true
+                              }
+                            },
+                            {
+                              "name": "allowed_tools",
+                              "value": {
+                                "list": [
+                                  {
+                                    "text": "Bash(git log *)"
+                                  },
+                                  {
+                                    "text": "Read"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "shell",
+                              "value": {
+                                "text": "bash"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "docs",
+                  "fields": [
+                    {
+                      "name": "url",
+                      "value": {
+                        "text": "https://mcp.example.com/docs"
+                      }
+                    },
+                    {
+                      "name": "headers",
+                      "value": {
+                        "map": [
+                          [
+                            "Authorization",
+                            {
+                              "secret": [
+                                {
+                                  "text": "Bearer "
+                                },
+                                {
+                                  "secret": "DOCS_TOKEN"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "tickets",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "npx"
+                          },
+                          {
+                            "text": "-y"
+                          },
+                          {
+                            "text": "@example/tickets"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "environment",
+                      "value": {
+                        "map": [
+                          [
+                            "TICKETS_AREA",
+                            {
+                              "text": "shop"
+                            }
+                          ],
+                          [
+                            "TICKETS_TOKEN",
+                            {
+                              "secret": [
+                                {
+                                  "secret": "TICKETS_TOKEN"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "hooks",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "after_tool_1",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "after_tool"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format.sh"
+                      }
+                    },
+                    {
+                      "name": "tools",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "edit"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "claude_code",
+                      "value": {
+                        "block": {
+                          "kind": "claude_code",
+                          "fields": [
+                            {
+                              "name": "status_message",
+                              "value": {
+                                "text": "Formatting"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "before_tool_1",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "before_tool"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "./check-command.sh"
+                      }
+                    },
+                    {
+                      "name": "tools",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "run"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "timeout",
+                      "value": {
+                        "duration": "5"
+                      }
+                    },
+                    {
+                      "name": "claude_code",
+                      "value": {
+                        "block": {
+                          "kind": "claude_code",
+                          "fields": [
+                            {
+                              "name": "condition",
+                              "value": {
+                                "text": "Bash(git *)"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "start_1",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "start"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "cat NEWS.md"
+                      }
+                    },
+                    {
+                      "name": "claude_code",
+                      "value": {
+                        "block": {
+                          "kind": "claude_code",
+                          "fields": [
+                            {
+                              "name": "matcher",
+                              "value": {
+                                "text": "startup|resume"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "allow",
+          "value": {
+            "block": {
+              "kind": "allow",
+              "fields": [
+                {
+                  "name": "read",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "."
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "write",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "web/**"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "run",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "make test"
+                      },
+                      {
+                        "text": "git diff"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "connect",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "docs.example.com"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "confirm",
+          "value": {
+            "block": {
+              "kind": "confirm",
+              "fields": [
+                {
+                  "name": "run",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "git push"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "deny",
+          "value": {
+            "block": {
+              "kind": "deny",
+              "fields": [
+                {
+                  "name": "read",
+                  "value": {
+                    "list": [
+                      {
+                        "text": ".env"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "run",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "rm -rf"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "claude_code",
+          "value": {
+            "block": {
+              "kind": "claude_code",
+              "fields": [
+                {
+                  "name": "permission_mode",
+                  "value": {
+                    "text": "acceptEdits"
+                  }
+                },
+                {
+                  "name": "sandbox",
+                  "value": {
+                    "bool": true
+                  }
+                },
+                {
+                  "name": "commit_attribution",
+                  "value": {
+                    "text": ""
+                  }
+                },
+                {
+                  "name": "pull_request_attribution",
+                  "value": {
+                    "text": ""
+                  }
+                },
+                {
+                  "name": "allow_rules",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "Bash(npm run build)"
+                      },
+                      {
+                        "text": "mcp__tickets__search"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "deny_rules",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "Read(/secrets/**)"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "additional_directories",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "../design"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "status_line",
+                  "value": {
+                    "text": "git branch --show-current"
+                  }
+                },
+                {
+                  "name": "environment",
+                  "value": {
+                    "map": [
+                      [
+                        "SHOP_STAGE",
+                        {
+                          "text": "test"
+                        }
+                      ],
+                      [
+                        "SHOP_KEY",
+                        {
+                          "text": "not-a-real-key"
+                        }
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "name": "plugins",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "formatter@acme"
+                      },
+                      {
+                        "text": "noise@acme=off"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "marketplaces",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "acme=acme/plugins"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "setup",
+      "name": "wording",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Write every text for people in plain words."
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "helper",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Looks things up in the code."
+          }
+        },
+        {
+          "name": "tools",
+          "value": {
+            "list": [
+              {
+                "text": "read"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claude_code",
+          "value": {
+            "block": {
+              "kind": "claude_code",
+              "fields": [
+                {
+                  "name": "other_tools",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "Grep"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "reviewer",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Reviews a change: use it before every commit"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Look for mistakes first, and for style last.\n\n---\n\nSay where each mistake is."
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "opus"
+          }
+        },
+        {
+          "name": "tools",
+          "value": {
+            "list": [
+              {
+                "text": "read"
+              },
+              {
+                "text": "search"
+              },
+              {
+                "text": "run"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "tickets",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "npx"
+                          },
+                          {
+                            "text": "-y"
+                          },
+                          {
+                            "text": "@example/tickets"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "environment",
+                      "value": {
+                        "map": [
+                          [
+                            "TICKETS_AREA",
+                            {
+                              "text": "shop"
+                            }
+                          ],
+                          [
+                            "TICKETS_TOKEN",
+                            {
+                              "secret": [
+                                {
+                                  "secret": "TICKETS_TOKEN"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "hooks",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "reviewer_before_tool_1",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "before_tool"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "./only-reads.sh"
+                      }
+                    },
+                    {
+                      "name": "tools",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "run"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "claude_code",
+          "value": {
+            "block": {
+              "kind": "claude_code",
+              "fields": [
+                {
+                  "name": "other_tools",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "mcp__tickets__*"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "disallowed_tools",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "Write"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "permission_mode",
+                  "value": {
+                    "text": "plan"
+                  }
+                },
+                {
+                  "name": "max_turns",
+                  "value": {
+                    "int": 30
+                  }
+                },
+                {
+                  "name": "preload_skills",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "release-notes"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "memory",
+                  "value": {
+                    "text": "project"
+                  }
+                },
+                {
+                  "name": "color",
+                  "value": {
+                    "text": "purple"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".mcp.json, `old`",
+      "why": "it is of the type `sse`, and a setup only has `http` for a server elsewhere"
+    },
+    {
+      "what": ".claude/rules/api.md",
+      "why": "it is only for some files, and the instructions of a setup are for all"
+    },
+    {
+      "what": ".claude/rules/web/pages.md",
+      "why": "only rules directly in this folder are read, with a plain name that ends in `.md`"
+    },
+    {
+      "what": ".claude/settings.local.json, `permissions`",
+      "why": "it is only for this person on this computer"
+    },
+    {
+      "what": ".claude/settings.json, `statusLine.padding`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".claude/settings.json, `extraKnownMarketplaces.pinned`",
+      "why": "a setup only has the address of a marketplace, and this one has more"
+    },
+    {
+      "what": ".claude/settings.json, `companyAnnouncements`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".claude/settings.json, `permissions.disableBypassPermissionsMode`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".claude/settings.json, `sandbox.excludedCommands`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".claude/settings.json, `hooks`, PostToolUse, number 2",
+      "why": "a setup only has hooks that run a command"
+    },
+    {
+      "what": ".claude/settings.json, `hooks`, PreCompact",
+      "why": "a setup has no event like this"
+    },
+    {
+      "what": ".claude/skills/release-notes/SKILL.md, `metadata`",
+      "why": "a setup has nothing for this field of a skill"
+    },
+    {
+      "what": ".claude/agents/helper.md, `future`",
+      "why": "a setup has nothing for this field of an agent"
+    },
+    {
+      "what": ".claude/agents/notes.md",
+      "why": "it has no `name`, so it is no agent"
+    },
+    {
+      "what": ".claude/agents/reviewer.md, `mcpServers`",
+      "why": "a setup has no server that only one agent sees. Move it to the others"
+    },
+    {
+      "what": ".claude/commands/release.md",
+      "why": "it is a command, the older form of a skill. Make a skill of it first"
+    },
+    {
+      "what": ".claude/hooks/format.sh",
+      "why": "a setup can run a script in a hook, and cannot hold it. Share it on its own"
+    },
+    {
+      "what": "AGENTS.md",
+      "why": "other agents read it too, so it stays a file of its own"
+    }
+  ]
+}

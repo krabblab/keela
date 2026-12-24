@@ -1,0 +1,46 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "project",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "It still has this."
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".mcp.json",
+      "why": "it is no JSON object, so Claude Code cannot read it either"
+    },
+    {
+      "what": ".claude/settings.json",
+      "why": "it is no JSON, so Claude Code cannot read it either: line 2, column 3"
+    },
+    {
+      "what": ".claude/skills/empty/",
+      "why": "nothing says when to use it"
+    },
+    {
+      "what": ".claude/skills/lost/",
+      "why": "the folder has no `SKILL.md`"
+    },
+    {
+      "what": ".claude/agents/odd.md",
+      "why": "its `tools` are no list of names"
+    },
+    {
+      "what": ".claude/agents/open.md",
+      "why": "the fields at the top have no `---` at their end"
+    },
+    {
+      "what": ".claude/agents/two words.md",
+      "why": "a block of the kind \"agent\" has a name that no block can have"
+    }
+  ]
+}

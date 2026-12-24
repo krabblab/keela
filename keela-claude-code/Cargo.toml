@@ -1,0 +1,22 @@
+[package]
+name = "keela-claude-code"
+description = "The target plugin that lets Keela set up Claude Code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+keela-target.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+keela-compiler.workspace = true
+keela-host.workspace = true
+keela-types.workspace = true
