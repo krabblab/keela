@@ -20,7 +20,7 @@ const MOST_PROGRAMS: usize = 5;
 /// Shells, their own words, and programs that take another command or a script. No target can have one of them,
 /// because its name says nothing about what runs then. No list has all of them, so what holds a command back
 /// is that the target names its programs, and people see them.
-const RUNNERS: [&str; 62] = [
+const RUNNERS: [&str; 63] = [
     "alias",
     "ash",
     "awk",
@@ -44,6 +44,7 @@ const RUNNERS: [&str; 62] = [
     "find",
     "fish",
     "gawk",
+    "iex",
     "ksh",
     "mksh",
     "mshta",
@@ -59,7 +60,6 @@ const RUNNERS: [&str; 62] = [
     "pkexec",
     "powershell",
     "pwsh",
-    "python",
     "rundll32",
     "ruby",
     "runas",
@@ -73,6 +73,7 @@ const RUNNERS: [&str; 62] = [
     "start",
     "su",
     "sudo",
+    "sudo-rs",
     "tcsh",
     "time",
     "timeout",
@@ -204,15 +205,23 @@ fn is_program(word: &str) -> bool {
     let is_plain = |letter: char| letter.is_ascii_alphanumeric() || "-_.".contains(letter);
 
     let name = word.to_ascii_lowercase();
-    let name = PROGRAM_ENDS.iter().find_map(|end| name.strip_suffix(end)).unwrap_or(&name);
+    let mut name = name.as_str();
+
+    // As in `bash.exe.cmd`.
+    while let Some(shorter) = PROGRAM_ENDS.iter().find_map(|end| name.strip_suffix(end)) {
+        name = shorter;
+    }
 
     // As in `python3.12`.
     let name =
         name.trim_end_matches(|letter: char| letter.is_ascii_digit() || "-_.".contains(letter));
 
+    // As in `python3m` and `pythonw`.
+    let is_runner = RUNNERS.contains(&name) || name.starts_with("python");
+
     word.starts_with(|first: char| first.is_ascii_alphanumeric())
         && word.chars().all(is_plain)
-        && !RUNNERS.contains(&name)
+        && !is_runner
         && !looks_secret(word)
         && word.len() <= LONGEST_NAME
 }

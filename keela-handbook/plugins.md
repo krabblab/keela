@@ -246,7 +246,7 @@ command would take that edit along.
   has only plain letters, digits, and `-_./:=@,+`, so also no blank, `;`, `|`, `$`, or quote.
 - **The description cannot name a shell,** nor another program that runs what follows it, such as `sudo`, `env`, `python`, or `export`. Keela
   knows many of them and not all, so whoever installs the plugin is the one who decides.
-- **It cannot hold a secret,** also not in a reason, and no flag such as `--token`. A command with a value that Keela knows is not
+- **It cannot hold a secret,** also not in a reason, and no flag such as `--token`. A command with a value of at least 4 characters that Keela knows is not
   shown. Name the command that asks for it.
 - **Take no free text from a setup into it.** A setup can be from a stranger, and a word such as `--force` is a plain one, too.
 - **It has to do with what was written.** An answer without outputs has no commands. There are at most 10, each with at most

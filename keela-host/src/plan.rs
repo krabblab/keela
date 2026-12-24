@@ -21,6 +21,9 @@ use crate::shared::{self, Edited};
 /// Larger than any file of an agent, and small enough to work on in memory.
 const MOST_BYTES: u64 = 16_000_000;
 
+/// How long a secret is at least that is looked for in the words of a command. A shorter one is in many words.
+const SHORTEST_SECRET: usize = 4;
+
 /// What one target needs for a setup.
 #[derive(Debug, Clone)]
 pub struct Wanted {
@@ -1483,7 +1486,9 @@ impl<'w> Planner<'w> {
     }
 
     fn is_secret(&self, text: &str) -> bool {
-        self.values().iter().any(|value| !value.is_empty() && text.contains(value))
+        let is_in = |value: &&str| value.len() >= SHORTEST_SECRET && text.contains(*value);
+
+        self.values().iter().any(is_in)
     }
 
     /// Looks which files hide something that the setup writes, once the plan is done.

@@ -61,6 +61,16 @@ impl Folder {
         (output.status.code().unwrap(), text(output.stdout), text(output.stderr))
     }
 
+    /// The whole path of a file, or of the folder, as Keela shows it. Windows puts `\\?\` before it.
+    fn shown(&self, file: &str) -> String {
+        let folder = self.0.canonicalize().unwrap();
+        let path = if file.is_empty() { folder } else { folder.join(file) };
+
+        let path = path.to_str().unwrap();
+
+        path.strip_prefix(r"\\?\").unwrap_or(path).to_owned()
+    }
+
     fn read(&self, file: &str) -> String {
         fs::read_to_string(self.0.join(file)).unwrap()
     }
@@ -2929,7 +2939,7 @@ fn the_commands_that_are_left_to_a_person_show_when_they_are_due() {
 
     assert_eq!(result.matches(once).count(), 1, "{result}");
     assert!(result.contains(&format!("{LEFT_TO_YOU}2 to add")), "{result}");
-    assert!(result.contains(folder.0.canonicalize().unwrap().to_str().unwrap()), "{result}");
+    assert!(result.contains(&folder.shown("")), "{result}");
     assert!(due(&["plan", "--json"]));
 
     // Whoever did not agree has nothing to do.
@@ -3322,12 +3332,12 @@ fn an_edit_of_another_setup_holds_a_command_back() {
 
     fs::write(folder.0.join(shared), edited).unwrap();
 
-    let one = folder.0.canonicalize().unwrap().join("one.keela");
+    let one = folder.shown("one.keela");
 
     let held = format!(
-        "Something is left to you for paper, but not yet: first .paper/settings.json has to be as {} says, too. \
-         Somebody changed that part of it, and `keela plan` with that setup shows it.\n",
-        one.display()
+        "Something is left to you for paper, but not yet: first .paper/settings.json has to be as {one} says, too. \
+         Somebody changed that part of it, and `keela plan` with that setup shows it. When you have \
+         no such setup any more, `keela remove` with its name does it.\n"
     );
 
     for arguments in [
