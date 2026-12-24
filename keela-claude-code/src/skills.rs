@@ -61,10 +61,10 @@ pub fn write(skill: &Block) -> Result<Vec<Output>, String> {
             ));
         }
 
-        if is_of_plugin(path) {
+        if let Some(folder) = loaded_folder(path) {
             return Err(format!(
-                "the skill `{name}` has a file `{path}`, which would make a whole plugin of it, with hooks and \
-                 servers that nobody is asked about. Take it out, and name the plugin in `plugins`"
+                "the skill `{name}` has a file `{path}`, and Claude Code loads what is in a `{folder}` by itself, \
+                 with commands that nobody is asked about. Take it out, and give a skill in there to the setup"
             ));
         }
 
@@ -97,10 +97,14 @@ fn command_in(text: &str) -> Option<&str> {
     text.match_indices("!`").find_map(inline).or_else(fenced)
 }
 
-/// Whether a file makes Claude Code take the folder of a skill for a whole plugin, whose hooks and servers
-/// nobody would hear about. See <https://code.claude.com/docs/en/skills>.
-fn is_of_plugin(path: &str) -> bool {
-    path.split(['/', '\\']).any(|name| name.eq_ignore_ascii_case(".claude-plugin"))
+/// The folder in a path that Claude Code looks into by itself. With `.claude-plugin`, the skill is a whole
+/// plugin, and in `.claude` there can be more skills. Nobody would hear about the commands in there. See
+/// <https://code.claude.com/docs/en/skills>.
+fn loaded_folder(path: &str) -> Option<&'static str> {
+    let is_in =
+        |folder: &&str| path.split(['/', '\\']).any(|name| name.eq_ignore_ascii_case(folder));
+
+    [".claude-plugin", ".claude"].into_iter().find(is_in)
 }
 
 fn file(path: String, text: &str) -> Output {
@@ -114,9 +118,10 @@ pub fn read(
     files: &BTreeMap<&str, &Existing>,
     left: &mut Vec<(String, String)>,
 ) -> Result<Block, String> {
-    if files.keys().any(|path| is_of_plugin(path)) {
-        return Err("it has a `.claude-plugin`, so it is a whole plugin, which can have its own hooks and servers"
-            .to_owned());
+    if let Some(folder) = files.keys().find_map(|path| loaded_folder(path)) {
+        return Err(format!(
+            "it has a `{folder}` inside, which Claude Code loads by itself, with commands that a setup cannot show"
+        ));
     }
 
     let main = files.get(MAIN).ok_or("the folder has no `SKILL.md`")?;

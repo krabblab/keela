@@ -12,12 +12,17 @@ const DEEPEST: usize = 20;
 
 const MARK: &str = "---";
 
+const LONE_RETURN: &str = "has a carriage return alone. End each line with a line feed";
+
 /// The one field whose text can look like a list and more, as in `[file] [format]`. See
 /// <https://code.claude.com/docs/en/skills#frontmatter-reference>.
 const HINT: &str = "argument-hint";
 
 /// What helps with a text that YAML could take for something else.
-const FIX: &str = "Put the text in quotes";
+const FIX: &str = "Put the text in quotes, all in one line, or begin it with `|`";
+
+/// More fields than any file needs. Each one that nobody knows is named in the answer.
+const MOST_FIELDS: usize = 1_000;
 
 /// Plain words that some versions of YAML take for something else than a text.
 const WORDS: [&str; 9] = ["true", "false", "yes", "no", "on", "off", "y", "n", "null"];
@@ -32,6 +37,10 @@ pub struct Document {
 pub fn read(text: &str) -> Result<Document, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n");
 
+    if text.starts_with("---\r") {
+        return Err(format!("line 1 {LONE_RETURN}"));
+    }
+
     let Some((first, rest)) = text.split_once('\n').filter(|(first, _)| first.trim_end() == MARK)
     else {
         return Ok(Document { fields: Vec::new(), body: text });
@@ -44,11 +53,16 @@ pub fn read(text: &str) -> Result<Document, String> {
         size += line.len() + 1;
 
         if line.trim_end() == MARK {
-            let mut reader = Reader { lines, at: 0 };
+            let mut reader = Reader { lines, at: 0, count: 0 };
             let fields = reader.fields()?;
             let body = text.get(size..).unwrap_or_default().to_owned();
 
             return Ok(Document { fields, body });
+        }
+
+        // YAML takes it for the end of a line, so a field behind it would vanish in a text.
+        if line.contains('\r') {
+            return Err(format!("line {} {LONE_RETURN}", lines.len() + 2));
         }
 
         lines.push(line.to_owned());
@@ -172,6 +186,8 @@ fn quoted(text: &str) -> String {
 struct Reader {
     lines: Vec<String>,
     at: usize,
+    /// How many fields there were until now, also inside of others.
+    count: usize,
 }
 
 impl Reader {
@@ -252,6 +268,12 @@ impl Reader {
                 .filter(|_| found == indent)
                 .map(|(name, rest)| (name.to_owned(), rest.to_owned()))
                 .ok_or_else(|| self.wrong("is no field that Keela can read"))?;
+
+            self.count += 1;
+
+            if self.count > MOST_FIELDS {
+                return Err(format!("it has more than {MOST_FIELDS} fields"));
+            }
 
             if !names.insert(name.clone()) {
                 return Err(self.wrong("has a field that is there already"));
@@ -352,7 +374,11 @@ impl Reader {
 
             Some('{') if without_comment(text) == "{}" => return Ok(Some(Value::Map(Vec::new()))),
 
-            Some('{' | '}' | ']' | ',' | '&' | '*' | '!' | '%' | '@' | '`') => {
+            Some('{') => {
+                return wrong(self, "has a map in one line. Write it over several lines");
+            }
+
+            Some('}' | ']' | ',' | '&' | '*' | '!' | '%' | '@' | '`') => {
                 return wrong(
                     self,
                     &format!("begins with a sign that means something else in YAML. {FIX}"),
@@ -660,34 +686,40 @@ mod tests {
         for (text, wanted) in [
             (
                 "a:\n  b: Use this: now",
-                "line 3 has a colon in a text without quotes. Put the text in quotes",
+                "line 3 has a colon in a text without quotes. Put the text in quotes, all in one line, or begin it with `|`",
             ),
             (
                 "a: Use: this # now",
-                "line 2 has a colon in a text without quotes. Put the text in quotes",
+                "line 2 has a colon in a text without quotes. Put the text in quotes, all in one line, or begin it with `|`",
             ),
             (
                 "a: one: two\n  three",
-                "line 3 has a colon in a text without quotes. Put the text in quotes",
+                "line 3 has a colon in a text without quotes. Put the text in quotes, all in one line, or begin it with `|`",
             ),
             (
                 "a: &x y",
-                "line 2 begins with a sign that means something else in YAML. Put the text in quotes",
+                "line 2 begins with a sign that means something else in YAML. Put the text in quotes, all in one line, or begin it with `|`",
             ),
-            (
-                "a: {b: c}",
-                "line 2 begins with a sign that means something else in YAML. Put the text in quotes",
-            ),
+            ("a: {b: c}", "line 2 has a map in one line. Write it over several lines"),
             ("a: 1\na: 2", "line 3 has a field that is there already"),
-            ("a: \"x", "line 2 has a quote that Keela cannot read. Put the text in quotes"),
+            (
+                "a: \"x",
+                "line 2 has a quote that Keela cannot read. Put the text in quotes, all in one line, or begin it with `|`",
+            ),
             ("a: [x, [y]]", "line 2 has a list that Keela cannot read"),
             ("a: [x] y", "line 2 has a list that Keela cannot read"),
             ("\ta: 1", "line 2 is indented with a tab"),
             ("a: |2\n  x", "line 2 has a mark that Keela cannot read"),
             ("some words", "line 2 is no field that Keela can read"),
-            ("a: 1\n  b: 2", "line 3 has a colon in a text without quotes. Put the text in quotes"),
+            (
+                "a: 1\n  b: 2",
+                "line 3 has a colon in a text without quotes. Put the text in quotes, all in one line, or begin it with `|`",
+            ),
             ("a: 1 # why\n  b", "line 3 is no field that Keela can read"),
-            ("a: 1\n  b # why", "line 3 has a comment inside of a text. Put the text in quotes"),
+            (
+                "a: 1\n  b # why",
+                "line 3 has a comment inside of a text. Put the text in quotes, all in one line, or begin it with `|`",
+            ),
         ] {
             assert_eq!(fields(text).unwrap_err(), wanted, "{text}");
         }
@@ -767,13 +799,29 @@ mod tests {
         }
     }
 
-    /// A file can have a megabyte of fields, and nobody should wait for minutes.
+    /// The answer names each field that nobody knows, and has to stay small enough to be read.
     #[test]
-    fn many_fields_take_no_longer_than_a_moment() {
-        let many: String = (0..100_000).map(|number| format!("k{number}: 1\n")).collect();
-        let start = std::time::Instant::now();
+    fn a_file_with_too_many_fields_is_refused() {
+        let file = |count: usize| {
+            let many: String = (0..count).map(|number| format!("k{number}: 1\n")).collect();
 
-        assert_eq!(read(&format!("---\n{many}---\n")).unwrap().fields.len(), 100_000);
-        assert!(start.elapsed() < std::time::Duration::from_secs(5));
+            read(&format!("---\n{many}---\n")).map(|document| document.fields.len())
+        };
+
+        assert_eq!(file(1_000).unwrap(), 1_000);
+        assert_eq!(file(90_000).unwrap_err(), "it has more than 1000 fields");
+    }
+
+    #[test]
+    fn a_carriage_return_alone_hides_no_field() {
+        let wanted = "has a carriage return alone. End each line with a line feed";
+
+        assert_eq!(
+            fields("description: Use when: x\rdisallowed-tools: Bash").unwrap_err(),
+            format!("line 2 {wanted}")
+        );
+
+        assert_eq!(read("---\ra: 1\r---\rx").unwrap_err(), format!("line 1 {wanted}"));
+        assert_eq!(read("---\r\na: 1\r\n---\r\nx").unwrap().body, "x");
     }
 }

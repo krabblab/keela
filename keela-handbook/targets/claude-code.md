@@ -25,10 +25,15 @@ and `remove` take `--home`, too. Read the file, change it, and then:
 keela check claude_code.keela
 keela plan claude_code.keela
 keela apply claude_code.keela
+```
+
+They find mistakes, show what would change, and change it. To take the setup away again:
+
+```bash
 keela remove claude_code.keela
 ```
 
-They find mistakes, show what would change, change it, and take it away again. [Commands](../commands.md) says more about each.
+[Commands](../commands.md) says more about each.
 
 **An export turns every variable into a secret**, also a harmless one, because nobody can tell them apart. To write one back, put the
 text where the secret is, for instance `"SHOP_STAGE" = "test"` instead of `"SHOP_STAGE" = secret("SHOP_STAGE")`. It then stands in the
@@ -108,8 +113,8 @@ folder with `CLAUDE_CONFIG_DIR`, `--home` does not find it: a plugin never sees 
   would make it stop reading the `AGENTS.md` of a project.
 - **Secrets stay out of what a project shares.** `.mcp.json` only gets `${TICKETS_TOKEN}`, and Claude Code puts the value there when it
   starts, so the variable has to be set then. `.claude/settings.local.json` gets real values, and Keela does not look
-  whether Git ignores it. Before you apply such a setup, `git check-ignore .claude/settings.local.json` has to print that path. If it
-  prints nothing, add the path to `.gitignore`.
+  whether Git ignores it. Before you apply such a setup in a Git repository, `git check-ignore .claude/settings.local.json` has to
+  print that path. If it prints nothing, add the path to `.gitignore`.
 - **`~/.claude.json` is also where Claude Code keeps its own state.** End its sessions before you apply a setup with servers to your home, so that
   none of them writes an older copy back.
 - **Claude Code asks about the servers of a project** once more when it finds them, and about the project itself.
@@ -207,7 +212,8 @@ An export says each of these with its reason. Nothing of it is changed.
 - Hooks for other events, and those that do not run a command. Servers of the types `sse` and `ws`, and those inside of an agent.
 - Settings that no option has, each by its name.
 - A server of an agent whose `tools` do not have `mcp__NAME__*`, since a setup would give the agent all tools of it.
-- A skill with a `.claude-plugin`, which is a whole plugin with hooks and servers of its own. A setup cannot write one either.
+- A skill with a `.claude-plugin` or a `.claude` folder inside. Claude Code loads plugins and more skills from there by itself, so a setup
+  cannot write one either.
 
 ## Sources
 

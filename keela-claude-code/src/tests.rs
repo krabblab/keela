@@ -150,8 +150,22 @@ fn what_claude_code_would_not_do_is_refused() {
                 "value": { "map": [[".Claude-Plugin/plugin.json", { "text": "{}" }]] }
             }])
         )),
-        "the skill `a` has a file `.Claude-Plugin/plugin.json`, which would make a whole plugin of it, with \
-         hooks and servers that nobody is asked about. Take it out, and name the plugin in `plugins`"
+        "the skill `a` has a file `.Claude-Plugin/plugin.json`, and Claude Code loads what is in a \
+         `.claude-plugin` by itself, with commands that nobody is asked about. Take it out, and give a skill in \
+         there to the setup"
+    );
+
+    assert!(
+        project(inner(
+            "skills",
+            "skill",
+            "a",
+            json!([{
+                "name": "files",
+                "value": { "map": [["b/.Claude/skills/z/SKILL.md", { "text": "x" }]] }
+            }])
+        ))
+        .contains("loads what is in a `.claude` by itself")
     );
 
     assert_eq!(
@@ -392,8 +406,13 @@ fn nothing_is_left_out_without_a_word() {
         ),
         (
             left(Scope::Home, ".claude/skills/a/.claude-plugin/plugin.json", "{}"),
-            ".claude/skills/a/: it has a `.claude-plugin`, so it is a whole plugin, which can have its own hooks \
-             and servers",
+            ".claude/skills/a/: it has a `.claude-plugin` inside, which Claude Code loads by itself, with \
+             commands that a setup cannot show",
+        ),
+        (
+            left(Scope::Home, ".claude/skills/a/b/.CLAUDE/skills/z/SKILL.md", "x"),
+            ".claude/skills/a/: it has a `.claude` inside, which Claude Code loads by itself, with commands that \
+             a setup cannot show",
         ),
         (
             left(Scope::Home, ".claude/agents/a.txt", ""),
