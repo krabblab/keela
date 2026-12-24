@@ -21,6 +21,7 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela plan --home` | Compares it with what you have for all projects |
 | `keela plan --target NAME` | Plans everything in the setup for one target, whatever it is for, and leaves the other targets alone |
 | `keela plan --overwrite NAME` | Plans to write a part anew [that somebody changed](#an-edit-outside-keela), and can be there several times. `keela apply` and `keela remove` take it, too |
+| `keela plan --check` | Ends with 4 when [anything is not as the setup says](#in-a-script), and not with 0 |
 | `keela plan --output FILE` | Keeps the plan, to apply exactly that later. It takes the place of another plan, and of nothing else |
 | `keela apply [FILE]` | [Gives a setup](#an-apply) to the agents in this folder, after you agree. It takes `--home` and `--target` like `keela plan` |
 | `keela apply --plan FILE` | Does exactly what a saved plan says, while everything is still the same |
@@ -133,6 +134,7 @@ Every command uses the same ones:
 | 1 | The source has mistakes, a plugin misses a requirement of `target test`, `fmt --check` found a file that is not formatted, or a program ended with a failure |
 | 2 | The command was called in a wrong way |
 | 3 | A file could not be read or written, a plan has something in its way, nobody agreed to what a program asks for, to a change, or to trust a plugin, a saved plan is not right any more, a plugin is missing or not what was installed, an export has a text that looks like a secret, its output had no place, or the runtime for `keela build` is not there, so the work is not complete |
+| 4 | Only with `keela plan --check`: something is [not as the setup says](#in-a-script) |
 
 ## An Export
 
@@ -219,8 +221,11 @@ What it can do then
 - **It changes nothing,** and asks no agent and no model. Only the plugins of the targets run.
 - **Read the second list first.** It has every hook, MCP server, permission, option of a target, and skill with files that the setup adds or changes.
   A command in it can do everything that you can.
-- **What you wrote stays.** Something of yours in the way is named, and then there is nothing to apply until you move it. What is
+- **What you wrote stays.** Everything of yours in the way is named at once, and then there is nothing to apply until you settle it. What is
   not in the way is left alone.
+- **It says what to do with an entry in the way.** When the setup has all of it, as after an export, remove it from the file. When not, the
+  plan has the names of what the setup lacks or has something else for, at most five of each and never a value. The terminal shows 40 things
+  in the way, and `--json` all of them.
 - **What you changed after Keela wrote it stays, too,** and is [a change of its own](#an-edit-outside-keela). It does not hold up the rest.
 - **A secret gets its value from the environment variable with its name.** The plan names each entry that gets one, and never
   shows a value. Without one, it says which is missing. The plan is still there to read, with exit code 0, and cannot be applied yet.
@@ -245,7 +250,7 @@ In /home/ada/shop
       - tickets.environment.TOKEN = [not shown]
       + tickets.environment.TOKEN = "${TICKETS_TOKEN}"
       To write what the setup has, add `--overwrite .paper/settings.json:servers.tickets`.
-Nothing to change. 2 things were changed outside Keela, and stay as they are.
+2 files are not what the setup says: 2 things were changed outside Keela, and stay as they are. Overwrite each with `--overwrite`, or move the edits into the setup.
 ```
 
 - **`-` is what is there, and `+` what the setup has.** To keep an edit for good, move it into the setup. Then it is no drift any more.
@@ -265,7 +270,21 @@ Nothing to change. 2 things were changed outside Keela, and stay as they are.
   be seen shows as its number, such as `\u{1b}`, and a row of more than 8 blanks says how many they are.
 - **An item of a list has no name.** When one is not there as Keela wrote it, and the list has another that Keela does not know,
   that can be the same one with an edit. Then Keela adds nothing, so a hook does not run twice. With `--overwrite`, it adds its own beside it.
-- **What you deleted comes back,** and the plan shows it as something to add.
+- **What you deleted comes back.** The plan shows it as something to add, `because somebody deleted it`, and the last line says how much of
+  that there is.
+
+### In A Script
+
+`keela plan` and `keela apply` end with 0 when they did what you asked, also when an edit stays. To find out whether something is not as the
+setup says:
+
+- **`keela plan --check`** ends with 4 then, and with 0 when all is as the setup says. It shows the same plan, and `ok` is false with `--json`.
+  1, 2, and 3 mean what they mean without it. Something in the way is still 3.
+- **`planned.differs`** in the JSON of `plan`, `apply`, and `remove` says the same without another exit code. It is there whenever `planned` is.
+
+Something to add, to change, or to remove counts, and so do an edit that stays, something that was deleted, and something in the way. After an
+apply, only an edit that stays is left. What the setup says nothing about does not count, such as an entry of your own in a shared file. An
+edit of what the setup has no more counts once, and is yours after the next apply.
 
 ## An Apply
 
@@ -336,7 +355,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `keela`, `language`, `protocol`, `state` | Only for `version`: the version of Keela, and the numbers of the language, of the [protocol for plugins](plugins.md), and of the [record of what Keela owns](decisions/ownership.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
-| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, and the `secrets` that each gets, the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
+| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, whether something `differs` from [what the setup says](#in-a-script), the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, the `secrets` that each gets, and `deleted` when somebody deleted what is added again, the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
 | `imported` | Only for `import`: each repository with its `name`, its address as `git`, its `revision`, and its `sha256`, the `reference` that somebody asked for, the commit `before`, whether it was `fetched` just now, its `files`, and what is `left` out. When nothing was fetched, `left` is not there |
 | `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
