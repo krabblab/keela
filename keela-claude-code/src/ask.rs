@@ -253,6 +253,7 @@ pub fn answer(outcome: &Outcome) -> Result<Reply, String> {
         let has_reason = !why.trim().is_empty();
 
         return Err(if has_reason { why } else { "it failed and gave no reason".to_owned() });
+
     }
 
     let text = if outcome.has_schema {

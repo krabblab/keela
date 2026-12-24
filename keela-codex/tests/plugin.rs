@@ -29,7 +29,7 @@ fn it_meets_every_requirement() {
         .collect();
 
     assert_eq!(failed, []);
-    assert_eq!(requirements.len(), 14);
+    assert_eq!(requirements.len(), 17);
 }
 
 /// The blocks of a file as Keela reads them.
