@@ -224,6 +224,11 @@ fn what_codex_would_not_do_is_refused() {
             "the hook `tidy` has a `timeout` of 10 seconds, and on `end` Codex waits 3 at the most",
         ),
         (
+            hook("start", timeout("-5")),
+            "the hook `tidy` has a `timeout` of -5 seconds, and with less than 0 Codex cannot read its configuration. \
+             Give it another one",
+        ),
+        (
             hook("start", timeout("1.5")),
             "the hook `tidy` has a `timeout` of 1.5 seconds, and Codex only takes whole ones",
         ),
@@ -588,10 +593,52 @@ fn very_many_settings_are_counted() {
 
     assert_eq!(left.len(), 101);
 
-    assert_eq!(
-        left[100],
-        ".codex/config.toml, 4900 more: there is too much in this file to list all of it"
+    assert_eq!(left[100], ".codex/config.toml, 4900 more: a setup has nothing for this setting");
+}
+
+/// What a project cannot choose, what runs, and what can have a secret is never only a number.
+#[test]
+fn a_risky_setting_does_not_hide_behind_unknown_ones() {
+    let many: String = (0..200).map(|number| format!("a{number} = 1\n")).collect();
+
+    let settings = left(
+        Scope::Project,
+        ".codex/config.toml",
+        &format!(
+            "approval_policy = \"never\"\nsandbox_mode = \"danger-full-access\"\nnotify = [\"x\"]\n{many}\
+             [mcp_servers.a]\nurl = \"https://x.com\"\nhttp_headers_helper = \"x\"\n\
+             oauth = {{ client_secret = \"hunter2\" }}\n{many}[shell_environment_policy]\nset = {{ A = \"b\" }}\n"
+        ),
     );
+
+    for (place, wanted) in [
+        "`mcp_servers.a`, `http_headers_helper`: it runs a command",
+        "`mcp_servers.a`, `oauth`: it says how Codex signs in there",
+        "`approval_policy`: no setup for a project can have \"never\" there",
+        "`sandbox_mode`: no setup for a project can have \"danger-full-access\" there",
+        "`notify`: ",
+        "`shell_environment_policy`: it says which variables commands get",
+        "`mcp_servers.a`, `a0`: ",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let wanted = format!(".codex/config.toml, {wanted}");
+
+        assert!(settings[place].starts_with(&wanted), "{}", settings[place]);
+    }
+
+    let agent = left(
+        Scope::Home,
+        ".codex/agents/a.toml",
+        &format!(
+            "name = \"a\"\ndescription = \"b\"\ndeveloper_instructions = \"c\"\n{many}notify = [\"x\"]\n\
+             [hooks]\n"
+        ),
+    );
+
+    assert!(agent[0].contains("`notify`: it runs a command"), "{}", agent[0]);
+    assert!(agent[1].contains("`hooks`: they run commands"), "{}", agent[1]);
 }
 
 /// The answer of a plugin has an end, and one file must not take the others along.
@@ -625,22 +672,30 @@ fn a_file_with_very_much_in_it_does_not_stop_an_export() {
         existing(".codex/config.toml", &format!("[mcp_servers]\n{servers}"))
     };
 
-    for (files, more) in [
-        (vec![agent("a"), agent("b")], ".codex/agents/b.toml, 99900 more"),
-        (vec![hooks("type=\"x\"")], ".codex/config.toml, 29900 more"),
-        (vec![hooks("type=\"command\",command=\"x\"")], ".codex/config.toml, 29800 more"),
-        (vec![servers("{}")], ".codex/config.toml, 29900 more"),
-        (vec![servers("{command=\"x\"}")], ".codex/config.toml, 29800 more"),
+    let one = existing(".codex/config.toml", &keys("[mcp_servers.a]\ncommand = \"x\""));
+
+    // With a reason of its own, it is said first and aloud. Everything else is only counted.
+    for (files, is_loud, more) in [
+        (vec![agent("a"), agent("b")], false, ".codex/agents/b.toml, 99900 more"),
+        (vec![one], false, ".codex/config.toml, 99900 more"),
+        (vec![hooks("type=\"x\"")], true, ".codex/config.toml, 29900 MORE THAT ARE NOT NAMED"),
         (
-            vec![existing(".codex/config.toml", &keys("[mcp_servers.a]\ncommand = \"x\""))],
-            ".codex/config.toml, 99900 more",
+            vec![hooks("type=\"command\",command=\"x\"")],
+            true,
+            ".codex/config.toml, 29800 MORE THAT ARE NOT NAMED",
+        ),
+        (vec![servers("{}")], true, ".codex/config.toml, 29900 MORE THAT ARE NOT NAMED"),
+        (
+            vec![servers("{command=\"x\"}")],
+            true,
+            ".codex/config.toml, 29800 MORE THAT ARE NOT NAMED",
         ),
     ] {
         let export = Codex.export(Scope::Home, &files).unwrap();
 
-        let last = export.left.last().unwrap();
+        let said = if is_loud { export.left.first() } else { export.left.last() };
 
-        assert_eq!(last.what, more);
+        assert_eq!(said.unwrap().what, more);
         assert!(serde_json::to_vec(&export).unwrap().len() < 1_000_000);
         assert_eq!(description().mistakes_in_export(&export), Vec::<String>::new());
     }

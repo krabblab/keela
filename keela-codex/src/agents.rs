@@ -8,6 +8,9 @@ use keela_target::{Block, Scope, Value};
 use crate::config;
 use crate::describe::NAME;
 use crate::options::{self, AGENT};
+use crate::settings;
+
+pub const NOTHING: &str = "a setup has nothing for this field of an agent";
 
 /// What an agent has from the conversation that starts it, whatever its file says.
 const INHERITED: [&str; 5] =
@@ -85,7 +88,8 @@ pub fn read(scope: Scope, file: &str, left: &mut Vec<(String, String)>) -> Resul
                 "it changes nothing, because an agent has what the conversation has that starts it"
             }
 
-            _ => "a setup has nothing for this field of an agent",
+            "hooks" => "they run commands, and a setup has hooks only for all of it",
+            key => settings::risk(key).unwrap_or(NOTHING),
         };
 
         left.push((key.clone(), why.to_owned()));

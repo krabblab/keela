@@ -11,6 +11,10 @@ use crate::options::{self, SERVER};
 const AUTHORIZATION: &str = "Authorization";
 const BEARER: &str = "Bearer ";
 
+pub const NOTHING: &str = "a setup has nothing for this part of a server";
+const HELPER: &str = "it runs a command, and a setup only has those of hooks and servers";
+const SIGN_IN: &str = "it says how Codex signs in there, and can have a secret or run a command";
+
 /// The name of the one secret that a value is, or nothing when it is more or less than that.
 fn only_secret(value: &Value) -> Option<&str> {
     match value {
@@ -203,7 +207,13 @@ pub fn read(
             || SERVER.iter().any(|own| own.key == key);
 
         if !is_known {
-            left.push((key.clone(), "a setup has nothing for this part of a server".to_owned()));
+            let why = match key.as_str() {
+                "http_headers_helper" => HELPER,
+                "auth" | "identity" | "oauth" | "bearer_token" => SIGN_IN,
+                _ => NOTHING,
+            };
+
+            left.push((key.clone(), why.to_owned()));
         }
     }
 

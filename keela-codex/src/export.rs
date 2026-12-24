@@ -14,6 +14,10 @@ use crate::{agents, config, hooks, instructions, servers, settings, skills};
 /// then nothing at all would come out of it.
 const MOST_BLOCKS: usize = 100;
 
+/// The reasons that only say that a setup has no field for something.
+const PLAIN: [&str; 5] =
+    [agents::NOTHING, servers::NOTHING, settings::NOTHING, skills::NOTHING, skills::NO_FIELD];
+
 const TOO_MANY: &str = "there are too many of them in this file";
 
 /// What a person has beside agents becomes one setup, which needs a name.
@@ -25,7 +29,7 @@ fn name(scope: Scope) -> &'static str {
 }
 
 pub fn export(scope: Scope, files: &[Existing]) -> Export {
-    let mut reader = Reader { scope, draft: Draft::new(description()) };
+    let mut reader = Reader { scope, draft: Draft::new(description(), &PLAIN) };
 
     let instructions = reader.instructions(files);
     let found = reader.configuration(files);

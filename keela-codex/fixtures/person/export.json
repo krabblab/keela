@@ -309,16 +309,8 @@
       "why": "Codex no longer reads them. Move each to a file `~/.codex/NAME.config.toml` of its own"
     },
     {
-      "what": ".codex/config.toml, `tui`",
-      "why": "a setup has nothing for this setting"
-    },
-    {
       "what": ".codex/hooks.json, `hooks`, PreToolUse, number 1",
       "why": "it has `commandWindows`, which a setup has nothing for"
-    },
-    {
-      "what": ".agents/skills/tidy/agents/openai.yaml, `interface.display_name`",
-      "why": "a setup has nothing for this part of a skill"
     },
     {
       "what": ".codex/empty.config.toml",
@@ -327,6 +319,14 @@
     {
       "what": ".codex/rules/default.rules",
       "why": "it has rules for commands, and those run outside of the sandbox when a rule allows them. A setup has nothing like it"
+    },
+    {
+      "what": ".codex/config.toml, `tui`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".agents/skills/tidy/agents/openai.yaml, `interface.display_name`",
+      "why": "a setup has nothing for this part of a skill"
     }
   ]
 }

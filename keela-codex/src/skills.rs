@@ -16,7 +16,8 @@ use crate::places::SKILLS;
 
 const MAIN: &str = "SKILL.md";
 
-const NOTHING: &str = "a setup has nothing for this part of a skill";
+pub const NOTHING: &str = "a setup has nothing for this part of a skill";
+pub const NO_FIELD: &str = "a setup has nothing for this field of a skill";
 
 /// Who can use the skill, how it looks, and the servers that Codex offers to install for it.
 const ABOUT: &str = "agents/openai.yaml";
@@ -140,10 +141,7 @@ pub fn read(
 
     for (key, _) in entries(&found) {
         if !matches!(key.as_str(), "name" | "description") {
-            left.push((
-                format!("{MAIN}, `{key}`"),
-                "a setup has nothing for this field of a skill".to_owned(),
-            ));
+            left.push((format!("{MAIN}, `{key}`"), NO_FIELD.to_owned()));
         }
     }
 
@@ -207,6 +205,12 @@ fn about(scope: Scope, file: &str, left: &mut Vec<(String, String)>) -> Result<V
     }
 
     for (key, value) in entries(&found) {
+        let why = if key == "dependencies" {
+            "Codex offers to install the servers in there. Give them to the setup"
+        } else {
+            NOTHING
+        };
+
         let is_known = |inner: &str| (key.as_str(), inner) == ("policy", IMPLICIT.name);
 
         match value {
@@ -214,11 +218,11 @@ fn about(scope: Scope, file: &str, left: &mut Vec<(String, String)>) -> Result<V
                 inner
                     .iter()
                     .filter(|(inner, _)| !is_known(inner))
-                    .map(|(inner, _)| (format!("{ABOUT}, `{key}.{inner}`"), NOTHING.to_owned())),
+                    .map(|(inner, _)| (format!("{ABOUT}, `{key}.{inner}`"), why.to_owned())),
             ),
 
             _ if key == "policy" => return Err(odd()),
-            _ => left.push((format!("{ABOUT}, `{key}`"), NOTHING.to_owned())),
+            _ => left.push((format!("{ABOUT}, `{key}`"), why.to_owned())),
         }
     }
 

@@ -65,6 +65,14 @@ pub fn write(scope: Scope, hook: &Block) -> Result<(String, Value), String> {
             format!("the hook `{name}` has a `timeout` of {seconds} seconds, and Codex only takes whole ones")
         })?;
 
+        // Codex reads its whole configuration, or none of it, and no number there is below zero.
+        if seconds < 0 {
+            return Err(format!(
+                "the hook `{name}` has a `timeout` of {seconds} seconds, and with less than 0 Codex cannot read its \
+                 configuration. Give it another one"
+            ));
+        }
+
         if word == "end" && seconds > LONGEST_END {
             return Err(format!(
                 "the hook `{name}` has a `timeout` of {seconds} seconds, and on `end` Codex waits {LONGEST_END} at \

@@ -334,10 +334,6 @@
       "why": "each agent that a setup can hold has a file of its own in `.codex/agents/`"
     },
     {
-      "what": ".agents/skills/release-notes/SKILL.md, `license`",
-      "why": "a setup has nothing for this field of a skill"
-    },
-    {
       "what": ".codex/agents/reader.toml",
       "why": "it has `features`, which a setup has nothing for, and it can hold the agent back"
     },
@@ -352,6 +348,10 @@
     {
       "what": ".codex/rules/git.rules",
       "why": "it has rules for commands, and those run outside of the sandbox when a rule allows them. A setup has nothing like it"
+    },
+    {
+      "what": ".agents/skills/release-notes/SKILL.md, `license`",
+      "why": "a setup has nothing for this field of a skill"
     }
   ]
 }

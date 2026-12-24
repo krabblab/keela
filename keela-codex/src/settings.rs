@@ -8,10 +8,10 @@ use keela_target::{Block, Field, Scope, Value};
 use crate::describe::NAME;
 use crate::options::{self, SETTINGS};
 
-const NOTHING: &str = "a setup has nothing for this setting";
+pub const NOTHING: &str = "a setup has nothing for this setting";
 
 /// Settings that no setup has for a reason that is not obvious.
-const REASONS: [(&str, &str); 9] = [
+const REASONS: [(&str, &str); 19] = [
     ("projects", "it says which folders this person trusts, and no setup can say that for them"),
     (
         "profiles",
@@ -29,6 +29,19 @@ const REASONS: [(&str, &str); 9] = [
     ),
     ("permissions", "they are permission profiles, which a setup has nothing for"),
     ("model_providers", "it says where models come from, and can have keys"),
+    ("features", "it turns parts of Codex on and off, and some of them hold it back"),
+    ("shell_environment_policy", "it says which variables commands get, and can have secrets"),
+    ("otel", "it says where records of the work go, and can have keys"),
+    ("plugins", "they can bring servers, hooks, and skills, and a setup has nothing for them"),
+    ("marketplaces", "they say where plugins come from, and a setup has nothing for them"),
+    ("apps", "they have tools with approvals of their own, which a setup has nothing for"),
+    ("auto_review", "it says how a model answers in the place of a person"),
+    ("browser_use", "it says what Codex can do in a browser without a question"),
+    ("computer_use", "it says what Codex can do on this computer without a question"),
+    (
+        "desktop",
+        "it can have commands that open files, and a setup only has those of hooks and servers",
+    ),
     ("agents", "each agent that a setup can hold has a file of its own in `.codex/agents/`"),
 ];
 
@@ -86,12 +99,17 @@ pub fn read(
     fields
 }
 
+/// Why nothing reads a setting, when there is more to say than that. It counts for the file of an agent, too.
+pub fn risk(key: &str) -> Option<&'static str> {
+    REASONS.iter().find(|(name, _)| *name == key).map(|(_, why)| *why)
+}
+
 fn reason(scope: Scope, key: &str) -> &'static str {
     if scope == Scope::Project && NOT_IN_PROJECTS.contains(&key) {
         return "Codex does not read it in a project";
     }
 
-    REASONS.iter().find(|(known, _)| *known == key).map_or(NOTHING, |(_, why)| why)
+    risk(key).unwrap_or(NOTHING)
 }
 
 /// The settings that nothing here reads.

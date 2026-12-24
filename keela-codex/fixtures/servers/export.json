@@ -192,10 +192,6 @@
       "why": "a setup only passes on a variable of this computer whose name has large letters"
     },
     {
-      "what": ".codex/config.toml, `mcp_servers.static`, `cwd`",
-      "why": "a setup has nothing for this part of a server"
-    },
-    {
       "what": ".codex/config.toml, `mcp_servers.headers`, `env_http_headers, X-Region`",
       "why": "it has this header already"
     },
@@ -210,6 +206,10 @@
     {
       "what": ".codex/config.toml, `mcp_servers.limited`",
       "why": "its `disabled_tools` is not what Codex takes there"
+    },
+    {
+      "what": ".codex/config.toml, `mcp_servers.static`, `cwd`",
+      "why": "a setup has nothing for this part of a server"
     }
   ]
 }
