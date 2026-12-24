@@ -156,7 +156,7 @@ the text of strangers no commands, and run it where no secrets are.
 - **It writes at most 4 MB,** and an answer has at most 1 MB. Both are text in UTF-8.
 - **Nothing is tried again.** A failure says why, and never holds the prompt.
 - **What you agreed to is what runs.** Right before each call, Keela compares the plugin with its checksum. The agent is the program in the place that was shown, also
-  after an update. When the program itself may write to that place, `ask` fails, because it could put something else there.
+  after an update. When the program itself may write to that place, or to one where a link there leads, `ask` fails, because it could put something else there.
 
 The agent gets these variables of the environment and no others, because the others often hold keys:
 
