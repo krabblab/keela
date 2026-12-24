@@ -174,7 +174,7 @@ pub enum ExpressionKind {
     /// `x?` hands a failure to the caller.
     Pass(Box<Expression>),
     As(Box<Expression>, Type),
-    /// `reviewer with { budget = 5.usd }`
+    /// `reviewer with { model = "small" }`
     With(Box<Expression>, Vec<Field>),
 
     Unary(UnaryOperator, Box<Expression>),
