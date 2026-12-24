@@ -754,7 +754,7 @@ fn main() { for who in [looker, runner] { print(ask who "Hello" else "") } }
 #[test]
 fn an_answer_with_a_type_is_refused_before_anything_starts() {
     let place = Place::new("agents-typed", MAIN);
-    let wanted = "an agent can only answer with a text for now [K306]";
+    let wanted = "an agent can only answer with a text for now [K311]";
 
     let typed = "record Label { name: String }\nfn label(who: Agent) -> Result<Label> { return ask who \"Hello\" as Label }\n";
 
