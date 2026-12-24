@@ -1,8 +1,8 @@
 //! Compiles each kind of function that a program has.
 
-use keela_host::Literal;
+use keela_host::{BlockNote, FieldNote, Literal};
 use keela_syntax::Span;
-use keela_syntax::tree::{Block, Expression, ItemKind, Label, Slot};
+use keela_syntax::tree::{Block, Expression, Field, ItemKind, Label, Slot};
 use keela_types::{Id, Type};
 use wasm_encoder::{Instruction, ValType};
 
@@ -11,6 +11,7 @@ use crate::function::Function;
 use crate::module::{Program, Unit};
 use crate::operations::Operation;
 use crate::representation::{all_held, held};
+use crate::write::parts::Part;
 use crate::write::{Leave, Writer};
 
 /// Compiles one function, and gives the number of its signature with it.
@@ -147,7 +148,7 @@ fn constant(program: &mut Program<'_>, id: Id) -> (u32, Function) {
     let of = checked.value(id);
     let holds = held(&of).unwrap_or(ValType::EXTERNREF);
     let number = program.signature(&[], &[holds]);
-    let (value, is_there, index) = program.constant(holds);
+    let (value, is_there, index) = program.constant(id, holds);
     let mut writer = Writer::new(program, id.file, 0, Leave::Nowhere);
     let kept = writer.code.local(ValType::EXTERNREF);
 
@@ -239,7 +240,7 @@ impl<'p> Program<'p> {
 }
 
 impl<'p> Writer<'_, 'p> {
-    /// An agent, a skill, a hook, or an MCP server. What its fields say is not looked at yet.
+    /// An agent, a setup, a skill, a hook, an MCP server, or a block inside of one.
     pub fn block(&mut self, block: &'p Block) {
         let span = block.kind.span;
 
@@ -251,7 +252,41 @@ impl<'p> Writer<'_, 'p> {
             None => self.literal(Literal::Text(String::new()), span),
         }
 
+        self.block_fields(&block.fields, span);
         self.operate(Operation::Block, span);
+    }
+
+    /// Hands the values between two braces over, after the number of what the image says of them.
+    pub fn block_fields(&mut self, fields: &'p [Field], span: Span) {
+        let mut parts = Vec::new();
+        let mut notes = Vec::new();
+
+        for field in fields {
+            let (name, part, is_optional) = match field {
+                Field::Block(inner) => (&inner.kind, Part::Inner(inner), false),
+
+                Field::Value(name, value) => match self.optional(value) {
+                    Some(inner) => (name, Part::Value(inner), true),
+                    None => (name, Part::Value(value), false),
+                },
+            };
+
+            let place = self.setup_place(name.span);
+
+            parts.push(part);
+            notes.push(FieldNote { name: name.text.clone(), is_optional, place });
+        }
+
+        let place = self.setup_place(span);
+        let note = self.program.block_note(BlockNote { place, fields: notes });
+
+        self.code.emit(&Instruction::I32Const(note as i32));
+        self.gather(&parts, span);
+    }
+
+    /// What `optional(...)` holds, unless the program has a function of this name.
+    fn optional(&self, value: &'p Expression) -> Option<&'p Expression> {
+        if self.is_named("optional") { None } else { keela_types::optional(value) }
     }
 
     pub fn literal(&mut self, literal: Literal, span: Span) {

@@ -1,0 +1,468 @@
+# Setups
+
+What can stand in an agent and everything around it. `keela check` finds what is wrong with it before anything
+changes on a machine.
+
+The examples are for two targets that do not exist: `desk`, which has everything, and `phone`, which has little.
+
+What the main file offers with `pub` is what a target gets, together with everything that it needs. The rest is for
+the program alone. Without `targets`, a block is checked and goes nowhere by itself.
+
+## Agents
+
+An `agent` does one kind of work, and others can hand it some. Every field can be left out, and a target then does
+what it always does.
+
+```keela
+pub agent reviewer {
+  targets = [desk, phone]
+  description = "Reviews a change before it is merged"
+  instructions = "Look for bugs first. Name the file and the line of each one."
+  tools = [read, search]
+}
+```
+
+<!-- fields: agent -->
+
+| Field | Takes | What It Is For |
+| --- | --- | --- |
+| `targets` | `List<Target>` | Where it goes, such as the agents installed here |
+| `description` | `String` | What it is good at, so that others know when to ask it |
+| `instructions` | `String` | What it has to know and do each time |
+| `model` | `String` | The model it thinks with, by the name that the target uses |
+| `tools` | `List<Tool>` | The only tools it has. Without this it has all of them |
+| `skills` | `List<Skill>` | What it can look up when a task needs it |
+| `mcp` | `List<Mcp>` | The servers that give it more tools |
+| `hooks` | `List<Hook>` | Commands that run whenever something happens |
+| `agents` | `List<Agent>` | Other agents that it can hand work to |
+| `budget` | `Usd` | What one task may cost |
+| `timeout` | `Duration` | How long one task may take |
+
+```keela rejected
+agent reviewer {
+  prompt = "Look for bugs."
+  tool = [read]
+  tools = [read, serch]
+  budget = 2
+  color = "red"
+}
+```
+
+```text
+2:3: this agent has no field `prompt`. Write `instructions`. What it has to know and do each time
+3:3: this agent has no field `tool`. Did you mean `tools`?
+4:18: there is no tool `serch`. Did you mean `search`?
+5:12: expected a Usd, found an Int. Give it a unit, as in `2.usd`
+6:3: this agent has no field `color`. It can have `targets`, `description`, `instructions`, `model`, `tools`, `skills` and 5 more. `keela explain agent` shows them
+```
+
+An agent takes the names of others, and none can need itself, not even through another one.
+
+```keela rejected
+agent first { agents = [second] }
+agent second { agents = [first] }
+```
+
+```text
+1:7: `first` needs itself to get a value, through `second`. Give one of them a value of its own
+```
+
+## Setups
+
+A `setup` is for a person: what they work with directly, in every conversation.
+
+```keela
+agent reviewer { description = "Reviews a change" }
+
+pub setup mine {
+  targets = [desk]
+  instructions = "Answer in one paragraph."
+  agents = [reviewer]
+}
+```
+
+<!-- fields: setup -->
+
+| Field | Takes | What It Is For |
+| --- | --- | --- |
+| `targets` | `List<Target>` | Where it goes, such as the agents installed here |
+| `instructions` | `String` | What to know and do in every conversation |
+| `model` | `String` | The model to think with, by the name that the target uses |
+| `tools` | `List<Tool>` | The only tools there are. Without this there are all of them |
+| `skills` | `List<Skill>` | What can be looked up when a task needs it |
+| `mcp` | `List<Mcp>` | The servers that give it more tools |
+| `hooks` | `List<Hook>` | Commands that run whenever something happens |
+| `agents` | `List<Agent>` | The agents that work can be handed to |
+
+An agent in a `setup`, or in another agent, goes to the same targets. One that names its own has to name these too.
+
+```keela rejected
+agent reviewer { targets = [phone] }
+
+pub setup mine {
+  targets = [desk]
+  agents = [reviewer]
+}
+```
+
+```text
+1:18: the agent `reviewer` is not for Desk, but `mine` is. Add `desk` to its `targets`, or remove them
+```
+
+## Skills
+
+A `skill` is something to look up when a task needs it. Until then an agent sees only its description.
+
+```keela
+pub skill releases {
+  description = "Use this to publish a new version"
+  instructions = "Run `scripts/publish.sh` and wait for it to end."
+  files = { "scripts/publish.sh" = "git push --tags" }
+}
+```
+
+<!-- fields: skill -->
+
+| Field | Takes | What It Is For |
+| --- | --- | --- |
+| `description` | `String`, required | When to use it, which is all that an agent sees at first |
+| `instructions` | `String`, required | What to do then |
+| `files` | `Map<String, String>` | More files that belong to it, by their paths inside of the skill |
+
+```keela rejected
+pub skill releases { instructions = "Publish it." }
+```
+
+```text
+1:5: this skill has no `description`. Add `description = ...`. When to use it, which is all that an agent sees at first
+```
+
+```keela rejected
+pub skill releases {
+  description = "Use this to publish"
+  instructions = "Publish it."
+  files = { "../../notes" = "" }
+}
+```
+
+```text
+4:3: "../../notes" is no file inside of the skill. Write a path of plain letters, digits, `-`, `_`, `.`, and spaces, with `/` between its parts, as in `"scripts/check.sh"`
+```
+
+## Hooks
+
+A `hook` is a command that runs whenever something happens. It can do everything that the person can who uses
+the agent.
+
+```keela
+hook tidy {
+  on = after_tool
+  tools = [edit]
+  run = "cargo fmt"
+  timeout = 10.seconds
+}
+
+pub agent writer { hooks = [tidy] }
+```
+
+<!-- fields: hook -->
+
+| Field | Takes | What It Is For |
+| --- | --- | --- |
+| `on` | `Event`, required | When it runs |
+| `run` | `String`, required | The command, as one would type it in a shell |
+| `tools` | `List<Tool>` | The only tools it runs for, before or after one of them |
+| `timeout` | `Duration` | How long it may take |
+
+```keela rejected
+hook tidy {
+  on = finish
+  tools = [edit]
+  run = "cargo fmt"
+}
+
+pub agent writer { hooks = [tidy] }
+```
+
+```text
+3:3: this hook does not run because of a tool, so it cannot choose one. Remove `tools`, or write `on = before_tool` or `on = after_tool`
+```
+
+## MCP Servers
+
+An `mcp` is a server that gives an agent more tools. It starts here with a command, or has an address elsewhere.
+
+```keela
+mcp tickets {
+  run = ["npx", "tickets-server"]
+  environment = { "TICKETS_TOKEN" = secret("TICKETS_TOKEN") }
+}
+
+mcp search {
+  url = "https://search.example.com/mcp"
+  headers = { "Authorization" = "Bearer {secret("SEARCH_KEY")}" }
+}
+
+pub agent helper { mcp = [tickets, search] }
+```
+
+<!-- fields: mcp -->
+
+| Field | Takes | What It Is For |
+| --- | --- | --- |
+| `run` | `List<String>` | The command that starts it here, and then what the command gets |
+| `environment` | `Map<String, Secret>` | What the command finds in its environment |
+| `url` | `String` | The address of a server elsewhere |
+| `headers` | `Map<String, Secret>` | What is sent to that address each time, such as a key |
+
+```keela rejected
+pub mcp tickets {}
+
+pub mcp search {
+  url = "https://search.example.com/mcp"
+  environment = { "KEY" = "a" }
+}
+```
+
+```text
+1:5: nothing says where the server `tickets` is. Write `run = [...]` for one that starts here, or `url = "..."` for one elsewhere
+5:3: a server elsewhere gets no environment. Write `headers = ...`
+```
+
+## Secrets
+
+`secret("NAME")` stands for a value that only the machine knows that applies the setup. Keela never has it, so the
+source, what is built from it, and what people share hold the name alone. It is a `Secret`, which only the
+`environment` and the `headers` of an `mcp` take. A text with one in it is a `Secret` too, and every `String` can stand
+where one is expected.
+
+Everything else in these fields is plain text, which anyone can read who sees the source or the files made from it. So
+write no key there without `secret`.
+
+```keela rejected
+const key = secret("SEARCH_KEY")
+const token = secret("abc-123")
+
+agent helper { instructions = "Use the key {key}." }
+
+fn main() { print(key) }
+```
+
+```text
+2:15: this is no name of a secret, and its value does not belong here. Use capital letters, digits, and `_`, as in `secret("API_TOKEN")`
+4:31: expected a String, found a Secret. Its value is not known here. Only `environment` and `headers` of an `mcp` take it
+6:19: a Secret cannot stand in a text. Its value is not known here. Only `environment` and `headers` of an `mcp` take it
+```
+
+## Tools, Events, And Targets
+
+Some words stand by themselves where one of them is expected, because nothing else could be meant. Something in
+the program that has the same name comes first. In a `match` they are patterns.
+
+<!-- words -->
+
+| Word | Is A | Means |
+| --- | --- | --- |
+| `read` | `Tool` | Reads files |
+| `search` | `Tool` | Finds files, and text in them |
+| `edit` | `Tool` | Writes and changes files |
+| `run` | `Tool` | Runs commands |
+| `fetch` | `Tool` | Reads a page of the web |
+| `web_search` | `Tool` | Searches the web |
+| `start` | `Event` | Somebody begins to work with the agent |
+| `prompt` | `Event` | Somebody sent a message |
+| `before_tool` | `Event` | The agent is about to use a tool |
+| `after_tool` | `Event` | The agent used a tool |
+| `finish` | `Event` | The agent is done with its answer |
+| `end` | `Event` | Nobody works with the agent any more |
+
+A target is an agent, or a platform for them, that Keela can write files for. It has the name that its plugin gives it.
+
+```keela
+const careful: List<Tool> = [read, search]
+
+pub agent reviewer { tools = careful }
+pub agent writer { tools = careful.add(edit) }
+```
+
+```keela
+fn risk(tool: Tool) -> String {
+  return match tool {
+    read or search => "low"
+    _ => "high"
+  }
+}
+
+fn main() { print(risk(edit)) }
+```
+
+```text
+high
+```
+
+```keela rejected
+const careful = [read, search]
+```
+
+```text
+1:18: nothing here says that `read` is the tool of this name. Say so, as in `const name: List<Tool> = [read]`
+1:24: nothing here says that `search` is the tool of this name. Say so, as in `const name: List<Tool> = [search]`
+```
+
+## What An Agent May Do
+
+`allow`, `confirm`, and `deny` in an agent or a setup say what it does without a question, what it does once somebody
+agrees, and what it never does. `tools` says which tools there are at all, and these say what they may touch: `read`
+covers the tools `read` and `search`, `write` is for `edit`, `run` for `run`, and `connect` for `fetch`. Each target has its own way to hold an agent to it, and the plan shows it.
+
+```keela
+pub agent writer {
+  allow { read = ["."], run = ["git diff"] }
+  confirm { run = ["git push"] }
+  deny { read = [".env"] }
+}
+```
+
+<!-- fields: permissions -->
+
+| Block | Says |
+| --- | --- |
+| `allow` | What it does without a question |
+| `confirm` | What it does once somebody agrees |
+| `deny` | What it never does |
+
+| Field | Takes | What It Is For |
+| --- | --- | --- |
+| `read` | `List<String>` | Files and folders to read |
+| `write` | `List<String>` | Files and folders to write and change |
+| `run` | `List<String>` | Commands to run |
+| `connect` | `List<String>` | Hosts to connect to |
+
+The [`allow`](permissions.md) at the top of a file is something else: it is about the program in that file.
+
+## What Only One Target Has
+
+A block with the name of a target holds the fields that only it knows. Other targets do not see it.
+
+```keela
+pub agent reviewer {
+  targets = [desk, phone]
+  desk { color = "red", turns = 5 }
+}
+```
+
+```keela rejected
+agent reviewer {
+  desk { colour = "red" }
+  phone { color = "red" }
+  tablet { color = "red" }
+  skill style {}
+}
+```
+
+```text
+2:10: `desk` has no field `colour`. Did you mean `color`?
+3:3: Phone has no fields of its own for this agent. Remove it
+4:3: there is no block `tablet` in this agent. It can have `allow`, `confirm`, `deny` and `desk`
+5:3: `skill` stands outside of this agent. Move it there, and list its name: `skills = [...]`
+```
+
+```keela rejected
+pub agent reviewer { desk { color = "pink" } }
+```
+
+```text
+1:29: `color` cannot be "pink". Write "red", "green" or "blue"
+```
+
+## What A Target Lacks
+
+A field that a target has nothing for is a mistake, so nobody relies on something that is not there. `optional(...)`
+says that the setup is fine without it. `keela plan` still shows what was left out.
+
+Without a limit more would be possible, and not less. So `confirm` and `deny` cannot be optional, and neither can all
+of `tools`. For `tools`, `optional(...)` leaves out only the tools that a target does not have.
+
+```keela rejected
+hook tidy { on = finish, run = "cargo fmt" }
+
+pub agent writer {
+  targets = [desk, phone]
+  tools = [read, edit]
+  hooks = [tidy]
+}
+```
+
+```text
+5:3: Phone has nothing like `edit` in `tools` for this agent. Write `tools = optional(...)` if the setup is fine without it there, or remove it
+6:3: Phone has nothing like `hooks` for this agent. Write `hooks = optional(...)` if the setup is fine without it there, or remove it
+```
+
+```keela
+hook tidy { on = finish, run = "cargo fmt" }
+
+pub agent writer {
+  targets = [desk, phone]
+  tools = optional([read, edit])
+  hooks = optional([tidy])
+}
+```
+
+```keela rejected
+agent writer {
+  deny { read = optional([".env"]) }
+}
+
+hook tidy { on = optional(finish), run = "cargo fmt" }
+```
+
+```text
+2:17: `read` cannot be optional in `deny`. Write only what is inside of `optional(...)`
+5:18: `on` cannot be optional in this hook. Write only what is inside of `optional(...)`
+```
+
+## Several At Once
+
+A block is a value. Loops and functions can make some, and `with` makes a changed copy. The copy keeps
+every field that the change does not name, also in the blocks inside, and it can have another name.
+
+```keela
+fn reviewer(language: String) -> Agent {
+  return agent "{language}-reviewer" { description = "Reviews {language}" }
+}
+
+pub const reviewers = for language in ["rust", "go"] { reviewer(language) }
+
+pub const cheap = reviewer("rust") with { name = "quick-reviewer", budget = 1.usd }
+```
+
+Two different agents cannot have the same name in one setup. `Reviewer` and `reviewer` count as the same, because some
+systems see one file.
+
+```keela rejected
+agent reviewer { description = "Reviews" }
+
+pub const both = [reviewer, reviewer with { budget = 1.usd }]
+```
+
+```text
+3:29: there is another agent with the name `reviewer`. Give one of them another name. A changed copy gets one with `with { name = "..." }`
+```
+
+```keela rejected
+pub agent "my reviewer" { description = "Reviews" }
+```
+
+```text
+1:5: "my reviewer" cannot be the name of this agent. Use up to 64 letters from a to z, digits, `-`, and `_`, because it becomes the name of a file
+```
+
+Blocks inside of anything but a list would get lost, so Keela says so.
+
+```keela rejected
+pub const all = { "first" = agent "a" {} }
+```
+
+```text
+1:1: a setup takes blocks and lists of them, and these are inside of something else. Put them into one list, as in `pub const all = [...]`, or remove `pub`
+```

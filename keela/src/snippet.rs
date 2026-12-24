@@ -18,6 +18,10 @@ pub fn draw(source: &Source, span: Span, mark: Style, dim: Style) -> String {
 
     let Some(line) = source.line(place.line) else { return String::new() };
 
+    if can_hold_secret(source, place.line) {
+        return String::new();
+    }
+
     let length = line.chars().count();
     let from = (place.column - 1).min(length);
 
@@ -66,4 +70,35 @@ pub fn draw(source: &Source, span: Span, mark: Style, dim: Style) -> String {
     let _ = writeln!(out, "  {:margin$} {dim}|{dim:#} {space}{mark}{carets}{mark:#}", "");
 
     out
+}
+
+/// Whether somebody may have written a secret itself into this line, where its name belongs. No
+/// mistake on such a line shows it, because the picture would end up in logs.
+fn can_hold_secret(source: &Source, line: usize) -> bool {
+    const WORD: &str = "secret";
+
+    let text = source.text();
+
+    text.match_indices(WORD).any(|(start, _)| {
+        let rest = &text[start + WORD.len()..];
+
+        let Some(inside) = rest.trim_start().strip_prefix('(') else {
+            return false;
+        };
+
+        let ends = inside.find(')').unwrap_or(inside.len());
+        let end = text.len() - inside.len() + ends;
+
+        !is_quoted_name(inside[..ends].trim())
+            && (source.line_of(start)..=source.line_of(end)).contains(&line)
+    })
+}
+
+/// Whether this is a name such as `"API_TOKEN"`, which everybody may see.
+fn is_quoted_name(text: &str) -> bool {
+    let name = text.strip_prefix('"').and_then(|text| text.strip_suffix('"'));
+
+    let is_plain = |byte: u8| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_';
+
+    name.is_some_and(|name| name.bytes().all(is_plain))
 }

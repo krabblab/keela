@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use keela_compiler::evaluate;
+use keela_compiler::setup;
 use keela_syntax::MAX_ERRORS;
 use keela_types::{Problem, Project, checked};
 
@@ -14,8 +14,9 @@ pub fn run(file: &Path) -> Report {
         return report;
     };
 
-    let problems = match checked(&project).map(|checked| evaluate(&checked)) {
-        Ok(Ok(problem)) => problem.into_iter().collect(),
+    let problems = match checked(&project).map(|checked| setup(&checked)) {
+        Ok(Ok(Ok(setup))) => setup.verify(project.targets()).0,
+        Ok(Ok(Err(problem))) => vec![problem],
         Err(problems) => problems,
 
         Ok(Err(error)) => {

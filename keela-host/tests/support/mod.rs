@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use keela_compiler::compile;
 use keela_host::{Options, ProgramError, Usage};
 use keela_syntax::Code;
+use keela_target::Description;
 use keela_types::{Project, checked};
 
 /// Keeps what a program prints.
@@ -25,14 +26,24 @@ impl Write for Kept {
 
 pub struct Ran {
     /// What it printed, and then the error that ended it.
+    #[allow(dead_code, reason = "not every test runs a program")]
     pub text: String,
     #[allow(dead_code, reason = "not every test measures")]
     pub usage: Option<Usage>,
 }
 
+/// The two targets that the examples are for.
+#[allow(dead_code, reason = "not every test has a setup")]
+pub fn targets() -> Vec<Description> {
+    let desk = include_str!("../../../keela-target/tests/targets/desk.json");
+    let phone = include_str!("../../../keela-target/tests/targets/phone.json");
+
+    [desk, phone].map(|target| serde_json::from_str(target).unwrap()).to_vec()
+}
+
 /// Compiles a project whose main file is `main`, if it has a function to begin with.
 pub fn compiles(files: &HashMap<String, String>) -> Option<Vec<u8>> {
-    let project = Project::load(files, "main").unwrap();
+    let project = Project::load(files, "main").unwrap().for_targets(targets());
 
     let checked = checked(&project).unwrap_or_else(|problems| {
         let problems: Vec<_> = problems.iter().map(|problem| project.describe(problem)).collect();
@@ -53,7 +64,7 @@ pub fn compiles(files: &HashMap<String, String>) -> Option<Vec<u8>> {
 pub fn run(files: &HashMap<String, String>, memory: usize) -> Ran {
     let program = compiles(files).expect("a program has a main");
     let kept = Kept::default();
-    let options = Options { memory, steps: None, output: Box::new(kept.clone()) };
+    let options = Options { memory, steps: None, output: Box::new(kept.clone()), keep: Vec::new() };
 
     // SAFETY: the program comes from the compiler.
     #[allow(unsafe_code)]

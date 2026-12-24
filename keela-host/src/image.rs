@@ -18,6 +18,9 @@ pub struct Image {
     /// Which fields of a record some values are for, in the order in which they are given.
     pub orders: Vec<Vec<u32>>,
 
+    /// The fields that blocks are made or changed with.
+    pub blocks: Vec<BlockNote>,
+
     /// The types that a program looks for in an `Any`.
     pub shapes: Vec<Shape>,
 
@@ -37,6 +40,23 @@ pub enum Literal {
     None,
     Text(String),
     Decimal(String),
+    /// A secret, by its name.
+    Secret(String),
+}
+
+/// What stands between the braces of a block, in the order in which its values are given.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlockNote {
+    /// The number of its place in the source, for whoever checks the setup.
+    pub place: u32,
+    pub fields: Vec<FieldNote>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldNote {
+    pub name: String,
+    pub is_optional: bool,
+    pub place: u32,
 }
 
 /// A record with its fields, or an enum with its values.

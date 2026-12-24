@@ -30,9 +30,8 @@ and each one is a plugin.
 ## A First Look
 
 This is how Keela is written. One function describes a reviewer, and a loop gives one for each
-language to Claude Code and to Codex. Programs without a setup can be checked, formatted, and run
-already. Setting agents up comes next, and installing them after that, so this example cannot be
-checked yet:
+language to Claude Code and to Codex. Programs run already. Setups are checked, applying them comes
+next, and installing agents after that:
 
 ```keela
 fn reviewer(language: String) -> Agent {
@@ -85,7 +84,7 @@ plan first. Keela sets agents up and never tells them what to do.
 ## Development
 
 Keela is written in Rust. It reads source files and packs a program into one executable, and
-its blocks for agents come next, as planned in [v0.1](ROADMAP.md#v01--first-pinch). To build
+it checks agents, whose targets come next, as planned in [v0.1](ROADMAP.md#v01--first-pinch). To build
 what is there:
 
 ```bash

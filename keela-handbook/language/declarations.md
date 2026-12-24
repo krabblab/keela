@@ -225,13 +225,13 @@ let rounds = 3
 agent reviewer {
   budget: 2.usd
   tools = [read
-  time = 10.minutes
+  timeout = 10.minutes
 }
 ```
 
 ```text
 2:9: a colon comes before a type, and `budget` takes a value. Write `budget = ...`
-4:3: expected `,` or `]`, found `time`
+4:3: expected `,` or `]`, found `timeout`
 ```
 
 ## Several Errors

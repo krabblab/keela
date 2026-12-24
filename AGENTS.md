@@ -10,18 +10,18 @@ anywhere, and scripts the work agents do. Its programs can be checked, formatted
 | --- | --- |
 | `keela/` | The command line |
 | `keela-syntax/` | Source files, tokens, the syntax tree, error codes, and the formatter |
-| `keela-types/` | The files of a project, and type checking |
+| `keela-types/` | The files of a project, type checking, and the fields of agents and what belongs to them |
 | `keela-compiler/` | Compilation to WebAssembly and from there to native code, and working out constants |
 | `keela-host/` | The runtime with its values and their memory, the cache, and the one place that enforces permissions |
-| `keela-target/` | The protocol for target plugins, without vendor names |
+| `keela-target/` | What a target can take, the setup that it gets, and what is wrong with one, without vendor names |
 | `keela-fuzz/` | The search for source that breaks Keela, outside of the workspace |
 | `keela-scripts/` | Checks that the Makefile and CI run, and what packs a release |
 | `install.sh`, `install.ps1` | The installers, which each release carries with its version |
 | `keela-assets/` | Brand files |
 | `keela-handbook/` | How Keela is built, and the record of each decision |
 
-A crate depends only on crates earlier in the path from source to program: syntax, types, then
-compiler. The compiler also takes the engine's settings from the host, because native code loads
+A crate depends only on crates earlier in the path from source to program: syntax, target,
+types, host, then compiler. The compiler also takes the engine's settings from the host, because native code loads
 only into the engine it was compiled for. Extend this map as modules land.
 
 ## Non-Negotiables

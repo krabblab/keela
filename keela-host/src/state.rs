@@ -14,7 +14,7 @@ use crate::image::Image;
 use crate::memory::{Charge, Meter};
 use crate::permissions::Reach;
 use crate::stop::{Stop, Why};
-use crate::value::{Block, Buffer, Failure, List, MAX_DEPTH, Node, Record, Text, Value};
+use crate::value::{Buffer, Failure, List, MAX_DEPTH, Node, Record, Text, Value};
 
 /// A value as WebAssembly sees it, which it can only hold and hand back.
 pub(crate) type Ref = Option<Rooted<ExternRef>>;
@@ -261,12 +261,6 @@ pub(crate) fn record(host: &mut Host<'_>, of: u32, fields: Vec<Value>) -> Outcom
     let charge = reserve(host, bytes)?;
 
     Ok(Value::Record(Node::new(Record { of, fields }, depth, charge)))
-}
-
-pub(crate) fn block(host: &mut Host<'_>, kind: Text, name: Text) -> Outcome<Value> {
-    let charge = reserve(host, size_of::<Node<Block>>())?;
-
-    Ok(Value::Block(Node::new(Block { kind, name }, 0, charge)))
 }
 
 /// Takes the values that were put aside last, in the order of the source.

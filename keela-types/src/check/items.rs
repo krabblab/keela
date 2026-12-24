@@ -4,18 +4,18 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use keela_syntax::Code;
-use keela_syntax::tree::{self, ItemKind, Label, Name, Slot};
+use keela_syntax::tree::{self, ItemKind, Name, Slot};
 
 use super::bodies::Frame;
 use super::mentions::defaults_of;
-use super::{Checker, Enum, Field, Known, MAX_PARAMETERS, Meaning, Record, item_name, kind_of};
+use super::{Checker, Enum, Field, Known, MAX_PARAMETERS, Meaning, Record, item_name};
 use crate::graph;
 use crate::project::{Import, all};
-use crate::types::{Answer, Id, Kind, Signature, Type};
+use crate::types::{Answer, Id, Kind, Signature, Type, Words};
 use crate::units::Measure;
 
 /// Types that are always there.
-const SIMPLE: [(&str, Type); 17] = [
+const SIMPLE: [(&str, Type); 22] = [
     ("Bool", Type::Bool),
     ("Int", Type::Int),
     ("Decimal", Type::Decimal),
@@ -30,9 +30,14 @@ const SIMPLE: [(&str, Type); 17] = [
     ("Finished", Type::Answer(Answer::Finished)),
     ("Reply", Type::Answer(Answer::Reply)),
     ("Agent", Type::Block(Kind::Agent)),
+    ("Setup", Type::Block(Kind::Setup)),
     ("Skill", Type::Block(Kind::Skill)),
     ("Hook", Type::Block(Kind::Hook)),
     ("Mcp", Type::Block(Kind::Mcp)),
+    ("Tool", Type::Word(Words::Tool)),
+    ("Event", Type::Word(Words::Event)),
+    ("Target", Type::Word(Words::Target)),
+    ("Secret", Type::Secret),
 ];
 
 /// Types that take another one.
@@ -537,51 +542,6 @@ impl<'p> Checker<'p> {
         Type::Invalid
     }
 
-    /// What a block at the top of a file is. What stands in it is not checked yet.
-    fn block_kind(&mut self, block: &tree::Block) -> Type {
-        if block.kind.text == "allow" {
-            self.allow(block);
-
-            return Type::Nothing;
-        }
-
-        let of = self.kind(&block.kind);
-
-        if block.label.is_none() && of != Type::Invalid {
-            let kind = &block.kind.text;
-
-            self.report(
-                Code::BlockName,
-                block.kind.span,
-                format!("this {kind} has no name"),
-                format!("Write it as in `{kind} reviewer {{ ... }}`"),
-            );
-        }
-
-        of
-    }
-
-    pub(super) fn kind(&mut self, word: &Name) -> Type {
-        if let Some(kind) = kind_of(&word.text) {
-            return Type::Block(kind);
-        }
-
-        let words = Kind::ALL.iter().map(|kind| kind.word());
-
-        let help = self
-            .suggest(&word.text, words.clone())
-            .unwrap_or_else(|| format!("Keela knows {}", all(words)));
-
-        self.report(
-            Code::BlockKind,
-            word.span,
-            format!("there is no kind of block `{}`", word.text),
-            help,
-        );
-
-        Type::Invalid
-    }
-
     /// Checks the values in a declaration.
     pub(super) fn check_item(&mut self, item: usize) {
         let id = Id { file: self.file, item };
@@ -618,9 +578,9 @@ impl<'p> Checker<'p> {
                     self.constants.push(id);
                 }
 
-                if let Some(Label::Text(text)) = &block.label {
+                if block.kind.text != "allow" {
                     self.frame = Frame::constant();
-                    self.check(text, &Type::Text);
+                    self.block(block);
                 }
             }
 
@@ -644,7 +604,7 @@ impl<'p> Checker<'p> {
     pub(super) fn is_comparable(&self, of: &Type) -> bool {
         match of {
             Type::Any | Type::Error | Type::Nothing | Type::Result(_) => false,
-            Type::Block(_) | Type::Function(_) => false,
+            Type::Block(_) | Type::Function(_) | Type::Secret => false,
 
             Type::List(inner) | Type::Map(inner) | Type::Option(inner) => self.is_comparable(inner),
 
@@ -664,7 +624,7 @@ impl<'p> Checker<'p> {
 
             // Data has plain numbers, and nothing there says which unit is meant. How something
             // outside ended is for Keela to say.
-            Type::Amount(_) | Type::Answer(_) => false,
+            Type::Amount(_) | Type::Answer(_) | Type::Word(_) => false,
 
             Type::List(inner) | Type::Map(inner) | Type::Option(inner) => self.is_answerable(inner),
 
@@ -704,6 +664,10 @@ fn instead_of_type(name: &str) -> String {
         "Option" => "Write `some(...)` or `none`",
         "Result" => "Write `ok(...)` or `failed(...)`",
         "Error" => "Make a failure with `failed(\"...\")`",
+        "Tool" => "Write one, as in `read`",
+        "Event" => "Write one, as in `finish`",
+        "Target" => "Write its name",
+        "Secret" => "Name one, as in `secret(\"API_TOKEN\")`",
         block => return format!("Write one, as in `{} {{ ... }}`", block.to_lowercase()),
     };
 

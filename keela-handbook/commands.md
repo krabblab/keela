@@ -4,13 +4,14 @@ How the command line of Keela behaves, for people and for the tools that call it
 
 | Command | Does |
 | --- | --- |
-| `keela check [FILE]` | Finds the mistakes in a program and every file it uses, without running it. Begins with `main.keela` unless it is given another file. Types are checked once every file can be read, and constants are worked out once the types are right |
+| `keela check [FILE]` | Finds the mistakes in a program and every file it uses, without running it. Begins with `main.keela` unless it is given another file. Types are checked once every file can be read, and constants are worked out once the types are right. A setup is checked for what would not work, which `keela run` leaves out, because it installs nothing |
 | `keela run [FILE]` | Checks a program, compiles it, and runs it from its `fn main()`. Begins with `main.keela` unless it is given another file |
 | `keela run --memory MB` | Lets the values of the program take so much memory instead of 1000 MB |
 | `keela run --allow` | Agrees to what the program asks for, without a question |
 | `keela build [FILE]` | Checks a program, and puts it into one executable with everything it needs to run. Begins with `main.keela` unless it is given another file |
 | `keela build --output FILE` | Chooses where the executable goes, instead of this folder and the name of the program |
 | `keela build --system NAME` | Builds for another system |
+| `keela explain [NAME]` | Shows what can stand in an agent and everything around it, such as `agent` or `agent.tools`, with what each field takes. Editors get the same with `--json` |
 | `keela fmt [PATH]...` | Lays out files in the one style of Keela, in place. Looks through this folder unless it is given files or other folders |
 | `keela fmt --check` | Changes nothing, and lists the files that are not formatted |
 | `keela version` | Shows the installed version |

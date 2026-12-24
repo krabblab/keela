@@ -961,6 +961,7 @@ dependencies = [
  "keela-compiler",
  "keela-host",
  "keela-syntax",
+ "keela-target",
  "keela-types",
  "rustix",
  "serde",
@@ -975,6 +976,7 @@ dependencies = [
  "cranelift-codegen",
  "keela-host",
  "keela-syntax",
+ "keela-target",
  "keela-types",
  "target-lexicon",
  "thiserror",
@@ -990,6 +992,7 @@ dependencies = [
  "cap-std",
  "keela-compiler",
  "keela-syntax",
+ "keela-target",
  "keela-types",
  "libc",
  "rcgen",
@@ -1016,12 +1019,17 @@ dependencies = [
 [[package]]
 name = "keela-target"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "keela-types"
 version = "0.1.0"
 dependencies = [
  "keela-syntax",
+ "keela-target",
  "thiserror",
 ]
 

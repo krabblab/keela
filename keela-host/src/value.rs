@@ -47,6 +47,7 @@ pub(crate) enum Value {
     Error(Arc<Node<Failure>>),
     Record(Arc<Node<Record>>),
     Block(Arc<Node<Block>>),
+    Secret(Arc<Node<Vec<Part>>>),
 }
 
 pub(crate) type Text = Arc<Node<Box<str>>>;
@@ -87,13 +88,30 @@ pub(crate) struct Record {
     pub fields: Vec<Value>,
 }
 
-/// An agent, a skill, a hook, or an MCP server.
+/// An agent, a setup, a skill, a hook, an MCP server, or a block inside of one.
 #[derive(Debug)]
 pub(crate) struct Block {
-    #[allow(dead_code, reason = "the setups that read it come next")]
     pub kind: Text,
-    #[allow(dead_code, reason = "the setups that read it come next")]
     pub name: Text,
+    /// The place of each field in the image, and its value.
+    pub fields: Vec<(FieldAt, Value)>,
+    /// Which block of the image it was made with.
+    pub made: u32,
+}
+
+/// The place of a field: its block in the image, and its number there.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FieldAt {
+    pub block: u32,
+    pub field: u32,
+}
+
+/// A piece of a text with secrets in it.
+#[derive(Debug, Clone)]
+pub(crate) enum Part {
+    Text(Text),
+    /// The name of a secret.
+    Secret(Text),
 }
 
 impl<T> Node<T> {
@@ -131,6 +149,7 @@ impl Value {
             Self::Map(node) => node.depth,
             Self::Some(node) | Self::Ok(node) => node.depth,
             Self::Record(node) => node.depth,
+            Self::Block(node) => node.depth,
 
             Self::Nothing
             | Self::Bool(_)
@@ -143,7 +162,7 @@ impl Value {
             | Self::None
             | Self::Failed(_)
             | Self::Error(_)
-            | Self::Block(_) => 0,
+            | Self::Secret(_) => 0,
         }
     }
 

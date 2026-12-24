@@ -149,6 +149,23 @@ impl Checker<'_> {
         span: Span,
     ) -> Type {
         match &function.kind {
+            ExpressionKind::Name(name) if name == "secret" && self.is_free(name) => {
+                return self.secret(arguments, span);
+            }
+
+            ExpressionKind::Name(name) if name == "optional" && self.is_free(name) => {
+                self.report(
+                    Code::Unsuited,
+                    span,
+                    "only the whole value of a field in an agent or another block can be optional",
+                    "Write it right after the `=`, as in `hooks = optional([...])`",
+                );
+
+                self.look_at(arguments);
+
+                return Type::Invalid;
+            }
+
             ExpressionKind::Name(name) if self.is_of_language(name) => {
                 return self.make(name, arguments, expected, span);
             }
@@ -292,11 +309,16 @@ impl Checker<'_> {
     fn is_of_language(&self, name: &str) -> bool {
         let known = name == "print" || super::items::MAKERS.contains(&name);
 
-        known && !self.locals.contains_key(name) && self.meaning(name).is_none()
+        known && self.is_free(name)
+    }
+
+    /// Whether nothing in the program has this name.
+    pub(super) fn is_free(&self, name: &str) -> bool {
+        !self.locals.contains_key(name) && self.meaning(name).is_none()
     }
 
     /// Checks arguments that belong to something unknown, for the mistakes inside of them.
-    fn look_at(&mut self, arguments: &[Expression]) {
+    pub(super) fn look_at(&mut self, arguments: &[Expression]) {
         for argument in arguments {
             // A small function says nothing without the function that takes it.
             if matches!(unwrapped(argument).kind, ExpressionKind::Lambda(..)) {

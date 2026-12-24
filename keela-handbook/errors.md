@@ -814,6 +814,23 @@ allow { read = [folder] }
 allow { read = ["notes"] }
 ```
 
+### K604
+
+An agent, or something that belongs to one, would not work: two have the same name, a server has no address, or a
+target has nothing like one of its fields. This shows once everything in the setup is worked out.
+[Setups](language/setups.md) has the rules.
+
+```keela fails
+pub mcp tickets { environment = { "LEVEL" = "all" } }
+```
+
+```keela
+pub mcp tickets {
+  run = ["tickets-server"]
+  environment = { "LEVEL" = "all" }
+}
+```
+
 ## Working Out Values
 
 What stands at the top of a file is worked out before anything runs, and `keela check` does so too.

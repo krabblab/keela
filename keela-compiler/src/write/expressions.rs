@@ -125,7 +125,14 @@ impl<'p> Writer<'_, 'p> {
             return variable.of;
         }
 
-        self.item_named(name).map_or(Type::Invalid, |id| self.item(id, span))
+        if let Some(id) = self.item_named(name) {
+            return self.item(id, span);
+        }
+
+        // A word such as `read` stands for itself where the checker expected it.
+        self.literal(Literal::Text(name.to_owned()), span);
+
+        Type::Any
     }
 
     /// The value of a constant, a named block, or a function.
@@ -208,7 +215,13 @@ impl<'p> Writer<'_, 'p> {
     fn with(&mut self, inner: &'p Expression, fields: &'p [Field], of: &Type, span: Span) {
         self.write(inner, Some(&Type::Any));
 
-        // The fields of a block say nothing yet.
+        if let Type::Block(_) = of {
+            self.block_fields(fields, span);
+            self.operate(Operation::WithBlock, span);
+
+            return;
+        }
+
         let Type::Record(id, _) = of else {
             return;
         };

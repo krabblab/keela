@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use keela_host::Literal;
 use keela_syntax::Span;
-use keela_syntax::tree::{Body, Expression, ExpressionKind, LambdaBody, Name};
+use keela_syntax::tree::{Body, Expression, ExpressionKind, LambdaBody, Name, Piece};
 use keela_types::{Id, Signature, Type, function_of};
 use wasm_encoder::{Instruction, ValType};
 
@@ -107,6 +107,12 @@ impl<'p> Writer<'_, 'p> {
         let Some(value) = given.first() else {
             return Type::Invalid;
         };
+
+        if name == "secret" {
+            self.literal(Literal::Secret(secret_in(value).to_owned()), span);
+
+            return of;
+        }
 
         self.write(value, Some(&Type::Any));
 
@@ -428,5 +434,17 @@ impl<'p> Writer<'_, 'p> {
         });
 
         self.loops = loops;
+    }
+}
+
+/// The name of a secret, which the checker made sure is written out.
+fn secret_in(name: &Expression) -> &str {
+    match &unwrapped(name).kind {
+        ExpressionKind::Text(pieces) => match pieces.as_slice() {
+            [Piece::Text(text, _)] => text,
+            _ => "",
+        },
+
+        _ => "",
     }
 }

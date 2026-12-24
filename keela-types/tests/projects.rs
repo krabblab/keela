@@ -138,11 +138,11 @@ fn an_import_with_a_mistake_is_told_once() {
 
     let main = place.write(
         "main.keela",
-        "use team.secret\nuse team.Secret\n\nconst a = secret\nconst b = secret + 1\n\
-         const c: Secret = Secret { a = 1 }\n",
+        "use team.hidden\nuse team.Hidden\n\nconst a = hidden\nconst b = hidden + 1\n\
+         const c: Hidden = Hidden { a = 1 }\n",
     );
 
-    place.write("team.keela", "const secret = 1\nrecord Secret { a: Int }\n");
+    place.write("team.keela", "const hidden = 1\nrecord Hidden { a: Int }\n");
 
     let found = errors(&main);
 

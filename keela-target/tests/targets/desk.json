@@ -1,0 +1,246 @@
+{
+  "name": "desk",
+  "title": "Desk",
+  "features": [
+    {
+      "of": "agent",
+      "field": "description"
+    },
+    {
+      "of": "agent",
+      "field": "instructions"
+    },
+    {
+      "of": "agent",
+      "field": "model"
+    },
+    {
+      "of": "agent",
+      "field": "tools"
+    },
+    {
+      "of": "agent",
+      "field": "skills"
+    },
+    {
+      "of": "agent",
+      "field": "mcp"
+    },
+    {
+      "of": "agent",
+      "field": "hooks"
+    },
+    {
+      "of": "agent",
+      "field": "agents"
+    },
+    {
+      "of": "agent",
+      "field": "budget"
+    },
+    {
+      "of": "agent",
+      "field": "timeout"
+    },
+    {
+      "of": "setup",
+      "field": "instructions"
+    },
+    {
+      "of": "setup",
+      "field": "model"
+    },
+    {
+      "of": "setup",
+      "field": "tools"
+    },
+    {
+      "of": "setup",
+      "field": "skills"
+    },
+    {
+      "of": "setup",
+      "field": "mcp"
+    },
+    {
+      "of": "setup",
+      "field": "hooks"
+    },
+    {
+      "of": "setup",
+      "field": "agents"
+    },
+    {
+      "of": "skill",
+      "field": "description"
+    },
+    {
+      "of": "skill",
+      "field": "instructions"
+    },
+    {
+      "of": "skill",
+      "field": "files"
+    },
+    {
+      "of": "mcp",
+      "field": "run"
+    },
+    {
+      "of": "mcp",
+      "field": "environment"
+    },
+    {
+      "of": "mcp",
+      "field": "url"
+    },
+    {
+      "of": "mcp",
+      "field": "headers"
+    },
+    {
+      "of": "hook",
+      "field": "on"
+    },
+    {
+      "of": "hook",
+      "field": "run"
+    },
+    {
+      "of": "hook",
+      "field": "tools"
+    },
+    {
+      "of": "hook",
+      "field": "timeout"
+    },
+    {
+      "of": "agent.allow",
+      "field": "read"
+    },
+    {
+      "of": "agent.allow",
+      "field": "write"
+    },
+    {
+      "of": "agent.allow",
+      "field": "run"
+    },
+    {
+      "of": "agent.allow",
+      "field": "connect"
+    },
+    {
+      "of": "agent.confirm",
+      "field": "read"
+    },
+    {
+      "of": "agent.confirm",
+      "field": "write"
+    },
+    {
+      "of": "agent.confirm",
+      "field": "run"
+    },
+    {
+      "of": "agent.confirm",
+      "field": "connect"
+    },
+    {
+      "of": "agent.deny",
+      "field": "read"
+    },
+    {
+      "of": "agent.deny",
+      "field": "write"
+    },
+    {
+      "of": "agent.deny",
+      "field": "run"
+    },
+    {
+      "of": "agent.deny",
+      "field": "connect"
+    },
+    {
+      "of": "setup.allow",
+      "field": "read"
+    },
+    {
+      "of": "setup.allow",
+      "field": "write"
+    },
+    {
+      "of": "setup.allow",
+      "field": "run"
+    },
+    {
+      "of": "setup.allow",
+      "field": "connect"
+    },
+    {
+      "of": "setup.confirm",
+      "field": "read"
+    },
+    {
+      "of": "setup.confirm",
+      "field": "write"
+    },
+    {
+      "of": "setup.confirm",
+      "field": "run"
+    },
+    {
+      "of": "setup.confirm",
+      "field": "connect"
+    },
+    {
+      "of": "setup.deny",
+      "field": "read"
+    },
+    {
+      "of": "setup.deny",
+      "field": "write"
+    },
+    {
+      "of": "setup.deny",
+      "field": "run"
+    },
+    {
+      "of": "setup.deny",
+      "field": "connect"
+    }
+  ],
+  "options": [
+    {
+      "of": "agent",
+      "name": "color",
+      "takes": {
+        "choice": [
+          "red",
+          "green",
+          "blue"
+        ]
+      },
+      "note": "The color of its messages"
+    },
+    {
+      "of": "agent",
+      "name": "turns",
+      "takes": "int",
+      "note": "How often it can answer before it stops"
+    },
+    {
+      "of": "setup",
+      "name": "quiet",
+      "takes": "bool",
+      "note": "Whether to say less"
+    },
+    {
+      "of": "mcp",
+      "name": "extra",
+      "takes": "text_map",
+      "note": "More for the server"
+    }
+  ]
+}

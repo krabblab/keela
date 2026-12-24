@@ -8,17 +8,21 @@ mod examples;
 use std::collections::HashMap;
 
 use examples::{fences, handbook};
-use keela_compiler::evaluate;
+use keela_compiler::setup;
 use keela_syntax::Code;
 use keela_types::{Project, checked};
-use support::{compiles, run};
+use support::{compiles, run, targets};
 
 /// The mistakes in a project, also those that show only when its constants are worked out.
 fn problems(files: &HashMap<String, String>) -> Vec<(Code, String)> {
-    let project = Project::load(files, "main").unwrap();
+    let project = Project::load(files, "main").unwrap().for_targets(targets());
 
     let found = match checked(&project) {
-        Ok(checked) => evaluate(&checked).unwrap().into_iter().collect(),
+        Ok(checked) => match setup(&checked).unwrap() {
+            Ok(setup) => setup.verify(project.targets()).0,
+            Err(problem) => vec![problem],
+        },
+
         Err(problems) => problems,
     };
 
@@ -32,7 +36,7 @@ fn every_example_prints_what_it_says() {
     let mut wrong = Vec::new();
     let mut count = 0;
 
-    for chapter in ["types.md", "modules.md", "evaluation.md", "permissions.md"] {
+    for chapter in ["types.md", "modules.md", "evaluation.md", "permissions.md", "setups.md"] {
         let fences = fences(&handbook().join(chapter));
         let mut around = HashMap::new();
         let mut section = String::new();
@@ -98,9 +102,14 @@ fn every_example_prints_what_it_says() {
 fn whatever_passes_the_check_becomes_a_program() {
     let mut count = 0;
 
-    for chapter in
-        ["types.md", "statements.md", "expressions.md", "declarations.md", "permissions.md"]
-    {
+    for chapter in [
+        "types.md",
+        "statements.md",
+        "expressions.md",
+        "declarations.md",
+        "permissions.md",
+        "setups.md",
+    ] {
         let fences = fences(&handbook().join(chapter));
 
         for fence in fences.iter().filter(|fence| fence.info.starts_with("keela")) {
@@ -139,7 +148,7 @@ fn every_error_of_a_value_is_explained_with_an_example_and_its_fix() {
         HashMap::from([("main".to_owned(), text)])
     };
 
-    for code in [Code::Calculation, Code::Endless, Code::Memory] {
+    for code in [Code::Setup, Code::Calculation, Code::Endless, Code::Memory] {
         let found = problems(&example(code, "```keela fails\n"));
 
         assert_eq!(found.iter().map(|(code, _)| *code).collect::<Vec<_>>(), [code]);

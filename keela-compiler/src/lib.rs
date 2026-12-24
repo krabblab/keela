@@ -25,7 +25,7 @@ use keela_syntax::{Code, Diagnostic, Span};
 use keela_types::{Checked, Id, Meaning, Problem};
 use wasmtime::{Engine, Module};
 
-pub use evaluate::evaluate;
+pub use evaluate::{Setup, evaluate, setup};
 
 use module::{Output, Program, TooLarge};
 
@@ -268,6 +268,8 @@ mod tests {
             image: Image::default(),
             marks: Vec::new(),
             named: HashMap::new(),
+            constants: HashMap::new(),
+            setup_places: Vec::new(),
         };
 
         let Err(error) = Compiled(output).native() else {

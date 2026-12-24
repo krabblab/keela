@@ -53,7 +53,8 @@ operations! {
     Field "field" (REF, I32) -> REF;
     FieldInt "field_int" (REF, I32) -> I64;
     FieldWord "field_word" (REF, I32) -> I32;
-    Block "block" (REF, REF) -> REF;
+    Block "block" (REF, REF, I32, I32) -> REF;
+    WithBlock "with_block" (REF, I32, I32) -> REF;
 
     Print "print" (REF);
     FilesRead "files_read" (REF, REF) -> REF;

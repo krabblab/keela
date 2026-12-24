@@ -1,6 +1,7 @@
 mod agree;
 mod build;
 mod check;
+mod explain;
 mod fmt;
 mod report;
 mod run;
@@ -67,6 +68,18 @@ Examples:
         file: PathBuf,
     },
 
+    /// Say what can stand in an agent and everything around it.
+    #[command(after_help = "\
+Examples:
+  keela explain              List what there is
+  keela explain agent        Show every field of an agent
+  keela explain agent.tools  Show one field, and what it takes")]
+    Explain {
+        /// A kind of block, or one of its fields.
+        #[arg(value_name = "NAME", value_parser = explain::name)]
+        name: Option<String>,
+    },
+
     /// Lay out source files in the one style of Keela.
     ///
     /// In a folder, hidden folders and links are left alone.
@@ -121,6 +134,7 @@ fn main() -> ExitCode {
         Command::Build { file, output, system } => build::run(&file, output, system.as_deref()),
 
         Command::Check { file } => check::run(&file),
+        Command::Explain { name } => explain::run(name.as_deref()),
         Command::Fmt { paths, check } => fmt::run(&paths, check),
         Command::Run { file, memory, allow } => run::run(&file, memory as usize * 1_000_000, allow),
         Command::Version => Report::version(),

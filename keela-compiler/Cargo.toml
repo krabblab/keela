@@ -16,6 +16,7 @@ workspace = true
 cranelift-codegen.workspace = true
 keela-host.workspace = true
 keela-syntax.workspace = true
+keela-target.workspace = true
 keela-types.workspace = true
 target-lexicon.workspace = true
 thiserror.workspace = true

@@ -1313,3 +1313,92 @@ fn build_shows_the_mistakes_of_a_program() {
     assert_eq!(code, 1);
     assert!(result.contains("main.keela:2:9: there is no `a` here"), "{result}");
 }
+
+#[test]
+fn explain_says_what_a_field_takes() {
+    let folder = Folder::new("explain", &[]);
+
+    let (code, result, _) = folder.run(&["explain"]);
+
+    assert_eq!(code, 0);
+    assert!(result.contains("  agent  Does one kind of work"), "{result}");
+
+    let (_, result, _) = folder.run(&["explain", "skill"]);
+
+    assert!(result.starts_with("skill: Something to look up when a task needs it\n\n"), "{result}");
+    assert!(result.contains("Takes `String`, required\n"), "{result}");
+
+    let (_, result, _) = folder.run(&["explain", "agent.tools"]);
+
+    assert!(result.contains("  web_search  Searches the web\n"), "{result}");
+
+    let (_, result, _) = folder.run(&["explain", "agent.allow", "--json"]);
+
+    assert!(
+        result.contains(
+            r#""inside":[{"name":"read","takes":"List<String>","needed":false,"note":"Files"#
+        ),
+        "{result}"
+    );
+
+    let (_, result, _) = folder.run(&["explain", "agent.budget", "--json"]);
+
+    assert!(
+        result.contains(r#""explained":{"name":"agent.budget","takes":"Usd","needed":false"#),
+        "{result}"
+    );
+
+    let (code, _, said) = folder.run(&["explain", "tool"]);
+
+    assert_eq!(code, 2);
+    assert!(said.contains("agent.tools"), "{said}");
+}
+
+#[test]
+fn check_finds_what_would_not_work_in_a_setup() {
+    let folder = Folder::new(
+        "setup",
+        &[
+            ("main.keela", "pub mcp tickets {}\n"),
+            ("fine.keela", "pub agent a { model = \"b\" }\n"),
+        ],
+    );
+
+    let (code, result, _) = folder.run(&["check"]);
+
+    assert_eq!(code, 1);
+    assert!(result.contains("nothing says where the server `tickets` is"), "{result}");
+    assert_eq!(folder.run(&["check", "fine.keela"]).0, 0);
+}
+
+#[test]
+fn what_could_be_a_secret_is_never_shown() {
+    let folder = Folder::new(
+        "pasted",
+        &[
+            (
+                "main.keela",
+                "const a = secret(\"sk-live-abc\")\nconst b = secret(\"sk-live-{c}\")\n",
+            ),
+            ("type.keela", "const a: Strin = secret(\"sk-live-abc\")\n"),
+            ("lines.keela", "const a = secret(\n  \"sk-live-abc\", b\n)\n"),
+            ("open.keela", "const a = secret(\"sk-live-abc\n"),
+        ],
+    );
+
+    for file in ["main.keela", "type.keela", "lines.keela", "open.keela"] {
+        let (code, result, said) = folder.run(&["check", file]);
+
+        assert_eq!(code, 1);
+        assert!(result.contains("K") && !result.contains("sk-live"), "{result}");
+        assert!(!said.contains("sk-live"), "{said}");
+    }
+}
+
+#[test]
+fn the_name_of_a_secret_is_shown_like_everything_else() {
+    let folder =
+        Folder::new("named", &[("main.keela", "const a: String = secret(\"API_TOKEN\")\n")]);
+
+    assert!(folder.run(&["check"]).1.contains("secret(\"API_TOKEN\")\n"));
+}

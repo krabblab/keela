@@ -1,0 +1,76 @@
+{
+  "name": "phone",
+  "title": "Phone",
+  "features": [
+    {
+      "of": "agent",
+      "field": "description"
+    },
+    {
+      "of": "agent",
+      "field": "instructions"
+    },
+    {
+      "of": "agent",
+      "field": "model"
+    },
+    {
+      "of": "agent",
+      "field": "tools",
+      "words": [
+        "read",
+        "search",
+        "fetch"
+      ]
+    },
+    {
+      "of": "agent",
+      "field": "skills"
+    },
+    {
+      "of": "agent",
+      "field": "mcp"
+    },
+    {
+      "of": "setup",
+      "field": "instructions"
+    },
+    {
+      "of": "setup",
+      "field": "mcp"
+    },
+    {
+      "of": "skill",
+      "field": "description"
+    },
+    {
+      "of": "skill",
+      "field": "instructions"
+    },
+    {
+      "of": "skill",
+      "field": "files"
+    },
+    {
+      "of": "mcp",
+      "field": "run"
+    },
+    {
+      "of": "mcp",
+      "field": "environment"
+    },
+    {
+      "of": "mcp",
+      "field": "url"
+    },
+    {
+      "of": "mcp",
+      "field": "headers"
+    },
+    {
+      "of": "agent.allow",
+      "field": "read"
+    }
+  ],
+  "options": []
+}

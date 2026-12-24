@@ -47,6 +47,7 @@ clap = { version = "4", features = ["derive"] }
 keela-compiler = { path = "keela-compiler" }
 keela-host = { path = "keela-host" }
 keela-syntax = { path = "keela-syntax" }
+keela-target = { path = "keela-target" }
 keela-types = { path = "keela-types" }
 libc = "0.2"
 rustix = { version = "1", default-features = false, features = ["process", "std"] }

@@ -6,12 +6,13 @@ example in it runs as a test: one that must fail shows the exact error.
 | Chapter | Covers | State |
 | --- | --- | --- |
 | [Source And Tokens](tokens.md) | Lines, names, numbers, strings, comments | Works |
-| [Declarations](declarations.md) | What a file holds: imports, constants, types, functions, blocks | Is read and checked, except for the fields of blocks |
+| [Declarations](declarations.md) | What a file holds: imports, constants, types, functions, blocks | Is read and checked |
 | [Statements](statements.md) | What a function does, step by step | Is read and checked |
 | [Expressions](expressions.md) | Values, operators, choices, repetition | Is read and checked |
 | [Types](types.md) | What a value can be, failures, and what is refused | Works |
 | [Files And Projects](modules.md) | How files use each other | Works |
 | [Evaluation](evaluation.md) | What a program does when it runs | Works, except for `ask` |
+| [Setups](setups.md) | Agents, skills, hooks, MCP servers, secrets, and what a target lacks | Is checked. No target takes one yet |
 | [Permissions](permissions.md) | What a program may do outside of itself, and how it uses files, commands, and HTTP | Works |
 
 `keela check` finds the mistakes that these chapters describe, `keela fmt` lays out a file, and
