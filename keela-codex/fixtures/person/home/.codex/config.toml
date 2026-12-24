@@ -1,0 +1,30 @@
+# Mine. Do not touch.
+model = "gpt-6.1-sol"
+approval_policy = { granular = { sandbox_approval = true, rules = true, mcp_elicitations = true } }
+sandbox_mode = "workspace-write"
+file_opener = "cursor"
+profile = "deep"
+
+[sandbox_workspace_write]
+network_access = true
+writable_roots = ["/home/ada/cache"]
+
+[projects."/home/ada/shop"]
+trust_level = "trusted"
+
+[profiles.deep]
+model = "old"
+
+[hooks]
+[[hooks.Stop]]
+matcher = "ignored"
+hooks = [{ type = "command", command = "say done", async = true }]
+
+[[hooks.SubagentStop]]
+hooks = [{ type = "command", command = "true" }]
+
+[hooks.state."/home/ada/.codex/config.toml:stop:0:0"]
+trusted_hash = "sha256:0"
+
+[tui]
+theme = "dark"

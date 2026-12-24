@@ -1,0 +1,332 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Answer in short sentences."
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "gpt-6.1-sol"
+          }
+        },
+        {
+          "name": "skills",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "skill",
+                  "name": "tidy",
+                  "fields": [
+                    {
+                      "name": "description",
+                      "value": {
+                        "text": "Tidies a folder"
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "Ask first."
+                      }
+                    },
+                    {
+                      "name": "codex",
+                      "value": {
+                        "block": {
+                          "kind": "codex",
+                          "fields": [
+                            {
+                              "name": "allow_implicit_invocation",
+                              "value": {
+                                "bool": false
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "hooks",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "finish_1",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "finish"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "say done"
+                      }
+                    },
+                    {
+                      "name": "codex",
+                      "value": {
+                        "block": {
+                          "kind": "codex",
+                          "fields": [
+                            {
+                              "name": "async",
+                              "value": {
+                                "bool": true
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "start_1",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "start"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "date"
+                      }
+                    },
+                    {
+                      "name": "codex",
+                      "value": {
+                        "block": {
+                          "kind": "codex",
+                          "fields": [
+                            {
+                              "name": "matcher",
+                              "value": {
+                                "text": "startup|resume"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "codex",
+          "value": {
+            "block": {
+              "kind": "codex",
+              "fields": [
+                {
+                  "name": "sandbox_mode",
+                  "value": {
+                    "text": "workspace-write"
+                  }
+                },
+                {
+                  "name": "network_access",
+                  "value": {
+                    "bool": true
+                  }
+                },
+                {
+                  "name": "writable_roots",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "/home/ada/cache"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "file_opener",
+                  "value": {
+                    "text": "cursor"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "setup",
+      "name": "deep-review",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Review like an owner."
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "gpt-6.2-sol"
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "history",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "history-server"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "hooks",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "deep-review_finish_1",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "finish"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "say reviewed"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "codex",
+          "value": {
+            "block": {
+              "kind": "codex",
+              "fields": [
+                {
+                  "name": "profile",
+                  "value": {
+                    "text": "deep-review"
+                  }
+                },
+                {
+                  "name": "approval_policy",
+                  "value": {
+                    "text": "never"
+                  }
+                },
+                {
+                  "name": "sandbox_mode",
+                  "value": {
+                    "text": "read-only"
+                  }
+                },
+                {
+                  "name": "model_reasoning_effort",
+                  "value": {
+                    "text": "high"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".codex/config.toml, `hooks`, SubagentStop",
+      "why": "a setup has no event like this"
+    },
+    {
+      "what": ".codex/config.toml, `hooks`, state",
+      "why": "it says which hooks this person agreed to"
+    },
+    {
+      "what": ".codex/config.toml, `approval_policy`",
+      "why": "a setup has no value like this one for it"
+    },
+    {
+      "what": ".codex/config.toml, `profile`",
+      "why": "Codex no longer reads it. Start Codex with `--profile NAME` instead"
+    },
+    {
+      "what": ".codex/config.toml, `projects`",
+      "why": "it says which folders this person trusts, and no setup can say that for them"
+    },
+    {
+      "what": ".codex/config.toml, `profiles`",
+      "why": "Codex no longer reads them. Move each to a file `~/.codex/NAME.config.toml` of its own"
+    },
+    {
+      "what": ".codex/config.toml, `tui`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".codex/hooks.json, `hooks`, PreToolUse, number 1",
+      "why": "it has `commandWindows`, which a setup has nothing for"
+    },
+    {
+      "what": ".agents/skills/tidy/agents/openai.yaml, `interface.display_name`",
+      "why": "a setup has nothing for this part of a skill"
+    },
+    {
+      "what": ".codex/empty.config.toml",
+      "why": "nothing in it is for a setup"
+    },
+    {
+      "what": ".codex/rules/default.rules",
+      "why": "it has rules for commands, and those run outside of the sandbox when a rule allows them. A setup has nothing like it"
+    }
+  ]
+}

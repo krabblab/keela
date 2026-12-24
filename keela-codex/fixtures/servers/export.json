@@ -1,0 +1,215 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "static",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "static-server"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "environment",
+                      "value": {
+                        "map": [
+                          [
+                            "API_TOKEN",
+                            {
+                              "text": "value-of-the-token"
+                            }
+                          ],
+                          [
+                            "Mode",
+                            {
+                              "text": "fast"
+                            }
+                          ],
+                          [
+                            "HOME_TOKEN",
+                            {
+                              "secret": [
+                                {
+                                  "secret": "HOME_TOKEN"
+                                }
+                              ]
+                            }
+                          ],
+                          [
+                            "LOCAL_TOKEN",
+                            {
+                              "secret": [
+                                {
+                                  "secret": "LOCAL_TOKEN"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "headers",
+                  "fields": [
+                    {
+                      "name": "url",
+                      "value": {
+                        "text": "https://a.example.com/mcp"
+                      }
+                    },
+                    {
+                      "name": "headers",
+                      "value": {
+                        "map": [
+                          [
+                            "X-Key",
+                            {
+                              "text": "value-of-the-key"
+                            }
+                          ],
+                          [
+                            "X-Region",
+                            {
+                              "text": "eu"
+                            }
+                          ],
+                          [
+                            "Authorization",
+                            {
+                              "secret": [
+                                {
+                                  "text": "Bearer "
+                                },
+                                {
+                                  "secret": "A_TOKEN"
+                                }
+                              ]
+                            }
+                          ],
+                          [
+                            "X-Team",
+                            {
+                              "secret": [
+                                {
+                                  "secret": "TEAM_KEY"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "basic",
+                  "fields": [
+                    {
+                      "name": "url",
+                      "value": {
+                        "text": "https://b.example.com/mcp"
+                      }
+                    },
+                    {
+                      "name": "headers",
+                      "value": {
+                        "map": [
+                          [
+                            "Authorization",
+                            {
+                              "text": "Basic value-of-the-login"
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "codex",
+                      "value": {
+                        "block": {
+                          "kind": "codex",
+                          "fields": [
+                            {
+                              "name": "enabled",
+                              "value": {
+                                "bool": false
+                              }
+                            },
+                            {
+                              "name": "required",
+                              "value": {
+                                "bool": false
+                              }
+                            },
+                            {
+                              "name": "tool_timeout_sec",
+                              "value": {
+                                "int": 90
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".codex/config.toml, `mcp_servers.static`, `env_vars, REMOTE_TOKEN`",
+      "why": "a setup only passes on a variable of this computer whose name has large letters"
+    },
+    {
+      "what": ".codex/config.toml, `mcp_servers.static`, `env_vars, path`",
+      "why": "a setup only passes on a variable of this computer whose name has large letters"
+    },
+    {
+      "what": ".codex/config.toml, `mcp_servers.static`, `cwd`",
+      "why": "a setup has nothing for this part of a server"
+    },
+    {
+      "what": ".codex/config.toml, `mcp_servers.headers`, `env_http_headers, X-Region`",
+      "why": "it has this header already"
+    },
+    {
+      "what": ".codex/config.toml, `mcp_servers.basic`, `startup_timeout_sec`",
+      "why": "a setup has no value like this one for it"
+    },
+    {
+      "what": ".codex/config.toml, `mcp_servers.off`",
+      "why": "it has no `command` and no `url`"
+    },
+    {
+      "what": ".codex/config.toml, `mcp_servers.limited`",
+      "why": "its `disabled_tools` is not what Codex takes there"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "project",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "# Notes\n\nBe brief."
+          }
+        }
+      ]
+    }
+  ],
+  "left": []
+}

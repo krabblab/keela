@@ -1,0 +1,164 @@
+[
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "mcp_servers",
+        "static"
+      ],
+      "value": {
+        "map": [
+          [
+            "command",
+            {
+              "text": "static-server"
+            }
+          ],
+          [
+            "env",
+            {
+              "map": [
+                [
+                  "Mode",
+                  {
+                    "secret": [
+                      {
+                        "secret": "MODE"
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "env_vars",
+            {
+              "list": [
+                {
+                  "text": "API_TOKEN"
+                },
+                {
+                  "text": "HOME_TOKEN"
+                },
+                {
+                  "text": "LOCAL_TOKEN"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "mcp_servers",
+        "headers"
+      ],
+      "value": {
+        "map": [
+          [
+            "url",
+            {
+              "text": "https://a.example.com/mcp"
+            }
+          ],
+          [
+            "bearer_token_env_var",
+            {
+              "text": "A_TOKEN"
+            }
+          ],
+          [
+            "env_http_headers",
+            {
+              "map": [
+                [
+                  "X-Key",
+                  {
+                    "text": "HEADERS_X_KEY"
+                  }
+                ],
+                [
+                  "X-Region",
+                  {
+                    "text": "HEADERS_X_REGION"
+                  }
+                ],
+                [
+                  "X-Team",
+                  {
+                    "text": "TEAM_KEY"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "mcp_servers",
+        "basic"
+      ],
+      "value": {
+        "map": [
+          [
+            "url",
+            {
+              "text": "https://b.example.com/mcp"
+            }
+          ],
+          [
+            "http_headers",
+            {
+              "map": [
+                [
+                  "Authorization",
+                  {
+                    "secret": [
+                      {
+                        "text": "Basic "
+                      },
+                      {
+                        "secret": "BASIC_AUTHORIZATION"
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            "enabled",
+            {
+              "bool": false
+            }
+          ],
+          [
+            "required",
+            {
+              "bool": false
+            }
+          ],
+          [
+            "tool_timeout_sec",
+            {
+              "int": 90
+            }
+          ]
+        ]
+      }
+    }
+  }
+]

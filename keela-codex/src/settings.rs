@@ -1,0 +1,130 @@
+//! The settings with one value, in the configuration or in a profile.
+//!
+//! See <https://learn.chatgpt.com/docs/config-file/config-reference>.
+
+use keela_target::values::{entries, field, get, part, text};
+use keela_target::{Block, Field, Scope, Value};
+
+use crate::describe::NAME;
+use crate::options::{self, SETTINGS};
+
+/// More settings than anybody has. The others are only counted, so that the answer stays one that people read.
+const MOST_NAMED: usize = 100;
+
+const NOTHING: &str = "a setup has nothing for this setting";
+
+/// Settings that no setup has for a reason that is not obvious.
+const REASONS: [(&str, &str); 9] = [
+    ("projects", "it says which folders this person trusts, and no setup can say that for them"),
+    (
+        "profiles",
+        "Codex no longer reads them. Move each to a file `~/.codex/NAME.config.toml` of its own",
+    ),
+    ("profile", "Codex no longer reads it. Start Codex with `--profile NAME` instead"),
+    ("notify", "it runs a command, and a setup only has those of hooks and servers"),
+    (
+        "developer_instructions",
+        "the instructions of a setup go to `AGENTS.md`. Move the text there first",
+    ),
+    (
+        "default_permissions",
+        "it chooses a permission profile, which a setup has nothing for. Codex does not mix one with `sandbox_mode`",
+    ),
+    ("permissions", "they are permission profiles, which a setup has nothing for"),
+    ("model_providers", "it says where models come from, and can have keys"),
+    ("agents", "each agent that a setup can hold has a file of its own in `.codex/agents/`"),
+];
+
+/// What Codex does not read in the configuration of a project. See
+/// <https://learn.chatgpt.com/docs/config-file/config-advanced#project-config-files-codexconfigtoml>.
+const NOT_IN_PROJECTS: [&str; 12] = [
+    "openai_base_url",
+    "chatgpt_base_url",
+    "apps_mcp_product_sku",
+    "responses_api_metadata",
+    "model_provider",
+    "model_providers",
+    "notify",
+    "profile",
+    "profiles",
+    "experimental_realtime_webrtc_call_base_url",
+    "experimental_realtime_ws_base_url",
+    "otel",
+];
+
+/// All settings of a setup, each with the names that lead to it.
+pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, String> {
+    let model = setup.field("model").map(|field| (vec!["model".to_owned()], field.value.clone()));
+
+    Ok(model.into_iter().chain(options::write(scope, &SETTINGS, setup)?).collect())
+}
+
+/// The fields of a setup that a file gives. What no field can say goes to `left`, by its key.
+pub fn read(
+    scope: Scope,
+    profile: Option<&str>,
+    settings: &Value,
+    left: &mut Vec<(String, String)>,
+) -> Vec<Field> {
+    let mut fields = Vec::new();
+    let mut own = Vec::new();
+
+    match get(settings, "model") {
+        Some(model @ Value::Text(_)) => fields.push(field("model", model.clone())),
+        Some(_) => left.push(("model".to_owned(), "it is no text".to_owned())),
+
+        None => {}
+    }
+
+    own.extend(profile.map(|name| field(options::PROFILE.name, text(name))));
+    own.extend(options::read(scope, &SETTINGS, settings, left));
+
+    let unknown = unknown(settings, profile.is_some());
+
+    for key in unknown.iter().take(MOST_NAMED) {
+        left.push((key.clone(), reason(scope, key).to_owned()));
+    }
+
+    if let Some(more) = unknown.len().checked_sub(MOST_NAMED).filter(|more| *more > 0) {
+        left.push((format!("{more} more settings"), NOTHING.to_owned()));
+    }
+
+    fields.extend(part(NAME, own));
+    fields
+}
+
+fn reason(scope: Scope, key: &str) -> &'static str {
+    if scope == Scope::Project && NOT_IN_PROJECTS.contains(&key) {
+        return "Codex does not read it in a project";
+    }
+
+    REASONS.iter().find(|(known, _)| *known == key).map_or(NOTHING, |(_, why)| why)
+}
+
+/// The settings that nothing here reads.
+fn unknown(settings: &Value, is_profile: bool) -> Vec<String> {
+    let is_known = |key: &str| {
+        matches!(key, "model" | "mcp_servers" | "hooks")
+            || is_profile && key == "developer_instructions"
+            || SETTINGS.iter().any(|own| own.key == key)
+    };
+
+    let has_inner = |name: &str| {
+        SETTINGS.iter().any(|own| own.key.split_once('.').is_some_and(|(table, _)| table == name))
+    };
+
+    let mut found = Vec::new();
+
+    for (name, value) in entries(settings) {
+        match value {
+            Value::Map(inner) if has_inner(name) => {
+                found.extend(inner.iter().map(|(inner, _)| format!("{name}.{inner}")));
+            }
+
+            _ => found.push(name.clone()),
+        }
+    }
+
+    found.retain(|key| !is_known(key));
+    found
+}

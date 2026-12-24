@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tidy"
+policy:
+  allow_implicit_invocation: false
