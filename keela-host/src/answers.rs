@@ -305,6 +305,7 @@ impl Reader<'_, '_, '_> {
 
                 match place {
                     Some(place) => Value::Choice { of: *of, value: place as u32 },
+
                     None => {
                         return Err(at.wrong(&format!(
                             "is no value of `{}`",
@@ -344,6 +345,7 @@ impl Reader<'_, '_, '_> {
 
     fn record(&mut self, of: u32, raw: &RawValue, at: &At<'_>, deeper: usize) -> Read<Value> {
         let (names, slots) = self.wanted.fields(of);
+
         let mut fields: Vec<Option<Value>> = vec![None; slots.len()];
 
         for (name, value) in self.entries(raw, "a record", at)? {
