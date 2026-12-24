@@ -155,7 +155,7 @@ each `ask`, which needs version 2.1.248 or later, a login that is already there,
 `keela check` refuses `confirm`, since nobody is there to answer, and the options `other_tools`, `permission_mode`, and `isolation`, which only a subagent has.
 
 - **It starts with `--restricted`,** so nothing from your settings or those of the project counts: no rules, hooks, plugins, servers, skills, or notes. What an
-  organization has set for the computer still does. A login from `apiKeyHelper`, or from `env` in your settings, is not found either. Use `claude auth login`
+  organization has set for the computer still does, and `CLAUDE.md` can still be read. A login from `apiKeyHelper`, or from `env` in your settings, is not found either. Use `claude auth login`
   or one of the variables below.
 - **Its tools for files stay in the folder of the program** and in the folders of `read` and `write`, which have to be there. A path to somewhere else is written as a whole, without `~` or `..`.
 - **`run` gives it the shell,** where Claude Code also lets it run commands that only read, such as `ls` and `cat`, without a rule. `deny.read` holds
