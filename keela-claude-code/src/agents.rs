@@ -2,12 +2,12 @@
 //!
 //! See <https://code.claude.com/docs/en/sub-agents#write-subagent-files>.
 
-use keela_target::{Block, Value};
+use keela_target::{Block, Value, frontmatter};
 
 use crate::describe::NAME;
-use crate::options::{self, AGENT};
+use crate::options::{self, AGENT, HINTS};
 use crate::values::{block, entries, field, get, list, option_texts, part, text, texts};
-use crate::{frontmatter, hooks, tools};
+use crate::{hooks, tools};
 
 /// The file of an agent. The files of what it needs are for others to write.
 pub fn write(agent: &Block) -> Result<String, String> {
@@ -91,7 +91,7 @@ pub fn read(
     servers: &[Block],
     left: &mut Vec<(String, String)>,
 ) -> Result<(Block, Vec<Block>), String> {
-    let document = frontmatter::read(file)?;
+    let document = frontmatter::read(file, &HINTS)?;
     let found = Value::Map(document.fields);
 
     let word = |key: &str| match get(&found, key).map(Value::as_text) {

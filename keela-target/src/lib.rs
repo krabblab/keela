@@ -5,7 +5,10 @@
 mod abilities;
 mod answers;
 mod describe;
+mod draft;
+pub mod frontmatter;
 mod names;
+mod outputs;
 mod protocol;
 mod reduce;
 mod sample;
@@ -13,15 +16,18 @@ mod secrets;
 mod serve;
 mod setup;
 mod source;
+pub mod values;
 mod verify;
 
 pub use abilities::{Ability, AbilityKind, abilities};
 pub use describe::{Description, Feature, OptionField, OptionType};
+pub use draft::Draft;
 
 pub use answers::{DEEPEST, FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};
 pub use names::{is_hidden, is_inside, is_variable};
 
 pub use names::is_name;
+pub use outputs::Outputs;
 
 pub use protocol::{
     Answer, Answered, Asked, Envelope, Existing, Export, Format, Left, Location, MAX_MESSAGE_BYTES,

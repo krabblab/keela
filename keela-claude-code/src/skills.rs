@@ -4,11 +4,10 @@
 
 use std::collections::BTreeMap;
 
-use keela_target::{Block, Existing, Output, Value, is_inside};
+use keela_target::{Block, Existing, Output, Value, frontmatter, is_inside};
 
 use crate::describe::NAME;
-use crate::frontmatter;
-use crate::options::{self, SKILL};
+use crate::options::{self, HINTS, SKILL};
 use crate::places::SKILLS;
 use crate::values::{block, entries, field, get, option, part, reason, text};
 
@@ -125,7 +124,7 @@ pub fn read(
     }
 
     let main = files.get(MAIN).ok_or("the folder has no `SKILL.md`")?;
-    let document = frontmatter::read(&main.text)?;
+    let document = frontmatter::read(&main.text, &HINTS)?;
     let found = Value::Map(document.fields);
     let body = document.body.trim_matches('\n');
 

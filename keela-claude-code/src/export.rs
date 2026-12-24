@@ -1,10 +1,12 @@
 //! Turns the files of Claude Code into blocks.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
-use keela_target::{Block, Existing, Export, Field, Left, Scope, Value, is_name};
+use keela_target::{Block, Draft, Existing, Export, Field, Scope, Value, frontmatter, is_name};
 
 use crate::describe::{NAME, description};
+
+use crate::options::HINTS;
 
 use crate::places::{
     self, AGENTS, INNER_INSTRUCTIONS, INSTRUCTIONS, LOCAL_SETTINGS, RULES, SETTINGS, SKILLS,
@@ -12,8 +14,8 @@ use crate::places::{
 };
 
 use crate::skills::RESERVED;
-use crate::values::{block, entries, field, from_json, get, json, reason, shown, text};
-use crate::{agents, frontmatter, hooks, servers, settings, skills};
+use crate::values::{block, entries, field, from_json, get, json, text};
+use crate::{agents, hooks, servers, settings, skills};
 
 /// What a person has beside agents becomes one setup, which needs a name.
 fn name(scope: Scope) -> &'static str {
@@ -24,7 +26,7 @@ fn name(scope: Scope) -> &'static str {
 }
 
 pub fn export(scope: Scope, files: &[Existing]) -> Export {
-    let mut reader = Reader { scope, left: Vec::new(), names: HashSet::new() };
+    let mut reader = Reader { scope, draft: Draft::new(description()) };
 
     // An agent can name a server, so the servers come first.
     let servers = reader.servers(files);
@@ -57,76 +59,15 @@ pub fn export(scope: Scope, files: &[Existing]) -> Export {
     blocks.extend(reader.agents(files, &servers));
     reader.others(files);
 
-    Export { blocks, left: reader.left }
+    Export { blocks, left: reader.draft.into_left() }
 }
 
 struct Reader {
     scope: Scope,
-    left: Vec<Left>,
-    /// The kind and the name of each block, in small letters, because two with one name break an export.
-    names: HashSet<(String, String)>,
+    draft: Draft,
 }
 
 impl Reader {
-    fn leave(&mut self, what: &str, why: &str) {
-        self.left.push(Left { what: shown(what), why: reason(why) });
-    }
-
-    /// Notes what one file has beside its block.
-    fn leave_all(&mut self, path: &str, parts: Vec<(String, String)>) {
-        for (part, why) in parts {
-            self.leave(&format!("{path}, {part}"), &why);
-        }
-    }
-
-    /// Takes a block when Keela does, because one mistake would refuse all of them.
-    fn take(&mut self, what: &str, block: Block) -> Option<Block> {
-        let key = (block.kind.clone(), block.name.to_ascii_lowercase());
-
-        let alone = Export { blocks: vec![block], left: Vec::new() };
-        let mistakes = description().mistakes_in_export(&alone);
-
-        if let Some(mistake) = mistakes.first() {
-            self.leave(what, mistake);
-
-            return None;
-        }
-
-        if !self.names.insert(key) {
-            self.leave(what, "there is another one with this name");
-
-            return None;
-        }
-
-        alone.blocks.into_iter().next()
-    }
-
-    /// Gives hooks a name that no other one has, because they have none there.
-    fn named(&mut self, prefix: &str, hooks: Vec<Block>, what: &str) -> Vec<Block> {
-        let mut found = Vec::new();
-
-        for mut hook in hooks {
-            // A name can be 64 letters long, and this leaves room for the event and its number.
-            let prefix: String = prefix.chars().take(40).collect();
-            let wanted = format!("{prefix}{}", hook.name);
-
-            let others = (2..).map(|number| format!("{wanted}_{number}"));
-
-            let is_free = |name: &String| {
-                !self.names.contains(&("hook".to_owned(), name.to_ascii_lowercase()))
-            };
-
-            hook.name = std::iter::once(wanted.clone())
-                .chain(others)
-                .find(is_free)
-                .expect("there is always another number");
-
-            found.extend(self.take(&format!("{what}, `hooks`"), hook));
-        }
-
-        found
-    }
-
     fn servers(&mut self, files: &[Existing]) -> Vec<Block> {
         let path = servers(self.scope);
 
@@ -138,7 +79,7 @@ impl Reader {
             Ok(all) => all,
 
             Err(why) => {
-                self.leave(path, &why);
+                self.draft.leave(path, &why);
 
                 return Vec::new();
             }
@@ -156,7 +97,7 @@ impl Reader {
 
         // The rest of this file is what Claude Code remembers for itself, and is no part of a setup.
         if self.scope == Scope::Home && all.get("projects").is_some_and(is_other) {
-            self.leave(
+            self.draft.leave(
                 &format!("{path}, `projects`"),
                 "it has servers that are only for one project on this computer",
             );
@@ -169,7 +110,7 @@ impl Reader {
         };
 
         let Some(servers) = servers.as_object() else {
-            self.leave(&format!("{path}, `mcpServers`"), "it has no names of servers");
+            self.draft.leave(&format!("{path}, `mcpServers`"), "it has no names of servers");
 
             return found;
         };
@@ -180,8 +121,8 @@ impl Reader {
 
             match servers::read(name, server, &mut left) {
                 Ok(server) => {
-                    if let Some(server) = self.take(&what, server) {
-                        self.leave_all(
+                    if let Some(server) = self.draft.take(&what, server) {
+                        self.draft.leave_all(
                             &what,
                             left.into_iter().map(|(a, b)| (format!("`{a}`"), b)).collect(),
                         );
@@ -190,7 +131,7 @@ impl Reader {
                     }
                 }
 
-                Err(why) => self.leave(&what, &why),
+                Err(why) => self.draft.leave(&what, &why),
             }
         }
 
@@ -216,15 +157,15 @@ impl Reader {
             };
 
             let Some(stem) = rule.strip_suffix(".md").filter(|stem| is_name(stem)) else {
-                self.leave(&file.path, "only rules directly in this folder are read, with a plain name that ends in `.md`");
+                self.draft.leave(&file.path, "only rules directly in this folder are read, with a plain name that ends in `.md`");
                 continue;
             };
 
-            let document = match frontmatter::read(&file.text) {
+            let document = match frontmatter::read(&file.text, &HINTS) {
                 Ok(document) => document,
 
                 Err(why) => {
-                    self.leave(&file.path, &why);
+                    self.draft.leave(&file.path, &why);
                     continue;
                 }
             };
@@ -232,7 +173,7 @@ impl Reader {
             // Only this one says when a rule counts. See
             // <https://code.claude.com/docs/en/memory#path-specific-rules>.
             if document.fields.iter().any(|(key, _)| key == "paths") {
-                self.leave(
+                self.draft.leave(
                     &file.path,
                     "it is only for some files, and the instructions of a setup are for all",
                 );
@@ -241,7 +182,7 @@ impl Reader {
             }
 
             for (key, _) in &document.fields {
-                self.leave(
+                self.draft.leave(
                     &format!("{}, `{key}`", file.path),
                     "a setup has nothing for this field of a rule",
                 );
@@ -257,7 +198,7 @@ impl Reader {
             if stem.eq_ignore_ascii_case(name(self.scope)) {
                 main.push(body);
             } else {
-                blocks.extend(self.take(
+                blocks.extend(self.draft.take(
                     &file.path,
                     block("setup", stem, vec![field("instructions", text(body))]),
                 ));
@@ -273,7 +214,7 @@ impl Reader {
         };
 
         if text.split_whitespace().any(is_import) {
-            self.leave(
+            self.draft.leave(
                 &format!("{}, `@`", file.path),
                 "it takes in other files, which do not come with it, and are looked for from another folder then",
             );
@@ -294,7 +235,7 @@ impl Reader {
             Ok(all) => all,
 
             Err(why) => {
-                self.leave(path, &why);
+                self.draft.leave(path, &why);
 
                 return Value::Map(Vec::new());
             }
@@ -308,7 +249,7 @@ impl Reader {
             .collect();
 
         for key in unset {
-            self.leave(&format!("{path}, `{key}`"), "it has a `null`, which says nothing");
+            self.draft.leave(&format!("{path}, `{key}`"), "it has a `null`, which says nothing");
             all.remove(&key);
         }
 
@@ -327,14 +268,14 @@ impl Reader {
         let local = self.settings_in(files, LOCAL_SETTINGS);
 
         for (key, _) in entries(&local).iter().filter(|(key, _)| key != "env") {
-            self.leave(
+            self.draft.leave(
                 &format!("{LOCAL_SETTINGS}, `{key}`"),
                 "it is only for this person on this computer",
             );
         }
 
         if get(&local, "env").is_some_and(|own| !matches!(own, Value::Map(_))) {
-            self.leave(
+            self.draft.leave(
                 &format!("{LOCAL_SETTINGS}, `env`"),
                 "it is not what Claude Code takes there",
             );
@@ -360,7 +301,7 @@ impl Reader {
 
         let fields = settings::read(self.scope, &settings, &mut left);
 
-        self.leave_all(
+        self.draft.leave_all(
             SETTINGS,
             left.into_iter().map(|(key, why)| (format!("`{key}`"), why)).collect(),
         );
@@ -368,12 +309,12 @@ impl Reader {
         let mut skipped = Vec::new();
         let hooks = get(&settings, "hooks").map(|hooks| hooks::read(hooks, &mut skipped));
 
-        self.leave_all(
+        self.draft.leave_all(
             SETTINGS,
             skipped.into_iter().map(|(what, why)| (format!("`hooks`, {what}"), why)).collect(),
         );
 
-        let hooks = self.named("", hooks.unwrap_or_default(), SETTINGS);
+        let hooks = self.draft.named("", hooks.unwrap_or_default(), SETTINGS);
         let hooks: Vec<_> = hooks.into_iter().map(Value::Block).collect();
 
         // Each field by itself, so that one that breaks a rule does not take the others along.
@@ -388,7 +329,7 @@ impl Reader {
                 Export { blocks: vec![block("setup", "a", vec![one.clone()])], left: Vec::new() };
 
             match description().mistakes_in_export(&alone).first() {
-                Some(mistake) => self.leave(&format!("{SETTINGS}, `{}`", one.name), mistake),
+                Some(mistake) => self.draft.leave(&format!("{SETTINGS}, `{}`", one.name), mistake),
                 None => found.push(one),
             }
         }
@@ -409,7 +350,7 @@ impl Reader {
                     folders.entry(name).or_default().insert(inner, file);
                 }
 
-                None => self.leave(&file.path, "a skill has a folder of its own"),
+                None => self.draft.leave(&file.path, "a skill has a folder of its own"),
             }
         }
 
@@ -419,7 +360,7 @@ impl Reader {
             let what = format!("{SKILLS}{name}/");
 
             if name.eq_ignore_ascii_case(RESERVED) {
-                self.leave(
+                self.draft.leave(
                     &what,
                     "they come from an account of claude.ai, which keeps them itself",
                 );
@@ -431,16 +372,16 @@ impl Reader {
 
             match skills::read(name, &files, &mut left) {
                 Ok(skill) => {
-                    if let Some(skill) = self.take(&what, skill) {
+                    if let Some(skill) = self.draft.take(&what, skill) {
                         for (part, why) in left {
-                            self.leave(&format!("{what}{part}"), &why);
+                            self.draft.leave(&format!("{what}{part}"), &why);
                         }
 
                         found.push(skill);
                     }
                 }
 
-                Err(why) => self.leave(&what, &why),
+                Err(why) => self.draft.leave(&what, &why),
             }
         }
 
@@ -452,7 +393,7 @@ impl Reader {
 
         for file in files.iter().filter(|file| file.path.starts_with(AGENTS)) {
             if !file.path.ends_with(".md") {
-                self.leave(&file.path, "it is no Markdown, so it is no agent");
+                self.draft.leave(&file.path, "it is no Markdown, so it is no agent");
                 continue;
             }
 
@@ -462,12 +403,12 @@ impl Reader {
                 Ok(found) => found,
 
                 Err(why) => {
-                    self.leave(&file.path, &why);
+                    self.draft.leave(&file.path, &why);
                     continue;
                 }
             };
 
-            let hooks = self.named(&format!("{}_", agent.name), hooks, &file.path);
+            let hooks = self.draft.named(&format!("{}_", agent.name), hooks, &file.path);
 
             if !hooks.is_empty() {
                 // What only this target knows comes last.
@@ -477,8 +418,8 @@ impl Reader {
                 agent.fields.insert(end.unwrap_or(agent.fields.len()), field("hooks", hooks));
             }
 
-            if let Some(agent) = self.take(&file.path, agent) {
-                self.leave_all(&file.path, left);
+            if let Some(agent) = self.draft.take(&file.path, agent) {
+                self.draft.leave_all(&file.path, left);
                 found.push(agent);
             }
         }
@@ -490,7 +431,7 @@ impl Reader {
     fn others(&mut self, files: &[Existing]) {
         for file in files {
             if let Some(why) = places::stays(self.scope, &file.path) {
-                self.leave(&file.path, why);
+                self.draft.leave(&file.path, why);
             }
         }
     }

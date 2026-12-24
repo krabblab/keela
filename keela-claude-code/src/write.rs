@@ -1,25 +1,24 @@
 //! Says which files and entries make a setup.
 
-use keela_target::{Block, Format, Output, Scope, Value};
+use keela_target::{Block, Format, Output, Outputs, Scope, Value};
 
 use crate::places::{AGENTS, LOCAL_SETTINGS, RULES, SETTINGS, servers};
 use crate::settings::Setting;
-use crate::values::shown;
 use crate::{agents, hooks, servers, settings, skills};
 
 pub fn write(scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, String> {
-    let mut writer = Writer { scope, outputs: Vec::new() };
+    let mut writer = Writer { scope, outputs: Outputs::default() };
 
     for block in blocks {
         writer.block(block)?;
     }
 
-    Ok(writer.outputs)
+    Ok(writer.outputs.into_vec())
 }
 
 struct Writer {
     scope: Scope,
-    outputs: Vec<Output>,
+    outputs: Outputs,
 }
 
 impl Writer {
@@ -34,7 +33,9 @@ impl Writer {
                 self.inner(block, &["skills", "mcp", "agents"])
             }
 
-            "skill" => skills::write(block)?.into_iter().try_for_each(|output| self.add(output)),
+            "skill" => {
+                skills::write(block)?.into_iter().try_for_each(|output| self.outputs.add(output))
+            }
 
             "mcp" => {
                 let key = vec!["mcpServers".to_owned(), block.name.clone()];
@@ -82,42 +83,19 @@ impl Writer {
     }
 
     fn file(&mut self, path: String, text: String) -> Result<(), String> {
-        self.add(Output::File { path, text, is_executable: false })
+        self.outputs.add(Output::File { path, text, is_executable: false })
     }
 
     fn entry(&mut self, path: &str, key: Vec<String>, value: Value) -> Result<(), String> {
-        self.add(Output::Entry { path: path.to_owned(), format: Format::Json, key, value })
+        self.outputs.add(Output::Entry { path: path.to_owned(), format: Format::Json, key, value })
     }
 
     fn item(&mut self, key: Vec<String>, value: Value) -> Result<(), String> {
-        self.add(Output::Item { path: SETTINGS.to_owned(), format: Format::Json, key, value })
-    }
-
-    /// Adds something unless it is there already. Two different things in one place are a mistake in the setup.
-    fn add(&mut self, output: Output) -> Result<(), String> {
-        if self.outputs.contains(&output) {
-            return Ok(());
-        }
-
-        let place = |output: &Output| match output {
-            Output::Entry { path, key, .. } => Some((path.clone(), key.clone())),
-            Output::File { path, .. } => Some((path.to_ascii_lowercase(), Vec::new())),
-            Output::Item { .. } | Output::Section { .. } => None,
-        };
-
-        let wanted = place(&output);
-
-        if wanted.is_some() && self.outputs.iter().any(|other| place(other) == wanted) {
-            let what = match &output {
-                Output::Entry { path, key, .. } => format!("`{}` in {path}", shown(&key.join("."))),
-                output => output.path().to_owned(),
-            };
-
-            return Err(format!("the setup needs {what} in two different ways. Keep one of them"));
-        }
-
-        self.outputs.push(output);
-
-        Ok(())
+        self.outputs.add(Output::Item {
+            path: SETTINGS.to_owned(),
+            format: Format::Json,
+            key,
+            value,
+        })
     }
 }
