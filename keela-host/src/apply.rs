@@ -140,7 +140,14 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
             folders.extend(missing_folders(&folder, &file.path));
         }
 
-        let mode = file.after.as_ref().and_then(|_| next_mode(before.mode, file, plan, ownership));
+        // Other systems have no such rights. Expecting them there makes each file look like the work of
+        // somebody else, which an undo leaves alone.
+        let mode = file
+            .after
+            .as_ref()
+            .filter(|_| cfg!(unix))
+            .and_then(|_| next_mode(before.mode, file, plan, ownership));
+
         let after = State { text: file.after.clone(), mode };
 
         files.push(Kept { path: file.path.clone(), before, after });
