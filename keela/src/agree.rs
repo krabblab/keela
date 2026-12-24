@@ -4,7 +4,7 @@ use std::io::{self, IsTerminal, Write};
 use std::path::{Component, Path};
 
 use keela_host::{Agents, Asked, Cache, Here, Permissions, printable, working_folder};
-use keela_target::{Asks, Description, Grant, Suspect};
+use keela_target::{Asks, Description, Grant, Suspect, quoted};
 
 use crate::export;
 
@@ -13,8 +13,8 @@ pub const COMMANDS: &str =
     "A command can do everything that you can, also what is not in this list.";
 
 /// What everybody should know who lets a program ask agents.
-pub const AGENTS: &str = "Only its plugin says that an agent is held to this, and Keela cannot test it. Whoever \
-                          runs its model gets what it reads.";
+pub const AGENTS: &str = "Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its \
+                          model. Your yes counts for its program in this place, also after an update.";
 
 /// One thing that a program may do, for people.
 pub struct Line {
@@ -55,32 +55,6 @@ pub struct Origin {
     pub sha256: String,
 }
 
-/// What each agent of a program may do on the target that does its work here.
-pub fn chosen<'p>(permissions: &'p Permissions, agents: &Agents) -> Result<Vec<&'p Grant>, String> {
-    let chosen = permissions.agents.iter().filter_map(|grants| {
-        let first = grants.first()?;
-        let targets = grants.iter().map(|grant| grant.target.as_str());
-
-        if first.is_for_others() {
-            return Some(Ok(first));
-        }
-
-        let here = match agents.choose(&first.agent, targets) {
-            Ok(here) => here,
-
-            Err(why) => {
-                return Some(Err(format!("nobody can do the work of `{}`: {why}", first.agent)));
-            }
-        };
-
-        let name = &here.installed.description.name;
-
-        grants.iter().find(|grant| grant.target == *name).map(Ok)
-    });
-
-    chosen.collect()
-}
-
 /// Makes sure that the user agreed to what a program asks for, or says why it cannot run. The code of others
 /// that is a part of it may do the same, so another version of that needs another answer.
 pub fn ask(
@@ -107,8 +81,12 @@ pub fn ask(
         .iter()
         .map(|asked| Line { text: printable(&line(asked, &folder)), inside: Vec::new() });
 
-    let lines: Vec<_> =
-        permissions.ask.iter().map(|target| asks(target, agents, chosen)).chain(places).collect();
+    let lines: Vec<_> = permissions
+        .ask
+        .iter()
+        .map(|target| asks(target, agents, chosen, &quoted(&shown(&folder))))
+        .chain(places)
+        .collect();
 
     let mut what = agreement(&file.canonicalize().map_err(lost)?, &folder, &asked, origins);
 
@@ -147,14 +125,14 @@ fn line(Asked { what, path, written, real }: &Asked, folder: &Path) -> String {
     let climbs = Path::new(path).components().any(|part| part == Component::ParentDir);
 
     match real {
-        Ok(real) if real == folder => format!("{what} everything in `{}`", shown(real)),
+        Ok(real) if real == folder => format!("{what} everything in {}", quoted(&shown(real))),
 
         Ok(real) if climbs || real != written => {
-            format!("{what} `{path}`, which is `{}`", shown(real))
+            format!("{what} {}, which is {}", quoted(path), quoted(&shown(real)))
         }
 
-        Ok(_) => format!("{what} `{path}`"),
-        Err(_) => format!("{what} `{path}`, which cannot be found"),
+        Ok(_) => format!("{what} {}", quoted(path)),
+        Err(_) => format!("{what} {}, which cannot be found", quoted(path)),
     }
 }
 
@@ -164,32 +142,31 @@ fn shown(path: &Path) -> String {
 }
 
 /// One target whose agent can be asked, with the program that would run and what each agent may do.
-fn asks(target: &str, agents: &Agents, chosen: &[&Grant]) -> Line {
+fn asks(target: &str, agents: &Agents, chosen: &[&Grant], folder: &str) -> Line {
     let text = match agents.of(target) {
         Some(Ok(Here { installed, program })) => format!(
-            "ask {} (`{}`), with your account and money",
+            "ask {} ({}), with your account and money",
             installed.description.title,
-            shown(program)
+            quoted(&shown(program))
         ),
 
         Some(Err(why)) => format!("ask `{target}`, which cannot be asked now: {why}"),
         None => format!("ask `{target}`"),
     };
 
-    Line { text: printable(&text), inside: about(target, chosen.iter().copied()) }
+    Line { text: printable(&text), inside: about(target, chosen.iter().copied(), folder) }
 }
 
-/// What agents may do on a target, with the most dangerous first.
-fn about<'g>(target: &str, grants: impl Iterator<Item = &'g Grant>) -> Vec<String> {
+/// What agents may do on a target in a folder, with the most dangerous first.
+fn about<'g>(target: &str, grants: impl Iterator<Item = &'g Grant>, folder: &str) -> Vec<String> {
     let mut found: Vec<(&Grant, Vec<&str>)> = Vec::new();
 
-    let grants: Vec<_> = grants.filter(|grant| grant.target == target).collect();
-    let has_named = grants.iter().any(|grant| !grant.is_for_others());
-
-    for grant in grants.into_iter().filter(|grant| !has_named || !grant.is_for_others()) {
+    for grant in grants.filter(|grant| grant.target == target) {
         let is_same = |(other, _): &&mut (&Grant, _)| {
-            (&other.powers, &other.not_held, &other.left_out)
-                == (&grant.powers, &grant.not_held, &grant.left_out)
+            // The others have a line of their own, because more is to say about them.
+            !grant.is_for_others()
+                && !other.is_for_others()
+                && **other == Grant { agent: other.agent.clone(), ..grant.clone() }
         };
 
         match found.iter_mut().find(is_same) {
@@ -203,16 +180,22 @@ fn about<'g>(target: &str, grants: impl Iterator<Item = &'g Grant>) -> Vec<Strin
         (!grant.runs_commands(), grant.powers.is_empty(), grant.not_held.is_empty())
     });
 
-    found.iter().flat_map(|(grant, names)| lines_of(grant, names)).collect()
+    found.iter().flat_map(|(grant, names)| lines_of(grant, names, folder)).collect()
 }
 
-fn lines_of(grant: &Grant, names: &[&str]) -> Vec<String> {
+fn lines_of(grant: &Grant, names: &[&str], folder: &str) -> Vec<String> {
     let Grant { not_held, left_out, .. } = grant;
-    let names = if grant.is_for_others() { "every agent".to_owned() } else { names.join(", ") };
+    let does = grant.does(folder);
 
-    let mut lines = vec![format!("{names}: {}", grant.does())];
+    let mut lines = vec![if grant.is_for_others() {
+        format!("any other agent: {does}, at any cost")
+    } else {
+        format!("{}: {does}", names.join(", "))
+    }];
 
-    for (what, gaps) in [("not held", not_held), ("left out", left_out)] {
+    for (what, gaps) in
+        [("limits", &grant.is_limited()), ("not held", not_held), ("left out", left_out)]
+    {
         if !gaps.is_empty() {
             lines.push(format!("  {what}: {}", gaps.join(", ")));
         }
@@ -227,6 +210,7 @@ pub fn warnings<'g>(
     mut agents: impl Iterator<Item = &'g Grant>,
 ) -> Vec<&'static str> {
     let runs = !permissions.run.is_empty() || agents.any(Grant::runs_commands);
+
     let asks = !permissions.ask.is_empty();
 
     [(runs, COMMANDS), (asks, AGENTS)]
@@ -239,11 +223,11 @@ pub fn warnings<'g>(
 pub fn list(permissions: &Permissions) -> Vec<Line> {
     let agents = permissions.ask.iter().map(|target| Line {
         text: format!("ask `{target}`, with the account and money of whoever runs it"),
-        inside: about(target, permissions.agents.iter().flatten()),
+        inside: about(target, permissions.agents.iter().flatten(), "the folder where it runs"),
     });
 
     let places = permissions.list().map(|(what, path)| Line {
-        text: printable(&format!("{what} `{path}`")),
+        text: printable(&format!("{what} {}", quoted(path))),
         inside: Vec::new(),
     });
 

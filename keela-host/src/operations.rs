@@ -312,7 +312,7 @@ fn outside(linker: &mut Linker<State>) -> Outcome<()> {
             let why = match Teller::new(&shared.image).told(&agent) {
                 Some(keela_target::Value::Block(agent)) => shared
                     .agents
-                    .may_ask(&agent, &shared.image.permissions)
+                    .may_ask(&agent)
                     .err()
                     .unwrap_or_else(|| "this version of Keela cannot ask agents yet".to_owned()),
 

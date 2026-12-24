@@ -2,14 +2,20 @@
 
 use std::path::PathBuf;
 
-use keela_target::{Block, targets_of};
+use keela_target::{Block, Grant, targets_of};
 
 use crate::permissions::{Permissions, search};
 use crate::targets::{Installed, Targets};
 
-/// What is here for each target that a program names in its permission.
+/// What is here for the agents that a program can ask.
 #[derive(Debug, Clone, Default)]
-pub struct Agents(Vec<(String, Result<Here, String>)>);
+pub struct Agents {
+    /// Each target that the program names in its permission.
+    targets: Vec<(String, Result<Here, String>)>,
+    /// What each agent may do on the target that does its work here, or why it has none. A person agrees to this, and
+    /// the same decides about every call.
+    shown: Vec<Result<Grant, String>>,
+}
 
 /// A target whose agent can be asked on this computer.
 #[derive(Debug, Clone)]
@@ -22,8 +28,8 @@ pub struct Here {
 
 impl Agents {
     /// Looks for the plugin and the program of each target, once. Nothing runs.
-    pub fn find(names: &[String]) -> Self {
-        if names.is_empty() {
+    pub fn find(permissions: &Permissions) -> Self {
+        if permissions.ask.is_empty() {
             return Self::default();
         }
 
@@ -35,12 +41,49 @@ impl Agents {
             here(targets, name).map_err(|why| format!("`{name}` is not installed here: {why}"))
         };
 
-        Self(names.iter().map(|name| (name.clone(), find(name))).collect())
+        let targets = permissions.ask.iter().map(|name| (name.clone(), find(name))).collect();
+
+        let mut agents = Self { targets, shown: Vec::new() };
+
+        let shown = permissions.agents.iter().filter_map(|grants| agents.shown_of(grants));
+
+        agents.shown = shown.collect();
+        agents
+    }
+
+    /// What one agent may do here, out of what it may do on each of its targets.
+    fn shown_of(&self, grants: &[Grant]) -> Option<Result<Grant, String>> {
+        let first = grants.first()?;
+
+        if first.is_for_others() {
+            return Some(Ok(first.clone()));
+        }
+
+        let here = match self.choose(&first.agent, grants.iter().map(|grant| &*grant.target)) {
+            Ok(here) => here,
+
+            Err(why) => {
+                return Some(Err(format!("nobody can do the work of `{}`: {why}", first.agent)));
+            }
+        };
+
+        let name = &here.installed.description.name;
+
+        grants.iter().find(|grant| grant.target == *name).cloned().map(Ok)
+    }
+
+    /// What each agent may do here, for whoever has to agree. Everybody that is asked later is held to it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when nobody can do the work of one of them.
+    pub fn shown(&self) -> Result<Vec<&Grant>, String> {
+        self.shown.iter().map(|shown| shown.as_ref().map_err(Clone::clone)).collect()
     }
 
     /// What is here of a target, or why its agent cannot be asked.
     pub fn of(&self, target: &str) -> Option<&Result<Here, String>> {
-        self.0.iter().find(|(name, _)| name == target).map(|(_, here)| here)
+        self.targets.iter().find(|(name, _)| name == target).map(|(_, here)| here)
     }
 
     /// The target that does the work of an agent: the first that it names, the program may ask, and this computer
@@ -80,11 +123,7 @@ impl Agents {
     }
 
     /// Decides whether a program may ask an agent, which can be another one than those that a person was shown.
-    pub(crate) fn may_ask(
-        &self,
-        agent: &Block,
-        permissions: &Permissions,
-    ) -> Result<&Here, String> {
+    pub(crate) fn may_ask(&self, agent: &Block) -> Result<&Here, String> {
         let here = self.choose(&agent.name, targets_of(agent))?;
 
         let target = &here.installed.description;
@@ -102,7 +141,7 @@ impl Agents {
             None => return Err(format!("the plugin for {} cannot ask its agent", target.title)),
         };
 
-        match grant.beyond(permissions.agents.iter().flatten()) {
+        match grant.beyond(self.shown.iter().flatten()) {
             None => Ok(here),
 
             Some(more) => Err(format!(

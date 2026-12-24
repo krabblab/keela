@@ -33,7 +33,9 @@ short enough to be read.
   of the source, because changing the source cannot give it more than the list.
 
 - **An agent is asked by its target, and never by a name that a program makes up.** The list shows what each agent of the source may do, because that
-  differs more than the target does. An agent that is made later is compared with it, so nobody has to foresee it.
+  differs more than the target does. An agent that is made later is compared with it, so nobody has to foresee it. What is shown and what decides is one value,
+  so nothing can count that nobody saw.
+- **A yes counts for the path of an agent's program,** and not for its content. Agents update themselves often, and whoever is asked each time learns to say yes.
 - **A gap is a mistake unless the source accepts it,** and then the list shows it. A warning would scroll away, and a refusal without a way out
   would keep people from targets that hold less.
 - **A built program asks its agents without a question to whoever runs it,** as with its files and commands. Whoever builds it saw the list,

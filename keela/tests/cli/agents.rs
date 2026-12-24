@@ -139,20 +139,23 @@ impl Place {
 #[test]
 fn a_person_sees_what_each_agent_may_do() {
     let place = Place::new("agents-shown", MAIN);
-    let program = place.0.0.canonicalize().unwrap().join("bin/desk");
+    let folder = place.0.0.canonicalize().unwrap();
+    let program = folder.join("bin/desk");
 
     let shown = place.shown("bin", "\n");
 
     let wanted = format!(
         "main.keela wants to
-  ask Desk (`{}`), with your account and money
-    fixer: runs `make test`, changes `src`, connects to `example.com`, reads `../more`
-    triager: only reads
+  ask Desk (`{1}`), with your account and money
+    fixer: runs `make test`, changes `src`, connects to `example.com`, reads everything in `{0}` and `../more`
+    triager: reads everything in `{0}`
       not held: `budget`
+    any other agent: reads everything in `{0}`, at any cost
   read `issues`
 A command can do everything that you can, also what is not in this list.
-Only its plugin says that an agent is held to this, and Keela cannot test it. Whoever runs its model gets what it reads.
+Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its model. Your yes counts for its program in this place, also after an update.
 Allow this? [y/N] ",
+        folder.display(),
         program.display()
     );
 
@@ -166,9 +169,13 @@ Allow this? [y/N] ",
 
     assert!(
         said.contains(
-            "with your account and money (fixer: runs `make test`, changes `src`, connects to `example.com`, reads \
-             `../more`; triager: only reads; not held: `budget`), read `issues`. Nobody is here to agree"
+            "with your account and money (fixer: runs `make test`, changes `src`, connects to `example.com`, reads everything in `"
         ),
+        "{said}"
+    );
+
+    assert!(
+        said.contains("; not held: `budget`; any other agent: reads everything in `"),
         "{said}"
     );
 
@@ -335,11 +342,13 @@ fn what_a_plugin_does_not_promise_is_shown() {
     );
 
     let shown = place.shown("bin", "\n");
+    let folder = place.0.0.canonicalize().unwrap();
 
     assert!(
-        shown.contains(
-            "    triager: changes and runs anything\n      not held: `budget`, `turns`\n      left out: `color`\n"
-        ),
+        shown.contains(&format!(
+            "    triager: changes and runs anything, reads everything in `{}`\n      not held: `budget`, `turns`\n      left out: `color`\n",
+            folder.display()
+        )),
         "{shown}"
     );
 
@@ -352,7 +361,7 @@ fn what_a_plugin_does_not_promise_is_shown() {
     let shown = place.shown("bin", "\n");
 
     assert!(
-        shown.contains("    triager: reads anything that you can, sets `turns` to 3\n"),
+        shown.contains("    triager: sets `turns` to 3, reads anything that you can\n"),
         "{shown}"
     );
 
@@ -360,7 +369,7 @@ fn what_a_plugin_does_not_promise_is_shown() {
 
     let shown = place.shown("bin", "\n");
 
-    assert!(shown.contains("    triager: only reads, also anything that you can\n"), "{shown}");
+    assert!(shown.contains("    triager: reads anything that you can\n"), "{shown}");
 }
 
 #[test]
@@ -470,12 +479,13 @@ fn a_built_program_says_what_its_agents_may_do() {
         text.ends_with(
             "It does not ask whoever runs it, and may
   ask `desk`, with the account and money of whoever runs it
-    fixer: runs `make test`, changes `src`, connects to `example.com`, reads `../more`
-    triager: only reads
+    fixer: runs `make test`, changes `src`, connects to `example.com`, reads everything in the folder where it runs and `../more`
+    triager: reads everything in the folder where it runs
       not held: `budget`
+    any other agent: reads everything in the folder where it runs, at any cost
   read `issues`
 A command can do everything that you can, also what is not in this list.
-Only its plugin says that an agent is held to this, and Keela cannot test it. Whoever runs its model gets what it reads.
+Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its model. Your yes counts for its program in this place, also after an update.
 "
         ),
         "{text}"
@@ -488,5 +498,80 @@ Only its plugin says that an agent is held to this, and Keela cannot test it. Wh
             "\"allows\":[\"ask `desk`, with the account and money of whoever runs it (fixer: runs `make test`,"
         ),
         "{json}"
+    );
+}
+
+/// Each of these was shown somewhere else, or as something that is held.
+#[test]
+fn what_was_shown_elsewhere_does_not_count() {
+    let main = r#"agent fixer { targets = [desk, till], allow { run = ["git *"] } }
+
+agent looker { targets = [till] }
+
+allow { ask = ["desk", "till"] }
+
+fn main() {
+  for who in [
+    fixer,
+    looker,
+    agent quick { targets = [till], allow { run = ["git *"] } },
+  ] {
+    print(ask who "Hello" else error { error.message })
+  }
+}
+"#;
+
+    let place = Place::new("agents-elsewhere", main);
+
+    place.program("bin/till");
+
+    let (code, text, said) = place.run(&["run", "--allow"]);
+    let yet = "this version of Keela cannot ask agents yet";
+    let top = "Write this agent at the top of a file, so that Keela can show it";
+
+    assert_eq!(code, 0, "{text}{said}");
+
+    assert_eq!(
+        text,
+        format!("{yet}\n{yet}\nnobody agreed that `quick` runs `git *` on Till. {top}\n")
+    );
+
+    let holding = r#"{"of":"agent","field":"budget"},{"of":"agent.deny","field":"run"}"#;
+    let desk = plugin("desk", &asks("desk", &format!("{FEATURES},{holding}"), PROMISES));
+
+    fs::write(place.0.0.join("desk.sh"), desk).unwrap();
+
+    assert_eq!(place.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
+    place.write(
+        r#"record Job { who: Agent }
+
+agent fixer { targets = [desk], budget = 1.usd, allow { run = ["git *"] }, deny { run = ["git push"] } }
+
+allow { ask = ["desk"] }
+
+fn made(most: Usd) -> Agent {
+  return agent maker { targets = [desk], budget = most, allow { run = ["git *"] }, deny { run = ["git push"] } }
+}
+
+fn main() {
+  const job = Job { who = agent free { targets = [desk], allow { run = ["git *"] } } }
+
+  for who in [fixer, made(0.5.usd), made(1000.usd), job.who] {
+    print(ask who "Hello" else error { error.message })
+  }
+}
+"#,
+    );
+
+    let (code, text, said) = place.run(&["run", "--allow"]);
+
+    assert_eq!(code, 0, "{text}{said}");
+
+    assert_eq!(
+        text,
+        format!(
+            "{yet}\n{yet}\nnobody agreed that `maker` goes without the same limit for `budget` on Desk. {top}\nnobody agreed that `free` goes without the same limit for `budget` on Desk. {top}\n"
+        )
     );
 }

@@ -96,10 +96,11 @@ Before it runs, `keela run` shows which program is started, and what each agent 
 ```text
 main.keela wants to
   ask Desk (`/usr/bin/desk`), with your account and money
-    fixer: runs `make test`, changes `src`
+    fixer: runs `make test`, changes `src`, reads everything in `/home/ada/shop`
       not held: `budget`
+    any other agent: reads everything in `/home/ada/shop`, at any cost
 A command can do everything that you can, also what is not in this list.
-Only its plugin says that an agent is held to this, and Keela cannot test it. Whoever runs its model gets what it reads.
+Keela cannot check that an agent keeps to this list. What it reads goes to whoever runs its model. Your yes counts for its program in this place, also after an update.
 Allow this? [y/N]
 ```
 
@@ -122,13 +123,18 @@ fn main() {
 ```
 
 - **An agent only reads until its own [`allow`](setups.md#what-an-agent-may-do) says more.** Nobody answers its questions, so what is in `confirm` is refused.
-  What the list shows as changed, run, or reached is all that its `allow` gives.
+  What the list shows as changed, run, or reached is all that its `allow` gives. It reads the whole folder where the program runs, which can be your home.
 - **A limit that the target does not hold is a mistake** before anything runs, unless it stands in `optional(...)`. The list then shows it as
   `not held`. `tools`, `confirm`, and `deny` cannot be optional.
 - **What a plugin does not promise is shown.** When it does not say that its agent only reads, the list says that the agent can change and run
   anything. The same goes for reading outside of the folder.
-- **The agents at the top of a file are shown,** also those in a list or a map, wherever a function that `main` can call uses them. One that a
-  function makes may do no more on that target than those in the list together. Otherwise `ask` fails and says what nobody agreed to.
+- **The agents at the top of a file are shown,** also those in a list or a map, wherever a function that `main` can call uses them. Each one has its
+  `limits`: `tools`, `budget`, `confirm`, and `deny`.
+- **One that is only made while the program runs,** such as by a function, may do no more than one of those that the list shows for the same target. It also needs each limit of that one, or a
+  stricter one. `any other agent` stands for one that only reads, and it has no limit on what it costs. Otherwise `ask` fails and says what nobody agreed to.
+- **You agree to a program in its place,** and not to what is in it, because agents update themselves often. Keela asks again when another program is found, or when the
+  plugin is another one, and not after an update of the agent. Whoever can write to that place can put something else there.
+- **A letter that is not plain is named,** as in `U+0455`, because it can look like another one.
 - **Each call is checked again** where the program runs, with the plugin that is there. A built program has the same list in it. Without the plugin or the
   program of the agent, `ask` fails there with a message such as `` `desk` is not installed here ``.
 - **A list that nobody can read is refused:** more than 20 things for one agent, more than 50 agents, or something with more than 200 letters, with a
