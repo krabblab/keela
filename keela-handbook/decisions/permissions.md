@@ -36,6 +36,8 @@ short enough to be read.
   differs more than the target does. An agent that is made later is compared with it, so nobody has to foresee it.
 - **A gap is a mistake unless the source accepts it,** and then the list shows it. A warning would scroll away, and a refusal without a way out
   would keep people from targets that hold less.
+- **A built program asks its agents without a question to whoever runs it,** as with its files and commands. Whoever builds it saw the list,
+  and whoever gets it has to trust them.
 - **The list is never cut.** What is too long to read is refused, because the end of a path says where it leads.
 
 ## Alternatives
