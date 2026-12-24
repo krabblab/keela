@@ -6,7 +6,7 @@ use keela_syntax::{Code, Span};
 use super::Checker;
 use super::bodies::{Gives, Role, Want, unwrapped, value_span};
 use super::messages::a;
-use crate::types::{Kind, Type};
+use crate::types::Type;
 
 impl Checker<'_> {
     pub(super) fn pass(&mut self, inner: &Expression, span: Span) -> Type {
