@@ -2,10 +2,26 @@
 //!
 //! It names no agent or vendor: each one is described by its own plugin.
 
+mod answers;
 mod describe;
+mod names;
+mod protocol;
+mod sample;
+mod serve;
 mod setup;
 mod verify;
 
 pub use describe::{Description, Feature, OptionField, OptionType};
+
+pub use answers::{FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};
+pub use names::is_hidden;
+
+pub use protocol::{
+    Answer, Answered, Asked, Envelope, Existing, Export, Format, Left, Location, MAX_MESSAGE_BYTES,
+    Output, PROTOCOL, Question, Scope, Speaks, Versions,
+};
+
+pub use sample::{differences, samples};
+pub use serve::{Target, serve};
 pub use setup::{Block, Field, Part, Place, Value};
 pub use verify::{Finding, Omission, PERMISSIONS, Verified, targets_of, verify};

@@ -13,6 +13,7 @@ example, and every example runs as a test.
 | --- | --- |
 | [Install Keela](install.md) | The installers, checking a download, other systems, and removing Keela |
 | [Commands](commands.md) | Each command, its exit codes and JSON, and the style of `keela fmt` |
+| [Target Plugins](plugins.md) | How a plugin teaches Keela an agent, and how to try one |
 | [Errors](errors.md) | What each error means, with an example and its fix |
 
 ## Decisions
@@ -27,3 +28,4 @@ reopen it.
 | [How Keela Checks Types](decisions/types.md) | Types on functions and records, results that cannot get lost, and one meaning for each name |
 | [How Keela Holds Values](decisions/memory.md) | One way to run code, memory that frees itself by counting, and exact decimals |
 | [How Keela Gives Permissions](decisions/permissions.md) | One list in the main file, which the host enforces for each use |
+| [How Keela Talks To Targets](decisions/targets.md) | A program that runs once for each question, and proposes what only Keela writes |

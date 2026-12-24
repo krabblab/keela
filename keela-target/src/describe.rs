@@ -2,19 +2,30 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::protocol::Location;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Description {
     /// What a setup calls it, such as `my_agent`.
     pub name: String,
     /// What people call it.
     pub title: String,
+    /// The version of the plugin. The same one writes the same files for the same setup.
+    pub version: String,
     pub features: Vec<Feature>,
     #[serde(default)]
     pub options: Vec<OptionField>,
+    /// The files and folders that a setup for it can change. Keela writes nothing else for it.
+    pub places: Vec<Location>,
+    /// What an export needs to see. It has no more than that, because homes hold keys as well.
+    #[serde(default)]
+    pub reads: Vec<Location>,
 }
 
 /// A field that the target has something for. It lacks every field that is not listed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Feature {
     /// The kind of block, such as `agent`, or a permission in it, such as `agent.allow`.
     pub of: String,
@@ -27,6 +38,7 @@ pub struct Feature {
 
 /// A field that only this target has. It stands in a block with the name of the target.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct OptionField {
     /// The kind of block that can have it, such as `agent`.
     pub of: String,

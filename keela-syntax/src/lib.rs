@@ -16,3 +16,6 @@ pub use lexer::{Lexed, MAX_ERRORS, lex};
 pub use parser::{MAX_DEPTH, MAX_HEIGHT, Parsed, parse};
 pub use source::{MAX_SOURCE_BYTES, Position, Source, SourceError};
 pub use token::{Keyword, Symbol, Token, TokenKind};
+
+/// The edition of the language. A later one can read a program differently, so it has its own number.
+pub const EDITION: u32 = 1;

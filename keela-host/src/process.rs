@@ -1,6 +1,6 @@
 //! A command that runs, and what comes out of it.
 
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
@@ -45,14 +45,21 @@ impl Running {
     pub fn start(command: &Path, arguments: &[&str], folder: &Path) -> io::Result<Self> {
         let mut command = Command::new(command);
 
-        command
-            .args(arguments)
-            .current_dir(folder)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        command.args(arguments).current_dir(folder).stdin(Stdio::null());
 
-        let (mut child, group) = Group::start(&mut command)?;
+        Self::begin(&mut command, Vec::new())
+    }
+
+    /// Starts a command that reads all of this, and then the end of its input.
+    pub fn start_with(command: &mut Command, input: Vec<u8>) -> io::Result<Self> {
+        Self::begin(command.stdin(Stdio::piped()), input)
+    }
+
+    fn begin(command: &mut Command, input: Vec<u8>) -> io::Result<Self> {
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+
+        let (mut child, group) = Group::start(command)?;
+        let to_command = child.stdin.take();
         let (send, events) = sync_channel(WAITING);
         let (output, errors) = (child.stdout.take(), child.stderr.take());
 
@@ -65,6 +72,14 @@ impl Running {
         in_background(move || {
             let _ = ended.send(Event::Ended(group.wait(child)));
         })?;
+
+        // It can write before it reads everything, so nobody may wait here. When it ends first, the rest
+        // of its input is of no use.
+        if let Some(mut to_command) = to_command {
+            in_background(move || {
+                let _ = to_command.write_all(&input);
+            })?;
+        }
 
         if let Some(output) = output {
             let send = send.clone();

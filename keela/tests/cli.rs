@@ -313,9 +313,10 @@ fn json_keeps_its_shape() {
     assert_eq!(folder.run(&["fmt", "--json"]), (0, format!("{expected}\n"), String::new()));
 
     let version = env!("CARGO_PKG_VERSION");
+    let formats = format!(r#""keela":"{version}","language":1,"protocol":1"#);
 
     let expected = format!(
-        r#"{{"version":1,"command":"version","ok":true,"complete":true,"errors":[],"keela":"{version}"}}"#
+        r#"{{"version":1,"command":"version","ok":true,"complete":true,"errors":[],{formats}}}"#
     );
 
     assert_eq!(folder.run(&["version", "--json"]), (0, expected + "\n", String::new()));
@@ -1401,4 +1402,39 @@ fn the_name_of_a_secret_is_shown_like_everything_else() {
         Folder::new("named", &[("main.keela", "const a: String = secret(\"API_TOKEN\")\n")]);
 
     assert!(folder.run(&["check"]).1.contains("secret(\"API_TOKEN\")\n"));
+}
+
+/// A script that gives the same answer to every question.
+#[cfg(unix)]
+#[test]
+fn target_test_says_what_a_plugin_is_missing() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let folder = Folder::new(
+        "plugin",
+        &[(
+            "plugin.sh",
+            "#!/bin/sh\ncat > /dev/null\necho '{\"protocol\":1,\"answer\":{\"speaks\":[7]}}'\n",
+        )],
+    );
+
+    let plugin = folder.0.join("plugin.sh");
+
+    fs::set_permissions(&plugin, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, result, _) = folder.run(&["target", "test", "./plugin.sh"]);
+
+    assert_eq!(code, 1);
+    assert!(result.contains("no   It refuses a version of the protocol"), "{result}");
+    assert!(result.contains("it speaks version 7, and this Keela speaks version 1"), "{result}");
+    assert!(result.ends_with("3 requirements not met.\n"), "{result}");
+
+    // A script is found although it runs in another folder, and everything after the program is for it.
+    let (_, with_a_shell, _) = folder.run(&["target", "test", "sh", "plugin.sh", "--json"]);
+
+    assert_eq!(with_a_shell, result);
+
+    let (_, result, _) = folder.run(&["--json", "target", "test", "./plugin.sh"]);
+
+    assert!(result.contains(r#""met":false,"failure":"it speaks"#), "{result}");
 }

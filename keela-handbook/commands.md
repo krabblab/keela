@@ -12,6 +12,7 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela build --output FILE` | Chooses where the executable goes, instead of this folder and the name of the program |
 | `keela build --system NAME` | Builds for another system |
 | `keela explain [NAME]` | Shows what can stand in an agent and everything around it, such as `agent` or `agent.tools`, with what each field takes. Editors get the same with `--json` |
+| `keela target test PROGRAM [ARGUMENT]...` | Tries a [target plugin](plugins.md), and says which requirements it meets |
 | `keela fmt [PATH]...` | Lays out files in the one style of Keela, in place. Looks through this folder unless it is given files or other folders |
 | `keela fmt --check` | Changes nothing, and lists the files that are not formatted |
 | `keela version` | Shows the installed version |
@@ -127,7 +128,9 @@ command that was called in a wrong way prints plain text, to standard error.
 | `stopped` | Only when something without a place in the source kept the command from its work: the reason |
 | `changed` | Only for `fmt`: the files it formatted, or would format with `--check` |
 | `built` | Only for `build`, once it worked: the `file`, its `system`, its size in `bytes`, and what it `allows`, in words for people |
-| `keela` | Only for `version`: the version of Keela |
+| `keela`, `language`, `protocol` | Only for `version`: the version of Keela, and the numbers of the language and of the [protocol for plugins](plugins.md) |
+| `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
+| `requirements` | Only for `target test`: each one with its `name`, whether it is `met`, and the `failure` |
 
 With `keela run`, this line comes last, after what the program printed.
 

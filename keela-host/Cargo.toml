@@ -8,6 +8,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 publish.workspace = true
+autoexamples = false
 
 # Loading native code is unsafe by nature, so this crate denies unsafe code, which marked
 # places may allow, instead of forbidding it like the others.
@@ -17,6 +18,14 @@ unsafe_code = "deny"
 [[bin]]
 name = "keela-runtime"
 path = "src/main.rs"
+
+# The example of a target plugin. As a program, and not as an example, it is there in every run of the
+# tests, which start it.
+[[bin]]
+name = "keela-paper"
+path = "examples/paper.rs"
+test = false
+doc = false
 
 [dependencies]
 cap-fs-ext.workspace = true
