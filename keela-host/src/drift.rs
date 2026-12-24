@@ -537,9 +537,9 @@ mod tests {
     #[test]
     fn what_is_left_out_of_a_difference_costs_little() {
         // Each of the entries has the name of the map before its own.
-        let time_with = |name: String| {
-            let many = (0..200_000).map(|key| (key.to_string(), Tree::Plain("1".to_owned())));
-            let found = Tree::Map(vec![(name, Tree::Map(many.collect()))]);
+        let time_with = |length: usize, count: usize| {
+            let entries = (0..count).map(|key| (key.to_string(), Tree::Plain("1".to_owned())));
+            let found = Tree::Map(vec![("x".repeat(length), Tree::Map(entries.collect()))]);
             let value = &Value::Map(Vec::new());
             let places = &BTreeSet::new();
             let start = std::time::Instant::now();
@@ -549,17 +549,18 @@ mod tests {
             {
                 let diff = Diff::of_entry(&[], &found, wanted, &|_| String::new(), &[]);
 
-                assert_eq!((diff.lines.len(), diff.more), (MOST_LINES, 200_000 - MOST_LINES));
+                assert_eq!((diff.lines.len(), diff.more), (MOST_LINES, count - MOST_LINES));
             }
 
             start.elapsed()
         };
 
-        // A fixed limit would measure the machine. Copying the long name for each entry takes far longer than this.
-        let short = time_with("x".to_owned());
-        let long = time_with("x".repeat(1_000_000));
+        // A fixed limit would measure the machine. A long name costs something once, and many entries do too, but
+        // the two together must not cost more than their sum. Copying the name for each entry would.
+        let apart = time_with(200_000, 2 * MOST_LINES) + time_with(1, 5_000);
+        let together = time_with(200_000, 5_000);
 
-        assert!(long < short * 3 + std::time::Duration::from_secs(2), "{long:?} against {short:?}");
+        assert!(together < apart * 4, "{together:?} against {apart:?}");
     }
 
     #[test]
