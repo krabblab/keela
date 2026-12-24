@@ -339,6 +339,52 @@ fn a_risky_setting_does_not_hide_behind_unknown_ones() {
     assert!(skill[0].contains("`hooks`: they run commands"), "{}", skill[0]);
 }
 
+/// A setting that matters has a reason of its own, so that no number of others hides it.
+#[test]
+fn a_setting_that_matters_says_why() {
+    let many: String = (0..200).map(|number| format!(r#""a{number}":1,"#)).collect();
+
+    for (why, keys) in [
+        ("it runs a command", "subagentStatusLine processWrapper"),
+        (
+            "it has a say in what can run or what people are asked",
+            "appendPlugins prependPlugins crossSessionInbound disableBundledSkills \
+             disableClaudeAiConnectors disableRemoteControl disableRemotePreviewScripts \
+             isolatePeerMachines skipWebFetchPreflight syncClaudeAiPlugins syncClaudeAiSkills \
+             useAutoModeDuringPlan worktree",
+        ),
+        (
+            "it says where the work goes or who can reach it",
+            "forceLoginGatewayUrl modelOverrides remote remoteControlAtStartup sshConfigs",
+        ),
+        (
+            "it changes which instructions Claude gets",
+            "autoMemoryDirectory claudeMd claudeMdExcludes includeGitInstructions",
+        ),
+        ("it says how people sign in", "forceLoginMethod forceLoginOrgUUID"),
+        ("it has the answers that plugins got", "pluginConfigs"),
+    ] {
+        for key in keys.split_whitespace() {
+            let found =
+                left(Scope::Home, ".claude/settings.json", &format!(r#"{{{many}"{key}":"x"}}"#));
+
+            let wanted = format!(".claude/settings.json, `{key}`: {why}");
+
+            assert!(found[0].starts_with(&wanted), "{key}: {}", found[0]);
+        }
+    }
+
+    let server = left(
+        Scope::Home,
+        ".claude.json",
+        &format!(
+            r#"{{"mcpServers":{{"a":{{{many}"type":"http","url":"https://x.com","oauth":{{"clientId":"x"}}}}}}}}"#
+        ),
+    );
+
+    assert!(server[0].contains("`oauth`: it says how Claude Code signs in there"), "{}", server[0]);
+}
+
 /// Each of these is something that a person could have, and must hear about.
 #[test]
 fn nothing_is_left_out_without_a_word() {
