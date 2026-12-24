@@ -138,6 +138,14 @@ fn looks() -> String {
             .map(|folder| format!("looks for programs in {}", folder.display())),
     );
 
+    lines.extend(std::env::args().take(1).map(|program| format!("runs as {program}")));
+
+    lines.extend(
+        ["TMPDIR", "TEMP", "TMP", "HOME"]
+            .iter()
+            .filter_map(|name| Some(format!("keeps files in {}", std::env::var(name).ok()?))),
+    );
+
     // Whoever started this could have left them open.
     #[cfg(unix)]
     lines.extend(

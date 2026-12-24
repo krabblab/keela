@@ -141,7 +141,8 @@ fn main() {
   ``this program can run anything as you, because it can change the settings of Desk``, or ``a program in `/home/ada/bin` ``. The same is said of an agent whose
   own `allow` names such a place, and of a program that asks no agent when it may change the files of Keela. It counts what may be written, and not what is, because
   another program can have written there before. Links are followed, a letter in another case counts as the same, and a pattern as everything in the last folder before
-  it. What Keela cannot follow, such as a folder that is closed to you, counts too. Nothing is refused for it. **It is about agents, their programs, and Keela,** and
+  it. What Keela cannot follow, such as a folder that is closed to you, counts too. Nothing is refused for it. On Windows, a share of this
+  same computer that is named by its network address, as in `\\192.168.1.5\share`, is not recognized. **It is about agents, their programs, and Keela,** and
   not about every tool that reads a file of a project, such as Git or `make`.
 - **A letter that is not plain is named,** as in `U+0455`, because it can look like another one.
 - **Each call is checked again** where the program runs, with the plugin that is there. A built program has the same list in it. Without the plugin or the

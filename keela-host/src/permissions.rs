@@ -191,13 +191,22 @@ pub(crate) fn search(name: &str) -> io::Result<PathBuf> {
         return Err(ErrorKind::NotFound.into());
     }
 
+    program_folders()
+        .iter()
+        .flat_map(|folder| names_of(name).map(move |name| folder.join(name)))
+        .find(|path| can_run(path))
+        .ok_or_else(|| ErrorKind::NotFound.into())
+}
+
+/// The folders of `PATH`, in the form that every program can use. One without a whole path would be another one for each
+/// folder that something runs in.
+pub(crate) fn program_folders() -> Vec<PathBuf> {
     let folders = std::env::var_os("PATH").unwrap_or_default();
 
     std::env::split_paths(&folders)
         .filter(|folder| folder.is_absolute())
-        .flat_map(|folder| names_of(name).map(move |name| folder.join(name)))
-        .find(|path| can_run(path))
-        .ok_or_else(|| ErrorKind::NotFound.into())
+        .map(|folder| plain_form(&folder))
+        .collect()
 }
 
 #[cfg(unix)]
@@ -287,11 +296,25 @@ impl Reach {
         };
 
         let spot = Spot::new(folder, Counts::Beginning(name.to_owned()));
-        let own = self.read.iter().chain(&self.write).map(|asked| Area::of(work, &asked.path));
+
+        // A place that was not there when the program began, or closed to its user, stays without use for it: `find`
+        // goes only to where a path led then. That holds also when something appears there later in the same run. A
+        // path whose end alone is missing is no such place, because it leads somewhere already.
+        let is_usable = |asked: &&Asked| {
+            !asked.real.as_ref().is_err_and(|error| {
+                matches!(
+                    error.kind(),
+                    ErrorKind::NotFound | ErrorKind::NotADirectory | ErrorKind::PermissionDenied
+                )
+            })
+        };
+
+        let used: Vec<_> = self.read.iter().chain(&self.write).filter(is_usable).collect();
+        let own = used.iter().map(|asked| Area::of(work, &asked.path));
         let of_agents = self.agents.iter().flat_map(|grant| changed_by(grant, work));
 
         // A link can lead elsewhere now than when the program began, and files still go to where it led then.
-        let first = self.read.iter().chain(&self.write).map(|asked| {
+        let first = used.iter().map(|asked| {
             asked.real.as_ref().map_or_else(|_| Area::unknown(), |real| Area::at(real))
         });
 
@@ -473,6 +496,15 @@ pub(crate) fn whole(folder: &Path, path: &str) -> PathBuf {
     plain(&folder.join(path))
 }
 
+/// A path that is always in a folder, or that folder. An empty part, as in `~//x`, would begin at the root.
+pub(crate) fn below(folder: &Path, path: &str) -> PathBuf {
+    let separators: &[char] = if cfg!(windows) { &['/', '\\'] } else { &['/'] };
+
+    let names: Vec<_> = path.split(separators).filter(|name| !matches!(*name, "" | ".")).collect();
+
+    whole(folder, &names.join("/"))
+}
+
 /// Where a path leads, with all links on the way. Its end does not have to be there.
 pub fn real(path: &Path) -> io::Result<PathBuf> {
     let mut known = path;
@@ -531,6 +563,71 @@ mod tests {
     #[test]
     fn a_path_has_one_way_to_be_written() {
         assert_eq!(plain(Path::new("/a/./b/../../../c")), Path::new("/c"));
+    }
+
+    /// Nothing can be read or written there in the whole run, so it is no reason to refuse an agent.
+    #[cfg(unix)]
+    #[test]
+    fn a_place_without_use_reaches_nothing() {
+        use std::fs;
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let folder = crate::folders::Temporary::new("reach").unwrap();
+        let folder = folder.path().canonicalize().unwrap();
+        let calls = folder.join("calls");
+        let closed = folder.join("closed");
+
+        for made in [&calls, &closed] {
+            fs::create_dir(made).unwrap();
+        }
+
+        fs::write(folder.join("file"), "").unwrap();
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+        symlink("calls/keela-ask-later/x", folder.join("nowhere")).unwrap();
+        symlink("ring", folder.join("ring")).unwrap();
+        symlink("calls", folder.join("link")).unwrap();
+
+        // Nothing is closed to an administrator.
+        let is_closed = fs::read_dir(&closed).is_err();
+
+        for (path, wanted) in [
+            ("nowhere", false),
+            ("file/inside", false),
+            ("missing", false),
+            ("ring", true),
+            ("link", true),
+            ("calls/keela-ask-7", true),
+        ]
+        .into_iter()
+        .chain(is_closed.then_some(("closed/inside", false)))
+        {
+            for access in [Access::Read, Access::Write] {
+                let path = folder.join(path).to_str().unwrap().to_owned();
+                let mut permissions = Permissions::default();
+
+                match access {
+                    Access::Read => permissions.read.push(path.clone()),
+                    Access::Write => permissions.write.push(path.clone()),
+                }
+
+                let reach = Reach::new(&permissions);
+
+                assert_eq!(reach.can_reach(&calls, "keela-ask-"), wanted, "{path}");
+            }
+        }
+
+        // The reason why this is safe: what appears later cannot be used either.
+        let nowhere = folder.join("nowhere").to_str().unwrap().to_owned();
+        let reach =
+            Reach::new(&Permissions { read: vec![nowhere.clone()], ..Permissions::default() });
+
+        fs::create_dir(calls.join("keela-ask-later")).unwrap();
+        fs::write(calls.join("keela-ask-later/x"), "").unwrap();
+
+        assert!(reach.find(Access::Read, &nowhere).is_err());
+        assert!(!reach.can_reach(&calls, "keela-ask-"));
+
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o700)).unwrap();
     }
 
     #[test]

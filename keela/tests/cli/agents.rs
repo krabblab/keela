@@ -868,6 +868,21 @@ fn what_can_make_something_run_is_said_first() {
         "{said}"
     );
 
+    // Neither does an agent hide it that is not here.
+    let main = main.replace("allow {", "allow { ask = [\"desk\"],");
+
+    place.write(&main.replace("HOME", home.to_str().unwrap()));
+
+    let (code, _, said) = place.run_with("nothing", &["run"]);
+
+    assert_eq!(code, 3, "{said}");
+    assert!(said.contains("which cannot be asked now"), "{said}");
+
+    assert!(
+        said.contains(&format!("can run anything as you, because it can change {agreements}")),
+        "{said}"
+    );
+
     // An agent that may write there can do the same, also with a pattern.
     for (write, wanted) in [("HOME/.des?/x", &settings), ("[.]deskhooks/x", &settings)] {
         let write = write.replace("HOME", home.to_str().unwrap());
