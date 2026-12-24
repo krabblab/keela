@@ -455,7 +455,7 @@ impl<'b> Verifier<'b> {
     }
 
     fn miss(&mut self, block: &Block, field: &Field, target: &Description, what: &str) {
-        let Block { kind, name, .. } = block;
+        let kind = &block.kind;
 
         if is_needed(kind, &field.name) {
             self.report(
@@ -468,7 +468,7 @@ impl<'b> Verifier<'b> {
         }
 
         if field.is_optional {
-            self.leave_out(field.place, target, format!("{what} of the {kind} `{name}`"));
+            self.leave_out(field.place, target, format!("{what}{}", owner(block)));
 
             return;
         }
@@ -482,6 +482,11 @@ impl<'b> Verifier<'b> {
             ),
         );
     }
+}
+
+/// Whose part something is, as the end of its name.
+pub(crate) fn owner(block: &Block) -> String {
+    format!(" of the {} `{}`", block.kind, block.name)
 }
 
 pub(crate) fn is_permission(kind: &str) -> bool {

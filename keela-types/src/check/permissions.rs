@@ -1,11 +1,12 @@
 //! What a program may do outside of itself, as its `allow { ... }` says.
 
-use keela_syntax::Code;
+use keela_syntax::{Code, Span};
 use keela_syntax::tree::{Block, Expression, ExpressionKind, Field, Label, Name, Piece};
 
 use super::Checker;
 use super::bodies::unwrapped;
 use crate::project::all;
+use crate::types::{Type, Words};
 
 /// What a program asks for. It gets nothing that is not here.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -20,9 +21,11 @@ pub struct Permissions {
     pub connect: Vec<String>,
     /// Hosts that do not have to prove who they are.
     pub connect_unverified: Vec<String>,
+    /// Targets whose agents it can ask, by their names.
+    pub ask: Vec<String>,
 }
 
-const NAMES: [&str; 5] = ["read", "write", "run", "connect", "connect_unverified"];
+const NAMES: [&str; 6] = ["read", "write", "run", "connect", "connect_unverified", "ask"];
 
 /// What stands in the list of a permission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +34,7 @@ enum Item {
     Command,
     Host,
     UnverifiedHost,
+    Target,
 }
 
 impl Item {
@@ -39,17 +43,19 @@ impl Item {
             "run" => Self::Command,
             "connect" => Self::Host,
             "connect_unverified" => Self::UnverifiedHost,
+            "ask" => Self::Target,
             _ => Self::Path,
         }
     }
 
-    /// What many of them are called, and what one looks like.
+    /// What many of them are called, and what one looks like. Keela knows no target by itself.
     fn words(self) -> (&'static str, &'static str) {
         match self {
             Self::Path => ("paths", "notes"),
             Self::Command => ("commands", "git"),
             Self::Host => ("hosts", "api.example.com"),
             Self::UnverifiedHost => ("hosts", "nas.local"),
+            Self::Target => ("targets", "TARGET"),
         }
     }
 }
@@ -92,6 +98,7 @@ impl Checker<'_> {
                 "run" => &mut permissions.run,
                 "connect" => &mut permissions.connect,
                 "connect_unverified" => &mut permissions.connect_unverified,
+                "ask" => &mut permissions.ask,
 
                 _ => {
                     self.report_no_permission(name);
@@ -162,6 +169,7 @@ impl Checker<'_> {
                     Item::Command => "Write the command itself, as in `\"git\"`",
                     Item::Host => "Write the host itself, as in `\"api.example.com\"`",
                     Item::UnverifiedHost => "Write the host itself, as in `\"nas.local\"`",
+                    Item::Target => "Write the name of a target. `keela target list` shows them",
                 },
             );
 
@@ -176,6 +184,10 @@ impl Checker<'_> {
             }
 
             return Some(text.clone());
+        }
+
+        if kind == Item::Target {
+            return self.asked_target(text, item.span);
         }
 
         let has_path = text.contains(['/', '\\']);
@@ -230,6 +242,28 @@ impl Checker<'_> {
         }
 
         Some(text.clone())
+    }
+
+    /// The name of a target that is installed, and whose agent can be asked.
+    fn asked_target(&mut self, name: &str, span: Span) -> Option<String> {
+        if self.word(Words::Target, name, span) == Type::Invalid {
+            return None;
+        }
+
+        let target = self.project.targets().iter().find(|target| target.name == name)?;
+
+        if target.asks.is_none() {
+            self.report(
+                Code::Permission,
+                span,
+                format!("the plugin for {} cannot ask its agent", target.title),
+                "Choose another target, or install a version of the plugin that can",
+            );
+
+            return None;
+        }
+
+        Some(name.to_owned())
     }
 
     fn report_no_permission(&mut self, name: &Name) {

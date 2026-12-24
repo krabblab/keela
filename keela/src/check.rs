@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use keela_compiler::{Setup, setup};
+use keela_compiler::{Grants, Setup, setup};
 use keela_host::Targets;
 use keela_syntax::{Code, MAX_ERRORS};
 use keela_target::{Description, Omission};
@@ -27,12 +27,27 @@ pub fn run(file: &Path, target: Option<&str>) -> Report {
         return report;
     };
 
-    if let Some((_, omitted)) = setup_of(file, &project, &checked, target, &mut report) {
+    if let Some((setup, mut omitted)) = setup_of(file, &project, &checked, target, &mut report)
+        && let Some((_, more)) = grants_of(file, &project, &checked, &setup, &mut report)
+    {
+        omitted.extend(more);
+
         report.summary = format!("No mistakes in {}.", count(project.files(), "file"));
         report.omitted = omitted;
     }
 
     report
+}
+
+/// Finds out what the agents may do that a program asks. The report has the mistakes when there are any.
+pub fn grants_of(
+    file: &Path,
+    project: &Project,
+    checked: &Checked<'_>,
+    setup: &Setup,
+    report: &mut Report,
+) -> Option<(Grants, Vec<Omission>)> {
+    setup.grants(checked).map_err(|problems| add(report, file, project, problems)).ok()
 }
 
 /// Finds the target with a name. The report says it when there is none.

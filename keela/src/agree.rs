@@ -3,14 +3,46 @@
 use std::io::{self, IsTerminal, Write};
 use std::path::{Component, Path};
 
-use keela_host::{Asked, Cache, Permissions, printable, working_folder};
-use keela_target::{Description, Suspect};
+use keela_host::{Agents, Asked, Cache, Here, Permissions, printable, working_folder};
+use keela_target::{Description, Grant, Suspect};
 
 use crate::export;
 
 /// What everybody should know who lets a program run commands.
 pub const COMMANDS: &str =
     "A command can do everything that you can, also what is not in this list.";
+
+/// What everybody should know who lets a program ask agents.
+pub const AGENTS: &str =
+    "An agent holds itself to this, and sends what it reads to whoever runs its model.";
+
+/// One thing that a program may do, for people.
+pub struct Line {
+    text: String,
+    /// More about it, each in a line of its own.
+    inside: Vec<String>,
+}
+
+impl Line {
+    /// The same without a line break.
+    pub fn flat(&self) -> String {
+        if self.inside.is_empty() {
+            return self.text.clone();
+        }
+
+        let inside: Vec<_> = self.inside.iter().map(|line| line.trim()).collect();
+
+        format!("{} ({})", self.text, inside.join("; "))
+    }
+}
+
+impl std::fmt::Display for Line {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "  {}", self.text)?;
+
+        self.inside.iter().try_for_each(|line| write!(out, "\n    {line}"))
+    }
+}
 
 /// Code of others that is a part of a program.
 pub struct Origin {
@@ -20,9 +52,37 @@ pub struct Origin {
     pub sha256: String,
 }
 
+/// What each agent of a program may do on the target that does its work here.
+pub fn chosen<'p>(
+    permissions: &'p Permissions,
+    agents: &Agents,
+) -> Result<Vec<&'p Grant>, String> {
+    let chosen = permissions.agents.iter().filter_map(|grants| {
+        let first = grants.first()?;
+        let targets = grants.iter().map(|grant| grant.target.as_str());
+
+        let here = match agents.choose(&first.agent, targets) {
+            Ok(here) => here,
+            Err(why) => return Some(Err(format!("nobody can do the work of `{}`: {why}", first.agent))),
+        };
+
+        let name = &here.installed.description.name;
+
+        grants.iter().find(|grant| grant.target == *name).map(Ok)
+    });
+
+    chosen.collect()
+}
+
 /// Makes sure that the user agreed to what a program asks for, or says why it cannot run. The code of others
 /// that is a part of it may do the same, so another version of that needs another answer.
-pub fn ask(file: &Path, permissions: &Permissions, origins: &[Origin]) -> Result<(), String> {
+pub fn ask(
+    file: &Path,
+    permissions: &Permissions,
+    agents: &Agents,
+    chosen: &[&Grant],
+    origins: &[Origin],
+) -> Result<(), String> {
     if permissions.is_empty() {
         return Ok(());
     }
@@ -35,8 +95,18 @@ pub fn ask(file: &Path, permissions: &Permissions, origins: &[Origin]) -> Result
 
     let folder = working_folder().map_err(lost)?;
     let asked = permissions.asked(&folder);
-    let lines: Vec<_> = asked.iter().map(|asked| printable(&line(asked, &folder))).collect();
-    let what = agreement(&file.canonicalize().map_err(lost)?, &folder, &asked, origins);
+
+    let places = asked.iter().map(|asked| Line {
+        text: printable(&line(asked, &folder)),
+        inside: Vec::new(),
+    });
+
+    let lines: Vec<_> =
+        permissions.ask.iter().map(|target| asks(target, agents, chosen)).chain(places).collect();
+
+    let mut what = agreement(&file.canonicalize().map_err(lost)?, &folder, &asked, origins);
+
+    what.extend(together(&agreed_agents(permissions, agents, chosen)));
 
     let cache = Cache::open();
 
@@ -47,14 +117,13 @@ pub fn ask(file: &Path, permissions: &Permissions, origins: &[Origin]) -> Result
     if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
         return Err(format!(
             "{name} wants to {}. Nobody is here to agree, so run it with `--allow` if that is right",
-            lines.join(", ")
+            lines.iter().map(Line::flat).collect::<Vec<_>>().join(", ")
         ));
     }
 
-    // The list ends where a command begins, and nobody should learn that later.
-    let warning = (!permissions.run.is_empty()).then_some(COMMANDS);
+    let warnings = warnings(permissions, chosen.iter().copied());
 
-    if !is_yes(&name, &lines, warning, origins)
+    if !is_yes(&name, &lines, &warnings, origins)
         .map_err(|error| format!("cannot ask about {name}: {error}"))?
     {
         return Err(format!("{name} did not run, because you did not agree"));
@@ -71,9 +140,6 @@ pub fn ask(file: &Path, permissions: &Permissions, origins: &[Origin]) -> Result
 fn line(Asked { what, path, written, real }: &Asked, folder: &Path) -> String {
     let climbs = Path::new(path).components().any(|part| part == Component::ParentDir);
 
-    // One in its name would end the path early, and the rest would look like Keela's own words.
-    let shown = |real: &Path| real.display().to_string().replace('`', "\u{fffd}");
-
     match real {
         Ok(real) if real == folder => format!("{what} everything in `{}`", shown(real)),
 
@@ -86,9 +152,119 @@ fn line(Asked { what, path, written, real }: &Asked, folder: &Path) -> String {
     }
 }
 
+/// One in its name would end the path early, and the rest would look like Keela's own words.
+fn shown(path: &Path) -> String {
+    path.display().to_string().replace('`', "\u{fffd}")
+}
+
+/// One target whose agent can be asked, with the program that would run and what each agent may do.
+fn asks(target: &str, agents: &Agents, chosen: &[&Grant]) -> Line {
+    let text = match agents.of(target) {
+        Some(Ok(Here { installed, program })) => format!(
+            "ask {} (`{}`), with your account and money",
+            installed.description.title,
+            shown(program)
+        ),
+
+        Some(Err(why)) => format!("ask `{target}`, which cannot be asked now: {why}"),
+        None => format!("ask `{target}`"),
+    };
+
+    Line { text: printable(&text), inside: about(target, chosen.iter().copied()) }
+}
+
+/// What agents may do on a target, with the most dangerous first.
+fn about<'g>(target: &str, grants: impl Iterator<Item = &'g Grant>) -> Vec<String> {
+    let mut found: Vec<(&Grant, Vec<&str>)> = Vec::new();
+
+    for grant in grants.filter(|grant| grant.target == target) {
+        let is_same = |(other, _): &&mut (&Grant, _)| {
+            (&other.powers, &other.not_held, &other.left_out)
+                == (&grant.powers, &grant.not_held, &grant.left_out)
+        };
+
+        match found.iter_mut().find(is_same) {
+            Some((_, names)) if names.contains(&grant.agent.as_str()) => {}
+            Some((_, names)) => names.push(&grant.agent),
+            None => found.push((grant, vec![&grant.agent])),
+        }
+    }
+
+    // One that is only made while the program runs may do nothing more than those that are shown.
+    if found.is_empty() {
+        return vec!["every agent only reads".to_owned()];
+    }
+
+    found.sort_by_key(|(grant, _)| {
+        (!grant.runs_commands(), grant.powers.is_empty(), grant.not_held.is_empty())
+    });
+
+    found.iter().flat_map(|(grant, names)| lines_of(grant, names)).collect()
+}
+
+fn lines_of(grant: &Grant, names: &[&str]) -> Vec<String> {
+    let Grant { powers, not_held, left_out, .. } = grant;
+    let does = if powers.is_empty() { "only reads".to_owned() } else { powers.join(", ") };
+
+    let mut lines = vec![format!("{}: {does}", names.join(", "))];
+
+    for (what, gaps) in [("not held", not_held), ("left out", left_out)] {
+        if !gaps.is_empty() {
+            lines.push(format!("  {what}: {}", gaps.join(", ")));
+        }
+    }
+
+    lines.iter().map(|line| printable(line)).collect()
+}
+
+/// What somebody should know about the end of the list, and nobody should learn later.
+pub fn warnings<'g>(
+    permissions: &Permissions,
+    mut agents: impl Iterator<Item = &'g Grant>,
+) -> Vec<&'static str> {
+    let runs = !permissions.run.is_empty() || agents.any(Grant::runs_commands);
+    let asks = !permissions.ask.is_empty();
+
+    [(runs, COMMANDS), (asks, AGENTS)]
+        .into_iter()
+        .filter_map(|(is_needed, warning)| is_needed.then_some(warning))
+        .collect()
+}
+
 /// What a program asks for wherever it runs, for people.
-pub fn list(permissions: &Permissions) -> Vec<String> {
-    permissions.list().map(|(what, path)| printable(&format!("{what} `{path}`"))).collect()
+pub fn list(permissions: &Permissions) -> Vec<Line> {
+    let agents = permissions.ask.iter().map(|target| Line {
+        text: format!("ask `{target}`, with the account and money of whoever runs it"),
+        inside: about(target, permissions.agents.iter().flatten()),
+    });
+
+    let places = permissions.list().map(|(what, path)| Line {
+        text: printable(&format!("{what} `{path}`")),
+        inside: Vec::new(),
+    });
+
+    agents.chain(places).collect()
+}
+
+/// Everything about agents that an answer is about: which plugin and program do the work, and what limits
+/// each agent.
+fn agreed_agents(permissions: &Permissions, agents: &Agents, chosen: &[&Grant]) -> Vec<Vec<u8>> {
+    let mut parts = Vec::new();
+
+    for target in &permissions.ask {
+        parts.push(target.as_bytes().to_vec());
+
+        if let Some(Ok(Here { installed, program })) = agents.of(target) {
+            parts.push(installed.sha256.as_bytes().to_vec());
+            parts.push(program.as_os_str().as_encoded_bytes().to_vec());
+        }
+    }
+
+    for grant in chosen {
+        parts.push(format!("{grant:?}").into_bytes());
+    }
+
+    parts
 }
 
 /// Everything an answer is about: the program, the folder its paths begin in, what they allow, and
@@ -109,14 +285,18 @@ fn agreement(file: &Path, folder: &Path, asked: &[Asked], origins: &[Origin]) ->
         parts.push(sha256.as_bytes().to_vec());
     }
 
-    // The length before each part keeps two different rows of parts from looking the same.
+    together(&parts)
+}
+
+/// The length before each part keeps two different rows of parts from looking the same.
+fn together(parts: &[Vec<u8>]) -> Vec<u8> {
     parts.iter().flat_map(|part| [&part.len().to_le_bytes()[..], part].concat()).collect()
 }
 
 fn is_yes(
     name: &str,
-    lines: &[String],
-    warning: Option<&str>,
+    lines: &[Line],
+    warnings: &[&str],
     origins: &[Origin],
 ) -> io::Result<bool> {
     let mut out = anstream::stderr();
@@ -124,10 +304,10 @@ fn is_yes(
     writeln!(out, "{name} wants to")?;
 
     for line in lines {
-        writeln!(out, "  {line}")?;
+        writeln!(out, "{line}")?;
     }
 
-    if let Some(warning) = warning {
+    for warning in warnings {
         writeln!(out, "{warning}")?;
     }
 

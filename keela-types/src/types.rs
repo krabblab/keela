@@ -192,6 +192,15 @@ impl Type {
         }
     }
 
+    /// Whether it is an agent, or a list or a map of some.
+    pub(crate) fn holds_agent(&self) -> bool {
+        match self {
+            Self::Block(kind) => *kind == Kind::Agent,
+            Self::List(inner) | Self::Map(inner) => inner.holds_agent(),
+            _ => false,
+        }
+    }
+
     fn with_inside(&self, inner: Self) -> Self {
         match self {
             Self::List(_) => Self::list(inner),

@@ -9,6 +9,7 @@
     reason = "WebAssembly counts in 32 bits, and the limits on a source stay far below them"
 )]
 
+mod agents;
 mod arithmetic;
 mod evaluate;
 mod function;
@@ -25,6 +26,7 @@ use keela_syntax::{Code, Diagnostic, Span};
 use keela_types::{Checked, Id, Meaning, Problem};
 use wasmtime::{Engine, Module};
 
+pub use agents::Grants;
 pub use evaluate::{Setup, evaluate, setup};
 
 use module::{Output, Program, TooLarge};
@@ -105,6 +107,11 @@ impl Compiled {
     /// What the program asks for, and gets when somebody runs it.
     pub fn permissions(&self) -> &Permissions {
         &self.0.image.permissions
+    }
+
+    /// Says what a person learns about the agents that the program asks. It may do nothing more with any agent.
+    pub fn show(&mut self, agents: Grants) {
+        self.0.image.permissions.agents = agents;
     }
 
     /// Compiles the program for this system.

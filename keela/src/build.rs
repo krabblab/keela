@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::{env, process};
 
 use keela_compiler::is_program;
-use keela_host::{ExecutableError, SYSTEMS, System, pack, printable, real, runtime_of, unpack};
+use keela_host::{ExecutableError, Permissions, SYSTEMS, System, pack, printable, real, runtime_of, unpack};
 use keela_syntax::Code;
 use keela_target::Scope;
 use keela_types::Project;
@@ -137,32 +137,38 @@ fn executable(
         return report;
     }
 
+    let allows = agree::list(compiled.permissions());
+
     let built = Built {
         file: output.display().to_string(),
         system: system.name,
         bytes: executable.len(),
-        allows: agree::list(compiled.permissions()),
+        allows: allows.iter().map(agree::Line::flat).collect(),
     };
 
-    report.summary = summary(&built, !compiled.permissions().run.is_empty());
+    report.summary = summary(&built, compiled.permissions(), &allows);
     report.built = Some(built);
 
     report
 }
 
-fn summary(Built { file, system, bytes, allows }: &Built, runs_commands: bool) -> String {
+fn summary(
+    Built { file, system, bytes, .. }: &Built,
+    permissions: &Permissions,
+    allows: &[agree::Line],
+) -> String {
     let tenths = bytes.div_ceil(100_000);
     let (whole, tenth) = (tenths / 10, tenths % 10);
     let mut lines = vec![format!("Built {} for {system}, {whole}.{tenth} MB.", printable(file))];
 
     if !allows.is_empty() {
         lines.push("It does not ask whoever runs it, and may".to_owned());
-        lines.extend(allows.iter().map(|allowed| format!("  {allowed}")));
+        lines.extend(allows.iter().map(ToString::to_string));
     }
 
-    if runs_commands {
-        lines.push(agree::COMMANDS.to_owned());
-    }
+    let warnings = agree::warnings(permissions, permissions.agents.iter().flatten());
+
+    lines.extend(warnings.into_iter().map(str::to_owned));
 
     lines.join("\n")
 }

@@ -1,20 +1,35 @@
 //! What reaches outside of the program. A declaration cannot, so that working out a stranger's
 //! setup is safe and always gives the same.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use keela_syntax::{Code, Span};
 
-use super::{Checker, item_name};
+use super::{Checker, Meaning, item_name};
 use crate::types::Id;
 
 /// The part of a file that is being checked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Part {
     Item(Id),
     /// The defaults of a function or a record. A caller gets them like constants.
-    #[default]
-    Defaults,
+    Defaults(Id),
+}
+
+impl Default for Part {
+    /// Every check says where it is before it begins.
+    fn default() -> Self {
+        Self::Item(Id { file: 0, item: 0 })
+    }
+}
+
+/// What a program does with agents, as far as that shows before it runs.
+#[derive(Debug, Default)]
+pub(crate) struct Asking {
+    /// Each `ask` that `main` can reach.
+    pub asks: Vec<(usize, Span)>,
+    /// What is mentioned on the way there, each once and with its first place. Any of it can hold an agent.
+    pub mentioned: Vec<(Id, (usize, Span))>,
 }
 
 /// Which part uses what.
@@ -60,7 +75,9 @@ impl Outside {
 impl Checker<'_> {
     /// Reports every declaration that reaches outside, also through functions that it uses. A
     /// function that is only handed on counts, because something calls it later.
-    pub(super) fn report_outside(&mut self) {
+    ///
+    /// Then it says what the program does with agents.
+    pub(super) fn report_outside(&mut self) -> Asking {
         let Outside { reached, mentioned, .. } = std::mem::take(&mut self.outside_uses);
         let mut users: HashMap<Id, Vec<Id>> = HashMap::new();
 
@@ -94,6 +111,8 @@ impl Checker<'_> {
             }
         }
 
+        let asking = self.asking(&reached, &mentioned);
+
         for (place, id) in mentioned {
             let inside = matches!(place.part, Part::Item(user) if self.is_function(user));
 
@@ -109,6 +128,55 @@ impl Checker<'_> {
                 );
             }
         }
+
+        asking
+    }
+
+    /// Goes from `main` to everything that it can call. Nothing says who makes a record, so its defaults always
+    /// count.
+    fn asking(&self, reached: &[(Place, &str)], mentioned: &[(Place, Id)]) -> Asking {
+        let main = match self.names[0].get("main") {
+            Some((Meaning::Item(id), _)) if id.file == 0 && self.is_function(*id) => *id,
+            _ => return Asking::default(),
+        };
+
+        let mut uses: HashMap<Id, Vec<Id>> = HashMap::new();
+
+        for (place, id) in mentioned {
+            if let Part::Item(user) = place.part {
+                uses.entry(user).or_default().push(*id);
+            }
+        }
+
+        let mut called = HashSet::from([main]);
+        let mut waiting = vec![main];
+
+        while let Some(id) = waiting.pop() {
+            for used in uses.get(&id).into_iter().flatten() {
+                if self.is_function(*used) && called.insert(*used) {
+                    waiting.push(*used);
+                }
+            }
+        }
+
+        let counts = |place: &Place| match place.part {
+            Part::Item(id) => called.contains(&id),
+            Part::Defaults(id) => called.contains(&id) || !self.is_function(id),
+        };
+
+        let mut seen = HashSet::new();
+
+        let asks = reached
+            .iter()
+            .filter(|(place, name)| *name == "ask" && counts(place))
+            .map(|(place, _)| (place.file, place.span));
+
+        let mentioned = mentioned
+            .iter()
+            .filter(|(place, id)| counts(place) && !self.is_function(*id) && seen.insert(*id))
+            .map(|(place, id)| (*id, (place.file, place.span)));
+
+        Asking { asks: asks.collect(), mentioned: mentioned.collect() }
     }
 
     fn report_at(&mut self, place: Place, message: String) {

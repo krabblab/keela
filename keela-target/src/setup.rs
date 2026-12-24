@@ -117,6 +117,14 @@ impl Value {
         }
     }
 
+    /// What a list has, and nothing for any other value.
+    pub(crate) fn items(&self) -> std::slice::Iter<'_, Self> {
+        match self {
+            Self::List(items) => items.iter(),
+            _ => [].iter(),
+        }
+    }
+
     pub fn as_text(&self) -> Option<&str> {
         match self {
             Self::Text(text) => Some(text),

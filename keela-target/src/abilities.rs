@@ -194,7 +194,7 @@ fn quoted(text: &str) -> String {
     text.replace('`', "\u{fffd}")
 }
 
-fn shown(value: &Value) -> String {
+pub(crate) fn shown(value: &Value) -> String {
     match value {
         Value::List(items) if items.is_empty() => "nothing".to_owned(),
         Value::List(items) => items.iter().map(shown).collect::<Vec<_>>().join(", "),

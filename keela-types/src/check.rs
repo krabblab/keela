@@ -34,6 +34,7 @@ pub use mentions::names_in;
 pub use permissions::Permissions;
 
 use bodies::{Frame, Local};
+pub(crate) use outside::Asking;
 use outside::{Outside, Part};
 
 /// How many types can be inside of each other. A long row of constants could otherwise build one
@@ -86,7 +87,7 @@ pub fn checked(project: &Project) -> Result<Checked<'_>, Vec<Problem>> {
         checker.check_items();
     }
 
-    checker.report_outside();
+    let asking = checker.report_outside();
 
     let mut problems = checker.problems;
 
@@ -99,6 +100,7 @@ pub fn checked(project: &Project) -> Result<Checked<'_>, Vec<Problem>> {
             written: checker.written,
             constants: checker.constants,
             permissions: checker.permissions.remove(&0).unwrap_or_default(),
+            asking,
         });
     }
 
@@ -277,7 +279,8 @@ impl<'p> Checker<'p> {
                 self.outside_uses.enter(Part::Item(Id { file: self.file, item: node }));
                 self.check_item(node);
             } else {
-                self.outside_uses.enter(Part::Defaults);
+                self.outside_uses
+                    .enter(Part::Defaults(Id { file: self.file, item: node - count }));
                 self.check_defaults(node - count);
             }
         }

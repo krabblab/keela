@@ -382,6 +382,8 @@ impl<'p> Program<'p> {
                 run: asked.run.clone(),
                 connect: asked.connect.clone(),
                 connect_unverified: asked.connect_unverified.clone(),
+                ask: asked.ask.clone(),
+                agents: Vec::new(),
             };
 
             exports.export("main", ExportKind::Func, self.unit(Unit::Main(main)));

@@ -10,6 +10,7 @@ use wasmtime::{
     AsContext, AsContextMut, Caller, ExternRef, Linker, Module, Rooted, StoreContextMut, Trap,
 };
 
+use crate::agents::Agents;
 use crate::image::Image;
 use crate::memory::{Charge, Meter};
 use crate::permissions::Reach;
@@ -57,6 +58,7 @@ pub(crate) struct Shared {
     pub meter: Arc<Meter>,
     pub output: Mutex<Box<dyn Write + Send>>,
     pub reach: Reach,
+    pub agents: Agents,
     pub module: Module,
     pub linker: OnceLock<Linker<State>>,
 

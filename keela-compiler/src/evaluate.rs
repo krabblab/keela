@@ -8,7 +8,7 @@ use std::io;
 
 use keela_host::{Options, ProgramError};
 use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Span};
-use keela_target::{Block, Description, Omission, Place, Value, Verified, verify, verify_for};
+use keela_target::{Block, Description, Finding, Omission, Place, Value, Verified, verify, verify_for};
 use keela_types::{Checked, Id, Problem, Type};
 use wasmtime::{Engine, Module, OptLevel};
 
@@ -26,6 +26,8 @@ const MEMORY: usize = 256_000_000;
 pub struct Setup {
     /// What the main file offers with `pub`: agents, setups, skills, hooks, and MCP servers.
     pub blocks: Vec<Block>,
+    /// The agents that the program can ask, each with the place where it first uses it.
+    pub(crate) agents: Vec<(Block, (usize, Span))>,
     /// Where each part of them stands in the source.
     places: Vec<(usize, Span)>,
 }
@@ -42,25 +44,31 @@ impl Setup {
     }
 
     fn in_order(&self, found: Verified) -> (Vec<Problem>, Vec<Omission>) {
-        let mistakes = found.mistakes.into_iter().filter_map(|mistake| {
+        (in_order(self.problems(found.mistakes)), found.omitted)
+    }
+
+    pub(crate) fn problems(&self, mistakes: Vec<Finding>) -> Vec<Problem> {
+        let problems = mistakes.into_iter().filter_map(|mistake| {
             let (file, span) = self.place(mistake.place)?;
             let diagnostic = Diagnostic::new(Code::Setup, span, mistake.message);
 
             Some(Problem { file, diagnostic: diagnostic.with_help(mistake.help) })
         });
 
-        let mut mistakes: Vec<_> = mistakes.collect();
-
-        mistakes.sort_by_key(|problem| (problem.file, problem.diagnostic.span.start));
-        mistakes.truncate(MAX_ERRORS);
-
-        (mistakes, found.omitted)
+        problems.collect()
     }
 
     /// The file and the place in it that a part of the setup comes from.
     pub fn place(&self, place: Place) -> Option<(usize, Span)> {
         self.places.get(place.0 as usize).copied()
     }
+}
+
+/// As many problems as somebody reads, in the order of the source.
+pub(crate) fn in_order(mut problems: Vec<Problem>) -> Vec<Problem> {
+    problems.sort_by_key(|problem| (problem.file, problem.diagnostic.span.start));
+    problems.truncate(MAX_ERRORS);
+    problems
 }
 
 /// Works out every constant, and gives the first mistake that shows only then.
@@ -100,17 +108,21 @@ pub fn setup(checked: &Checked<'_>) -> Result<Result<Setup, Problem>, CompileErr
     let offered: Vec<_> =
         checked.constants().iter().copied().filter(|id| offers(checked, *id)).collect();
 
+    let askable: Vec<_> = checked.askable().collect();
+    let kept = offered.iter().chain(askable.iter().map(|(id, _)| id));
+
     let options = Options {
         memory: MEMORY,
         steps: Some(STEPS),
         output: Box::new(io::sink()),
-        keep: offered.iter().map(|id| output.constants[id]).collect(),
+        keep: kept.map(|id| output.constants[id]).collect(),
+        ..Options::default()
     };
 
     let module = Engine::new(&config).and_then(|engine| Module::new(&engine, &output.wasm));
     let module = module.map_err(CompileError)?;
 
-    let kept = match keela_host::execute(&module, output.image.clone(), &["start"], options) {
+    let mut kept = match keela_host::execute(&module, output.image.clone(), &["start"], options) {
         Ok(usage) => usage.kept,
 
         Err(ProgramError::Stopped { stop, .. }) => {
@@ -122,6 +134,16 @@ pub fn setup(checked: &Checked<'_>) -> Result<Result<Setup, Problem>, CompileErr
 
         Err(error) => return Err(CompileError(wasmtime::Error::new(error))),
     };
+
+    let mut agents = Vec::new();
+
+    for ((id, place), value) in askable.into_iter().zip(kept.split_off(offered.len())) {
+        let Some(value) = value else {
+            return Ok(Err(too_much(checked, id)));
+        };
+
+        agents_in(value, &mut |agent| agents.push((agent, place)));
+    }
 
     let mut offered: Vec<_> = offered.into_iter().zip(kept).collect();
     let mut blocks = Vec::new();
@@ -143,7 +165,17 @@ pub fn setup(checked: &Checked<'_>) -> Result<Result<Setup, Problem>, CompileErr
         }
     }
 
-    Ok(Ok(Setup { blocks, places: output.setup_places }))
+    Ok(Ok(Setup { blocks, agents, places: output.setup_places }))
+}
+
+/// Finds the agents that a program can take out of a value.
+fn agents_in(value: Value, found: &mut impl FnMut(Block)) {
+    match value {
+        Value::Block(block) => found(block),
+        Value::List(items) => items.into_iter().for_each(|item| agents_in(item, found)),
+        Value::Map(items) => items.into_iter().for_each(|(_, item)| agents_in(item, found)),
+        _ => {}
+    }
 }
 
 /// Whether the main file offers this as a part of its setup.

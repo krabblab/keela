@@ -10,6 +10,7 @@ use std::sync::PoisonError;
 use wasmtime::Linker;
 
 use crate::image::{Image, Shape};
+use crate::setups::Teller;
 
 use crate::state::{
     Host, Outcome, Ref, State, failed, hold, list, parts, record, reserve, spend, steps_left, take,
@@ -302,9 +303,23 @@ fn outside(linker: &mut Linker<State>) -> Outcome<()> {
     linker.func_wrap(
         MODULE,
         "ask",
-        |mut host: Host<'_>, _agent: Ref, _prompt: Ref, place: Ref| {
+        |mut host: Host<'_>, agent: Ref, _prompt: Ref, place: Ref| {
             let place = text_in(&host, place)?;
-            let message = text(&mut host, "this version of Keela cannot ask agents yet")?;
+            let agent = take(&host, agent)?;
+
+            let shared = host.data().shared.clone();
+
+            let why = match Teller::new(&shared.image).told(&agent) {
+                Some(keela_target::Value::Block(agent)) => shared
+                    .agents
+                    .may_ask(&agent, &shared.image.permissions)
+                    .err()
+                    .unwrap_or_else(|| "this version of Keela cannot ask agents yet".to_owned()),
+
+                _ => "this agent is too large to be asked".to_owned(),
+            };
+
+            let message = text(&mut host, &why)?;
             let answer = failed(&mut host, message, place)?;
 
             hold(&mut host, answer)

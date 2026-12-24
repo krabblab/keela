@@ -3,6 +3,7 @@
 //! A program reaches files, commands, hosts, and agents only through this crate, so it is the
 //! one place that enforces what the user approved.
 
+mod agents;
 mod amounts;
 mod apply;
 mod cache;
@@ -49,6 +50,7 @@ mod tree;
 mod trial;
 mod value;
 
+pub use agents::{Agents, Here};
 pub use amounts::Measure;
 pub use cache::Cache;
 pub use conformance::{Requirement, examine};

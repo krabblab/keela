@@ -8,6 +8,7 @@ use std::thread;
 use rust_decimal::Decimal;
 use wasmtime::{Collector, Config, Engine, Linker, Module, Store};
 
+use crate::agents::Agents;
 use crate::decimal;
 use crate::image::{Image, Literal};
 use crate::memory::{Charge, Meter};
@@ -54,11 +55,19 @@ pub struct Options {
     pub output: Box<dyn Write + Send>,
     /// The constants to tell about afterwards, which hold a part of a setup or a list of them.
     pub keep: Vec<u32>,
+    /// The agents that somebody agreed to. Without them, the program looks for those of this computer.
+    pub agents: Option<Agents>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { memory: MEMORY, steps: None, output: Box::new(std::io::stdout()), keep: Vec::new() }
+        Self {
+            memory: MEMORY,
+            steps: None,
+            output: Box::new(std::io::stdout()),
+            keep: Vec::new(),
+            agents: None,
+        }
     }
 }
 
@@ -181,6 +190,7 @@ fn start(
         meter: meter.clone(),
         output: Mutex::new(options.output),
         reach: Reach::new(&image.permissions),
+        agents: options.agents.unwrap_or_else(|| Agents::find(&image.permissions.ask)),
         module: module.clone(),
         linker: OnceLock::from(linker),
         counts: options.steps.is_some(),

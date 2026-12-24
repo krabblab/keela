@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use cap_std::ambient_authority;
 use cap_std::fs::Dir;
+use keela_target::Grant;
 use serde::{Deserialize, Serialize};
 
 use crate::hosts::Hosts;
@@ -26,6 +27,12 @@ pub struct Permissions {
     /// Hosts, whose certificates are checked.
     pub connect: Vec<String>,
     pub connect_unverified: Vec<String>,
+    /// Targets whose agents it can ask.
+    pub ask: Vec<String>,
+
+    /// What each agent may do that it is known to ask, on each of its targets, with the first choice first. A
+    /// person was shown this, so an agent that may do more is not asked.
+    pub agents: Vec<Vec<Grant>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,12 +94,14 @@ impl From<io::Error> for Refusal {
 
 impl Permissions {
     pub fn is_empty(&self) -> bool {
-        let Self { read, write, run, connect, connect_unverified } = self;
+        // Without a target that can be asked, what the agents may do counts for nothing.
+        let Self { read, write, run, connect, connect_unverified, ask, agents: _ } = self;
 
-        [read, write, run, connect, connect_unverified].iter().all(|list| list.is_empty())
+        [read, write, run, connect, connect_unverified, ask].iter().all(|list| list.is_empty())
     }
 
-    /// Every place that the program asks for, seen from a folder.
+    /// Every place that the program asks for, seen from a folder, with the most dangerous first. The agents are not
+    /// here, because they are no places.
     pub fn asked(&self, folder: &Path) -> Vec<Asked> {
         let places = self.listed().map(|(kind, what, path)| match kind {
             Kind::File => ask(what, folder, path),
@@ -104,7 +113,7 @@ impl Permissions {
     }
 
     /// What a program may do and with what, in words for people. Nothing is looked up, so it is the
-    /// same on every computer.
+    /// same on every computer. The agents are not here either.
     pub fn list(&self) -> impl Iterator<Item = (&'static str, &str)> {
         self.listed().map(|(_, what, path)| (what, path))
     }
@@ -129,10 +138,11 @@ impl Permissions {
             .iter()
             .map(|host| (Kind::Host, "connect without checking who answers to", host));
 
-        read.chain(write)
-            .chain(run)
-            .chain(connect)
+        // What stands first is read, and what stands last perhaps not.
+        run.chain(write)
             .chain(unverified)
+            .chain(connect)
+            .chain(read)
             .map(|(kind, what, path)| (kind, what, path.as_str()))
     }
 }
@@ -170,7 +180,7 @@ fn is_path(name: &str) -> bool {
 
 /// Looks for a command in the folders that the system has for them, and never in the one where the
 /// program runs, because whoever wrote that folder did not have to be trusted.
-fn search(name: &str) -> io::Result<PathBuf> {
+pub(crate) fn search(name: &str) -> io::Result<PathBuf> {
     // `C:tool` means the current folder of a drive, whatever it is joined to.
     if cfg!(windows) && name.contains(':') {
         return Err(ErrorKind::NotFound.into());

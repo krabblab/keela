@@ -3,11 +3,11 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use keela_syntax::Source;
+use keela_syntax::{Source, Span};
 use keela_syntax::tree::{self, Expression, File, Item};
 
 use crate::Project;
-use crate::check::{Known, Meaning, Permissions, Record};
+use crate::check::{Asking, Known, Meaning, Permissions, Record};
 use crate::types::{Id, Signature, Type};
 
 /// A project without mistakes, with the types of everything in it.
@@ -17,12 +17,13 @@ use crate::types::{Id, Signature, Type};
 #[derive(Debug)]
 pub struct Checked<'p> {
     pub(crate) project: &'p Project,
-    pub(crate) names: Vec<HashMap<&'p str, (Meaning, keela_syntax::Span)>>,
+    pub(crate) names: Vec<HashMap<&'p str, (Meaning, Span)>>,
     pub(crate) known: HashMap<Id, Known>,
     pub(crate) types: HashMap<*const Expression, Type>,
     pub(crate) written: HashMap<*const tree::Type, Type>,
     pub(crate) constants: Vec<Id>,
     pub(crate) permissions: Permissions,
+    pub(crate) asking: Asking,
 }
 
 impl<'p> Checked<'p> {
@@ -100,6 +101,19 @@ impl<'p> Checked<'p> {
     /// What the program asks for: only its main file can say so.
     pub fn permissions(&self) -> &Permissions {
         &self.permissions
+    }
+
+    /// Where the program asks an agent, by the number of the file. A file without `main` never does.
+    pub fn asks(&self) -> &[(usize, Span)] {
+        &self.asking.asks
+    }
+
+    /// The constants and blocks that can hold an agent which the program asks, each with the place where it is
+    /// used first. One that is only made while the program runs is not among them.
+    pub fn askable(&self) -> impl Iterator<Item = (Id, (usize, Span))> {
+        let mentioned = self.asking.mentioned.iter().copied();
+
+        mentioned.filter(|(id, _)| self.value(*id).holds_agent())
     }
 
     fn record(&self, id: Id) -> Option<&Record> {

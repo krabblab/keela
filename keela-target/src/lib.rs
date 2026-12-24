@@ -9,6 +9,7 @@ mod commands;
 mod describe;
 mod draft;
 pub mod frontmatter;
+mod grants;
 mod names;
 pub mod options;
 mod outputs;
@@ -28,6 +29,7 @@ pub use abilities::{Ability, AbilityKind, abilities};
 pub use asks::{Argument, Asks, Call, Given, Outcome, Reply, Task, sample_tasks};
 pub use describe::{Description, Feature, OptionField, OptionType};
 pub use draft::Draft;
+pub use grants::Grant;
 
 pub use answers::{DEEPEST, FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};
 pub use names::{is_hidden, is_inside, is_variable};
