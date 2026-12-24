@@ -57,6 +57,14 @@ pub fn write(hook: &Block, agent: Option<&str>) -> Result<(String, Value), Strin
     ];
 
     if let Some(Value::Duration(seconds)) = hook.field("timeout").map(|field| &field.value) {
+        if seconds.starts_with('-') {
+            return Err(format!(
+                "the hook `{}` has a `timeout` of {seconds} seconds, and nothing ends before it starts. Give it \
+                 another one",
+                hook.name
+            ));
+        }
+
         let seconds = seconds.parse().map_or_else(|_| Value::Decimal(seconds.clone()), Value::Int);
 
         handler.push(("timeout".to_owned(), seconds));

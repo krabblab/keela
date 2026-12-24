@@ -1,0 +1,38 @@
+#:schema https://developers.openai.com/codex/config-schema.json
+
+# What the whole team uses.
+model = "gpt-6.1-sol"   # the one that we pay for
+model_reasoning_effort = "medium"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+web_search = "cached"
+project_doc_fallback_filenames = ["TEAM.md"]
+notify = ["notify-send", "Codex"]
+
+[sandbox_workspace_write]
+exclude_slash_tmp = true
+network_access = true
+
+# Tickets come from here.
+[mcp_servers.tickets]
+command = "npx"
+args = ["-y", "@example/tickets"]
+env_vars = ["TICKETS_TOKEN"]
+startup_timeout_sec = 20
+
+[mcp_servers.docs]
+url = "https://docs.example.com/mcp"
+bearer_token_env_var = "DOCS_TOKEN"
+enabled_tools = ["search"]
+
+[[hooks.PostToolUse]]
+matcher = "Edit|Write"
+
+[[hooks.PostToolUse.hooks]]
+type = "command"
+command = "make format"
+timeout = 60
+statusMessage = "Formatting"
+
+[agents]
+max_concurrent_threads_per_session = 8

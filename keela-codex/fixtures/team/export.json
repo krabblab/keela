@@ -1,0 +1,357 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "project",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "# Shop\n\nRun `make test` before you say that something works.\n\n<!-- A note for people. -->"
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "gpt-6.1-sol"
+          }
+        },
+        {
+          "name": "skills",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "skill",
+                  "name": "release-notes",
+                  "fields": [
+                    {
+                      "name": "description",
+                      "value": {
+                        "text": "Writes the notes for a release"
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "Read the log since the last tag."
+                      }
+                    },
+                    {
+                      "name": "files",
+                      "value": {
+                        "map": [
+                          [
+                            "scripts/changes.sh",
+                            {
+                              "text": "#!/bin/sh\ngit log --oneline\n"
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "tickets",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "npx"
+                          },
+                          {
+                            "text": "-y"
+                          },
+                          {
+                            "text": "@example/tickets"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "environment",
+                      "value": {
+                        "map": [
+                          [
+                            "TICKETS_TOKEN",
+                            {
+                              "secret": [
+                                {
+                                  "secret": "TICKETS_TOKEN"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "codex",
+                      "value": {
+                        "block": {
+                          "kind": "codex",
+                          "fields": [
+                            {
+                              "name": "startup_timeout_sec",
+                              "value": {
+                                "int": 20
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "docs",
+                  "fields": [
+                    {
+                      "name": "url",
+                      "value": {
+                        "text": "https://docs.example.com/mcp"
+                      }
+                    },
+                    {
+                      "name": "headers",
+                      "value": {
+                        "map": [
+                          [
+                            "Authorization",
+                            {
+                              "secret": [
+                                {
+                                  "text": "Bearer "
+                                },
+                                {
+                                  "secret": "DOCS_TOKEN"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "codex",
+                      "value": {
+                        "block": {
+                          "kind": "codex",
+                          "fields": [
+                            {
+                              "name": "enabled_tools",
+                              "value": {
+                                "list": [
+                                  {
+                                    "text": "search"
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "hooks",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "after_tool_1",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "after_tool"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "make format"
+                      }
+                    },
+                    {
+                      "name": "tools",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "edit"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "timeout",
+                      "value": {
+                        "duration": "60"
+                      }
+                    },
+                    {
+                      "name": "codex",
+                      "value": {
+                        "block": {
+                          "kind": "codex",
+                          "fields": [
+                            {
+                              "name": "status_message",
+                              "value": {
+                                "text": "Formatting"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "codex",
+          "value": {
+            "block": {
+              "kind": "codex",
+              "fields": [
+                {
+                  "name": "approval_policy",
+                  "value": {
+                    "text": "on-request"
+                  }
+                },
+                {
+                  "name": "sandbox_mode",
+                  "value": {
+                    "text": "workspace-write"
+                  }
+                },
+                {
+                  "name": "exclude_slash_tmp",
+                  "value": {
+                    "bool": true
+                  }
+                },
+                {
+                  "name": "web_search",
+                  "value": {
+                    "text": "cached"
+                  }
+                },
+                {
+                  "name": "model_reasoning_effort",
+                  "value": {
+                    "text": "medium"
+                  }
+                },
+                {
+                  "name": "project_doc_fallback_filenames",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "TEAM.md"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "reviewer",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Reviews a change before it is merged"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Look for mistakes first, and for style last.\nSay \"nothing\" when there is nothing.\n"
+          }
+        },
+        {
+          "name": "codex",
+          "value": {
+            "block": {
+              "kind": "codex",
+              "fields": [
+                {
+                  "name": "model_reasoning_effort",
+                  "value": {
+                    "text": "high"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".codex/config.toml, `sandbox_workspace_write.network_access`",
+      "why": "no setup for a project can have it, because it opens the sandbox"
+    },
+    {
+      "what": ".codex/config.toml, `notify`",
+      "why": "Codex does not read it in a project"
+    },
+    {
+      "what": ".codex/config.toml, `agents`",
+      "why": "each agent that a setup can hold has a file of its own in `.codex/agents/`"
+    },
+    {
+      "what": ".codex/agents/reader.toml",
+      "why": "it has `features`, which a setup has nothing for, and it can hold the agent back"
+    },
+    {
+      "what": ".codex/agents/reviewer.toml, `sandbox_mode`",
+      "why": "it changes nothing, because an agent has what the conversation has that starts it"
+    },
+    {
+      "what": ".codex/hooks/check.sh",
+      "why": "a setup can run a script in a hook, and cannot hold it. Share it on its own"
+    },
+    {
+      "what": ".codex/rules/git.rules",
+      "why": "it has rules for commands, and those run outside of the sandbox when a rule allows them. A setup has nothing like it"
+    },
+    {
+      "what": ".agents/skills/release-notes/SKILL.md, `license`",
+      "why": "a setup has nothing for this field of a skill"
+    }
+  ]
+}

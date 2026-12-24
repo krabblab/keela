@@ -1,0 +1,5 @@
+name = "reader"
+description = "Only reads"
+developer_instructions = "Read."
+[features]
+shell_tool = false

@@ -13,8 +13,9 @@ anywhere, and scripts the work agents do. Its programs can be checked, formatted
 | `keela-types/` | The files of a project and the repositories that it imports, type checking, and the fields of agents and what belongs to them |
 | `keela-compiler/` | Compilation to WebAssembly and from there to native code, and working out constants |
 | `keela-host/` | The runtime with its values and their memory, the cache, the one place that enforces permissions, installs and runs target plugins, fetches imported repositories with Git and compares them with their checksums, reads what targets have, writes the files that plugins propose, changes single entries of shared files, remembers what Keela owns, plans and applies what a setup changes, and shows what somebody changed since |
-| `keela-target/` | The protocol for target plugins, what a target can take, what is wrong with a setup, what it lets a target do, and how one becomes source without its secrets, without vendor names |
+| `keela-target/` | The protocol for target plugins, what a target can take, what is wrong with a setup, what it lets a target do, how one becomes source without its secrets, and what plugins share to read files and make blocks of them, without vendor names |
 | `keela-claude-code/` | The target plugin for Claude Code, a program of its own, with fixtures of whole setups. Its rules come from the documentation of Claude Code |
+| `keela-codex/` | The same for Codex. Its rules come from the documentation of Codex, and from its source where that leaves something open |
 | `keela-fuzz/` | The search for source that breaks Keela, outside of the workspace |
 | `keela-scripts/` | Checks that the Makefile and CI run, and what packs a release |
 | `install.sh`, `install.ps1` | The installers, which each release carries with its version |

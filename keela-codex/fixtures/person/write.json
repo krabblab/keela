@@ -1,0 +1,289 @@
+[
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "model"
+      ],
+      "value": {
+        "text": "gpt-6.1-sol"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "sandbox_mode"
+      ],
+      "value": {
+        "text": "workspace-write"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "sandbox_workspace_write",
+        "network_access"
+      ],
+      "value": {
+        "bool": true
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "sandbox_workspace_write",
+        "writable_roots"
+      ],
+      "value": {
+        "list": [
+          {
+            "text": "/home/ada/cache"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "file_opener"
+      ],
+      "value": {
+        "text": "cursor"
+      }
+    }
+  },
+  {
+    "file": {
+      "path": ".agents/skills/tidy/SKILL.md",
+      "text": "---\nname: tidy\ndescription: Tidies a folder\n---\n\nAsk first.\n"
+    }
+  },
+  {
+    "file": {
+      "path": ".agents/skills/tidy/agents/openai.yaml",
+      "text": "policy:\n  allow_implicit_invocation: false\n"
+    }
+  },
+  {
+    "item": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "hooks",
+        "Stop"
+      ],
+      "value": {
+        "map": [
+          [
+            "hooks",
+            {
+              "list": [
+                {
+                  "map": [
+                    [
+                      "type",
+                      {
+                        "text": "command"
+                      }
+                    ],
+                    [
+                      "command",
+                      {
+                        "text": "say done"
+                      }
+                    ],
+                    [
+                      "async",
+                      {
+                        "bool": true
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "hooks",
+        "SessionStart"
+      ],
+      "value": {
+        "map": [
+          [
+            "matcher",
+            {
+              "text": "startup|resume"
+            }
+          ],
+          [
+            "hooks",
+            {
+              "list": [
+                {
+                  "map": [
+                    [
+                      "type",
+                      {
+                        "text": "command"
+                      }
+                    ],
+                    [
+                      "command",
+                      {
+                        "text": "date"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/deep-review.config.toml",
+      "format": "toml",
+      "key": [
+        "developer_instructions"
+      ],
+      "value": {
+        "text": "Review like an owner."
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/deep-review.config.toml",
+      "format": "toml",
+      "key": [
+        "model"
+      ],
+      "value": {
+        "text": "gpt-6.2-sol"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/deep-review.config.toml",
+      "format": "toml",
+      "key": [
+        "approval_policy"
+      ],
+      "value": {
+        "text": "never"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/deep-review.config.toml",
+      "format": "toml",
+      "key": [
+        "sandbox_mode"
+      ],
+      "value": {
+        "text": "read-only"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/deep-review.config.toml",
+      "format": "toml",
+      "key": [
+        "model_reasoning_effort"
+      ],
+      "value": {
+        "text": "high"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/deep-review.config.toml",
+      "format": "toml",
+      "key": [
+        "mcp_servers",
+        "history"
+      ],
+      "value": {
+        "map": [
+          [
+            "command",
+            {
+              "text": "history-server"
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".codex/deep-review.config.toml",
+      "format": "toml",
+      "key": [
+        "hooks",
+        "Stop"
+      ],
+      "value": {
+        "map": [
+          [
+            "hooks",
+            {
+              "list": [
+                {
+                  "map": [
+                    [
+                      "type",
+                      {
+                        "text": "command"
+                      }
+                    ],
+                    [
+                      "command",
+                      {
+                        "text": "say reviewed"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "section": {
+      "path": ".codex/AGENTS.md",
+      "text": "Answer in short sentences.\n"
+    }
+  }
+]

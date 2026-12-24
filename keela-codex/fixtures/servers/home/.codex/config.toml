@@ -1,0 +1,28 @@
+# Servers with every way to give them a secret.
+
+[mcp_servers.static]
+command = "static-server"
+env = { API_TOKEN = "value-of-the-token", "Mode" = "fast" }
+env_vars = ["HOME_TOKEN", { name = "LOCAL_TOKEN", source = "local" }, { name = "REMOTE_TOKEN", source = "remote" }, "path"]
+cwd = "/srv"
+
+[mcp_servers.headers]
+url = "https://a.example.com/mcp"
+bearer_token_env_var = "A_TOKEN"
+http_headers = { "X-Key" = "value-of-the-key", "X-Region" = "eu" }
+env_http_headers = { "X-Team" = "TEAM_KEY", "X-Region" = "REGION" }
+
+[mcp_servers.basic]
+url = "https://b.example.com/mcp"
+http_headers = { Authorization = "Basic value-of-the-login" }
+enabled = false
+required = false
+tool_timeout_sec = 90
+startup_timeout_sec = 7.5
+
+[mcp_servers.off]
+enabled = false
+
+[mcp_servers.limited]
+command = "limited-server"
+disabled_tools = "drop"
