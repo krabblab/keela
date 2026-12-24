@@ -36,7 +36,7 @@ pub agent reviewer {
   targets = [claude_code, codex]
   description = "Reviews a change before it is merged"
   tools = [read, search]
-  budget = 2.usd
+  budget = optional(2.usd)
 }
 
 record Report {
