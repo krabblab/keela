@@ -140,7 +140,12 @@ fn sample(target: &Description, kind: &str, name: &str) -> Block {
             .features
             .iter()
             .filter(|feature| feature.of == of)
-            .map(|feature| field(&feature.field, Value::List(vec![text(name)])))
+            .map(|feature| {
+                // One path in two fields would hide that the second one counts.
+                let value = text(&format!("{name}-{}", feature.field));
+
+                field(&feature.field, Value::List(vec![value]))
+            })
             .collect();
 
         if !inner.is_empty() {

@@ -368,9 +368,16 @@ pub fn answer(outcome: &Outcome) -> Result<Reply, String> {
         return Err("it ended without an answer".to_owned());
     }
 
-    let text = if *has_schema { without_fence(text) } else { text };
+    if !has_schema {
+        return Ok(Reply { text: text.to_owned() });
+    }
 
-    Ok(Reply { text: text.to_owned() })
+    let answer = without_fence(text);
+
+    // It stays as it is, because reading a number can round it.
+    serde_json::from_str::<serde_json::Value>(answer)
+        .map(|_| Reply { text: answer.to_owned() })
+        .map_err(|_| "it answered with something that is no JSON value".to_owned())
 }
 
 /// JSON that stands in a block of code, as models like to write it.
@@ -413,20 +420,6 @@ mod tests {
         });
 
         shown.collect()
-    }
-
-    fn profile_of(fields: &serde_json::Value) -> serde_json::Value {
-        let call = ask(&task(fields, None)).unwrap();
-
-        let profile = arguments(&call)
-            .into_iter()
-            .find_map(|text| text.strip_prefix("permissions.keela=").map(str::to_owned))
-            .unwrap();
-
-        // It is one line of TOML, read by the same rules as a file.
-        let read = keela_target::toml::read(&format!("profile = {profile}"), "Codex").unwrap();
-
-        json!(read)
     }
 
     fn files(fields: &serde_json::Value) -> String {
@@ -478,7 +471,9 @@ mod tests {
             ]
         );
 
-        assert!(profile_of(&json!([])).is_array());
+        let profile = profile(&task(&json!([]), None).agent).unwrap();
+
+        assert!(keela_target::toml::read(&format!("profile = {profile}"), "Codex").is_ok());
     }
 
     #[test]
@@ -645,6 +640,11 @@ mod tests {
         assert_eq!(reply(0, "Done\n", "thinking", false).unwrap(), "Done");
         assert_eq!(reply(0, "```json\n{\"a\": 1.10}\n```\n", "", true).unwrap(), "{\"a\": 1.10}");
         assert_eq!(reply(0, "```\nls\n```\n", "", false).unwrap(), "```\nls\n```");
+
+        assert_eq!(
+            reply(0, "Sure!", "", true).unwrap_err(),
+            "it answered with something that is no JSON value"
+        );
 
         for (status, output, errors, wanted) in [
             (0, "\n", "", "it ended without an answer"),
