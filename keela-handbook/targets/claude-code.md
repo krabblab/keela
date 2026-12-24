@@ -99,14 +99,64 @@ that you see it before you agree.
 
 ## Options
 
-These go into a block `claude_code { ... }`. `keela explain claude_code` lists them with a line about each.
+These go into a block `claude_code { ... }` inside of the block that they are for. Each has the name that Claude Code has for it, with `_`
+between its words, unless a shorter one says more.
 
-| In | Options |
-| --- | --- |
-| `setup` | `permission_mode`, `allow_rules`, `ask_rules`, `deny_rules`, `additional_directories`, `environment`, `plugins`, `marketplaces`, `effort`, `output_style`, `language`, `main_agent`, `thinking`, `auto_memory`, `sandbox`, `status_line`, `cleanup_days`, `commit_attribution`, `pull_request_attribution` |
-| `agent` | `other_tools`, `disallowed_tools`, `permission_mode`, `max_turns`, `preload_skills`, `memory`, `background`, `omit_claude_md`, `effort`, `isolation`, `color`, `initial_prompt` |
-| `skill` | `when_to_use`, `argument_hint`, `arguments`, `disable_model_invocation`, `user_invocable`, `allowed_tools`, `disallowed_tools`, `model`, `effort`, `context`, `agent`, `background`, `paths`, `shell`, `license`, `compatibility` |
-| `hook` | `matcher`, `condition`, `async`, `status_message`, `shell`, `on_failure` |
+| In | Option | Takes | Does |
+| --- | --- | --- | --- |
+| `setup` | `allow_rules` | `List<String>` | What it does without a question, as rules of Claude Code |
+| `setup` | `ask_rules` | `List<String>` | What it does once somebody agrees, as rules |
+| `setup` | `deny_rules` | `List<String>` | What it never does, as rules of Claude Code |
+| `setup` | `additional_directories` | `List<String>` | More folders to work in |
+| `setup` | `plugins` | `List<String>` | Plugins to turn on, as in name@marketplace, or off with name@marketplace=off. Without @, it is one of claude-plugins-official |
+| `setup` | `marketplaces` | `List<String>` | Where plugins come from, as in name=owner/repository, name=https://..., or name=./folder |
+| `setup` | `environment` | names with a `String` or a secret | Variables for it and for everything that it starts |
+| `setup` | `status_line` | `String` | A command that prints the line below the prompt |
+| `agent` | `other_tools` | `List<String>` | More of the only tools it has, by their names |
+| `hook` | `matcher` | `String` | What else it runs for, by the names of tools, or a pattern for them or for another event |
+| `setup` | `permission_mode` | `"default"`, `"acceptEdits"`, `"plan"`, `"auto"`, `"dontAsk"`, `"bypassPermissions"` | What it asks about when no rule says it. A project cannot choose auto or bypassPermissions |
+| `setup` | `effort` | `"low"`, `"medium"`, `"high"`, `"xhigh"` | How long it thinks. At home, models since Opus 5.5 do not look at this |
+| `setup` | `output_style` | `String` | The name of the style of its answers |
+| `setup` | `language` | `String` | The language of its answers, such as japanese |
+| `setup` | `main_agent` | `String` | The name of the agent that a conversation begins with |
+| `setup` | `thinking` | `Bool` | Whether models think that can do without |
+| `setup` | `auto_memory` | `Bool` | Whether it keeps notes for later |
+| `setup` | `sandbox` | `Bool` | Whether commands run in a sandbox |
+| `setup` | `cleanup_days` | `Int` | How many days it keeps conversations |
+| `setup` | `commit_attribution` | `String` | What it adds to the message of a commit. An empty text adds nothing |
+| `setup` | `pull_request_attribution` | `String` | What it adds to a pull request. An empty text adds nothing |
+| `agent` | `disallowed_tools` | `List<String>` | The tools it never gets, by their names |
+| `agent` | `permission_mode` | `"default"`, `"acceptEdits"`, `"plan"`, `"auto"`, `"dontAsk"`, `"bypassPermissions"` | What it asks about |
+| `agent` | `max_turns` | `Int` | How many steps it can take |
+| `agent` | `preload_skills` | `List<String>` | The names of skills that it has read from the start, instead of when it needs them |
+| `agent` | `memory` | `"user"`, `"project"`, `"local"` | Where it keeps its notes |
+| `agent` | `background` | `Bool` | Whether it always works in the background |
+| `agent` | `omit_claude_md` | `Bool` | Whether it starts without any CLAUDE.md |
+| `agent` | `effort` | `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"` | How long it thinks |
+| `agent` | `isolation` | `"worktree"` | Whether it gets a copy of the files |
+| `agent` | `color` | `"red"`, `"blue"`, `"green"`, `"yellow"`, `"purple"`, `"orange"`, `"pink"`, `"cyan"` | Its color in the list of tasks |
+| `agent` | `initial_prompt` | `String` | The first message, when a conversation begins with this agent |
+| `skill` | `when_to_use` | `String` | More about when to use it |
+| `skill` | `argument_hint` | `String` | What to type behind its name, for people |
+| `skill` | `arguments` | `List<String>` | The names of what is typed behind its name |
+| `skill` | `disable_model_invocation` | `Bool` | Whether only a person can start it |
+| `skill` | `user_invocable` | `Bool` | Whether a person can start it by its name |
+| `skill` | `allowed_tools` | `List<String>` | What it does without a question while the skill is in use, as rules |
+| `skill` | `disallowed_tools` | `List<String>` | What it never does while the skill is in use, as rules |
+| `skill` | `model` | `String` | The model, when a person starts it by its name |
+| `skill` | `effort` | `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"` | How long it thinks |
+| `skill` | `context` | `"fork"` | Whether a subagent does it |
+| `skill` | `agent` | `String` | The name of the subagent that does it |
+| `skill` | `background` | `Bool` | Whether that subagent works in the background |
+| `skill` | `paths` | `List<String>` | The files it is for, as patterns |
+| `skill` | `shell` | `"bash"`, `"powershell"` | What runs the commands inside of its text, which happens as soon as it is read |
+| `skill` | `license` | `String` | Its license |
+| `skill` | `compatibility` | `String` | What it needs to work |
+| `hook` | `condition` | `String` | The rule that a tool has to match, as in `Bash(git *)` |
+| `hook` | `async` | `Bool` | Whether nothing waits for it |
+| `hook` | `status_message` | `String` | What people see while it runs |
+| `hook` | `shell` | `"bash"`, `"powershell"` | What runs the command |
+| `hook` | `on_failure` | `"continue"`, `"block"` | What happens to the work when it fails |
 
 - **`allow_rules`, `ask_rules`, and `deny_rules`** take rules as Claude Code writes them, for what the shared fields cannot say, such as
   `"Bash(npm run build)"` for exactly one command.

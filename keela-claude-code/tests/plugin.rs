@@ -107,6 +107,12 @@ fn the_example_in_the_handbook_can_be_written() {
     }
 
     for option in &description.options {
-        assert!(page.contains(&format!("`{}`", option.name)), "the page has no {}", option.name);
+        let row = format!("| `{}` | `{}` | ", option.of, option.name);
+        let row = page.lines().find(|line| line.starts_with(&row));
+
+        assert!(
+            row.is_some_and(|row| row.contains(&option.note)),
+            "the page is behind: {option:?}"
+        );
     }
 }
