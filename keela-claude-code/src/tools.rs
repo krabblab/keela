@@ -6,7 +6,7 @@
 /// has to mean the same again. Both can be named as they are.
 const TOOLS: [(&str, &[&str]); 6] = [
     ("read", &["Read"]),
-    ("search", &["Glob", "Grep"]),
+    ("search", &["Grep", "Glob"]),
     ("edit", &["Edit", "Write"]),
     ("run", &["Bash"]),
     ("fetch", &["WebFetch"]),
@@ -20,19 +20,24 @@ pub fn names<'w>(words: impl Iterator<Item = &'w str>) -> Vec<String> {
 }
 
 /// The words for some tools, and those tools that no word has.
-pub fn words(names: Vec<String>) -> (Vec<String>, Vec<String>) {
-    let mut rest = names;
+pub fn words(all: Vec<String>) -> (Vec<String>, Vec<String>) {
+    let mut rest = all.clone();
     let mut found = Vec::new();
 
     for (word, names) in TOOLS {
+        let first = all.iter().position(|name| names.contains(&name.as_str()));
+
         // A word for a part of its tools would give more than what was there.
         if names.iter().all(|name| rest.iter().any(|other| other == name)) {
             rest.retain(|name| !names.contains(&name.as_str()));
-            found.push(word.to_owned());
+            found.push((first, word.to_owned()));
         }
     }
 
-    (found, rest)
+    // In the order that they had, so that they are written like that again.
+    found.sort_by_key(|(first, _)| *first);
+
+    (found.into_iter().map(|(_, word)| word).collect(), rest)
 }
 
 /// Takes a text apart at commas, and at spaces too when `at_spaces`. What is in brackets stays together, as in
@@ -68,9 +73,9 @@ mod tests {
     fn a_word_stands_for_all_of_its_tools_or_for_none() {
         let (found, rest) = words(owned(&["Write", "Read", "Grep", "Edit", "mcp__a__b"]));
 
-        assert_eq!(found, ["read", "edit"]);
+        assert_eq!(found, ["edit", "read"]);
         assert_eq!(rest, ["Grep", "mcp__a__b"]);
-        assert_eq!(names(["search", "run"].into_iter()), ["Glob", "Grep", "Bash"]);
+        assert_eq!(names(["search", "run"].into_iter()), ["Grep", "Glob", "Bash"]);
     }
 
     #[test]

@@ -3,12 +3,21 @@
 //! They are YAML. This reads the part of it that people use there, and refuses everything else, so
 //! nothing is ever taken for something that it is not.
 
+use std::collections::HashSet;
+
 use keela_target::{Value, is_hidden};
 
 /// How far lists and maps can be inside of each other. Hooks need six.
 const DEEPEST: usize = 20;
 
 const MARK: &str = "---";
+
+/// The one field whose text can look like a list and more, as in `[file] [format]`. See
+/// <https://code.claude.com/docs/en/skills#frontmatter-reference>.
+const HINT: &str = "argument-hint";
+
+/// What helps with a text that YAML could take for something else.
+const FIX: &str = "Put the text in quotes";
 
 /// Plain words that some versions of YAML take for something else than a text.
 const WORDS: [&str; 9] = ["true", "false", "yes", "no", "on", "off", "y", "n", "null"];
@@ -171,7 +180,7 @@ impl Reader {
             return Ok(Vec::new());
         };
 
-        let fields = self.map(indent, DEEPEST)?;
+        let fields = self.map(indent, DEEPEST, true)?;
 
         if self.next()?.is_some() { Err(self.wrong("is not where it belongs")) } else { Ok(fields) }
     }
@@ -215,7 +224,7 @@ impl Reader {
         }
 
         if key(self.line()).is_some() {
-            return self.map(indent, deeper).map(Value::Map);
+            return self.map(indent, deeper, false).map(Value::Map);
         }
 
         let text = self.line().to_owned();
@@ -224,8 +233,14 @@ impl Reader {
         self.scalar(&text, outer).map(|value| value.unwrap_or(Value::Text(String::new())))
     }
 
-    fn map(&mut self, indent: usize, deeper: usize) -> Result<Vec<(String, Value)>, String> {
+    fn map(
+        &mut self,
+        indent: usize,
+        deeper: usize,
+        is_top: bool,
+    ) -> Result<Vec<(String, Value)>, String> {
         let mut entries: Vec<(String, Value)> = Vec::new();
+        let mut names = HashSet::new();
 
         while let Some(found) = self.next()? {
             if found < indent {
@@ -238,7 +253,7 @@ impl Reader {
                 .map(|(name, rest)| (name.to_owned(), rest.to_owned()))
                 .ok_or_else(|| self.wrong("is no field that Keela can read"))?;
 
-            if entries.iter().any(|(other, _)| *other == name) {
+            if !names.insert(name.clone()) {
                 return Err(self.wrong("has a field that is there already"));
             }
 
@@ -254,6 +269,10 @@ impl Reader {
 
                     _ => None,
                 }
+            } else if is_top && name == HINT && rest.starts_with('[') {
+                Some(Value::Text(without_comment(&rest).to_owned()))
+            } else if is_top && self.is_sentence(&rest, indent) {
+                Some(Value::Text(rest))
             } else {
                 self.scalar(&rest, indent)?
             };
@@ -263,6 +282,21 @@ impl Reader {
         }
 
         Ok(entries)
+    }
+
+    /// Whether a value is a text with a colon in it, all in one line. YAML has no such text, but many
+    /// descriptions have one, and here it cannot be anything else.
+    fn is_sentence(&self, text: &str, indent: usize) -> bool {
+        let goes_on = self.lines.get(self.at).is_some_and(|line| {
+            let next = line.trim_start_matches(' ');
+
+            !next.trim_end().is_empty() && line.len() - next.len() > indent
+        });
+
+        text.starts_with(char::is_alphanumeric)
+            && (text.contains(": ") || text.ends_with(':'))
+            && !text.contains(" #")
+            && !goes_on
     }
 
     fn list(&mut self, indent: usize, deeper: usize) -> Result<Vec<Value>, String> {
@@ -305,7 +339,7 @@ impl Reader {
             Some('"' | '\'') => {
                 return match quote(text).filter(|(_, rest)| is_end(rest)) {
                     Some((text, _)) => Ok(Some(Value::Text(text))),
-                    None => wrong(self, "has a quote that Keela cannot read"),
+                    None => wrong(self, &format!("has a quote that Keela cannot read. {FIX}")),
                 };
             }
 
@@ -319,7 +353,10 @@ impl Reader {
             Some('{') if without_comment(text) == "{}" => return Ok(Some(Value::Map(Vec::new()))),
 
             Some('{' | '}' | ']' | ',' | '&' | '*' | '!' | '%' | '@' | '`') => {
-                return wrong(self, "begins with a sign that means something else in YAML");
+                return wrong(
+                    self,
+                    &format!("begins with a sign that means something else in YAML. {FIX}"),
+                );
             }
 
             _ => {}
@@ -337,7 +374,7 @@ impl Reader {
             }
 
             if next.starts_with(['#', '\t']) || next.contains(" #") {
-                return Err(self.wrong("has a comment inside of a text"));
+                return Err(self.wrong(&format!("has a comment inside of a text. {FIX}")));
             }
 
             whole.push(' ');
@@ -346,7 +383,7 @@ impl Reader {
         }
 
         if whole.contains(": ") || whole.ends_with(':') || whole.starts_with("? ") {
-            return wrong(self, "has a colon in a text without quotes");
+            return wrong(self, &format!("has a colon in a text without quotes. {FIX}"));
         }
 
         Ok(plain(whole))
@@ -608,6 +645,10 @@ mod tests {
             ("a: |\n  one\n    two\n\n  three\nb: x", r#"{"a":"one\n  two\n\nthree\n","b":"x"}"#),
             ("a:\n  - x\n    - y", r#"{"a":["x - y"]}"#),
             ("a: >-\n  one\n  two\n\n  three\n", r#"{"a":"one two\nthree"}"#),
+            ("a: Reviews code: use it, e.g.: now", r#"{"a":"Reviews code: use it, e.g.: now"}"#),
+            ("a: Do this:\nb: 1", r#"{"a":"Do this:","b":1}"#),
+            ("argument-hint: [file] [format]  # why", r#"{"argument-hint":"[file] [format]"}"#),
+            ("argument-hint: [a, b]", r#"{"argument-hint":"[a, b]"}"#),
             ("a: http://x.com/#y\nb: {}", r#"{"a":"http://x.com/#y","b":{}}"#),
         ] {
             assert_eq!(fields(text).unwrap(), json(wanted), "{text}");
@@ -617,19 +658,36 @@ mod tests {
     #[test]
     fn what_could_mean_something_else_is_refused() {
         for (text, wanted) in [
-            ("a: Use this: now", "line 2 has a colon in a text without quotes"),
-            ("a: &x y", "line 2 begins with a sign that means something else in YAML"),
-            ("a: {b: c}", "line 2 begins with a sign that means something else in YAML"),
+            (
+                "a:\n  b: Use this: now",
+                "line 3 has a colon in a text without quotes. Put the text in quotes",
+            ),
+            (
+                "a: Use: this # now",
+                "line 2 has a colon in a text without quotes. Put the text in quotes",
+            ),
+            (
+                "a: one: two\n  three",
+                "line 3 has a colon in a text without quotes. Put the text in quotes",
+            ),
+            (
+                "a: &x y",
+                "line 2 begins with a sign that means something else in YAML. Put the text in quotes",
+            ),
+            (
+                "a: {b: c}",
+                "line 2 begins with a sign that means something else in YAML. Put the text in quotes",
+            ),
             ("a: 1\na: 2", "line 3 has a field that is there already"),
-            ("a: \"x", "line 2 has a quote that Keela cannot read"),
+            ("a: \"x", "line 2 has a quote that Keela cannot read. Put the text in quotes"),
             ("a: [x, [y]]", "line 2 has a list that Keela cannot read"),
             ("a: [x] y", "line 2 has a list that Keela cannot read"),
             ("\ta: 1", "line 2 is indented with a tab"),
             ("a: |2\n  x", "line 2 has a mark that Keela cannot read"),
             ("some words", "line 2 is no field that Keela can read"),
-            ("a: 1\n  b: 2", "line 3 has a colon in a text without quotes"),
+            ("a: 1\n  b: 2", "line 3 has a colon in a text without quotes. Put the text in quotes"),
             ("a: 1 # why\n  b", "line 3 is no field that Keela can read"),
-            ("a: 1\n  b # why", "line 3 has a comment inside of a text"),
+            ("a: 1\n  b # why", "line 3 has a comment inside of a text. Put the text in quotes"),
         ] {
             assert_eq!(fields(text).unwrap_err(), wanted, "{text}");
         }
@@ -707,5 +765,15 @@ mod tests {
             assert_eq!(document.fields, []);
             assert_eq!(document.body, text);
         }
+    }
+
+    /// A file can have a megabyte of fields, and nobody should wait for minutes.
+    #[test]
+    fn many_fields_take_no_longer_than_a_moment() {
+        let many: String = (0..100_000).map(|number| format!("k{number}: 1\n")).collect();
+        let start = std::time::Instant::now();
+
+        assert_eq!(read(&format!("---\n{many}---\n")).unwrap().fields.len(), 100_000);
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
     }
 }

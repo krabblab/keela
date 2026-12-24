@@ -246,12 +246,6 @@
       "value": {
         "map": [
           [
-            "type",
-            {
-              "text": "stdio"
-            }
-          ],
-          [
             "command",
             {
               "text": "files-server"

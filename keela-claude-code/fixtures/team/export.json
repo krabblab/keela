@@ -65,7 +65,7 @@
                             {
                               "name": "argument_hint",
                               "value": {
-                                "text": "[version]"
+                                "text": "[version] [format]"
                               }
                             },
                             {
@@ -566,6 +566,37 @@
     },
     {
       "kind": "agent",
+      "name": "guide",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Explains how the shop works. Use it for questions such as: where are the prices? Example: \"How is the tax added?\""
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Answer with the files that you read."
+          }
+        },
+        {
+          "name": "tools",
+          "value": {
+            "list": [
+              {
+                "text": "read"
+              },
+              {
+                "text": "search"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
       "name": "helper",
       "fields": [
         {
@@ -598,6 +629,50 @@
                         "text": "Grep"
                       }
                     ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "planner",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Splits a change into steps"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Write one line for each step."
+          }
+        },
+        {
+          "name": "tools",
+          "value": {
+            "list": [
+              {
+                "text": "read"
+              }
+            ]
+          }
+        },
+        {
+          "name": "claude_code",
+          "value": {
+            "block": {
+              "kind": "claude_code",
+              "fields": [
+                {
+                  "name": "permission_mode",
+                  "value": {
+                    "text": "default"
                   }
                 }
               ]
@@ -858,6 +933,10 @@
     {
       "what": ".claude/agents/notes.md",
       "why": "it has no `name`, so it is no agent"
+    },
+    {
+      "what": ".claude/agents/planner.md, `mcpServers`, `tickets`",
+      "why": "its `tools` do not have `mcp__tickets__*`, and a setup would give it all tools of the server"
     },
     {
       "what": ".claude/agents/reviewer.md, `mcpServers`",

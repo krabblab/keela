@@ -17,13 +17,16 @@ pub const LISTS: [(&str, &str, &str); 3] = [
 const FIELDS: [&str; 4] = ["read", "write", "run", "connect"];
 
 /// All rules of one permission.
-pub fn write(scope: Scope, permission: &Block) -> Result<Vec<String>, String> {
+pub fn write(scope: Scope, setup: &str, permission: &Block) -> Result<Vec<String>, String> {
     let mut rules = Vec::new();
 
     for field in &permission.fields {
         for text in permission.words(&field.name) {
             let rule = rule(scope, &permission.kind, &field.name, text).map_err(|why| {
-                format!("`{}` of `{}` cannot have {text:?}: {why}", field.name, permission.kind)
+                format!(
+                    "`{}` of `{}` in the setup `{setup}` cannot have {text:?}: {why}",
+                    field.name, permission.kind
+                )
             })?;
 
             rules.push(rule);
@@ -181,7 +184,7 @@ mod tests {
     fn written(scope: Scope, kind: &str, field_name: &str, text: &str) -> Result<String, String> {
         let permission = block(kind, "", vec![field(field_name, list([text.to_owned()]))]);
 
-        write(scope, &permission).map(|mut rules| rules.remove(0))
+        write(scope, "a", &permission).map(|mut rules| rules.remove(0))
     }
 
     #[test]
@@ -210,34 +213,34 @@ mod tests {
                 "deny",
                 "run",
                 "git * main",
-                "`run` of `deny` cannot have \"git * main\": a command covers whatever it gets already, and `*` \
+                "`run` of `deny` in the setup `a` cannot have \"git * main\": a command covers whatever it gets already, and `*` \
                  means something else there. Write the rule itself in `deny_rules`",
             ),
             (
                 "allow",
                 "connect",
                 "nas.local:5001",
-                "`connect` of `allow` cannot have \"nas.local:5001\": a rule here takes only the name of a host, \
+                "`connect` of `allow` in the setup `a` cannot have \"nas.local:5001\": a rule here takes only the name of a host, \
                  for every port of it",
             ),
             (
                 "deny",
                 "read",
                 "!.env",
-                "`read` of `deny` cannot have \"!.env\": a path that begins with `!` would take a limit away",
+                "`read` of `deny` in the setup `a` cannot have \"!.env\": a path that begins with `!` would take a limit away",
             ),
             (
                 "deny",
                 "read",
                 "../keys",
-                "`read` of `deny` cannot have \"../keys\": a rule cannot leave a folder with `..`. Write the whole \
+                "`read` of `deny` in the setup `a` cannot have \"../keys\": a rule cannot leave a folder with `..`. Write the whole \
                  path, or begin it with `~/`",
             ),
             (
                 "allow",
                 "read",
                 "",
-                "`read` of `allow` cannot have \"\": it has to be one line without spaces around it",
+                "`read` of `allow` in the setup `a` cannot have \"\": it has to be one line without spaces around it",
             ),
         ] {
             assert_eq!(written(Scope::Project, kind, field, text).unwrap_err(), wanted);
@@ -272,7 +275,7 @@ mod tests {
             for (kind, ..) in LISTS {
                 for text in rules {
                     let (fields, rest) = read(scope, kind, vec![text.to_owned()]);
-                    let again = write(scope, &block(kind, "", fields)).unwrap();
+                    let again = write(scope, "a", &block(kind, "", fields)).unwrap();
 
                     assert_eq!([again, rest].concat(), [short(text)], "{kind} {text}");
                 }

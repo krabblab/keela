@@ -346,7 +346,7 @@
   {
     "file": {
       "path": ".claude/skills/release-notes/SKILL.md",
-      "text": "---\nname: release-notes\ndescription: Writes the notes for a release. Use it when somebody asks what is new.\nargument-hint: \"[version]\"\ndisable-model-invocation: true\nallowed-tools:\n  - Bash(git log *)\n  - Read\nshell: bash\n---\n\n# Release Notes\n\nUse `scripts/changes.sh`, and the example in [example.md](example.md).\n\nThe last release was !`git describe --tags --abbrev=0`.\n"
+      "text": "---\nname: release-notes\ndescription: Writes the notes for a release. Use it when somebody asks what is new.\nargument-hint: \"[version] [format]\"\ndisable-model-invocation: true\nallowed-tools:\n  - Bash(git log *)\n  - Read\nshell: bash\n---\n\n# Release Notes\n\nUse `scripts/changes.sh`, and the example in [example.md](example.md).\n\nThe last release was !`git describe --tags --abbrev=0`.\n"
     }
   },
   {
@@ -411,12 +411,6 @@
       ],
       "value": {
         "map": [
-          [
-            "type",
-            {
-              "text": "stdio"
-            }
-          ],
           [
             "command",
             {
@@ -614,14 +608,26 @@
   },
   {
     "file": {
+      "path": ".claude/agents/guide.md",
+      "text": "---\nname: guide\ndescription: \"Explains how the shop works. Use it for questions such as: where are the prices? Example: \\\"How is the tax added?\\\"\"\ntools: Read, Grep, Glob\n---\n\nAnswer with the files that you read.\n"
+    }
+  },
+  {
+    "file": {
       "path": ".claude/agents/helper.md",
       "text": "---\nname: helper\ndescription: Looks things up in the code.\ntools: Read, Grep\n---\n"
     }
   },
   {
     "file": {
+      "path": ".claude/agents/planner.md",
+      "text": "---\nname: planner\ndescription: Splits a change into steps\ntools: Read\npermissionMode: default\n---\n\nWrite one line for each step.\n"
+    }
+  },
+  {
+    "file": {
       "path": ".claude/agents/reviewer.md",
-      "text": "---\nname: reviewer\ndescription: \"Reviews a change: use it before every commit\"\ntools: Read, Glob, Grep, Bash, mcp__tickets__*\nmodel: opus\ndisallowedTools: Write\npermissionMode: plan\nmaxTurns: 30\nskills:\n  - release-notes\nmemory: project\ncolor: purple\nmcpServers:\n  - tickets\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: \"./only-reads.sh\"\n---\n\nLook for mistakes first, and for style last.\n\n---\n\nSay where each mistake is.\n"
+      "text": "---\nname: reviewer\ndescription: \"Reviews a change: use it before every commit\"\ntools: Read, Grep, Glob, Bash, mcp__tickets__*\nmodel: opus\ndisallowedTools: Write\npermissionMode: plan\nmaxTurns: 30\nskills:\n  - release-notes\nmemory: project\ncolor: purple\nmcpServers:\n  - tickets\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: \"./only-reads.sh\"\n---\n\nLook for mistakes first, and for style last.\n\n---\n\nSay where each mistake is.\n"
     }
   }
 ]

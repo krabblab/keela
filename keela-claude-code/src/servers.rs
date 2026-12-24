@@ -59,7 +59,6 @@ pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
     } else {
         let mut words = server.words("run").map(str::to_owned);
 
-        value.push(("type".to_owned(), text("stdio")));
         value.push(("command".to_owned(), text(words.next().unwrap_or_default())));
         value.push(("args".to_owned(), list(words)));
         value.extend(map("environment").map(|variables| ("env".to_owned(), variables)));

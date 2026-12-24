@@ -84,12 +84,13 @@ fn only_tools(agent: &Block) -> Result<Option<Vec<String>>, String> {
     Ok(Some(seen))
 }
 
-/// Reads one agent. `servers` are those that an agent can name.
+/// Reads one agent, and its hooks, which need names from somebody who knows the others. `servers` are those that
+/// an agent can name.
 pub fn read(
     file: &str,
     servers: &[Block],
     left: &mut Vec<(String, String)>,
-) -> Result<Block, String> {
+) -> Result<(Block, Vec<Block>), String> {
     let document = frontmatter::read(file)?;
     let found = Value::Map(document.fields);
 
@@ -117,6 +118,8 @@ pub fn read(
 
     fields.extend(word("model")?.map(|model| field("model", text(model))));
 
+    let mut only = None;
+
     if let Some(tools) = get(&found, "tools") {
         let names = match tools {
             Value::Text(text) => tools::split(text, false),
@@ -127,6 +130,8 @@ pub fn read(
         if names.is_empty() {
             return Err("its `tools` are empty".to_owned());
         }
+
+        only = Some(names.clone());
 
         let (words, rest) = tools::words(names);
 
@@ -142,13 +147,32 @@ pub fn read(
     if let Some(named) = get(&found, "mcpServers") {
         let items = match named {
             Value::List(items) => items.as_slice(),
-            _ => &[],
+
+            _ => {
+                left.push(("`mcpServers`".to_owned(), "it is no list of servers".to_owned()));
+
+                &[]
+            }
+        };
+
+        // A setup gives an agent all tools of its servers.
+        let has_all = |name: &str| {
+            let all = [format!("mcp__{name}"), format!("mcp__{name}__*")];
+
+            only.as_ref().is_none_or(|only| only.iter().any(|tool| all.contains(tool)))
         };
 
         let mut used = Vec::new();
 
         for item in items {
             match item.as_text().map(|name| (name, servers.iter().find(|one| one.name == name))) {
+                Some((name, Some(_))) if !has_all(name) => left.push((
+                    format!("`mcpServers`, `{name}`"),
+                    format!(
+                        "its `tools` do not have `mcp__{name}__*`, and a setup would give it all tools of the server"
+                    ),
+                )),
+
                 Some((_, Some(server))) => used.push(Value::Block(server.clone())),
 
                 Some((name, None)) => left.push((
@@ -169,16 +193,10 @@ pub fn read(
         }
     }
 
-    if let Some(found) = get(&found, "hooks") {
-        let mut skipped = Vec::new();
-        let hooks = hooks::read(found, &mut skipped);
+    let mut skipped = Vec::new();
+    let hooks = get(&found, "hooks").map(|hooks| hooks::read(hooks, &mut skipped));
 
-        left.extend(skipped.into_iter().map(|(what, why)| (format!("`hooks`, {what}"), why)));
-
-        if !hooks.is_empty() {
-            fields.push(field("hooks", Value::List(hooks.into_iter().map(Value::Block).collect())));
-        }
-    }
+    left.extend(skipped.into_iter().map(|(what, why)| (format!("`hooks`, {what}"), why)));
 
     own.extend(options::read(&AGENT, &found, &mut odd));
 
@@ -209,5 +227,5 @@ pub fn read(
 
     fields.extend(part(NAME, own));
 
-    Ok(block("agent", name, fields))
+    Ok((block("agent", name, fields), hooks.unwrap_or_default()))
 }

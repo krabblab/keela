@@ -39,16 +39,16 @@ pub fn write(skill: &Block) -> Result<Vec<Output>, String> {
     let instructions = value("instructions");
     let instructions = instructions.as_text().unwrap_or_default();
 
+    let main = frontmatter::write(&fields, instructions);
+
     // Keela shows every option before a setup is applied, and would show nothing about these commands.
-    if let Some(command) = command_in(instructions).filter(|_| option(skill, "shell").is_none()) {
+    if let Some(command) = command_in(&main).filter(|_| option(skill, "shell").is_none()) {
         return Err(format!(
             "the skill `{name}` runs a command as soon as it is read: `{}`. Say so with `shell = \"bash\"`, so \
              that people see it before they apply the setup",
             reason(command)
         ));
     }
-
-    let main = frontmatter::write(&fields, instructions);
 
     let mut outputs = vec![file(format!("{SKILLS}{name}/{MAIN}"), &main)];
 
@@ -61,35 +61,46 @@ pub fn write(skill: &Block) -> Result<Vec<Output>, String> {
             ));
         }
 
+        if is_of_plugin(path) {
+            return Err(format!(
+                "the skill `{name}` has a file `{path}`, which would make a whole plugin of it, with hooks and \
+                 servers that nobody is asked about. Take it out, and name the plugin in `plugins`"
+            ));
+        }
+
         outputs.push(file(format!("{SKILLS}{name}/{path}"), inner.as_text().unwrap_or_default()));
     }
 
     Ok(outputs)
 }
 
-/// The first command that Claude Code runs before anybody reads the text. See
+/// The first command that Claude Code could run before anybody reads the text. See
 /// <https://code.claude.com/docs/en/skills#inject-dynamic-context>.
+///
+/// Its marks count wherever they are. Where exactly Claude Code looks for them can change, and a command that
+/// nobody was told about is worse than a question too many.
 fn command_in(text: &str) -> Option<&str> {
-    let lines = || text.lines().map(str::trim_start);
+    let inline = |(at, mark): (usize, &str)| {
+        let rest = &text[at + mark.len()..];
+        let (_, _) = rest.split_once('`')?;
+        let command = rest.trim_start_matches('`');
+
+        Some(command.split_once('`').map_or(command, |(command, _)| command))
+    };
 
     let fenced = || {
-        let mut rest = lines().skip_while(|line| !line.starts_with("```!"));
+        let (_, rest) = text.split_once("```!")?;
 
-        rest.next().map(|opening| rest.next().unwrap_or(opening))
+        rest.lines().map(str::trim).find(|line| !line.is_empty()).or(Some(""))
     };
 
-    let inline = |line| {
-        let mut found = str::match_indices(line, "!`");
+    text.match_indices("!`").find_map(inline).or_else(fenced)
+}
 
-        found.find_map(|(at, mark)| {
-            let is_alone = line[..at].is_empty() || line[..at].ends_with(char::is_whitespace);
-            let (command, _) = line[at + mark.len()..].split_once('`')?;
-
-            is_alone.then_some(command)
-        })
-    };
-
-    lines().find_map(inline).or_else(fenced)
+/// Whether a file makes Claude Code take the folder of a skill for a whole plugin, whose hooks and servers
+/// nobody would hear about. See <https://code.claude.com/docs/en/skills>.
+fn is_of_plugin(path: &str) -> bool {
+    path.split(['/', '\\']).any(|name| name.eq_ignore_ascii_case(".claude-plugin"))
 }
 
 fn file(path: String, text: &str) -> Output {
@@ -103,6 +114,11 @@ pub fn read(
     files: &BTreeMap<&str, &Existing>,
     left: &mut Vec<(String, String)>,
 ) -> Result<Block, String> {
+    if files.keys().any(|path| is_of_plugin(path)) {
+        return Err("it has a `.claude-plugin`, so it is a whole plugin, which can have its own hooks and servers"
+            .to_owned());
+    }
+
     let main = files.get(MAIN).ok_or("the folder has no `SKILL.md`")?;
     let document = frontmatter::read(&main.text)?;
     let found = Value::Map(document.fields);
@@ -130,8 +146,21 @@ pub fn read(
     let mut own = options::read(&SKILL, &found, &mut odd);
 
     // This is what Claude Code takes by itself where it can.
-    if command_in(body).is_some() && !own.iter().any(|field| field.name == "shell") {
+    if command_in(&main.text).is_some() && !own.iter().any(|field| field.name == "shell") {
         own.push(field("shell", text("bash")));
+    }
+
+    // Without what holds the skill back, it could do more than before.
+    if let Some(key) = odd
+        .iter()
+        .find(|key| matches!(key.as_str(), "disallowed-tools" | "disable-model-invocation"))
+    {
+        return Err(format!("its `{key}` is not what Claude Code takes there"));
+    }
+
+    if get(&found, "hooks").is_some() && get(&found, "allowed-tools").is_some() {
+        return Err("it has `hooks`, which a setup has nothing for, and they can hold back its `allowed-tools`"
+            .to_owned());
     }
 
     for (key, _) in entries(&found) {
@@ -188,13 +217,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_command_in_a_text_is_found_where_claude_code_runs_it() {
+    fn a_command_in_a_text_is_found_wherever_its_mark_is() {
         for (text, wanted) in [
             ("Now:\n!`git diff HEAD`\n", Some("git diff HEAD")),
             ("- It is !`date`.", Some("date")),
             ("```!\nnode --version\n```", Some("node --version")),
-            ("KEY=!`date`", None),
-            ("Say `hello!` to `them`", None),
+            ("**!`date`**", Some("date")),
+            ("!`one\ntwo`", Some("one\ntwo")),
+            ("> ```!\n> date\n> ```", Some("> date")),
+            ("~~~\n   ```! x\n", Some("x")),
+            ("!``date``", Some("date")),
+            ("```!", Some("")),
+            ("Stop!` it", None),
             ("```\n!x\n```", None),
         ] {
             assert_eq!(command_in(text), wanted, "{text}");

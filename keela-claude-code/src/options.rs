@@ -213,13 +213,19 @@ impl Own {
             (Takes::Bool, Value::Text(word)) => match word.to_ascii_lowercase().as_str() {
                 "yes" | "on" => Some(Value::Bool(true)),
                 "no" | "off" => Some(Value::Bool(false)),
+                "true" => Some(Value::Bool(true)),
+                "false" => Some(Value::Bool(false)),
                 _ => None,
             },
 
             (Takes::Text, Value::Text(_)) => Some(value.clone()),
 
-            // A hint such as `[number]` looks like a list, and is a text.
-            (Takes::Text, Value::List(_)) => Some(text(format!("[{}]", texts(value)?.join(", ")))),
+            // Another name for the same mode. See <https://code.claude.com/docs/en/permission-modes>.
+            (Takes::Choice(_), Value::Text(word))
+                if self.name == "permission_mode" && word == "manual" =>
+            {
+                Some(text("default"))
+            }
 
             (Takes::Choice(choices), Value::Text(word)) => {
                 choices.contains(&word.as_str()).then(|| value.clone())

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use keela_target::{Block, Existing, Export, Field, Left, Scope, Value, is_name};
 
-use crate::describe::description;
+use crate::describe::{NAME, description};
 
 use crate::places::{
     self, AGENTS, INNER_INSTRUCTIONS, INSTRUCTIONS, LOCAL_SETTINGS, RULES, SETTINGS, SKILLS,
@@ -164,7 +164,13 @@ impl Reader {
 
         let mut found = Vec::new();
 
-        let Some(servers) = all.get("mcpServers").and_then(|all| all.as_object()) else {
+        let Some(servers) = all.get("mcpServers") else {
+            return found;
+        };
+
+        let Some(servers) = servers.as_object() else {
+            self.leave(&format!("{path}, `mcpServers`"), "it has no names of servers");
+
             return found;
         };
 
@@ -214,22 +220,34 @@ impl Reader {
                 continue;
             };
 
-            let body = match frontmatter::read(&file.text) {
-                Ok(document) if document.fields.is_empty() => document.body,
-
-                Ok(_) => {
-                    self.leave(
-                        &file.path,
-                        "it is only for some files, and the instructions of a setup are for all",
-                    );
-                    continue;
-                }
+            let document = match frontmatter::read(&file.text) {
+                Ok(document) => document,
 
                 Err(why) => {
                     self.leave(&file.path, &why);
                     continue;
                 }
             };
+
+            // Only this one says when a rule counts. See
+            // <https://code.claude.com/docs/en/memory#path-specific-rules>.
+            if document.fields.iter().any(|(key, _)| key == "paths") {
+                self.leave(
+                    &file.path,
+                    "it is only for some files, and the instructions of a setup are for all",
+                );
+
+                continue;
+            }
+
+            for (key, _) in &document.fields {
+                self.leave(
+                    &format!("{}, `{key}`", file.path),
+                    "a setup has nothing for this field of a rule",
+                );
+            }
+
+            let body = document.body;
 
             let Some(body) = self.instruction(file, &body) else {
                 continue;
@@ -312,6 +330,13 @@ impl Reader {
             self.leave(
                 &format!("{LOCAL_SETTINGS}, `{key}`"),
                 "it is only for this person on this computer",
+            );
+        }
+
+        if get(&local, "env").is_some_and(|own| !matches!(own, Value::Map(_))) {
+            self.leave(
+                &format!("{LOCAL_SETTINGS}, `env`"),
+                "it is not what Claude Code takes there",
             );
         }
 
@@ -433,8 +458,8 @@ impl Reader {
 
             let mut left = Vec::new();
 
-            let mut agent = match agents::read(&file.text, servers, &mut left) {
-                Ok(agent) => agent,
+            let (mut agent, hooks) = match agents::read(&file.text, servers, &mut left) {
+                Ok(found) => found,
 
                 Err(why) => {
                     self.leave(&file.path, &why);
@@ -442,22 +467,14 @@ impl Reader {
                 }
             };
 
-            let prefix = format!("{}_", agent.name);
+            let hooks = self.named(&format!("{}_", agent.name), hooks, &file.path);
 
-            for one in agent.fields.iter_mut().filter(|field| field.name == "hooks") {
-                let Value::List(hooks) = std::mem::replace(&mut one.value, Value::List(Vec::new()))
-                else {
-                    continue;
-                };
+            if !hooks.is_empty() {
+                // What only this target knows comes last.
+                let end = agent.fields.iter().position(|field| field.name == NAME);
+                let hooks = Value::List(hooks.into_iter().map(Value::Block).collect());
 
-                let hooks = hooks.into_iter().filter_map(|hook| match hook {
-                    Value::Block(hook) => Some(hook),
-                    _ => None,
-                });
-
-                let hooks = self.named(&prefix, hooks.collect(), &file.path);
-
-                one.value = Value::List(hooks.into_iter().map(Value::Block).collect());
+                agent.fields.insert(end.unwrap_or(agent.fields.len()), field("hooks", hooks));
             }
 
             if let Some(agent) = self.take(&file.path, agent) {

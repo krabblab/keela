@@ -99,6 +99,10 @@ fn is_plain(matcher: &str) -> bool {
 pub fn read(hooks: &Value, left: &mut Vec<(String, String)>) -> Vec<Block> {
     let mut found = Vec::new();
 
+    if !matches!(hooks, Value::Map(_)) {
+        left.push(("all of them".to_owned(), "they have no names of events".to_owned()));
+    }
+
     for (event, groups) in entries(hooks) {
         let Some((word, _)) = EVENTS.iter().find(|(_, known)| known == event) else {
             left.push((event.clone(), "a setup has no event like this".to_owned()));
@@ -112,12 +116,14 @@ pub fn read(hooks: &Value, left: &mut Vec<(String, String)>) -> Vec<Block> {
 
         let mut count = 0;
 
-        for group in groups {
-            let matcher = get(group, "matcher").and_then(Value::as_text).unwrap_or_default();
+        for (index, group) in groups.iter().enumerate() {
+            let (matcher, handlers) = match read_group(group) {
+                Ok(group) => group,
 
-            let handlers = match get(group, "hooks") {
-                Some(Value::List(handlers)) => handlers.as_slice(),
-                _ => &[],
+                Err(why) => {
+                    left.push((format!("{event}, group {}", index + 1), why));
+                    continue;
+                }
             };
 
             for handler in handlers {
@@ -134,6 +140,26 @@ pub fn read(hooks: &Value, left: &mut Vec<(String, String)>) -> Vec<Block> {
     }
 
     found
+}
+
+/// What the hooks of a group run for, and the hooks. A group with anything else could run for less than what is
+/// read here, so none of it is taken then.
+fn read_group(group: &Value) -> Result<(&str, &[Value]), String> {
+    let is_known = |key: &str| matches!(key, "matcher" | "hooks");
+
+    if let Some((key, _)) = entries(group).iter().find(|(key, _)| !is_known(key)) {
+        return Err(format!("it has `{key}`, which a setup has nothing for"));
+    }
+
+    let matcher = match get(group, "matcher") {
+        Some(matcher) => matcher.as_text().ok_or("its `matcher` is no text")?,
+        None => "",
+    };
+
+    match get(group, "hooks") {
+        Some(Value::List(handlers)) => Ok((matcher, handlers)),
+        _ => Err("it has no list of `hooks`".to_owned()),
+    }
 }
 
 fn read_one(name: &str, word: &str, matcher: &str, handler: &Value) -> Result<Block, String> {

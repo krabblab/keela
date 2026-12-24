@@ -1,7 +1,7 @@
 ---
 name: release-notes
 description: Writes the notes for a release. Use it when somebody asks what is new.
-argument-hint: "[version]"
+argument-hint: [version] [format]
 allowed-tools: Bash(git log *) Read
 disable-model-invocation: true
 metadata:

@@ -70,8 +70,10 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<Setting>, String> {
     for (permission, name, own) in LISTS {
         let shared = setup.field(permission).and_then(|field| field.value.as_block());
 
-        let mut all =
-            shared.map(|shared| rules::write(scope, shared)).transpose()?.unwrap_or_default();
+        let mut all = shared
+            .map(|shared| rules::write(scope, &setup.name, shared))
+            .transpose()?
+            .unwrap_or_default();
 
         all.extend(option_texts(setup, own));
 
@@ -221,6 +223,12 @@ pub fn read(scope: Scope, settings: &Value, left: &mut Vec<(String, String)>) ->
 
     let plugins = get(settings, "enabledPlugins").map(entries).unwrap_or_default();
 
+    for key in ["enabledPlugins", "extraKnownMarketplaces"] {
+        if get(settings, key).is_some_and(|value| !matches!(value, Value::Map(_))) {
+            odd.push(key.to_owned());
+        }
+    }
+
     let mut named = Vec::new();
 
     for (plugin, is_on) in plugins {
@@ -264,7 +272,18 @@ pub fn read(scope: Scope, settings: &Value, left: &mut Vec<(String, String)>) ->
     }
 
     for key in unknown(settings) {
-        miss(key, NOTHING);
+        // It is the older form, and turns both off. See
+        // <https://code.claude.com/docs/en/settings-reference#includecoauthoredby>.
+        let is_off =
+            key == "includeCoAuthoredBy" && get(settings, &key) == Some(&Value::Bool(false));
+
+        let why = if is_off {
+            "it is an older setting. Write `commit_attribution = \"\"` and `pull_request_attribution = \"\"` instead"
+        } else {
+            NOTHING
+        };
+
+        miss(key, why);
     }
 
     for key in odd {

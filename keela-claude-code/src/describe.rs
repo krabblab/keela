@@ -93,11 +93,18 @@ fn all_options() -> Vec<OptionField> {
         all.iter().map(move |own| own.describe(of))
     };
 
-    special
+    let mut all: Vec<_> = special
         .into_iter()
         .chain(of("setup", &options::SETTINGS))
         .chain(of("agent", &options::AGENT))
         .chain(of("skill", &options::SKILL))
         .chain(of("hook", &options::HOOK))
-        .collect()
+        .collect();
+
+    // People read them for one kind of block after another.
+    all.sort_by_key(|option| {
+        ["setup", "agent", "skill", "hook"].iter().position(|of| *of == option.of)
+    });
+
+    all
 }

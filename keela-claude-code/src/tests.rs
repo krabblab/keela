@@ -145,6 +145,20 @@ fn what_claude_code_would_not_do_is_refused() {
             "skills",
             "skill",
             "a",
+            json!([{
+                "name": "files",
+                "value": { "map": [[".Claude-Plugin/plugin.json", { "text": "{}" }]] }
+            }])
+        )),
+        "the skill `a` has a file `.Claude-Plugin/plugin.json`, which would make a whole plugin of it, with \
+         hooks and servers that nobody is asked about. Take it out, and name the plugin in `plugins`"
+    );
+
+    assert_eq!(
+        project(inner(
+            "skills",
+            "skill",
+            "a",
             json!([{ "name": "instructions", "value": { "text": "Look at !`git diff`" } }])
         )),
         "the skill `a` runs a command as soon as it is read: `git diff`. Say so with `shell = \"bash\"`, so that \
@@ -242,6 +256,14 @@ fn nothing_is_left_out_without_a_word() {
         left(Scope::Home, ".claude.json", &format!(r#"{{"mcpServers":{{"a":{text}}}}}"#))
     };
 
+    let skill = |text: &str| {
+        left(
+            Scope::Home,
+            ".claude/skills/a/SKILL.md",
+            &format!("---\ndescription: b\n{text}\n---\n"),
+        )
+    };
+
     let agent = |text: &str| {
         left(
             Scope::Home,
@@ -307,6 +329,73 @@ fn nothing_is_left_out_without_a_word() {
             ".claude/agents/a.md, `mcpServers`, `b`: no server with this name is in the setup",
         ),
         (
+            agent("tools: Read, mcp__b__find\nmcpServers: b"),
+            ".claude/agents/a.md, `mcpServers`: it is no list of servers",
+        ),
+        (
+            agent("hooks:\n  Stop:\n    - matcher: 5\n      hooks: []"),
+            ".claude/agents/a.md, `hooks`, Stop, group 1: its `matcher` is no text",
+        ),
+        (
+            settings(r#"{"hooks":[1]}"#),
+            ".claude/settings.json, `hooks`, all of them: they have no names of events",
+        ),
+        (
+            settings(
+                r#"{"hooks":{"PreToolUse":[{"matcher":["Bash"],"hooks":[{"type":"command","command":"x"}]}]}}"#,
+            ),
+            ".claude/settings.json, `hooks`, PreToolUse, group 1: its `matcher` is no text",
+        ),
+        (
+            settings(r#"{"hooks":{"Stop":[{"hooks":{"type":"command","command":"x"}}]}}"#),
+            ".claude/settings.json, `hooks`, Stop, group 1: it has no list of `hooks`",
+        ),
+        (
+            settings(
+                r#"{"hooks":{"Stop":[{"if":"Bash","hooks":[{"type":"command","command":"x"}]}]}}"#,
+            ),
+            ".claude/settings.json, `hooks`, Stop, group 1: it has `if`, which a setup has nothing for",
+        ),
+        (
+            settings(r#"{"enabledPlugins":["a@b"]}"#),
+            ".claude/settings.json, `enabledPlugins`: it is not what Claude Code takes there",
+        ),
+        (
+            settings(r#"{"includeCoAuthoredBy":false}"#),
+            ".claude/settings.json, `includeCoAuthoredBy`: it is an older setting. Write `commit_attribution = \
+             \"\"` and `pull_request_attribution = \"\"` instead",
+        ),
+        (
+            left(Scope::Project, ".mcp.json", r#"{"mcpServers":[]}"#),
+            ".mcp.json, `mcpServers`: it has no names of servers",
+        ),
+        (
+            left(Scope::Project, ".claude/settings.local.json", r#"{"env":[]}"#),
+            ".claude/settings.local.json, `env`: it is not what Claude Code takes there",
+        ),
+        (
+            left(Scope::Home, ".claude/rules/a.md", "---\npaths: [\"x\"]\n---\nText\n"),
+            ".claude/rules/a.md: it is only for some files, and the instructions of a setup are for all",
+        ),
+        (
+            skill("allowed-tools: Read\ndisallowed-tools: 5"),
+            ".claude/skills/a/: its `disallowed-tools` is not what Claude Code takes there",
+        ),
+        (
+            skill("disable-model-invocation: maybe"),
+            ".claude/skills/a/: its `disable-model-invocation` is not what Claude Code takes there",
+        ),
+        (
+            skill("allowed-tools: Read\nhooks:\n  Stop: []"),
+            ".claude/skills/a/: it has `hooks`, which a setup has nothing for, and they can hold back its \
+             `allowed-tools`",
+        ),
+        (
+            left(Scope::Home, ".claude/skills/a/.claude-plugin/plugin.json", "{}"),
+            ".claude/skills/a/: it has a `.claude-plugin`, so it is a whole plugin, which can have its own hooks \
+             and servers",
+        ),
+        (
             left(Scope::Home, ".claude/agents/a.txt", ""),
             ".claude/agents/a.txt: it is no Markdown, so it is no agent",
         ),
@@ -338,7 +427,6 @@ fn the_second_one_with_a_name_is_told() {
     assert_eq!(export.left[0].why, "there is another one with this name");
 }
 
-/// Shows that no other kind of value gets into a file.
 #[test]
 fn a_nested_agent_can_be_started_by_the_one_that_has_it() {
     let agent = |name: &str, more: serde_json::Value| {
@@ -368,4 +456,81 @@ fn a_nested_agent_can_be_started_by_the_one_that_has_it() {
 
     assert!(text.contains("tools: Read, Agent(helper)\n"), "{text}");
     assert_eq!(path, ".claude/agents/helper.md");
+}
+
+fn fields(path: &str, text: &str) -> serde_json::Value {
+    let export = ClaudeCode.export(Scope::Home, &[existing(path, text)]).unwrap();
+
+    assert_eq!(export.blocks.len(), 1, "{:?}", export.left);
+
+    serde_json::to_value(&export.blocks[0]).unwrap()
+}
+
+/// An agent must not come back with more than it had.
+#[test]
+fn an_agent_gets_a_server_only_with_all_of_its_tools() {
+    let file = |tools: &str| {
+        let agent =
+            format!("---\nname: a\ndescription: b\ntools: {tools}\nmcpServers: [gh]\n---\n");
+        let servers = r#"{"mcpServers":{"gh":{"command":"gh-server"}}}"#;
+        let files = [existing(".claude/agents/a.md", &agent), existing(".claude.json", servers)];
+        let export = ClaudeCode.export(Scope::Home, &files).unwrap();
+        let outputs = ClaudeCode.write(Scope::Home, &export.blocks).unwrap();
+
+        let written = outputs.into_iter().find_map(|output| match output {
+            Output::File { text, .. } => text.lines().nth(3).map(str::to_owned),
+            _ => None,
+        });
+
+        (written.unwrap(), export.left.into_iter().map(|left| left.why).collect::<Vec<_>>())
+    };
+
+    for tools in ["Read", "Read, mcp__gh__find"] {
+        let why = "its `tools` do not have `mcp__gh__*`, and a setup would give it all tools of the server";
+
+        assert_eq!(file(tools), (format!("tools: {tools}"), vec![why.to_owned()]));
+    }
+
+    assert_eq!(file("Read, mcp__gh__*"), ("tools: Read, mcp__gh__*".to_owned(), Vec::new()));
+}
+
+#[test]
+fn other_ways_to_write_a_value_are_read() {
+    let manual = fields(".claude/settings.json", r#"{"permissions":{"defaultMode":"manual"}}"#);
+
+    assert!(manual.to_string().contains(r#"{"text":"default"}"#), "{manual}");
+
+    let agent = fields(
+        ".claude/agents/a.md",
+        "---\nname: a\ndescription: b\npermissionMode: manual\n---\n",
+    );
+
+    assert!(agent.to_string().contains(r#"{"text":"default"}"#), "{agent}");
+
+    let skill = fields(
+        ".claude/skills/a/SKILL.md",
+        "---\ndescription: b\ndisable-model-invocation: \"true\"\nuser-invocable: 'false'\n---\n",
+    );
+
+    assert!(skill.to_string().contains(r#"{"bool":true}"#), "{skill}");
+    assert!(skill.to_string().contains(r#"{"bool":false}"#), "{skill}");
+}
+
+#[test]
+fn a_rule_without_paths_is_for_everything() {
+    let rule = existing(".claude/rules/a.md", "---\ndescription: b\n---\nBe kind.\n");
+    let export = ClaudeCode.export(Scope::Home, &[rule]).unwrap();
+
+    assert!(serde_json::to_string(&export.blocks).unwrap().contains("Be kind."));
+    assert_eq!(export.left[0].what, ".claude/rules/a.md, `description`");
+    assert_eq!(export.left[0].why, "a setup has nothing for this field of a rule");
+}
+
+#[test]
+fn the_options_of_one_block_stand_together() {
+    let mut blocks: Vec<_> = description().options.into_iter().map(|option| option.of).collect();
+
+    blocks.dedup();
+
+    assert_eq!(blocks, ["setup", "agent", "skill", "hook"]);
 }
