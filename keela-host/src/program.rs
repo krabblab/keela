@@ -1,10 +1,11 @@
 //! Running a compiled program.
 
-use std::io::Write;
+use std::io::{self, IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
+use keela_target::is_hidden;
 use rust_decimal::Decimal;
 use wasmtime::{Collector, Config, Engine, Linker, Module, Store};
 
@@ -64,10 +65,45 @@ impl Default for Options {
         Self {
             memory: MEMORY,
             steps: None,
-            output: Box::new(std::io::stdout()),
+            output: standard_output(),
             keep: Vec::new(),
             agents: None,
         }
+    }
+}
+
+fn standard_output() -> Box<dyn Write + Send> {
+    let output = std::io::stdout();
+
+    if output.is_terminal() { Box::new(Screen(output)) } else { Box::new(output) }
+}
+
+/// A terminal that a text cannot change. What an agent or a host answers could move the cursor, and hide what somebody
+/// has to read. A file or a pipe gets each text as it is.
+struct Screen<W>(W);
+
+impl<W: Write> Write for Screen<W> {
+    /// Each call has whole letters, because only `print` writes here.
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let text = String::from_utf8_lossy(bytes);
+
+        let shown: String = text
+            .char_indices()
+            .map(|(at, letter)| match letter {
+                '\n' | '\t' => letter,
+                '\r' if text[at..].starts_with("\r\n") => letter,
+                _ if is_hidden(letter) => char::REPLACEMENT_CHARACTER,
+                _ => letter,
+            })
+            .collect();
+
+        self.0.write_all(shown.as_bytes())?;
+
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
     }
 }
 

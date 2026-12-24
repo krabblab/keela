@@ -1,5 +1,6 @@
 //! Gives work to an agent. The plugin only says how, and everything that starts, waits, and ends is here.
 
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -19,7 +20,7 @@ use crate::amounts::{Amount, Measure};
 use crate::answers::Wanted;
 use crate::commands::{LOOK, ended_by};
 use crate::files::{Attempt, cause, finish};
-use crate::folders::Temporary;
+use crate::folders::{self, Temporary};
 use crate::operations::{MODULE, items};
 use crate::plugins::PluginError;
 use crate::process::{Ended, Limits, Running, Unended};
@@ -44,6 +45,9 @@ const MOST_SAID: usize = 100_000;
 
 /// From here on, the value of a variable is looked for in what an agent says.
 const SHORTEST_KEY: usize = 12;
+
+/// The start of the name of a folder for one call.
+const CALL: &str = "ask";
 
 /// What every agent gets of the environment, beside the few that its plugin names. Everything else stays here, because it often holds keys, and a prompt can
 /// come from a stranger.
@@ -217,7 +221,7 @@ fn goes_on(shared: &Shared) -> Outcome<()> {
 }
 
 /// Has an agent do something, and waits for its answer. No message holds the prompt, or what an agent wrote beside
-/// the reason that its plugin finds.
+/// the reason that its plugin finds. That one can quote the prompt.
 fn answer(
     host: &mut Host<'_>,
     agent: Ref,
@@ -334,7 +338,7 @@ impl Work<'_> {
             format!("cannot start `{}` for `{name}`: {}", program.display(), cause(&error))
         };
 
-        let (given, arguments) = given(&call).map_err(cannot)?;
+        let (given, arguments) = self.given(&call)?;
 
         let mut command = Command::new(program);
         let own = self.variables().map(String::as_str);
@@ -347,12 +351,14 @@ impl Work<'_> {
         command.args(arguments).env_clear().envs(around);
         command.current_dir(self.shared.reach.folder().map_err(cannot)?);
 
-        // Somebody agreed to it in its place, also after an update, and to nothing that this program puts there.
-        if self.shared.reach.can_replace(program) {
-            return Err(format!(
-                "cannot ask `{name}`: this program may write `{}`, and could put another one there. Name less in `write`",
-                program.display()
-            ));
+        match folders_of_programs() {
+            Some(folders) => command.env("PATH", folders),
+            None => command.env_remove("PATH"),
+        };
+
+        // Windows looks in the folder of the work first, where a stranger can have put something.
+        if cfg!(windows) {
+            command.env("NoDefaultCurrentDirectoryInExePath", "1");
         }
 
         let until = self.limit.time.until().ok_or_else(|| self.limit.message(name))?;
@@ -384,6 +390,74 @@ impl Work<'_> {
             Unended::Lost(error) => cannot(error),
         })
     }
+
+    /// Makes the files of a call, and its arguments with their places. The files are there as long as the folder is.
+    fn given(&self, call: &Call) -> Result<(Option<Temporary>, Vec<PathBuf>), String> {
+        let cannot = |error: io::Error| {
+            format!("cannot keep what `{}` has to know: {}", self.agent.name, cause(&error))
+        };
+
+        let folder = if call.files.is_empty() {
+            None
+        } else {
+            Some(Temporary::new_in(&self.folder_of_calls()?, CALL).map_err(cannot)?)
+        };
+
+        if let Some(folder) = &folder {
+            for file in &call.files {
+                let mut options = File::options();
+
+                options.write(true).create_new(true);
+
+                #[cfg(unix)]
+                std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+
+                options
+                    .open(folder.path().join(&file.name))
+                    .and_then(|mut new| new.write_all(file.text.as_bytes()))
+                    .map_err(cannot)?;
+            }
+        }
+
+        let arguments = call.arguments.iter().map(|argument| match argument {
+            Argument::Text(text) | Argument::Schema(text) => PathBuf::from(text),
+
+            // The answer was checked, so a file has a folder.
+            Argument::File(name) => {
+                folder.as_ref().map(|folder| folder.path().join(name)).unwrap_or_default()
+            }
+        });
+
+        let arguments = arguments.collect();
+
+        Ok((folder, arguments))
+    }
+
+    /// A folder for the files of calls that this program cannot reach. Otherwise it could give an agent other
+    /// instructions than those that somebody was shown.
+    fn folder_of_calls(&self) -> Result<PathBuf, String> {
+        let is_apart =
+            |folder: &PathBuf| !self.shared.reach.can_reach(&folder.join(format!("keela-{CALL}-")));
+
+        let usual = std::env::temp_dir();
+
+        if usual.is_absolute() && is_apart(&usual) {
+            return Ok(usual);
+        }
+
+        let name = &self.agent.name;
+
+        let own = folders::caches().map(|caches| caches.join("calls")).filter(is_apart).ok_or_else(|| {
+            format!(
+                "cannot ask `{name}`: this program may read or write every folder where Keela could keep what its agent has to know. Name less in `read` and `write`"
+            )
+        })?;
+
+        folders::make_private(&own)
+            .map_err(|error| format!("cannot keep what `{name}` has to know: {}", cause(&error)))?;
+
+        Ok(own)
+    }
 }
 
 /// A failure can repeat what the agent got.
@@ -391,35 +465,11 @@ fn without_keys(text: String, keys: &[(&String, String)]) -> String {
     keys.iter().fold(text, |text, (name, key)| text.replace(key, &format!("the value of {name}")))
 }
 
-/// Makes the files of a call, and its arguments with their places. The files are there as long as the folder is.
-fn given(call: &Call) -> io::Result<(Option<Temporary>, Vec<PathBuf>)> {
-    let folder = if call.files.is_empty() { None } else { Some(Temporary::new("ask")?) };
+/// The folders in which the agent finds other programs. One without a whole path would be in the folder of the work.
+fn folders_of_programs() -> Option<OsString> {
+    let folders = std::env::var_os("PATH")?;
 
-    if let Some(folder) = &folder {
-        for file in &call.files {
-            let mut options = File::options();
-
-            options.write(true).create_new(true);
-
-            #[cfg(unix)]
-            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-
-            options.open(folder.path().join(&file.name))?.write_all(file.text.as_bytes())?;
-        }
-    }
-
-    let arguments = call.arguments.iter().map(|argument| match argument {
-        Argument::Text(text) | Argument::Schema(text) => PathBuf::from(text),
-
-        // The answer was checked, so a file has a folder.
-        Argument::File(name) => {
-            folder.as_ref().map(|folder| folder.path().join(name)).unwrap_or_default()
-        }
-    });
-
-    let arguments = arguments.collect();
-
-    Ok((folder, arguments))
+    std::env::join_paths(std::env::split_paths(&folders).filter(|folder| folder.is_absolute())).ok()
 }
 
 #[cfg(test)]
