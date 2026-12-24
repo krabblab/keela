@@ -1,8 +1,10 @@
 //! What happens with plugins, good and broken ones.
 
+use std::fs;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use keela_host::{Plugin, PluginError, examine};
+use keela_host::{Fixtures, Plugin, PluginError, examine};
 use keela_target::{Existing, Output, Scope, samples};
 
 /// The plugin of the example.
@@ -102,7 +104,11 @@ fn nothing_is_taken_that_leaves_the_places_of_the_target() {
 }
 
 fn failures(plugin: &Plugin) -> Vec<(&'static str, String)> {
-    let requirements = examine(plugin).unwrap();
+    failures_with(plugin, None)
+}
+
+fn failures_with(plugin: &Plugin, fixtures: Option<&Fixtures>) -> Vec<(&'static str, String)> {
+    let requirements = examine(plugin, fixtures).unwrap();
 
     assert!(requirements.len() >= 4);
 
@@ -132,4 +138,139 @@ fn each_broken_rule_is_named() {
 
         assert!(failures.iter().any(|(name, _)| *name == wanted), "{how}: {failures:?}");
     }
+}
+
+/// A folder with fixtures that goes away again.
+struct Setups(PathBuf);
+
+impl Setups {
+    fn new(name: &str, files: &[(&str, &str)]) -> Self {
+        let folder = format!("keela-fixtures-{name}-{}", std::process::id());
+        let setups = Self(std::env::temp_dir().join(folder));
+
+        let _ = fs::remove_dir_all(&setups.0);
+
+        fs::create_dir_all(&setups.0).unwrap();
+
+        for (path, text) in files {
+            let path = setups.0.join(path);
+
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+
+        setups
+    }
+
+    fn open(&self) -> Result<Fixtures, String> {
+        Fixtures::open(&self.0, false)
+    }
+}
+
+impl Drop for Setups {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+const WRITER: (&str, &str) = ("one/project/.paper/writer.md", "Writes.\n\nBe kind.\n");
+
+#[test]
+fn fixtures_are_exported_written_applied_and_removed() {
+    let setups = Setups::new(
+        "sound",
+        &[
+            WRITER,
+            ("one/project/.paper/settings.json", "{ \"mine\": 1 }\n"),
+            ("two/home/.paper/helper.md", "Helps.\n\nBe quick.\n"),
+            ("README.md", "Not a fixture."),
+        ],
+    );
+
+    assert_eq!(failures_with(&paper(&[]), Some(&setups.open().unwrap())), []);
+    assert!(!setups.0.join("one/export.json").exists());
+
+    // What is recorded is what the next run compares with.
+    let recording = Fixtures::open(&setups.0, true).unwrap();
+
+    assert_eq!(failures_with(&paper(&[]), Some(&recording)), []);
+    assert_eq!(failures_with(&paper(&[]), Some(&setups.open().unwrap())), []);
+
+    let stored = setups.0.join("one/export.json");
+    let text = fs::read_to_string(&stored).unwrap();
+
+    fs::write(&stored, text.replace("Be kind.", "Be fast.")).unwrap();
+
+    let failures = failures_with(&paper(&[]), Some(&setups.open().unwrap()));
+    let [(name, why)] = failures.as_slice() else { panic!("{failures:?}") };
+
+    assert_eq!(*name, "It gives the answers that are stored with a fixture");
+    assert!(why.starts_with("one: it answers something else than `export.json`: line "), "{why}");
+    assert!(why.contains(r#"is "text": "Be kind."#), "{why}");
+}
+
+#[test]
+fn each_broken_rule_about_fixtures_is_named() {
+    let setups = Setups::new("broken", &[WRITER]);
+    let fixtures = setups.open().unwrap();
+
+    for (how, wanted, why) in [
+        (
+            "grows",
+            "It writes every fixture so that an export says the same again",
+            "one: the setup says something else once it was written and exported again. The agent `writer` differs",
+        ),
+        (
+            "chokes",
+            "It can be applied beside every fixture, and removed without a trace",
+            "one: it says: too much",
+        ),
+        ("refuses", "It describes its target", "it says: the paper is wet"),
+    ] {
+        let failures = failures_with(&broken(how), Some(&fixtures));
+
+        assert!(failures.contains(&(wanted, why.to_owned())), "{how}: {failures:?}");
+    }
+
+    let empty = Setups::new("unread", &[("one/project/other.txt", "")]);
+    let failures = failures_with(&paper(&[]), Some(&empty.open().unwrap()));
+
+    assert_eq!(
+        failures,
+        [(
+            "It exports every fixture",
+            "one: `project` has no file that the target says it reads".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_folder_without_fixtures_is_refused() {
+    let empty = Setups::new("none", &[]);
+    let shown = empty.0.display().to_string();
+
+    assert_eq!(
+        empty.open().unwrap_err(),
+        format!(
+            "{shown} has no fixtures. Give each one a folder of its own, and in there a folder `project` or \
+             `home` with the files of a setup"
+        )
+    );
+
+    let odd = Setups::new("odd", &[("one/files/a", "")]);
+    let shown = odd.0.display().to_string();
+
+    assert_eq!(
+        odd.open().unwrap_err(),
+        format!(
+            "the fixture `one` in {shown} needs either a folder `project` or a folder `home`, with the files \
+             that are there"
+        )
+    );
+
+    assert!(
+        Fixtures::open(&odd.0.join("nowhere"), false)
+            .unwrap_err()
+            .starts_with("cannot open the fixtures in ")
+    );
 }
