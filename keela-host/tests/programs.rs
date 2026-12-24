@@ -17,7 +17,8 @@ fn everything_the_language_has_runs() {
     assert_eq!(ran.text, include_str!("programs/everything.txt"));
 }
 
-/// The host decides, whatever the checker and the command line said before.
+/// The host decides, whatever the checker and the command line said before. The program with everything has no
+/// `ask`, because it is also built where no plugin is installed.
 #[test]
 fn an_agent_is_only_asked_where_everything_for_it_is_there() {
     let asks = |allow: &str| {
