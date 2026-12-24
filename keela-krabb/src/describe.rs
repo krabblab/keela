@@ -2,7 +2,7 @@
 
 use keela_target::{Description, Feature, OptionField};
 
-use crate::{commands, options, places};
+use crate::{commands, options, places, takes};
 
 /// What a setup calls this target.
 pub const NAME: &str = "krabb";
@@ -36,7 +36,7 @@ pub fn description() -> Description {
         reads: places::read(),
         hiding: places::hiding(),
         programs: vec![commands::PROGRAM.to_owned()],
-        takes: None,
+        takes: Some(takes::takes()),
     }
 }
 
@@ -46,6 +46,7 @@ fn all_options() -> Vec<OptionField> {
     };
 
     of("setup", &options::PLACE)
+        .chain(of("setup", &options::FOLDER))
         .chain(of("setup", &options::SHARED))
         .chain(of("setup", &options::POWERS))
         .chain(of("setup", &options::ROLES))

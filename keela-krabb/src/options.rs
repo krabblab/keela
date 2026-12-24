@@ -38,6 +38,14 @@ pub const PLACE: [Own; 2] = [
     ),
 ];
 
+/// Which Krabb a setup is for. It is no setting, and Keela alone reads it.
+pub const FOLDER: [Own; 1] = [own(
+    "home",
+    "",
+    Takes::Text,
+    "The folder of another Krabb than your usual one, as KRABB_HOME has it. A whole path, or one that begins with ~/",
+)];
+
 /// Settings for all of Krabb, or for one channel or client.
 pub const SHARED: [Own; 3] = [
     own("provider", "provider", Takes::Text, "The plugin that models come from, such as openai"),

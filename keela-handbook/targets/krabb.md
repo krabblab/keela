@@ -1,11 +1,12 @@
 # Krabb
 
 The plugin `keela-krabb` sets up [Krabb](https://github.com/krabblab/krabb), for one project or for you. A setup names it as `krabb`. It
-writes a `Krabbfile`, and Krabb takes that with `krabb import`. Everything here is for Krabb 0.1.4.
+writes a `Krabbfile`, and `keela apply` has Krabb import it. Everything here is for Krabb 0.1.4.
 
 > [!WARNING]
-> **`krabb import --force` replaces the whole configuration of Krabb**, also what no setup can say. It forgets every command that you
-> always allow and the token of every remote client. Read [Import It](#import-it) before you run it.
+> **`krabb import --force` replaces the whole configuration of Krabb**, also what no setup can say. In 0.1.4, it forgets every command that you
+> always allow and the token of every remote client. So Keela only fills an empty Krabb 0.1.4, and leaves one that is set up to you. Read
+> [Import It Yourself](#import-it-yourself) before you run it.
 
 ## Get The Plugin
 
@@ -16,7 +17,7 @@ cargo build --release --package keela-krabb
 keela target add target/release/keela-krabb
 ```
 
-Keela then says that it shows you commands of `krabb`, and it can show none of another program. It runs none of them.
+Keela then says that it shows you commands of `krabb`, and it can show none of another program. It also lists each command that Keela can run itself.
 
 ## Begin With What You Have
 
@@ -38,8 +39,26 @@ keela plan krabb.keela
 keela apply krabb.keela
 ```
 
-They find mistakes, show what would change, and change it. After that, `keela apply` shows the commands that bring the file
-into Krabb. With `--home`, `export`, `plan`, `apply`, and `remove` use `~/Krabbfile`. Nothing of this changes Krabb itself. To take the file away again:
+They find mistakes, show what would change, and change it. With `--home`, `export`, `plan`, `apply`, and `remove` use `~/Krabbfile`.
+
+`keela plan` also looks at your Krabb, and `keela apply` sets it up after your yes:
+
+| Your Krabb | What Keela Does |
+| --- | --- |
+| Is not installed | Writes the file, and says so. Install Krabb, and run `keela apply` again |
+| Is empty, from 0.1.4 on | Has it import the file. Krabb itself refuses when a configuration appeared meanwhile |
+| Is set up, and older than 0.2 | Writes the file, and changes nothing in Krabb. Update it with `krabb update`, or [import it yourself](#import-it-yourself) |
+| Is set up, from 0.2 on | Keeps a copy, has it import the file, and starts it again when it runs. When Keela did not set it up, the plan says that it takes over, and a script needs `--replace krabb` |
+| Runs for the whole system | Writes the file, because only an administrator can change that Krabb. Keela uses no `sudo` |
+
+- **One Krabb is enough on a computer.** A setup in the folder of a project also changes your usual one, for every other place as well, and the plan says so.
+- **A new plugin still needs its secrets,** such as `krabb telegram setup`. Keela gives it none.
+- **Even a look leaves something:** every command of Krabb can write into its `logs`.
+- **What you change in Krabb stays,** as [every edit](../commands.md#an-edit-outside-keela), with a name such as `--overwrite krabb:channels.telegram.owner`.
+- **When you have another Krabb,** name its folder in a `setup`: `krabb { home = "~/krabb-shop" }`. Keela makes none by itself. It does not start that one again, because
+  `krabb service restart` is for the one of the service. The same goes for `KRABB_HOME` in your environment, which Keela follows like Krabb does.
+
+[Programs That Take A File](../commands.md#programs-that-take-a-file) says what a plan shows. To take the file away again:
 
 ```bash
 keela remove krabb.keela
@@ -47,9 +66,9 @@ keela remove krabb.keela
 
 [Commands](../commands.md) says more about each. Krabb keeps what it imported until you import something else.
 
-## Import It
+## Import It Yourself
 
-Keela never runs Krabb, so these steps are yours. `keela apply` shows the commands for the check, the import, and the restart, and
+When Keela leaves your Krabb alone, these steps are yours. `keela apply` shows the commands for the check, the import, and the restart, and
 `keela plan --commands` shows them again. Do the first three steps before them, and work in the folder of the `Krabbfile`.
 
 **What the import takes away.** `--force` puts the `config` of the file in the place of the whole `config.toml`. Everything that is not in
@@ -305,6 +324,7 @@ table in front where that is needed. `tools` and `shell` are `true` or `false` t
 | --- | --- | --- | --- |
 | `setup` | `channel` | `String` | The channel that the setup is for, such as telegram. Its model and options then count only there |
 | `setup` | `client` | `"tui"`, `"cli"` | The client that the setup is for. Its model and options then count only there |
+| `setup` | `home` | `String` | The folder of another Krabb than your usual one, as KRABB_HOME has it. A whole path, or one that begins with ~/ |
 | `setup` | `provider` | `String` | The plugin that models come from, such as openai |
 | `setup` | `approval` | `"prompt"`, `"off"`, `"auto"` | Whether it asks before it changes something. off takes the tools away. A project cannot choose auto |
 | `setup` | `preset` | `"restricted"`, `"hardened"`, `"standard"`, `"loose"`, `"unrestricted"` | What the owner can do, and the most for other roles. A project cannot choose loose or unrestricted |
