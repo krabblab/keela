@@ -216,6 +216,39 @@ fn nothing_goes_where_a_target_reads() {
 }
 
 #[test]
+fn nothing_goes_where_a_pattern_of_a_target_reads() {
+    let folder = Folder::new("pattern");
+    let mut desk = desk();
+
+    desk.places[0].path = ".desk/*.Desk.toml".to_owned();
+
+    let project = folder.0.join("desk");
+
+    let put = |path: &str| {
+        Generated::put(
+            &folder.0,
+            &[file(path, "1")],
+            &[desk.clone()],
+            std::slice::from_ref(&project),
+        )
+    };
+
+    for path in ["desk/.desk/deep.Desk.toml", "desk/.DESK/Deep.desk.TOML"] {
+        let shown = match put(path) {
+            Err(GeneratedError::Live(shown)) => shown,
+            other => panic!("{path}: {other:?}"),
+        };
+
+        assert!(shown.ends_with("desk/.desk/*.Desk.toml"), "{path}");
+    }
+
+    assert_eq!(fs::read_dir(&folder.0).unwrap().count(), 0);
+
+    // Another folder of the same target is no place that it reads.
+    Generated::put(&folder.0, &[file("desk/any/one.md", "1")], &[desk], &[]).unwrap();
+}
+
+#[test]
 fn a_record_of_somebody_else_removes_nothing() {
     let folder = Folder::new("forged");
     let paths = [".desk/own.md", "src/x.txt", "desk/readme.md", "any/a.md"];

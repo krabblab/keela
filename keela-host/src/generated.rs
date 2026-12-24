@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
-use keela_target::{Description, Scope, is_inside};
+use keela_target::{Description, Location, Scope, is_inside};
 use serde::{Deserialize, Serialize};
 
 use crate::folders;
@@ -61,8 +61,15 @@ pub struct Generated<'t> {
 struct Around<'t> {
     /// Each target that is installed.
     targets: &'t [Description],
-    /// Where they read their files, in small letters, because some disks do not tell them apart.
-    live: Vec<(PathBuf, PathBuf)>,
+    live: Vec<Live>,
+}
+
+/// Where a target reads its files, in small letters, because some disks do not tell them apart.
+struct Live {
+    /// The file or the folder, or the folder around the names of a pattern.
+    path: PathBuf,
+    pattern: Option<Location>,
+    shown: PathBuf,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -454,12 +461,19 @@ impl<'t> Around<'t> {
             };
 
             folders.iter().map(|folder| {
-                let path = folder.join(&location.path);
+                let shown = folder.join(&location.path);
+                let pattern = location.pattern();
+                let path = pattern.map_or_else(|| shown.clone(), |names| folder.join(names.folder));
 
                 // Nobody reads a place that cannot be found.
-                let real = resolved(&path).unwrap_or_else(|_| path.clone());
+                let real = resolved(&path).unwrap_or(path);
 
-                (small(&real), path)
+                let pattern = pattern.map(|_| Location {
+                    scope: location.scope,
+                    path: location.path.to_lowercase(),
+                });
+
+                Live { path: small(&real), pattern, shown }
             })
         });
 
@@ -470,8 +484,8 @@ impl<'t> Around<'t> {
     fn look(&self, path: &Path) -> Result<(), GeneratedError> {
         let path = small(path);
 
-        match self.live.iter().find(|(live, _)| path.starts_with(live)) {
-            Some((_, shown)) => Err(GeneratedError::Live(shown.clone())),
+        match self.live.iter().find(|live| live.reads(&path)) {
+            Some(live) => Err(GeneratedError::Live(live.shown.clone())),
             None => Ok(()),
         }
     }
@@ -484,6 +498,18 @@ impl<'t> Around<'t> {
 
             target.is_some_and(|target| scopes.iter().any(|scope| target.owns(*scope, path)))
         })
+    }
+}
+
+impl Live {
+    /// Whether a path in small letters is there.
+    fn reads(&self, path: &Path) -> bool {
+        let Some(pattern) = self.pattern.as_ref().and_then(Location::pattern) else {
+            return path.starts_with(&self.path);
+        };
+
+        path.parent() == Some(&*self.path)
+            && path.file_name().is_some_and(|name| pattern.fits(&name.to_string_lossy()))
     }
 }
 
