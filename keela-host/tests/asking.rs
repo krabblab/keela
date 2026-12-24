@@ -113,6 +113,7 @@ impl Place {
             .env("MY_API_KEY", "abc")
             .env("PAPER_KEY", "a-long-key-of-paper")
             .env("https_proxy", "http://localhost:1");
+
         command
     }
 
@@ -221,6 +222,7 @@ fn an_agent_works_and_answers() {
     assert_eq!(lines[3], "`clerk` gave no answer: the value of PAPER_KEY is no key");
 
     // Windows writes a whole path in a way that many programs cannot use, so no agent gets that.
+
     assert_eq!(lines[4], format!("in {}", plain(&work).display()));
     assert!(!lines.iter().any(|line| line.contains(r"\\?\")), "{lines:?}");
 
