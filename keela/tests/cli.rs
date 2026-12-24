@@ -1703,6 +1703,7 @@ It does not say that the agent only reads until its `allow` says more. The other
     let no = in_terminal(&folder, &["target", "add", "new.sh"], "y\nn\n");
 
     assert!(no.contains(changes), "{no}");
+
     assert!(
         no.contains("Keela cannot test what a plugin says about its agent.\nReplace it?"),
         "{no}"

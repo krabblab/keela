@@ -319,6 +319,7 @@ impl Argument {
 /// A schema is not searched for the prompt, so nothing else may stand in its place.
 fn mistakes_in_schema(task: &Task, arguments: &[Argument]) -> Option<String> {
     let mut schemas = arguments.iter().filter(|argument| argument.is_schema());
+
     let schema = schemas.next()?;
 
     let is_object = |text: &str| {
@@ -409,6 +410,7 @@ fn has_secret(task: &Task, call: &Call) -> bool {
     }
 
     let schema = task.schema.as_ref().map(ToString::to_string);
+
     let mut own: Vec<_> =
         [Some(task.prompt.as_str()), schema.as_deref()].into_iter().flatten().collect();
 
@@ -430,6 +432,7 @@ fn has_secret(task: &Task, call: &Call) -> bool {
 /// between its words, and what stands for a letter inside of JSON.
 fn plain(text: &str) -> String {
     let mut plain = String::with_capacity(text.len());
+
     let mut rest = text;
 
     while let Some((before, after)) = rest.split_once('\\') {

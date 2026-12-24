@@ -174,6 +174,7 @@ pub fn asked_agent(description: &Description) -> Vec<String> {
 
     let Asks { program, only_reads, stays_inside, .. } = asks;
     let says = |is_said: bool| if is_said { "says" } else { "does not say" };
+
     let (held, loose) = (asks.held(), asks.loose());
 
     let holds = match (held.is_empty(), loose.is_empty()) {
@@ -217,6 +218,7 @@ pub fn asked_otherwise(new: &Description, old: &Description) -> Vec<String> {
 /// Whether another plugin may take the place of one for the same target.
 pub fn replace(new: &Description, old: &Description) -> bool {
     let Description { name, title, version, .. } = old;
+
     let mut out = anstream::stderr();
 
     let more: Vec<_> = new
