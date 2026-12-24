@@ -175,4 +175,3 @@ Write `hooks = optional(...)` if the setup is fine without it there, or remove i
 
 22 mistakes. Read about K604 on https://github.com/krabblab/keela/blob/main/keela-handbook/errors.md#k604
 (exit code 1)
-

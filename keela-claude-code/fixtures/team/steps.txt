@@ -557,4 +557,3 @@ What it can do then
   - remove  option skill release-notes disable_model_invocation: true  for claude_code
   - remove  option skill release-notes shell: `bash`  for claude_code
 Done: 0 added, 0 changed, 37 removed.
-

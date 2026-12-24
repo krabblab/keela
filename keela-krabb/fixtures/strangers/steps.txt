@@ -135,4 +135,3 @@ What it can do then
   - remove  option setup discord shell: `off`  for krabb
   - remove  option setup project preset: `standard`  for krabb
 Done: 0 added, 0 changed, 3 removed.
-

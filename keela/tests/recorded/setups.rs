@@ -119,6 +119,11 @@ impl Computer {
         (code, said)
     }
 
+    /// Everything so far, as a file ends.
+    fn told(&self) -> String {
+        format!("{}\n", self.steps.trim_end())
+    }
+
     /// The same text on every computer.
     fn shown(&self, text: &str) -> String {
         let folder = |name: &str| self.root.join(name).to_str().unwrap().to_owned();
@@ -342,7 +347,7 @@ fn goes_through(mut computer: Computer, source: &str, stored: &Path, edits: &[&E
 
     assert_eq!(computer.files(), [""; 0], "something is still there");
 
-    compare(&stored.join(STEPS), &computer.steps);
+    compare(&stored.join(STEPS), &computer.told());
 }
 
 const TEAM: Fixture = Fixture {
@@ -474,6 +479,6 @@ fn a_setup_moves_from_claude_code_to_codex_and_krabb() {
 
     let stored = repository().join("keela/tests/recorded/setups/moved");
 
-    compare(&stored.join("check.txt"), &computer.steps);
+    compare(&stored.join("check.txt"), &computer.told());
     a_source("moved", Scope::Project, &[&CODEX, &KRABB]);
 }

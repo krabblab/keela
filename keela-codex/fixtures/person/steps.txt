@@ -222,4 +222,3 @@ What it can do then
   - remove  option setup personal writable_roots: `/home/ada/cache`  for codex
   - remove  option skill tidy allow_implicit_invocation: false  for codex
 Done: 0 added, 0 changed, 17 removed.
-

@@ -213,4 +213,3 @@ What it can do then
   - remove  option setup project sandbox_mode: `workspace-write`  for codex
   - remove  option setup project web_search: `cached`  for codex
 Done: 0 added, 0 changed, 14 removed.
-

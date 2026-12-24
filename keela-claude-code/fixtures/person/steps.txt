@@ -305,4 +305,3 @@ What it can do then
   - remove  option setup personal permission_mode: `auto`  for claude_code
   - remove  option setup personal thinking: true  for claude_code
 Done: 0 added, 0 changed, 22 removed.
-

@@ -411,4 +411,3 @@ What it can do then
   - remove  option agent reviewer provider: `openai`  for krabb
   - remove  option setup shop preset: `standard`  for krabb
 Done: 0 added, 0 changed, 20 removed.
-
