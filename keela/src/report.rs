@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anstyle::{AnsiColor, Style};
-use keela_host::{Installed, Note, Part, Requirement, STATE, printable};
+use keela_host::{Installed, Note, Part, Recovered, Requirement, STATE, printable};
 use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
 use keela_target::{Ability, Description, Left, Omission, PROTOCOL, Suspect};
 use serde::Serialize;
@@ -40,6 +40,8 @@ pub struct Report {
     pub built: Option<Built>,
     /// The files that were made for targets.
     pub files: Option<Files>,
+    /// What became of an earlier change that ended in the middle.
+    pub recovered: Option<Recovered>,
     /// What a setup would change.
     pub planned: Option<Worked>,
     /// The setup that was written as source, or would be.
@@ -153,6 +155,8 @@ struct Json<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     generated: Option<&'a Files>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    recovered: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     planned: Option<JsonPlan<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     exported: Option<JsonExported<'a>>,
@@ -171,6 +175,8 @@ struct Json<'a> {
 #[derive(Serialize)]
 struct JsonPlan<'a> {
     root: String,
+    /// Whether the changes were made.
+    done: bool,
     changes: Vec<JsonChange<'a>>,
     abilities: Vec<JsonAbility<'a>>,
     unchanged: usize,
@@ -204,7 +210,7 @@ struct JsonAbility<'a> {
 }
 
 impl<'a> From<&'a Worked> for JsonPlan<'a> {
-    fn from(Worked { plan: planned, root, file, .. }: &'a Worked) -> Self {
+    fn from(Worked { plan: planned, root, file, is_done, .. }: &'a Worked) -> Self {
         let notes = |notes: &[Note]| {
             let note = |Note { path, why }: &Note| Left { what: path.clone(), why: why.clone() };
 
@@ -238,6 +244,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
 
         Self {
             root: root.display().to_string(),
+            done: *is_done,
             changes: changes.collect(),
             abilities: abilities.collect(),
             unchanged: planned.unchanged,
@@ -350,6 +357,7 @@ impl Report {
             has_run: false,
             built: None,
             files: None,
+            recovered: None,
             planned: None,
             exported: None,
             explained: None,
@@ -450,6 +458,18 @@ impl Report {
                     let _ = writeln!(text, "{RED}Look at{RED:#} {line}");
                 }
             }
+        }
+
+        if let Some(recovered) = &self.recovered {
+            text.push_str(match recovered {
+                Recovered::Finished => {
+                    "An earlier change had ended before it was done, and is complete now.\n"
+                }
+
+                Recovered::Restored(_) => {
+                    "An earlier change had ended in the middle, so its files were put back first.\n"
+                }
+            });
         }
 
         if let Some(worked) = &self.planned {
@@ -555,6 +575,10 @@ impl Report {
             state: is_version.then_some(STATE),
             built: self.built.as_ref(),
             generated: self.files.as_ref(),
+            recovered: self.recovered.as_ref().map(|recovered| match recovered {
+                Recovered::Finished => "completed",
+                Recovered::Restored(_) => "restored",
+            }),
             planned: self.planned.as_ref().map(JsonPlan::from),
             exported: self.exported.as_ref().map(JsonExported::from),
             explained: self.explained.as_ref(),

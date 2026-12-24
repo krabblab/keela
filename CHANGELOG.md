@@ -16,6 +16,7 @@ Semantic Versioning.
 - Build the files of a setup with `keela build`, into a folder that no agent reads. Secrets stay names, and Keela tells you where their values belong.
 - Write the setup that you have as Keela source with `keela export`. Keys of servers become names, and Keela asks when other text looks like a secret.
 - See what a setup would change with `keela plan`: every file and entry, what could run then, and which of it gets a secret. It changes nothing.
+- Give a setup to your agents with `keela apply`, and take it away with `keela remove`. Keela asks first, asks once more before anything new can run, does all of it or nothing, and never changes what you wrote yourself.
 - `keela fmt` lays out files in one style.
 - `keela build` puts a program into one executable, for Linux, macOS, and Windows, that needs nothing else.
 - Read and write files, run commands, and ask hosts over HTTP. A program lists what it needs in `allow`, and you agree before it runs.

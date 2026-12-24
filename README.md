@@ -64,8 +64,8 @@ Every file ends in `.keela`, and the command decides what happens to it:
 | `keela export` | Turns an existing agent setup into code, with secrets replaced by references. Works today. |
 | `keela build` | Generates the agent's own files, to inspect or copy by hand, or an executable from a script. Works today. |
 | `keela plan` | Shows what applying a setup would change. Works today. |
-| `keela apply` | Makes those changes and records what Keela owns. |
-| `keela remove` | Removes an applied setup, touching only what Keela owns. |
+| `keela apply` | Makes those changes and records what Keela owns. Works today. |
+| `keela remove` | Removes an applied setup, touching only what Keela owns. Works today. |
 | `keela run` | Runs the file's `main` function as a script. Works today, without agents. |
 
 Evaluating a setup has no access to files, network, or models, so it cannot touch your
