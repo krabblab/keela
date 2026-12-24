@@ -201,11 +201,11 @@ fn a_change_that_matters_asks_again() {
     assert!(is_asked("other:bin"));
     assert!(!is_asked("bin"));
 
-    // What the agent does has nothing to do with it, and its limits have.
+    // What the agent does has nothing to do with it, and neither has a limit that nobody holds. The others have.
     for (from, to, wanted) in [
         ("Fix it.", "Fix it now.", false),
         ("\"src\"", "\"docs\"", true),
-        ("optional(1.usd)", "optional(2.usd)", true),
+        ("optional(1.usd)", "optional(2.usd)", false),
         ("targets = [desk]\n", "targets = [desk]\n  tools = [read]\n", true),
         ("targets = [desk]\n", "targets = [desk]\n  deny { read = [\".env\"] }\n", true),
     ] {

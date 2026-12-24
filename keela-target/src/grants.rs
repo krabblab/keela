@@ -135,19 +135,25 @@ impl Grant {
     pub fn beyond<'g>(&self, shown: impl Iterator<Item = &'g Self>) -> Option<String> {
         let shown = shown.filter(|shown| shown.target == self.target);
 
-        let mut closest: Option<Vec<String>> = None;
+        let mut closest: Option<((usize, usize), Vec<String>)> = None;
 
-        for more in shown.map(|shown| self.beyond_one(shown)) {
+        for shown in shown {
+            let more = self.beyond_one(shown);
+
             if more.is_empty() {
                 return None;
             }
 
-            if closest.as_ref().is_none_or(|before| more.len() < before.len()) {
-                closest = Some(more);
+            // The one that may do nearly the same says best what is missing.
+            let powers = self.powers.iter().filter(|power| !shown.powers.contains(power)).count();
+            let rank = (powers, more.len());
+
+            if closest.as_ref().is_none_or(|(before, _)| rank < *before) {
+                closest = Some((rank, more));
             }
         }
 
-        let more = closest.and_then(|more| more.into_iter().next());
+        let more = closest.and_then(|(_, more)| more.into_iter().next());
 
         Some(more.unwrap_or_else(|| format!("`{}` is asked", self.agent)))
     }
@@ -187,7 +193,12 @@ pub fn quoted(text: &str) -> String {
     /// So many are enough to look twice.
     const MOST_NAMED: usize = 3;
 
-    let mut odd: Vec<_> = text.chars().filter(|letter| !letter.is_ascii()).collect();
+    // What nobody can see is replaced anyway, and stands for nothing else then.
+    let is_odd = |letter: &char| {
+        !letter.is_ascii() && !is_hidden(*letter) && *letter != char::REPLACEMENT_CHARACTER
+    };
+
+    let mut odd: Vec<_> = text.chars().filter(is_odd).collect();
 
     odd.sort_unstable();
     odd.dedup();

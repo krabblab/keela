@@ -231,11 +231,8 @@ fn an_agent_without_a_limit_that_was_shown_is_another_one() {
     // What two agents may do together was shown for none.
     let one = grant(&[("allow", inside("allow", "run", &texts(&["git"])))]);
 
-    let other = grant(&[("allow", inside("allow", "connect", &texts(&["example.com"])))]);
+    let other = grant(&[("allow", inside("allow", "read", &texts(&["../more"])))]);
     let both = Grant { powers: [&one.powers[..], &other.powers].concat(), ..one.clone() };
 
-    assert_eq!(
-        both.beyond([&one, &other].into_iter()).unwrap(),
-        "`fixer` connects to `example.com`"
-    );
+    assert_eq!(both.beyond([&one, &other].into_iter()).unwrap(), "`fixer` reads `../more`");
 }
