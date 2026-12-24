@@ -730,12 +730,12 @@ fn main() {
 | A record | An object. A field with a default can be left out and has its default then. Every other name is refused |
 | `Option<T>` | The value or `null`. As a field it can also be left out: that is its default, or `none` without one |
 | `List<T>`, `Map<String, T>` | A list, or an object with any names |
-| `Any` | Anything. `null` becomes `none` |
+| `Any` | Anything. `null` becomes `none`. A whole number is an `Int`, or a `Decimal` when it is too large for one |
 
 - **A type that no data can have is a mistake** in `keela check`: a function, an agent, a secret, a result, or an amount, whose unit nobody could be sure of.
 - **A failure says where the answer is wrong,** and never repeats what the agent wrote. An entry of a map is `labels[...]` then.
-- **An answer has a size:** at most 1 MB, and at most 64 values inside of each other. A name that is there twice is refused.
-- **The defaults are worked out before the agent starts.** A mistake in one costs nothing.
+- **An answer has a size:** at most 1 MB, and at most 64 values inside of each other. With the fields that it leaves out, it has at most 2 million values. A name that is there twice is refused.
+- **The defaults are worked out before the agent starts.** A mistake in one costs nothing. That goes for all of them, also for those of fields that the answer has.
 
 A type cannot say whether an answer is true. It can still have what a stranger wrote into the prompt.
 
