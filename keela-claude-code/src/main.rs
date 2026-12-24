@@ -4,6 +4,7 @@
 //! names the page where one is not obvious.
 
 mod agents;
+mod ask;
 mod describe;
 mod export;
 mod hooks;
@@ -23,7 +24,10 @@ mod tests;
 use std::io;
 use std::process::ExitCode;
 
-use keela_target::{Block, Description, Existing, Export, Proposal, Scope, Target, serve};
+use keela_target::{
+    Block, Call, Description, Existing, Export, Outcome, Proposal, Reply, Scope, Target, Task,
+    serve,
+};
 
 struct ClaudeCode;
 
@@ -38,6 +42,14 @@ impl Target for ClaudeCode {
 
     fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, String> {
         write::write(scope, blocks).map(Proposal::from)
+    }
+
+    fn ask(&self, task: &Task) -> Result<Call, String> {
+        ask::ask(task)
+    }
+
+    fn answer(&self, outcome: &Outcome) -> Result<Reply, String> {
+        ask::answer(outcome)
     }
 }
 

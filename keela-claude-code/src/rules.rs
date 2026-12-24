@@ -16,15 +16,25 @@ pub const LISTS: [(&str, &str, &str); 3] = [
 
 const FIELDS: [&str; 4] = ["read", "write", "run", "connect"];
 
-/// All rules of one permission.
+/// All rules of one permission of a setup.
 pub fn write(scope: Scope, setup: &str, permission: &Block) -> Result<Vec<String>, String> {
+    write_for(scope, "setup", setup, permission)
+}
+
+/// The same for another kind of block.
+pub fn write_for(
+    scope: Scope,
+    of: &str,
+    name: &str,
+    permission: &Block,
+) -> Result<Vec<String>, String> {
     let mut rules = Vec::new();
 
     for field in &permission.fields {
         for text in permission.words(&field.name) {
             let rule = rule(scope, &permission.kind, &field.name, text).map_err(|why| {
                 format!(
-                    "`{}` of `{}` in the setup `{setup}` cannot have {text:?}: {why}",
+                    "`{}` of `{}` in the {of} `{name}` cannot have {text:?}: {why}",
                     field.name, permission.kind
                 )
             })?;
@@ -89,6 +99,11 @@ fn rule(scope: Scope, kind: &str, field: &str, text: &str) -> Result<String, Str
             path(scope, kind, text).map(|path| format!("{tool}({path})"))
         }
     }
+}
+
+/// Whether a path is a whole one.
+pub fn is_whole(path: &str) -> bool {
+    path.starts_with(['/', '\\']) || path.as_bytes().get(1) == Some(&b':')
 }
 
 /// A file or a folder with everything in it, as a pattern.

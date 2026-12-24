@@ -31,6 +31,6 @@ Semantic Versioning.
 - `keela fmt` lays out files in one style.
 - `keela build` puts a program into one executable, for Linux, macOS, and Windows, that needs nothing else.
 - Name the targets whose agents a program can ask, with `ask` in `allow`. Before it runs, Keela shows which program is started, what each agent may do, and which limits nobody holds. It also says when something that may be written can run anything, such as the settings of an agent.
-- Give work to an agent with `ask`, and get its answer as a text, or with `as` as a value of a type, which Keela checks. Keela starts the agent, gives it 10 minutes or its own `timeout`, and ends everything that it started, also when you stop the program. At most 4 agents work at once. None of the three plugins offers this yet.
+- Give work to an agent with `ask`, and get its answer as a text, or with `as` as a value of a type, which Keela checks. Keela starts the agent, gives it 10 minutes or its own `timeout`, and ends everything that it started, also when you stop the program. At most 4 agents work at once. Claude Code can be asked. Codex and Krabb cannot yet.
 - Read and write files, run commands, and ask hosts over HTTP. A program lists what it needs in `allow`, and you agree before it runs.
 - Install Keela with one command, which checks what it downloads.

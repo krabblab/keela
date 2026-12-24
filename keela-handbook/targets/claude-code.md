@@ -138,6 +138,35 @@ permissions. Some rules only show when the files are made, and `keela plan` says
 an agent needs a `description`, a project cannot choose the mode `auto`, and a skill whose text runs a command needs the option `shell`, so
 that you see it before you agree.
 
+## Giving It Work
+
+A program with `ask = ["claude_code"]` in its `allow` can [give work to Claude Code](../language/permissions.md#agents). Keela starts `claude --print` for
+each `ask`, which needs version 2.1.248 or later, a login that is already there, and your account pays for it.
+
+| In the `agent` | What Claude Code gets |
+| --- | --- |
+| `instructions` | More of its system prompt, in a file |
+| `tools` | The only tools that it has. Without the field: `Read`, `Grep`, and `Glob`, with `Edit` and `Write` for `write`, `Bash` for `run`, and `WebFetch` for `connect` |
+| `allow` | Rules for what it does without a question. Everything else that would need one is refused |
+| `deny` | Rules for what it never does |
+| `budget` | `--max-budget-usd`. Claude Code estimates what it has spent, and can go over it a little |
+| `disallowed_tools`, `max_turns`, and `effort` in `claude_code` | The flags of the same name |
+
+`keela check` refuses `confirm`, since nobody is there to answer, and the options `other_tools`, `permission_mode`, and `isolation`, which only a subagent has.
+
+- **It starts with `--restricted`,** so nothing from your settings or those of the project counts: no rules, hooks, plugins, servers, skills, or notes. What an
+  organization has set for the computer still does. A login from `apiKeyHelper`, or from `env` in your settings, is not found either. Use `claude auth login`
+  or one of the variables below.
+- **Its tools for files stay in the folder of the program** and in the folders of `read` and `write`, which have to be there. A path to somewhere else is written as a whole, without `~` or `..`.
+- **`run` gives it the shell,** where Claude Code also lets it run commands that only read, such as `ls` and `cat`, without a rule. `deny.read` holds
+  its tools and the commands that it understands, and not a script that opens a file itself.
+- **`tools = [web_search]` finds nothing,** because a search needs a rule that `allow` has no field for.
+- **Brackets in `allow` and `deny` are refused,** as they would end a rule.
+- **For an answer with a type,** it gets the schema with `--json-schema`, and Keela checks the answer again.
+- **It keeps no conversation** of such work.
+
+For its login it may get `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_OAUTH_TOKEN`, and `CLAUDE_CONFIG_DIR`, when they are set.
+
 ## Options
 
 These go into a block `claude_code { ... }` inside of the block that they are for. Each has the name that Claude Code has for it, with `_`
@@ -225,5 +254,6 @@ An export says each of these with its reason. Nothing of it is changed.
 Everything here is from the documentation of Claude Code:
 [settings](https://code.claude.com/docs/en/settings-reference), [permissions](https://code.claude.com/docs/en/permissions),
 [memory](https://code.claude.com/docs/en/memory), [subagents](https://code.claude.com/docs/en/sub-agents),
-[skills](https://code.claude.com/docs/en/skills), [hooks](https://code.claude.com/docs/en/hooks), and
-[MCP](https://code.claude.com/docs/en/mcp).
+[skills](https://code.claude.com/docs/en/skills), [hooks](https://code.claude.com/docs/en/hooks),
+[MCP](https://code.claude.com/docs/en/mcp), [runs without a person](https://code.claude.com/docs/en/headless), and
+[flags](https://code.claude.com/docs/en/cli-reference).

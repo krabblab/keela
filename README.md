@@ -31,14 +31,14 @@ and each one is a plugin. [Claude Code](keela-handbook/targets/claude-code.md),
 
 ## A First Look
 
-This is how Keela is written. Programs run already. Agents are checked, and applying them comes next:
+This is how Keela is written. This program gives work to Claude Code, once you agreed to it:
 
 ```keela
 pub agent reviewer {
-  targets = [claude_code, codex]
+  targets = [claude_code]
   description = "Reviews a change before it is merged"
   tools = [read, search]
-  budget = optional(2.usd)
+  budget = 2.usd
 }
 
 record Report {
@@ -47,7 +47,7 @@ record Report {
 }
 
 allow {
-  ask = ["claude_code", "codex"]
+  ask = ["claude_code"]
 }
 
 fn main(branch: String = "main") {
@@ -73,7 +73,7 @@ Every file ends in `.keela`, and the command decides what happens to it:
 | `keela plan` | Shows what applying a setup would change. Works today. |
 | `keela apply` | Makes those changes and records what Keela owns. Works today. |
 | `keela remove` | Removes an applied setup, touching only what Keela owns. Works today. |
-| `keela run` | Runs the file's `main` function as a script. Works today, without agents. |
+| `keela run` | Runs the file's `main` function as a script. Works today. |
 
 Evaluating a setup has no access to files, network, or models, so it cannot touch your
 machine. Applying one can, so review its hooks, commands, MCP servers, and instructions in the
