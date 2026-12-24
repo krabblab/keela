@@ -145,7 +145,7 @@ pub(crate) struct Record {
 pub(crate) struct Field {
     pub name: String,
     pub of: Type,
-    has_default: bool,
+    pub(crate) has_default: bool,
 }
 
 #[derive(Debug)]
