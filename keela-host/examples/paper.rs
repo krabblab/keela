@@ -9,8 +9,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use keela_target::{
-    Answer, Answered, Block, Command, Description, Envelope, Existing, Export, Feature, Format,
-    Hiding, Left, Location, Output, Proposal, Scope, Target, Value, is_name, serve,
+    Answer, Answered, Asked, Block, Command, Description, Does, Envelope, Existing, Export,
+    Feature, Format, Hiding, Left, Location, Output, Proposal, Question, Ran, Scope, Setting,
+    Stands, Step, Takes, Target, Took, Value, Word, is_name, serve,
 };
 
 struct Paper;
@@ -46,6 +47,7 @@ impl Target for Paper {
             reads: vec![place(Scope::Project), place(Scope::Home)],
             hiding: [Scope::Project, Scope::Home].map(hiding).into(),
             programs: vec!["paper".to_owned()],
+            takes: Some(takes()),
         }
     }
 
@@ -115,6 +117,68 @@ impl Target for Paper {
         };
 
         Ok(Proposal { outputs, commands: has_servers.then_some(restart).into_iter().collect() })
+    }
+
+    fn took(&self, ran: &Ran) -> Result<Took, String> {
+        if let Some(failed) = ran.ended.iter().find(|ended| ended.status != 0) {
+            return Err(format!("paper says: {}", failed.errors.trim()));
+        }
+
+        let json = |text: &str| {
+            serde_json::from_str::<serde_json::Value>(text)
+                .map_err(|_| "paper said nothing that can be read".to_owned())
+        };
+
+        match ran.does {
+            Does::Look => {
+                let said = json(&ran.ended.first().ok_or("paper said nothing")?.output)?;
+                let text = |name: &str| said[name].as_str().map(str::to_owned);
+
+                Ok(Took::Stands(Stands {
+                    version: text("version").ok_or("paper does not say its version")?,
+                    home: text("home").ok_or("paper does not say where it is")?,
+                    is_set_up: said["settings"].as_u64().is_none_or(|count| count > 0),
+                    is_running: said["running"] == true,
+                    cannot: None,
+                }))
+            }
+
+            Does::Show => {
+                let settings = json(ran.file.as_deref().ok_or("paper wrote no settings")?)?;
+
+                let settings = settings.as_object().ok_or("its settings are no object")?;
+
+                let settings = settings
+                    .iter()
+                    .map(|(name, value)| Setting { name: name.clone(), value: value.clone() });
+
+                Ok(Took::Settings(settings.collect()))
+            }
+
+            _ => Ok(Took::Done { at: None }),
+        }
+    }
+}
+
+/// The whole of what its program can do with a file.
+fn takes() -> Takes {
+    let text = |word: &str| Word::Text(word.to_owned());
+    let step = |does, words: Vec<Word>| Step { does, commands: vec![words] };
+
+    Takes {
+        program: "paper".to_owned(),
+        file: SHARED.to_owned(),
+        steps: vec![
+            step(Does::Look, vec![text("status")]),
+            step(Does::Check, vec![text("check"), Word::File]),
+            step(Does::Show, vec![text("show"), Word::New]),
+            step(Does::Save, vec![text("copy"), Word::New]),
+            step(Does::Take, vec![text("take"), Word::File]),
+            step(Does::Replace, vec![text("take"), text("--all"), Word::File]),
+            step(Does::Restart, vec![text("restart")]),
+        ],
+        variables: vec!["PAPER_HOME".to_owned()],
+        folder: None,
     }
 }
 
@@ -193,7 +257,7 @@ fn broken(how: &str) -> io::Result<()> {
         "echo" => {
             let version =
                 serde_json::from_str::<Envelope>(&asked).map_or(2, |asked| asked.protocol);
-            let description = Answer::Description(Paper.describe());
+            let description = Answer::Description(Paper.describe().into());
 
             if version == 2 {
                 return write!(answer, "{sound}");
@@ -227,6 +291,21 @@ fn broken(how: &str) -> io::Result<()> {
 
         "elsewhere" => write!(answer, "{}", sound.replace(".paper/sample-agent.md", ".bashrc")),
         "unknown" => write!(answer, "{}", sound.replace(r#"{"file":{"#, r#"{"file":{"mode":511,"#)),
+
+        // Both have an option that no file shows, and only one says that it is for Keela.
+        "travels" | "roams" => {
+            let option =
+                r#""options":[{"of":"setup","name":"home","takes":"text","note":"Where it is"}]"#;
+            let folder =
+                r#""variables":["PAPER_HOME"],"folder":{"option":"home","variable":"PAPER_HOME"}"#;
+            let mut changed = sound.replace(r#""options":[]"#, option);
+
+            if how == "travels" {
+                changed = changed.replace(r#""variables":["PAPER_HOME"]"#, folder);
+            }
+
+            write!(answer, "{changed}")
+        }
 
         "grows" => write!(answer, "{}", sound.replace("kind.", "kind kind.")),
 
@@ -299,6 +378,18 @@ fn broken(how: &str) -> io::Result<()> {
 
             write!(answer, "{sound}")
         }
+
+        // Takes every step for a good one.
+        "hurries" => match serde_json::from_str::<Asked>(&asked).map(|asked| asked.ask) {
+            Ok(Question::Took(Ran { does: Does::Take, .. })) => {
+                let answered = Answered::new(Answer::Took(Took::Done { at: None }));
+
+                serde_json::to_writer(answer, &answered)?;
+                Ok(())
+            }
+
+            _ => write!(answer, "{sound}"),
+        },
 
         "random" => {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);

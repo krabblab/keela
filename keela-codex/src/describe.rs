@@ -48,6 +48,7 @@ pub fn description() -> Description {
         reads: places::read(),
         hiding: places::hiding(),
         programs: Vec::new(),
+        takes: None,
     }
 }
 

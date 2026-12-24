@@ -19,8 +19,10 @@ mod secrets;
 mod serve;
 mod setup;
 mod source;
+mod takes;
 pub mod toml;
 pub mod values;
+mod variables;
 mod verify;
 
 pub use abilities::{Ability, AbilityKind, abilities};
@@ -49,4 +51,5 @@ pub use secrets::{
 pub use serve::{Target, serve};
 pub use setup::{Block, Field, Part, Place, Value};
 pub use source::{is_faithful, source};
+pub use takes::{Does, Ended, Folder, Ran, Setting, Stands, Step, Takes, Took, Word};
 pub use verify::{Finding, Omission, PERMISSIONS, Verified, targets_of, verify, verify_for};

@@ -22,6 +22,7 @@ a copy, asks it to describe itself, and knows its target, so a setup can name it
   version is only there once you install it, and Keela asks before one takes the place of another that still works.
 - **It names the programs whose commands it can [show you](#what-is-left-to-a-person).** Keela lists them once it is installed, in
   `keela target list`, and before another version that names more takes its place. Remove it when one surprises you.
+- **It names the commands that Keela can [run itself](#a-program-that-takes-a-file).** Keela lists every one in the same places, and before another version, each that is new.
 - **A setup never installs one.** When it names a target without a plugin, `keela check` says so, and how to add it.
 - **To remove it**, use `keela target remove NAME`. What it wrote for a setup stays.
 
@@ -44,6 +45,7 @@ them once somebody has agreed.
 | `describe` | What does the target have? | `description` |
 | `export` | What do these files say, as blocks? | `export` |
 | `write` | Which files and entries make this setup, and what is left to a person? | `write` |
+| `took` | What did a command say that Keela ran, so that a program takes a file? | `took` |
 
 One `write` serves the whole way from looking at files to installing them, so what somebody looks at is what they
 get.
@@ -88,7 +90,21 @@ get.
           "why": "Paper reads only that one when it is there"
         }
       ],
-      "programs": ["paper"]
+      "programs": ["paper"],
+      "takes": {
+        "program": "paper",
+        "file": ".paper/settings.json",
+        "steps": [
+          { "does": "look", "commands": [[{ "text": "status" }]] },
+          { "does": "check", "commands": [[{ "text": "check" }, "file"]] },
+          { "does": "show", "commands": [[{ "text": "show" }, "new"]] },
+          { "does": "save", "commands": [[{ "text": "copy" }, "new"]] },
+          { "does": "take", "commands": [[{ "text": "take" }, "file"]] },
+          { "does": "replace", "commands": [[{ "text": "take" }, { "text": "--all" }, "file"]] },
+          { "does": "restart", "commands": [[{ "text": "restart" }]] }
+        ],
+        "variables": ["PAPER_HOME"]
+      }
     }
   }
 }
@@ -105,6 +121,7 @@ get.
 | `reads` | What an export needs to see, in the same form. Keep it narrow: the folder of an agent often holds keys and old conversations too. What Keela cannot read of a file or pattern named here is always listed, before all else that is left out |
 | `hiding` | The files that the agent reads instead of one that a setup writes: the `path` of each, the file that it `hides`, and `why`. See [Files That Hide Others](#files-that-hide-others) |
 | `programs` | The programs whose commands the plugin can [leave to a person](#what-is-left-to-a-person), at most 5, by their plain names. `keela target add` and `keela target list` show them |
+| `takes` | How a program [takes a file](#a-program-that-takes-a-file) that a setup wrote, when it keeps its settings itself |
 
 Each list has at most 200 entries, and each title, version, word, note, and reason is one line of at most 200 characters.
 
@@ -256,6 +273,88 @@ command would take that edit along.
   `curl` can show a command that deletes or overwrites a file. Read each one before you run it.
 - **It counts in the folder of the scope,** which Keela names above the commands. So a path begins there, as in `outputs`.
 
+### A Program That Takes A File
+
+Some programs keep their settings themselves, and take a file only through a command. With `takes` in the description, Keela can run that
+command, so that a setup really counts after `keela apply`. The plugin only names the commands and says what came of them. **Keela does not run them yet:**
+a plugin can describe them and `keela target test` tries that, and until then the commands in `write` are left to a person.
+
+| Field | Holds |
+| --- | --- |
+| `program` | The program, which is also one of the `programs` |
+| `file` | The one file of the `places` that it takes |
+| `steps` | What Keela can do. Each `does` is there at most once, and has 1 to 3 `commands`, which run one after the other. A command that fails ends the step |
+| `variables` | The names of the variables of the environment that say where its settings are, at most 10, in capital letters. None that makes a program load or run something else, such as `LD_PRELOAD`, `NODE_OPTIONS`, or `PATH`, and none of Keela itself |
+| `folder` | How a setup names another place than the usual one, for people who have the program more than once: the `option` of a `setup`, which takes a text, and the one of the `variables` in which the program gets it. Leave it out when there is no such thing |
+
+| Step | Does | Is Needed |
+| --- | --- | --- |
+| `look` | Finds out what is there, and changes nothing | Always |
+| `check` | Finds out whether the program would take the file, and changes nothing | Always |
+| `show` | Writes all settings of the program into a new file | Always |
+| `take` | Has a program without settings take the file. It has to fail when there are some, because somebody could have made them meanwhile | Always |
+| `save` | Keeps a copy of what is there. The program can choose the place | With `replace` |
+| `replace` | Puts the file in the place of all settings that are there | When it can do that without a loss that nobody sees |
+| `restart` | Lets a program that runs begin again with its new settings | When it needs that |
+
+A command has no name of the program, and each word is a `text`, the word `"file"` for the whole path of the file of the setup, or `"new"` for the path of a
+file that is not there yet. `check`, `take`, and `replace` have `file` once, `show` has `new` once, `save` can have `new` once, and no other step has either.
+A `text` follows the rules for [commands of a person](#what-is-left-to-a-person), and none comes from a setup. `keela target add` and `keela target list` show every command, and before
+another version takes the place of yours, each one that is new.
+
+After each step, Keela asks what it means:
+
+```json question
+{
+  "protocol": 2,
+  "ask": {
+    "took": {
+      "does": "look",
+      "ended": [
+        {
+          "status": 0,
+          "output": "{\"version\":\"1.2.0\",\"home\":\"/home/ada/.paper\",\"settings\":3,\"running\":true}\n",
+          "errors": ""
+        }
+      ]
+    }
+  }
+}
+```
+
+```json answer
+{
+  "protocol": 2,
+  "answer": {
+    "took": {
+      "stands": { "version": "1.2.0", "home": "/home/ada/.paper", "is_set_up": true, "is_running": true }
+    }
+  }
+}
+```
+
+- **After `look`, the answer is `stands`:** the `version`, the `home` where the settings are, and whether it `is_set_up` and `is_running`. When you are not sure whether it is
+  set up, say that it is. `cannot` is the reason why Keela must run nothing more, such as a version that would lose something. The commands in `write` are left to a person then.
+- **After `show`, it is `settings`:** a list with a `name`, such as `channels.telegram.owner`, and the `value` of each. The text of the new file is in `file` of the question. Keela also asks this with the file of a setup and
+  without any `ended`, and compares both. It shows only names, and keeps a checksum in the place of a value.
+- **After every other step, it is `done`** with `at`, the place of a copy that the program chose itself after `save`, or `null`.
+- **A step that failed has no such answer.** Say `failed` with the reason of the program. A command that ends with 0 can have failed, too, when its output says so. Only after `look`
+  can another `status` than 0 mean something, such as a program that was never started.
+
+```json question
+{
+  "protocol": 2,
+  "ask": { "took": { "does": "show", "ended": [], "file": "{\"servers\":{\"tickets\":{}}}" } }
+}
+```
+
+```json answer
+{
+  "protocol": 2,
+  "answer": { "took": { "settings": [{ "name": "servers", "value": { "tickets": {} } }] } }
+}
+```
+
 ## Export
 
 ```json question
@@ -338,10 +437,11 @@ and `failure` for each.
 | It answers what is no question with an error | It answers with `failed`, and does not crash |
 | It writes a setup that uses all it has | One setup with every feature and option becomes files in its places, and what it leaves to a person follows the rules above |
 | What it names in its description is in what it writes | That setup, or one without one of its features or options, has each file that `hiding` names in `hides`, and a command of each of the `programs` |
-| Everything it says it has changes something | Without a feature or an option, the answer is another one, or `failed`. What a block always has, such as `hook.run`, gets another value. For `words`, only the first ones are tried |
+| Everything it says it has changes something | Without a feature or an option, the answer is another one, or `failed`. What a block always has, such as `hook.run`, gets another value. For `words`, only the first ones are tried. The option in the `folder` of [`takes`](#a-program-that-takes-a-file) is for Keela, so it does not count |
 | It writes the same for the same setup | Two answers are equal |
 | What it writes can be applied and removed | Keela applies that setup in an empty folder, has nothing to change then, and leaves nothing once it is removed |
 | It exports what is there, also when it is broken | No files give nothing, and broken ones give an answer |
+| It reads what its program says, and when a step failed | Only with `takes`. After a command that failed, it says `failed`, and broken output gives an answer or `failed` |
 | It writes no file itself | The folder is still empty |
 
 ### Try It With Whole Setups

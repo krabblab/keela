@@ -145,6 +145,7 @@ fn failures_with(plugin: &Plugin, fixtures: Option<&Fixtures>) -> Vec<(&'static 
 #[test]
 fn the_example_meets_every_requirement() {
     assert_eq!(failures(&paper(&[])), []);
+    assert_eq!(failures(&broken("travels")), []);
 }
 
 #[test]
@@ -162,6 +163,8 @@ fn each_broken_rule_is_named() {
         ("strays", "It writes a setup that uses all it has"),
         ("imagines", "What it names in its description is in what it writes"),
         ("boasts", "What it names in its description is in what it writes"),
+        ("roams", "Everything it says it has changes something"),
+        ("hurries", "It reads what its program says, and when a step failed"),
     ] {
         let failures = failures(&broken(how));
 
