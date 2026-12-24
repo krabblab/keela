@@ -86,6 +86,8 @@ fn look_at_headers(server: &Block) -> Result<(), String> {
     Ok(())
 }
 
+pub const NOTHING: &str = "a setup has nothing for this part of a server";
+
 /// Reads one server. What it has beside a block goes to `left`, as its key and the reason.
 pub fn read(
     name: &str,
@@ -134,7 +136,12 @@ pub fn read(
     };
 
     for (key, _) in entries(&server).iter().filter(|(key, _)| !known.contains(&key.as_str())) {
-        left.push((key.clone(), "a setup has nothing for this part of a server".to_owned()));
+        let why = match key.as_str() {
+            "headersHelper" => "it runs a command, and a setup only has those of hooks and servers",
+            _ => NOTHING,
+        };
+
+        left.push((key.clone(), why.to_owned()));
     }
 
     let has_default = |text: &str| text.contains("${") && text.contains(":-");

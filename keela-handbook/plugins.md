@@ -89,9 +89,9 @@ get.
 | `title` | What people call it |
 | `version` | The version of the plugin. The same one writes the same for the same setup |
 | `features` | The [fields](language/setups.md) that it has something for, and for some the only `words` it knows. A field that is not here is a mistake in a setup for this target, so list only what works |
-| `options` | Fields that only this target has. Each takes a `bool`, an `int`, a `text`, a `choice`, a `text_list`, or a `text_map`, whose values can hold secrets |
-| `places` | The files and folders that a setup can change, in the folder of a `project` or in the `home` of a person. A folder ends with `/`. Keela writes nowhere else for it |
-| `reads` | What an export needs to see, in the same form. Keep it narrow: the folder of an agent often holds keys and old conversations too |
+| `options` | Fields that only this target has. Each takes a `bool`, an `int`, a `text`, a `choice`, a `text_list`, or a `text_map`, whose values can hold secrets. One with a `scope` is only for a `project` or only for the `home`, and the plugin refuses it in the other one |
+| `places` | The files and folders that a setup can change, in the folder of a `project` or in the `home` of a person. A folder ends with `/`. In a folder, one `*` in the name of a file stands for any letters, as in `.paper/*.paper.toml`, for a target that keeps files beside others that are none of its setup. Keela writes nowhere else for it |
+| `reads` | What an export needs to see, in the same form. Keep it narrow: the folder of an agent often holds keys and old conversations too. What Keela cannot read of a file or pattern named here is always listed, before all else that is left out |
 
 Each list has at most 200 entries, and each title, version, word, and note is one line of at most 200 characters.
 

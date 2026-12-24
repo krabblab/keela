@@ -2,12 +2,12 @@
 //!
 //! See <https://code.claude.com/docs/en/sub-agents#write-subagent-files>.
 
-use keela_target::{Block, Value};
+use keela_target::{Block, Value, frontmatter};
 
 use crate::describe::NAME;
-use crate::options::{self, AGENT};
+use crate::options::{self, AGENT, HINTS};
 use crate::values::{block, entries, field, get, list, option_texts, part, text, texts};
-use crate::{frontmatter, hooks, tools};
+use crate::{hooks, tools};
 
 /// The file of an agent. The files of what it needs are for others to write.
 pub fn write(agent: &Block) -> Result<String, String> {
@@ -84,6 +84,8 @@ fn only_tools(agent: &Block) -> Result<Option<Vec<String>>, String> {
     Ok(Some(seen))
 }
 
+pub const NOTHING: &str = "a setup has nothing for this field of an agent";
+
 /// Reads one agent, and its hooks, which need names from somebody who knows the others. `servers` are those that
 /// an agent can name.
 pub fn read(
@@ -91,7 +93,7 @@ pub fn read(
     servers: &[Block],
     left: &mut Vec<(String, String)>,
 ) -> Result<(Block, Vec<Block>), String> {
-    let document = frontmatter::read(file)?;
+    let document = frontmatter::read(file, &HINTS)?;
     let found = Value::Map(document.fields);
 
     let word = |key: &str| match get(&found, key).map(Value::as_text) {
@@ -207,10 +209,7 @@ pub fn read(
         ) || AGENT.iter().any(|own| own.key == key);
 
         if !is_known {
-            left.push((
-                format!("`{key}`"),
-                "a setup has nothing for this field of an agent".to_owned(),
-            ));
+            left.push((format!("`{key}`"), NOTHING.to_owned()));
         }
     }
 

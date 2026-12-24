@@ -155,8 +155,13 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
 
     let folders: Vec<_> = folders.into_iter().collect();
 
-    let next =
-        ownership.next(plan.owned.clone(), plan.made.clone(), plan.able.clone(), &folders)?;
+    let next = ownership.next(
+        plan.owned.clone(),
+        plan.made.clone(),
+        plan.able.clone(),
+        plan.unended.clone(),
+        &folders,
+    )?;
 
     let unneeded = ownership.unneeded(&next);
 

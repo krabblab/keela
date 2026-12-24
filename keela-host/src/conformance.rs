@@ -91,9 +91,7 @@ fn survives_nonsense(plugin: &Plugin) -> Result<(), String> {
 }
 
 fn writes(plugin: &Plugin, description: &Description) -> Result<(), String> {
-    let samples = samples(description);
-
-    for blocks in &samples {
+    for blocks in &samples(description) {
         let mistakes = verify(blocks, std::slice::from_ref(description)).mistakes;
 
         if let Some(mistake) = mistakes.first() {
@@ -104,7 +102,7 @@ fn writes(plugin: &Plugin, description: &Description) -> Result<(), String> {
     let mut has_written = false;
 
     for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
-        for blocks in &samples {
+        for blocks in &samples(&description.in_scope(scope)) {
             let outputs =
                 plugin.write(description, scope, blocks).map_err(|error| error.to_string())?;
 
@@ -122,35 +120,44 @@ fn writes(plugin: &Plugin, description: &Description) -> Result<(), String> {
 /// Leaves out or changes one thing after another. When the answer stays the same, a setup would do less
 /// than it says.
 fn uses(plugin: &Plugin, description: &Description) -> Result<(), String> {
-    let [_, whole] = samples(description);
-
-    let scopes: Vec<_> =
-        SCOPES.into_iter().filter(|scope| has_place(description, *scope)).collect();
-
-    // A refusal is an answer, too: somebody hears that the setup needs what is missing.
-    let ask = |blocks: &[Block]| {
-        let answers = scopes.iter().map(|scope| match plugin.write(description, *scope, blocks) {
-            Err(PluginError::Failed(why)) => Ok(Err(why)),
-            answer => answer.map(Ok),
-        });
-
-        answers.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
+    let ask = |scope: Scope, blocks: &[Block]| match plugin.write(description, scope, blocks) {
+        // A refusal is an answer, too: somebody hears that the setup needs what is missing.
+        Err(PluginError::Failed(why)) => Ok(Err(why)),
+        answer => answer.map(Ok).map_err(|error| error.to_string()),
     };
 
-    let all = ask(&whole)?;
+    // One scope is enough, because some things are only for a project or only for a home.
+    let mut useless: Option<Vec<String>> = None;
 
-    for (name, blocks) in differences(description) {
-        if ask(&blocks)? == all {
-            return Err(format!("`{name}` is in the description, and it makes no difference"));
+    for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
+        let here = description.in_scope(scope);
+        let [_, whole] = samples(&here);
+        let all = ask(scope, &whole)?;
+
+        let mut same = Vec::new();
+
+        for (name, blocks) in differences(&here) {
+            if ask(scope, &blocks)? == all {
+                same.push(name);
+            }
         }
+
+        useless = Some(match useless {
+            Some(before) => before.into_iter().filter(|name| same.contains(name)).collect(),
+            None => same,
+        });
     }
 
-    Ok(())
+    match useless.unwrap_or_default().first() {
+        Some(name) => Err(format!("`{name}` is in the description, and it makes no difference")),
+
+        None => Ok(()),
+    }
 }
 
 fn repeats(plugin: &Plugin, description: &Description) -> Result<(), String> {
     for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
-        for blocks in samples(description) {
+        for blocks in samples(&description.in_scope(scope)) {
             let ask =
                 || plugin.write(description, scope, &blocks).map_err(|error| error.to_string());
 
@@ -165,9 +172,9 @@ fn repeats(plugin: &Plugin, description: &Description) -> Result<(), String> {
 
 /// Applies the setup that uses everything, and takes it away again.
 fn goes_away(plugin: &Plugin, description: &Description) -> Result<(), String> {
-    let [_, whole] = samples(description);
-
     for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
+        let [_, whole] = samples(&description.in_scope(scope));
+
         let outputs =
             plugin.write(description, scope, &whole).map_err(|error| error.to_string())?;
 
@@ -194,9 +201,10 @@ fn exports(plugin: &Plugin, description: &Description) -> Result<(), String> {
         let places = description.reads.iter().filter(|place| place.scope == scope);
 
         let broken = places.map(|place| {
-            let path = match place.path.strip_suffix('/') {
-                Some(folder) => format!("{folder}/broken.json"),
-                None => place.path.clone(),
+            let path = match (place.pattern(), place.path.strip_suffix('/')) {
+                (Some(pattern), _) => pattern.path("broken"),
+                (None, Some(folder)) => format!("{folder}/broken.json"),
+                (None, None) => place.path.clone(),
             };
 
             Existing { path, text: "{\"a\": [1,\n\u{0}\u{202e}]".to_owned(), is_executable: false }

@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use keela_host::{Gathered, gather};
-use keela_target::{Description, Scope};
+use keela_target::{Description, Left, Scope};
 use serde_json::{from_value, json};
 
 struct Folder(PathBuf);
@@ -60,7 +60,15 @@ fn paths(found: &Gathered) -> Vec<&str> {
 }
 
 fn left(found: &Gathered) -> Vec<String> {
-    found.left.iter().map(|left| format!("{}: {}", left.what, left.why)).collect()
+    said(&found.left)
+}
+
+fn places_left(found: &Gathered) -> Vec<String> {
+    said(&found.places_left)
+}
+
+fn said(left: &[Left]) -> Vec<String> {
+    left.iter().map(|left| format!("{}: {}", left.what, left.why)).collect()
 }
 
 #[test]
@@ -163,4 +171,114 @@ fn a_link_reaches_nothing_outside() {
             ".desk/whole.md: it is a link that leads elsewhere",
         ]
     );
+}
+
+#[test]
+fn a_place_that_cannot_be_read_as_a_whole_is_kept_apart() {
+    let folder = Folder::new("whole");
+
+    folder.write(".desk-more/a.png", b"\0");
+
+    for number in 0..5_001 {
+        folder.write(&format!(".desk/{number}"), b"");
+    }
+
+    let found = folder.gather();
+
+    assert_eq!(places_left(&found), [".desk: there are too many files"]);
+    assert_eq!(left(&found), [".desk-more/a.png: it is no text"]);
+}
+
+/// A target can keep its files beside keys and old conversations.
+#[test]
+fn a_pattern_reads_only_the_files_that_fit() {
+    let folder = Folder::new("pattern");
+
+    for path in [
+        ".pen/deep.pen.toml",
+        ".pen/pen.toml",
+        ".pen/.pen.toml",
+        ".pen/keys.json",
+        ".pen/old/fast.pen.toml",
+        ".pen/folder.pen.toml/inner.md",
+    ] {
+        folder.write(path, b"text");
+    }
+
+    folder.write(".pen/large.pen.toml", &vec![b'a'; 1_000_001]);
+
+    let place = |path| json!({ "scope": "project", "path": path });
+
+    let mut pen = desk();
+
+    pen.reads = from_value(json!([
+        place(".pen/pen.toml"),
+        place(".pen/*.toml"),
+        place(".pen/*.pen.toml"),
+        place(".gone/*.toml")
+    ]))
+    .unwrap();
+
+    let found = gather(&folder.0.join("root"), &pen, Scope::Project).unwrap();
+
+    assert_eq!(paths(&found), [".pen/.pen.toml", ".pen/deep.pen.toml", ".pen/pen.toml"]);
+
+    pen.reads.remove(1);
+
+    let found = gather(&folder.0.join("root"), &pen, Scope::Project).unwrap();
+
+    assert_eq!(paths(&found), [".pen/deep.pen.toml", ".pen/pen.toml"]);
+
+    assert_eq!(
+        places_left(&found),
+        [".pen/folder.pen.toml: it is no file", ".pen/large.pen.toml: it is too large"]
+    );
+
+    // A folder around it reads what is inside, and names nothing twice.
+    pen.reads.push(from_value(place(".pen/")).unwrap());
+
+    let found = gather(&folder.0.join("root"), &pen, Scope::Project).unwrap();
+
+    assert!(paths(&found).contains(&".pen/folder.pen.toml/inner.md"), "{:?}", paths(&found));
+    assert_eq!(found.files.len(), 6);
+    assert_eq!(found.places_left.len(), 2);
+    assert_eq!(left(&found), [""; 0]);
+}
+
+/// Folders are full of files that nobody misses. The settings of a target are none of them.
+#[test]
+fn no_number_of_files_hides_a_place_of_a_target() {
+    let folder = Folder::new("places-first");
+
+    for number in 0..1_100 {
+        folder.write(&format!(".desk/{number:04}.md"), b"text");
+        folder.write(&format!(".desk/agents/{number:04}.png"), b"\0");
+    }
+
+    folder.write(".desk/zero.toml", b"a\0b");
+    folder.write(".desk/desk.toml", b"text");
+
+    for number in 0..60 {
+        folder.write(&format!(".desk/{number}.desk.toml"), b"\0");
+    }
+
+    let mut target = desk();
+    let place = |path| json!({ "scope": "project", "path": path });
+
+    target.reads.extend(
+        from_value::<Vec<_>>(json!([
+            place(".desk/zero.toml"),
+            place(".desk/desk.toml"),
+            place(".desk/*.desk.toml")
+        ]))
+        .unwrap(),
+    );
+
+    let found = gather(&folder.0.join("root"), &target, Scope::Project).unwrap();
+
+    assert_eq!(found.files.len(), 1_000);
+    assert!(paths(&found).contains(&".desk/desk.toml"));
+    assert_eq!(found.places_left.len(), 61);
+    assert_eq!(places_left(&found)[0], ".desk/zero.toml: it is no text");
+    assert_eq!(found.left.len(), 51);
 }
