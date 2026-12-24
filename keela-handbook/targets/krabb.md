@@ -78,9 +78,13 @@ exactly that version. When something fails, Krabb puts the configuration and the
    diff krabb-now.toml Krabbfile
    ```
 
-   Note the `[[config.rules]]` and the `[config.clients]` in it, because you need them for step 5. Then delete `krabb-now.toml`.
+   Note the `[[config.rules]]` and the `[config.clients]` in it, because you need them for step 6. Then delete `krabb-now.toml`.
 
-3. Check the file, and import it. Name it each time: without `--path`, Krabb 0.1.4 takes a `Krabfile` that lies beside it, and Keela has
+3. Run `keela plan`, and import nothing while it names any `drift` or shows a line with `+` or `-`. Then somebody changed the file after
+   Keela wrote it, such as an owner, an approval, or a `shell = false` that is gone, and Krabb would take that. `keela apply` leaves such
+   an edit alone and still ends with exit code 0.
+
+4. Check the file, and import it. Name it each time: without `--path`, Krabb 0.1.4 takes a `Krabfile` that lies beside it, and Keela has
    checked nothing in that one. `keela plan` cannot see it, so look for it yourself, and delete it when you do not need it.
 
    ```bash
@@ -90,7 +94,7 @@ exactly that version. When something fails, Krabb puts the configuration and the
 
    Without `--force`, Krabb refuses when it has a configuration already. With it, Krabb asks once, and does not ask about each plugin.
 
-4. Give each new plugin its secrets, and restart Krabb, because an import does not reach one that runs:
+5. Give each new plugin its secrets, and restart Krabb, because an import does not reach one that runs:
 
    ```bash
    krabb telegram setup
@@ -101,7 +105,7 @@ exactly that version. When something fails, Krabb puts the configuration and the
    `krabb doctor` names each channel in the file that names nobody. It says nothing about one that is installed and not in the file, so
    compare the channels in `krabb plugin list` with the `[config.channels.ID]` of your `Krabbfile` yourself.
 
-5. Set again what the import took away:
+6. Set again what the import took away:
 
    | What | With |
    | --- | --- |
