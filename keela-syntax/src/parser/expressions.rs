@@ -151,7 +151,7 @@ impl Parser {
         let start = self.token().span;
 
         if !self.eat(Symbol::Minus) {
-            return self.postfix(true);
+            return self.postfix();
         }
 
         let inner = self.deeper(Self::sign)?;
@@ -159,11 +159,10 @@ impl Parser {
         self.expression_of(ExpressionKind::Unary(UnaryOperator::Minus, Box::new(inner)), start)
     }
 
-    /// Reads a value with what is attached to it. The words of an `ask` leave `?`, `as`, and
-    /// `with` to the `ask` itself, because they are about its answer.
-    fn postfix(&mut self, whole: bool) -> Result<Expression> {
+    /// Reads a value with what is attached to it.
+    fn postfix(&mut self) -> Result<Expression> {
         let start = self.token().span;
-        let mut value = self.primary(whole)?;
+        let mut value = self.primary()?;
 
         loop {
             // A chain of calls often goes on with a dot on the next line.
@@ -181,11 +180,11 @@ impl Parser {
             let kind = if self.eat(Symbol::OpenParen) {
                 let arguments = self.separated(Symbol::CloseParen, Self::expression)?;
                 ExpressionKind::Call(Box::new(value), arguments)
-            } else if whole && self.eat(Symbol::Question) {
+            } else if self.eat(Symbol::Question) {
                 ExpressionKind::Pass(Box::new(value))
-            } else if whole && self.eat_word(Keyword::As) {
+            } else if self.eat_word(Keyword::As) {
                 ExpressionKind::As(Box::new(value), self.type_of()?)
-            } else if whole && self.eat_word(Keyword::With) {
+            } else if self.eat_word(Keyword::With) {
                 ExpressionKind::With(Box::new(value), self.fields()?)
             } else if self.is(Symbol::OpenBracket) {
                 let error =
@@ -206,9 +205,7 @@ impl Parser {
         self.is_after(1, Symbol::OpenBrace) && !self.token_after(1).starts_line
     }
 
-    /// Reads a value. In the words of an `ask`, a name before a string is the agent and its prompt,
-    /// and not a block, unless parentheses say so.
-    fn primary(&mut self, blocks: bool) -> Result<Expression> {
+    fn primary(&mut self) -> Result<Expression> {
         let token = self.token().clone();
 
         let kind = match token.kind {
@@ -217,7 +214,7 @@ impl Parser {
                 self.lambda(vec![parameter])?
             }
 
-            TokenKind::Name(_) if blocks && self.begins_labeled_block() => {
+            TokenKind::Name(_) if self.begins_labeled_block() => {
                 ExpressionKind::Block(Box::new(self.block()?))
             }
 
@@ -228,6 +225,19 @@ impl Parser {
 
             TokenKind::Name(text) => {
                 self.advance();
+
+                if text == "ask" && self.hands_out_work() {
+                    let error = Diagnostic::new(
+                        Code::Misplaced,
+                        token.span,
+                        "a program cannot hand work to an agent",
+                    );
+
+                    return Err(self.report(error.with_help(
+                        "Keela only sets agents up. Call a function of your own with parentheses, as in `ask(...)`",
+                    )));
+                }
+
                 ExpressionKind::Name(text)
             }
 
@@ -270,28 +280,16 @@ impl Parser {
         self.expression_of(kind, token.span)
     }
 
+    /// Whether an agent and a prompt follow, as an earlier Keela read them after `ask`.
+    fn hands_out_work(&self) -> bool {
+        self.same_line() && matches!(self.token().kind, TokenKind::Name(_) | TokenKind::TextStart)
+    }
+
     fn keyword_expression(&mut self, keyword: Keyword) -> Result<ExpressionKind> {
         let kind = match keyword {
             Keyword::True => ExpressionKind::Bool(true),
             Keyword::False => ExpressionKind::Bool(false),
             Keyword::None => ExpressionKind::None,
-
-            Keyword::Ask => {
-                self.advance();
-
-                let agent = self.deeper(|parser| parser.postfix(false))?;
-
-                if !self.same_line() {
-                    return Err(self.expected_with_help(
-                        "what to ask",
-                        "Write the agent and then the prompt, as in `ask reviewer \"...\"`",
-                    ));
-                }
-
-                let prompt = self.deeper(|parser| parser.postfix(false))?;
-
-                return Ok(ExpressionKind::Ask(Box::new(agent), Box::new(prompt)));
-            }
 
             Keyword::If => return self.condition(),
             Keyword::Match => return self.choice(),

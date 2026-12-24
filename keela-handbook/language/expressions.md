@@ -16,8 +16,8 @@ expression = operation [ "else" ( [ name ] body | expression ) ]
 const notes = read("notes.md") else ""
 const owner = owners.get(path) else default_owner else "nobody"
 
-const report = ask reviewer "Review this branch" as Report else error {
-  print("No review: {error}")
+const report = find("report") else error {
+  print("No report: {error}")
   return
 }
 ```
@@ -126,7 +126,7 @@ print "Hello"
 
 ```ebnf
 value = name | type-name | number | string | "true" | "false" | "none" | list | map | record-value
-      | named-block | lambda | ask | if | match | for | "(" expression ")"
+      | named-block | lambda | if | match | for | "(" expression ")"
 list = "[" [ expression { "," expression } ] "]"
 map = "{" { string "=" expression separator } "}"
 record-value = type-name fields
@@ -171,32 +171,6 @@ const names = people.map(person => {
   print(person.name)
   return person.name
 })
-```
-
-## Asking An Agent
-
-`ask` hands work to an agent. The agent comes first and then the prompt. What follows is about
-the answer: `as` gives it a type, and `?` passes a failure on. An agent that is defined on the spot,
-or a list in place of a prompt, stands in parentheses.
-
-```ebnf
-ask = "ask" value { member } value { member }
-```
-
-```keela statements
-const answer = ask reviewer "Review {branch}"?
-const report = ask team.reviewer prompts.get("review") as Report?
-
-if ask judge "Is this ready to merge?" { merge(branch) }
-```
-
-```keela statements fails
-const answer = ask reviewer
-  "Review {branch}"
-```
-
-```text
-1:28: expected what to ask, found a new line. Write the agent and then the prompt, as in `ask reviewer "..."`
 ```
 
 ## Choosing With If
@@ -249,7 +223,7 @@ pattern = "_" | name | name "(" pattern ")" | type-name "." name | "none" | "tru
 ```keela statements
 const next = match report.risk {
   Risk.low => "merge"
-  Risk.medium or Risk.high => "ask a person"
+  Risk.medium or Risk.high => "wait"
 }
 
 match found {
@@ -291,7 +265,7 @@ for file in files {
 }
 
 const reports = parallel for issue in issues {
-  ask triager "Look into {issue.title}" as Report
+  summary(issue)
 }
 ```
 

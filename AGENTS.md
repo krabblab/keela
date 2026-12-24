@@ -2,8 +2,8 @@
 
 ## Mission And Repository Map
 
-Keela is a small, typed language that defines agents and their setups, applies them
-anywhere, and scripts the work agents do. Its programs can be checked, formatted, and run, and blocks do nothing yet:
+Keela is a small, typed language that declares agents and ships them to a machine, as
+Terraform does for clouds. It never tells an agent what to do. Its programs can be checked, formatted, and run, and blocks do nothing yet:
 [ROADMAP.md](ROADMAP.md) holds the contracts and the plan, and [DESIGN.md](DESIGN.md) the brand.
 
 | Path | Holds |
@@ -30,7 +30,7 @@ and no crate depends on it. Extend this map as modules land.
 
 ## Non-Negotiables
 
-- Define and drive agents, and never add a model loop.
+- Declare agents, install them, and set them up. Never hand work to one, and never add a model loop.
 - Keep the core free of vendor names and behavior. Each agent or platform is a target plugin.
 - Evaluate declarations without access to files, network, environment, clock, or models.
 - Grant nothing by default, and enforce permissions in the host.
@@ -50,7 +50,7 @@ and no crate depends on it. Extend this map as modules land.
 ## Engineering Principles
 
 - Choose the simplest complete solution, and justify every abstraction and dependency.
-- Treat source, packages, plugins, agent answers, and existing setups as untrusted input.
+- Treat source, packages, plugins, what they answer, and existing setups as untrusted input.
 - Write errors that give the place, the problem, and the fix, and test their text.
 - Treat the roadmap as planned acceptance criteria, not shipped support. Deliver tested
   increments without speculative scaffolding.

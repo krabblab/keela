@@ -525,14 +525,14 @@ fn deeper(text: String) -> String {
 fn again(text: String) -> String { return if text == "" { shown(text) } else { text } }
 fn fine(text: String = shown("b")) -> String { return shown(text) }
 record Page { text: String = asked() }
-fn asked() -> String { return ask reviewer "Is this fine?" else "" }
+fn asked() -> String { return commands.run(["true"]) else "" }
 agent reviewer { description = "Reviews" }
 agent "{shown("c")}" { description = "Reviews" }
 =>
 1:15: `shown` uses `print`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
 2:26: `shown` uses `print`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
 11:24: `shown` uses `print`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
-12:30: `asked` uses `ask`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
+12:30: `asked` uses `commands.run`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
 15:9: `shown` uses `print`, and this is worked out before anything runs. Do this in `main`, or in a function that it calls
 ---
 fn f(d: Decimal, n: Int, u: Usd, t: Tokens, o: Option<Usd>) {

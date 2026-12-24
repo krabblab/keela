@@ -256,7 +256,7 @@ impl<'p> Checker<'p> {
             };
 
             let comparable = all_of(Self::is_comparable);
-            let answerable = all_of(Self::is_answerable);
+            let readable = all_of(Self::is_readable);
 
             for index in group {
                 let fields = std::mem::take(&mut fields[index]);
@@ -265,7 +265,7 @@ impl<'p> Checker<'p> {
                 let needed = fields.iter().filter(|field| !field.has_default).count();
 
                 let id = Id { file: self.file, item: records[index].0 };
-                let record = Record { fields, by_name, needed, comparable, answerable };
+                let record = Record { fields, by_name, needed, comparable, readable };
 
                 self.known.insert(id, Known::Record(Rc::new(record)));
             }
@@ -620,8 +620,8 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// Whether an agent can write such a value in its answer.
-    pub(super) fn is_answerable(&self, of: &Type) -> bool {
+    /// Whether data from outside can hold such a value.
+    pub(super) fn is_readable(&self, of: &Type) -> bool {
         match of {
             Type::Any => true,
 
@@ -629,10 +629,10 @@ impl<'p> Checker<'p> {
             // outside ended is for Keela to say.
             Type::Amount(_) | Type::Answer(_) | Type::Word(_) => false,
 
-            Type::List(inner) | Type::Map(inner) | Type::Option(inner) => self.is_answerable(inner),
+            Type::List(inner) | Type::Map(inner) | Type::Option(inner) => self.is_readable(inner),
 
             Type::Record(id, _) => match self.known(*id) {
-                Some(Known::Record(record)) => record.answerable,
+                Some(Known::Record(record)) => record.readable,
                 _ => true,
             },
 

@@ -176,8 +176,6 @@ pub enum ExpressionKind {
     As(Box<Expression>, Type),
     /// `reviewer with { budget = 5.usd }`
     With(Box<Expression>, Vec<Field>),
-    /// `ask reviewer "Review this branch"`
-    Ask(Box<Expression>, Box<Expression>),
 
     Unary(UnaryOperator, Box<Expression>),
     Binary(BinaryOperator, Box<Expression>, Box<Expression>),
@@ -319,7 +317,7 @@ impl ExpressionKind {
 
             Self::Call(function, arguments) => function.height.max(tallest(arguments)),
             Self::With(inner, fields) => inner.height.max(fields_height(fields)),
-            Self::Ask(left, right) | Self::Binary(_, left, right) => left.height.max(right.height),
+            Self::Binary(_, left, right) => left.height.max(right.height),
 
             Self::Else(inner, fallback) => inner.height.max(match fallback {
                 Fallback::Value(value) => value.height,
