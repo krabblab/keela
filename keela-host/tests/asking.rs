@@ -129,7 +129,13 @@ impl Place {
     }
 
     fn is_tidy(&self) {
-        assert_eq!(fs::read_dir(self.0.join("tmp")).unwrap().count(), 0);
+        let files = fs::read_dir(self.0.join("tmp")).unwrap().map(|file| file.unwrap().file_name());
+
+        // A run that measures coverage leaves its own file, because a plugin does not get to know a better place.
+        let left: Vec<_> =
+            files.filter(|name| !name.to_string_lossy().ends_with(".profraw")).collect();
+
+        assert!(left.is_empty(), "{left:?}");
     }
 
     /// Whether whatever makes this file longer has ended.
