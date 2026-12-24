@@ -1,171 +1,173 @@
-[
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "version"
-      ],
-      "value": {
-        "text": "0.1"
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": "Krabbfile",
+        "format": "toml",
+        "key": [
+          "version"
+        ],
+        "value": {
+          "text": "0.1"
+        }
       }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config"
-      ],
-      "value": {
-        "map": [
-          [
-            "preset",
-            {
-              "text": "standard"
-            }
-          ],
-          [
-            "channels",
+    },
+    {
+      "entry": {
+        "path": "Krabbfile",
+        "format": "toml",
+        "key": [
+          "config"
+        ],
+        "value": {
+          "map": [
+            [
+              "preset",
+              {
+                "text": "standard"
+              }
+            ],
+            [
+              "channels",
+              {
+                "map": [
+                  [
+                    "telegram",
+                    {
+                      "map": [
+                        [
+                          "allow",
+                          {
+                            "list": [
+                              {
+                                "text": "-1001234567890"
+                              }
+                            ]
+                          }
+                        ],
+                        [
+                          "owner",
+                          {
+                            "text": "123456789"
+                          }
+                        ],
+                        [
+                          "member",
+                          {
+                            "list": [
+                              {
+                                "text": "223344556"
+                              },
+                              {
+                                "text": "334455667"
+                              }
+                            ]
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": "Krabbfile",
+        "format": "toml",
+        "key": [
+          "plugins"
+        ],
+        "value": {
+          "list": [
             {
               "map": [
                 [
-                  "telegram",
+                  "id",
                   {
-                    "map": [
-                      [
-                        "allow",
-                        {
-                          "list": [
-                            {
-                              "text": "-1001234567890"
-                            }
-                          ]
-                        }
-                      ],
-                      [
-                        "owner",
-                        {
-                          "text": "123456789"
-                        }
-                      ],
-                      [
-                        "member",
-                        {
-                          "list": [
-                            {
-                              "text": "223344556"
-                            },
-                            {
-                              "text": "334455667"
-                            }
-                          ]
-                        }
-                      ]
+                    "text": "openai"
+                  }
+                ],
+                [
+                  "source",
+                  {
+                    "text": "index:openai@0.1.0"
+                  }
+                ],
+                [
+                  "revision",
+                  {
+                    "text": "local"
+                  }
+                ],
+                [
+                  "version",
+                  {
+                    "text": "0.1.0"
+                  }
+                ],
+                [
+                  "capabilities",
+                  {
+                    "list": [
+                      {
+                        "text": "model"
+                      },
+                      {
+                        "text": "vision"
+                      },
+                      {
+                        "text": "context"
+                      }
+                    ]
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "id",
+                  {
+                    "text": "telegram"
+                  }
+                ],
+                [
+                  "source",
+                  {
+                    "text": "index:telegram"
+                  }
+                ],
+                [
+                  "revision",
+                  {
+                    "text": "local"
+                  }
+                ],
+                [
+                  "version",
+                  {
+                    "text": "0.1.0"
+                  }
+                ],
+                [
+                  "capabilities",
+                  {
+                    "list": [
+                      {
+                        "text": "channel"
+                      }
                     ]
                   }
                 ]
               ]
             }
           ]
-        ]
+        }
       }
     }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "plugins"
-      ],
-      "value": {
-        "list": [
-          {
-            "map": [
-              [
-                "id",
-                {
-                  "text": "openai"
-                }
-              ],
-              [
-                "source",
-                {
-                  "text": "index:openai@0.1.0"
-                }
-              ],
-              [
-                "revision",
-                {
-                  "text": "local"
-                }
-              ],
-              [
-                "version",
-                {
-                  "text": "0.1.0"
-                }
-              ],
-              [
-                "capabilities",
-                {
-                  "list": [
-                    {
-                      "text": "model"
-                    },
-                    {
-                      "text": "vision"
-                    },
-                    {
-                      "text": "context"
-                    }
-                  ]
-                }
-              ]
-            ]
-          },
-          {
-            "map": [
-              [
-                "id",
-                {
-                  "text": "telegram"
-                }
-              ],
-              [
-                "source",
-                {
-                  "text": "index:telegram"
-                }
-              ],
-              [
-                "revision",
-                {
-                  "text": "local"
-                }
-              ],
-              [
-                "version",
-                {
-                  "text": "0.1.0"
-                }
-              ],
-              [
-                "capabilities",
-                {
-                  "list": [
-                    {
-                      "text": "channel"
-                    }
-                  ]
-                }
-              ]
-            ]
-          }
-        ]
-      }
-    }
-  }
-]
+  ]
+}

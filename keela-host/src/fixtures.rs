@@ -182,11 +182,11 @@ fn is_stored(
 ) -> Result<(), String> {
     let Answers { fixture, export, blocks, .. } = answers;
 
-    let outputs =
+    let proposal =
         plugin.write(description, fixture.scope, blocks).map_err(|error| error.to_string())?;
 
     compare(&fixture.folder.join(EXPORT), export, is_recording)?;
-    compare(&fixture.folder.join(WRITE), &outputs, is_recording)
+    compare(&fixture.folder.join(WRITE), &proposal, is_recording)
 }
 
 /// Compares an answer with the stored one. When there is none, it can be stored now.
@@ -251,8 +251,10 @@ fn comes_back(
 ) -> Result<(), String> {
     let Answers { fixture, blocks, .. } = answers;
 
-    let outputs =
-        plugin.write(description, fixture.scope, blocks).map_err(|error| error.to_string())?;
+    let outputs = plugin
+        .write(description, fixture.scope, blocks)
+        .map_err(|error| error.to_string())?
+        .outputs;
 
     let mut trial = Trial::new(description, fixture.scope, &[])?;
     let found = trial.apply(&outputs)?;
@@ -325,8 +327,10 @@ fn leaves_alone(
     let Answers { fixture, files, .. } = answers;
     let [_, whole] = samples(&description.in_scope(fixture.scope));
 
-    let outputs =
-        plugin.write(description, fixture.scope, &whole).map_err(|error| error.to_string())?;
+    let outputs = plugin
+        .write(description, fixture.scope, &whole)
+        .map_err(|error| error.to_string())?
+        .outputs;
 
     let mut trial = Trial::new(description, fixture.scope, files)?;
 

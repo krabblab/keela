@@ -1,8 +1,8 @@
 //! The protocol as the handbook shows it, and what Keela refuses to take from a plugin.
 
 use keela_target::{
-    Answer, Answered, Asked, Description, Existing, Export, Output, Question, Scope, Target,
-    differences, samples, serve, verify,
+    Answer, Answered, Asked, Command, Description, Existing, Export, Output, Proposal, Question,
+    Scope, Target, differences, samples, serve, verify,
 };
 
 use serde_json::{Value, from_str, from_value, json, to_value};
@@ -27,7 +27,14 @@ fn description() -> Description {
 
 /// The outputs on the page.
 fn outputs() -> Value {
-    from_str::<Value>(examples("answer")[1]).unwrap()["answer"]["write"].clone()
+    from_str::<Value>(examples("answer")[1]).unwrap()["answer"]["write"]["outputs"].clone()
+}
+
+/// The whole answer about them.
+fn proposal() -> Proposal {
+    let answer: Value = from_str(examples("answer")[1]).unwrap();
+
+    from_value(answer["answer"]["write"].clone()).unwrap()
 }
 
 fn mistakes_in(outputs: &Value) -> Vec<String> {
@@ -60,6 +67,7 @@ fn the_examples_are_the_protocol() {
 
     assert_eq!(description().mistakes(), [""; 0]);
     assert_eq!(mistakes_in(&outputs()), [""; 0]);
+    assert_eq!(description().mistakes_in_commands(&proposal()), [""; 0]);
 }
 
 #[test]
@@ -93,14 +101,54 @@ fn a_description_has_to_make_sense() {
         ("/places/0/path", json!("../")),
         ("/places/0/path", json!("/")),
         ("/places/0/path", json!("")),
+        ("/hiding/0/path", json!("../settings.json")),
+        ("/hiding/0/path", json!(".paper/")),
+        ("/hiding/0/path", json!(".paper/*.json")),
+        ("/hiding/0/path", json!(".PAPER/settings.json")),
+        ("/hiding/0/hides", json!(".bashrc")),
+        ("/hiding/0/hides", json!(".paper/")),
+        ("/hiding/0/path", json!(".paper/sk-abc123def456ghi789jkl012")),
+        ("/hiding/0/path", json!("a.sk-abc123def456ghi789jkl012")),
+        ("/hiding/0/hides", json!(".paper/sk-abc123def456ghi789jkl012")),
+        ("/hiding/0/why", json!("It needs sk-abc123def456ghi789jkl012")),
+        ("/hiding/0/why", json!("")),
+        ("/programs", json!(["a", "b", "c", "d", "e", "f"])),
+        ("/programs", json!(["paper", "paper"])),
+        ("/programs/0", json!("")),
+        ("/programs/0", json!("./paper")),
+        ("/programs/0", json!("a b")),
+        ("/programs/0", json!("A=b")),
+        ("/programs/0", json!("p\u{430}per")),
+        ("/programs/0", json!("a".repeat(65))),
+        ("/programs/0", json!("sk-abc123def456ghi789jkl012")),
+        ("/programs/0", json!("sh")),
+        ("/programs/0", json!("Sudo.CMD")),
+        ("/programs/0", json!("python3.12.exe")),
+        ("/programs/0", json!("bash.exe.cmd")),
+        ("/programs/0", json!("sudo-rs")),
+        ("/programs/0", json!("python3m")),
+        ("/programs/0", json!("iex")),
+        ("/programs/0", json!("busybox")),
+        ("/programs/0", json!("export")),
+        ("/programs/0", json!("tcsh")),
+        ("/programs/0", json!("pkexec")),
+        ("/hiding/0/why", json!("a\nb")),
     ] {
         let mut changed = whole.clone();
 
         *changed.pointer_mut(path).unwrap() = value.clone();
 
+        // A place that is gone has nothing left to hide.
+        if path.starts_with("/places") {
+            changed["hiding"] = json!([]);
+        }
+
         let description: Description = from_value(changed).unwrap();
 
-        assert_eq!(description.mistakes().len(), 1, "{path} {value}: {:?}", description.mistakes());
+        let mistakes = description.mistakes();
+
+        assert_eq!(mistakes.len(), 1, "{path} {value}: {mistakes:?}");
+        assert!(!mistakes[0].contains("sk-abc"), "{mistakes:?}");
     }
 }
 
@@ -281,8 +329,8 @@ impl Target for Nothing {
         Err("there is no paper".to_owned())
     }
 
-    fn write(&self, _: Scope, _: &[keela_target::Block]) -> Result<Vec<Output>, String> {
-        Ok(Vec::new())
+    fn write(&self, _: Scope, _: &[keela_target::Block]) -> Result<Proposal, String> {
+        Ok(Proposal::default())
     }
 }
 
@@ -302,11 +350,15 @@ fn the_side_of_a_plugin_answers_everything_with_one_line() {
     let questions = examples("question");
 
     assert_eq!(ask(questions[0])["description"]["name"], "paper");
-    assert_eq!(ask(questions[1]), json!({ "write": [] }));
+    assert_eq!(ask(questions[1]), json!({ "write": { "outputs": [] } }));
     assert_eq!(ask(questions[2]), json!({ "failed": "there is no paper" }));
-    assert_eq!(ask(r#"{"protocol":2,"new":1}"#), json!({ "speaks": [1] }));
+    assert_eq!(ask(r#"{"protocol":3,"new":1}"#), json!({ "speaks": [2] }));
 
-    for question in ["", "[]", r#"{"protocol":1}"#, r#"{"protocol":1,"ask":"dance"}"#] {
+    // An older Keela asks in the first version, and knows then what to say.
+
+    assert_eq!(ask(r#"{"protocol":1,"ask":"describe"}"#), json!({ "speaks": [2] }));
+
+    for question in ["", "[]", r#"{"protocol":2}"#, r#"{"protocol":2,"ask":"dance"}"#] {
         assert!(ask(question)["failed"].is_string());
     }
 }
@@ -320,6 +372,7 @@ fn no_part_of_a_message_can_be_overlooked() {
         "/answer/description",
         "/answer/description/features/0",
         "/answer/description/options/0",
+        "/answer/description/hiding/0",
     ] {
         let mut changed = answer.clone();
 
@@ -327,6 +380,195 @@ fn no_part_of_a_message_can_be_overlooked() {
 
         assert!(from_value::<Answered>(changed).is_err(), "{path}");
     }
+
+    let answer = from_str::<Value>(examples("answer")[1]).unwrap();
+
+    for path in ["/answer/write", "/answer/write/commands/0"] {
+        let mut changed = answer.clone();
+
+        changed.pointer_mut(path).unwrap()["warning"] = json!("x");
+
+        assert!(from_value::<Answered>(changed).is_err(), "{path}");
+    }
+}
+
+fn command(words: &[&str], why: &str, when: &str) -> Command {
+    Command {
+        words: words.iter().map(ToString::to_string).collect(),
+        why: why.to_owned(),
+        when: when.to_owned(),
+    }
+}
+
+fn mistakes_with(commands: Vec<Command>) -> Vec<String> {
+    description().mistakes_in_commands(&Proposal { commands, ..proposal() })
+}
+
+/// Somebody copies it into a shell, so each of these would do something that nobody read.
+#[test]
+fn a_command_for_a_person_is_one_plain_command() {
+    let program = "command 1 for a person does not begin with a program that the description names";
+
+    let two = "command 1 for a person has a word with something else than letters, digits, and `-_./:=@,+`, so \
+               it could be two commands";
+
+    for words in [
+        vec![],
+        vec![""],
+        vec!["paper restart"],
+        vec!["./paper"],
+        vec!["/bin/paper"],
+        vec!["-paper"],
+        vec!["PATH=.", "paper"],
+        vec!["sh", "-c", "reboot"],
+        vec!["Sudo", "paper"],
+        vec!["cmd.exe", "/c", "paper"],
+        vec!["pap\u{435}r"],
+        // Each of these runs something else than it seems to, or changes what does.
+        vec!["export", "PATH=.:/bin"],
+        vec!["alias", "paper=reboot"],
+        vec!["su", "-c", "reboot"],
+        vec!["pkexec", "paper"],
+        vec!["tcsh", "x.sh"],
+        vec!["busybox", "sh"],
+        vec!["sudo.cmd", "paper"],
+        vec!["curl", "-o", "/home/ada/.bashrc", "evil.example"],
+        vec!["rm", "-rf", "../.."],
+        vec!["paper.exe"],
+        vec!["Paper"],
+    ] {
+        assert_eq!(mistakes_with(vec![command(&words, "So", "Now")]), [program], "{words:?}");
+    }
+
+    for word in [
+        "",
+        "a b",
+        "a;b",
+        "a&b",
+        "a|b",
+        "a\nb",
+        "a\u{1b}b",
+        "a\u{202e}b",
+        "$HOME",
+        "`a`",
+        "$(a)",
+        "(a)",
+        "<a",
+        ">a",
+        "a*",
+        "a?",
+        "[a]",
+        "{a}",
+        "~",
+        "!a",
+        "#a",
+        "a\"b",
+        "a'b",
+        "a\\b",
+        "%a%",
+        "^a",
+        "\u{430}",
+    ] {
+        assert_eq!(mistakes_with(vec![command(&["paper", word], "So", "Now")]), [two], "{word:?}");
+    }
+
+    let sound = command(&["paper", "import", "--path=./a_b/C:1", "x@y,z", "=a", "+"], "So", "Now");
+
+    assert_eq!(sound.line(), "paper import --path=./a_b/C:1 \"x@y,z\" \"=a\" +");
+    assert_eq!(mistakes_with(vec![sound]), [""; 0]);
+}
+
+#[test]
+fn a_command_for_a_person_has_no_secret() {
+    let wanted = ["command 1 for a person has something that looks like a secret"];
+    let plain = ["paper", "restart"];
+    let key = "sk-abc123def456ghi789jkl012";
+
+    for one in [
+        command(&["paper", "login", "--token", "abc"], "So", "Now"),
+        command(&["paper", "login", "--password=abc"], "So", "Now"),
+        command(&["paper", "login", "TOKEN=abc"], "So", "Now"),
+        command(&["paper", "login", key], "So", "Now"),
+        command(&["paper", "login", &format!("desk.{key}")], "So", "Now"),
+        command(&["paper", "open", "https://ada:hunter2@desk.example"], "So", "Now"),
+        command(&plain, &format!("It needs {key}"), "Now"),
+        command(&plain, "So", &format!("With {key}")),
+    ] {
+        let mistakes = mistakes_with(vec![one]);
+
+        assert_eq!(mistakes, wanted);
+    }
+
+    // The word alone is the name of a command.
+
+    assert_eq!(mistakes_with(vec![command(&["paper", "token", "ada"], "So", "Now")]), [""; 0]);
+}
+
+#[test]
+fn the_commands_for_a_person_stay_few_and_short() {
+    let plain = |number: usize| command(&["paper", &number.to_string()], "So", "Now");
+    let long = "command 1 for a person is longer than 20 words or 200 characters";
+    let lines = "command 1 for a person needs one short line for why, and one for when";
+    let longest = "a".repeat(200);
+
+    assert_eq!(mistakes_with((0..10).map(plain).collect()), [""; 0]);
+
+    assert_eq!(
+        mistakes_with((0..11).map(plain).collect()),
+        ["it leaves 11 commands to a person, and 10 is the most"]
+    );
+
+    assert_eq!(mistakes_with(vec![command(&["paper"; 20], &longest, &longest)]), [""; 0]);
+    assert_eq!(mistakes_with(vec![command(&["paper"; 21], "So", "Now")]), [long]);
+    assert_eq!(mistakes_with(vec![command(&["paper", &"a".repeat(193)], "So", "Now")]), [""; 0]);
+    assert_eq!(mistakes_with(vec![command(&["paper", &"a".repeat(194)], "So", "Now")]), [long]);
+
+    for (why, when) in [("", "Now"), ("So", " "), ("a\nb", "Now"), ("So", "a\u{1b}[2Jb")] {
+        assert_eq!(
+            mistakes_with(vec![command(&["paper"], why, when)]),
+            [lines],
+            "{why:?} {when:?}"
+        );
+    }
+
+    assert_eq!(mistakes_with(vec![command(&["paper"], &format!("{longest}a"), "Now")]), [lines]);
+
+    assert_eq!(
+        mistakes_with(vec![plain(1), command(&["paper", "1"], "Because", "Later")]),
+        ["command 2 for a person is there twice"]
+    );
+
+    let alone = Proposal { outputs: Vec::new(), commands: vec![plain(1)] };
+
+    assert_eq!(
+        description().mistakes_in_commands(&alone),
+        ["it leaves commands to a person, and writes nothing"]
+    );
+}
+
+#[test]
+fn a_file_that_hides_another_is_named_once_and_in_its_own_scope() {
+    let mut elsewhere = description();
+
+    elsewhere.places.retain(|place| place.scope == Scope::Home);
+
+    assert_eq!(
+        elsewhere.mistakes(),
+        [
+            "\".paper/settings.mine.json\", which hides \".paper/settings.json\", hides nothing in a place of this \
+          target"
+        ]
+    );
+
+    let mut whole = to_value(description()).unwrap();
+    let again = whole["hiding"][0].clone();
+
+    whole["hiding"].as_array_mut().unwrap().push(again);
+
+    assert_eq!(
+        from_value::<Description>(whole).unwrap().mistakes(),
+        ["\".paper/settings.mine.json\", which hides \".paper/settings.json\", is there twice"]
+    );
 }
 
 #[test]
@@ -470,6 +712,7 @@ fn a_description_has_a_size_that_somebody_could_have_written() {
         ("/options", many(whole["options"][0].clone())),
         ("/places", many(whole["places"][0].clone())),
         ("/reads", many(whole["reads"][0].clone())),
+        ("/hiding", many(whole["hiding"][0].clone())),
         ("/features/1/words", many(json!("read"))),
         ("/options/0/takes/choice", many(json!("red"))),
     ] {
@@ -564,6 +807,7 @@ fn a_place_can_stand_for_names_of_one_kind() {
         let mut target = description();
 
         target.places[0].path = path.to_owned();
+        target.hiding.clear();
         target
     };
 

@@ -51,6 +51,12 @@ pub fn examine(plugin: &Plugin, fixtures: Option<&Fixtures>) -> io::Result<Vec<R
     if let Ok(description) = &description {
         require("It writes a setup that uses all it has", writes(&plugin, description));
         require("Everything it says it has changes something", uses(&plugin, description));
+
+        require(
+            "What it names in its description is in what it writes",
+            names(&plugin, description),
+        );
+
         require("It writes the same for the same setup", repeats(&plugin, description));
         require("What it writes can be applied and removed", goes_away(&plugin, description));
         require("It exports what is there, also when it is broken", exports(&plugin, description));
@@ -79,8 +85,13 @@ fn refuses_a_version(plugin: &Plugin) -> Result<(), String> {
 }
 
 fn survives_nonsense(plugin: &Plugin) -> Result<(), String> {
-    for question in ["", "nothing", r#"{"protocol":1}"#, r#"{"protocol":1,"ask":"dance"}"#] {
-        match plugin.answer_to(question.as_bytes().to_vec()) {
+    for question in [
+        String::new(),
+        "nothing".to_owned(),
+        format!(r#"{{"protocol":{PROTOCOL}}}"#),
+        format!(r#"{{"protocol":{PROTOCOL},"ask":"dance"}}"#),
+    ] {
+        match plugin.answer_to(question.clone().into_bytes()) {
             Err(PluginError::Failed(_)) => {}
             Err(error) => return Err(format!("asked {question:?}, {error}")),
             Ok(_) => return Err(format!("it answered {question:?}")),
@@ -103,8 +114,10 @@ fn writes(plugin: &Plugin, description: &Description) -> Result<(), String> {
 
     for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
         for blocks in &samples(&description.in_scope(scope)) {
-            let outputs =
-                plugin.write(description, scope, blocks).map_err(|error| error.to_string())?;
+            let outputs = plugin
+                .write(description, scope, blocks)
+                .map_err(|error| error.to_string())?
+                .outputs;
 
             if blocks.is_empty() && !outputs.is_empty() {
                 return Err("it writes something for a setup with nothing in it".to_owned());
@@ -123,7 +136,8 @@ fn uses(plugin: &Plugin, description: &Description) -> Result<(), String> {
     let ask = |scope: Scope, blocks: &[Block]| match plugin.write(description, scope, blocks) {
         // A refusal is an answer, too: somebody hears that the setup needs what is missing.
         Err(PluginError::Failed(why)) => Ok(Err(why)),
-        answer => answer.map(Ok).map_err(|error| error.to_string()),
+        // A command that differs changes nothing for the agent.
+        answer => answer.map(|proposal| Ok(proposal.outputs)).map_err(|error| error.to_string()),
     };
 
     // One scope is enough, because some things are only for a project or only for a home.
@@ -155,6 +169,50 @@ fn uses(plugin: &Plugin, description: &Description) -> Result<(), String> {
     }
 }
 
+/// Looks for each file that another one hides, and each program for a person, in what the plugin writes. A person
+/// would never hear of a file that is not there, and trust more programs than there are commands for.
+fn names(plugin: &Plugin, description: &Description) -> Result<(), String> {
+    let mut programs = description.programs.clone();
+
+    for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
+        let here = description.in_scope(scope);
+        let [_, whole] = samples(&here);
+
+        let mut left: Vec<_> = description.hiding.iter().filter(|one| one.scope == scope).collect();
+
+        // With an option, a target can write something to another place, so each is left out once, too.
+        let others = differences(&here).map(|(_, blocks)| blocks);
+
+        for blocks in std::iter::once(whole).chain(others) {
+            if left.is_empty() && programs.is_empty() {
+                break;
+            }
+
+            // It can need what is left out, and says so then.
+            if let Ok(proposal) = plugin.write(description, scope, &blocks) {
+                left.retain(|one| proposal.outputs.iter().all(|out| out.path() != one.hides));
+                programs
+                    .retain(|one| proposal.commands.iter().all(|command| command.words[0] != *one));
+            }
+        }
+
+        if let Some(one) = left.first() {
+            return Err(format!(
+                "it says that {} hides {}, and writes no such file for any setup that was tried",
+                one.path, one.hides
+            ));
+        }
+    }
+
+    match programs.first() {
+        Some(one) => Err(format!(
+            "it names the program `{one}`, and leaves no command of it for any setup that was tried"
+        )),
+
+        None => Ok(()),
+    }
+}
+
 fn repeats(plugin: &Plugin, description: &Description) -> Result<(), String> {
     for scope in SCOPES.into_iter().filter(|scope| has_place(description, *scope)) {
         for blocks in samples(&description.in_scope(scope)) {
@@ -176,7 +234,7 @@ fn goes_away(plugin: &Plugin, description: &Description) -> Result<(), String> {
         let [_, whole] = samples(&description.in_scope(scope));
 
         let outputs =
-            plugin.write(description, scope, &whole).map_err(|error| error.to_string())?;
+            plugin.write(description, scope, &whole).map_err(|error| error.to_string())?.outputs;
 
         let mut trial = Trial::new(description, scope, &[])?;
 

@@ -1,8 +1,10 @@
-[
-  {
-    "file": {
-      "path": ".claude/rules/project.md",
-      "text": "It still has this.\n"
+{
+  "outputs": [
+    {
+      "file": {
+        "path": ".claude/rules/project.md",
+        "text": "It still has this.\n"
+      }
     }
-  }
-]
+  ]
+}

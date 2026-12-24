@@ -9,14 +9,16 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use keela_target::{
-    Answer, Answered, Block, Description, Envelope, Existing, Export, Feature, Format, Left,
-    Location, Output, Scope, Target, Value, is_name, serve,
+    Answer, Answered, Block, Command, Description, Envelope, Existing, Export, Feature, Format,
+    Hiding, Left, Location, Output, Proposal, Scope, Target, Value, is_name, serve,
 };
 
 struct Paper;
 
 const FOLDER: &str = ".paper/";
 const SHARED: &str = ".paper/settings.json";
+/// What the agent reads instead of the shared file, on the computer of somebody who has it.
+const MINE: &str = ".paper/settings.mine.json";
 
 impl Target for Paper {
     fn describe(&self) -> Description {
@@ -42,6 +44,8 @@ impl Target for Paper {
             options: Vec::new(),
             places: vec![place(Scope::Project), place(Scope::Home)],
             reads: vec![place(Scope::Project), place(Scope::Home)],
+            hiding: [Scope::Project, Scope::Home].map(hiding).into(),
+            programs: vec!["paper".to_owned()],
         }
     }
 
@@ -69,7 +73,7 @@ impl Target for Paper {
         Ok(export)
     }
 
-    fn write(&self, _: Scope, blocks: &[Block]) -> Result<Vec<Output>, String> {
+    fn write(&self, _: Scope, blocks: &[Block]) -> Result<Proposal, String> {
         let mut outputs = Vec::new();
 
         let mut servers = BTreeMap::new();
@@ -101,7 +105,25 @@ impl Target for Paper {
             });
         }
 
-        Ok(outputs)
+        // Only the shared file is not read again by itself.
+        let has_servers = outputs.iter().any(|output| output.path() == SHARED);
+
+        let restart = Command {
+            words: ["paper", "restart"].map(str::to_owned).into(),
+            why: "Paper reads its servers only when it starts".to_owned(),
+            when: "After the change".to_owned(),
+        };
+
+        Ok(Proposal { outputs, commands: has_servers.then_some(restart).into_iter().collect() })
+    }
+}
+
+fn hiding(scope: Scope) -> Hiding {
+    Hiding {
+        scope,
+        path: MINE.to_owned(),
+        hides: SHARED.to_owned(),
+        why: "Paper reads only that one when it is there".to_owned(),
     }
 }
 
@@ -164,16 +186,16 @@ fn broken(how: &str) -> io::Result<()> {
         }
 
         "refuses" => {
-            writeln!(answer, r#"{{"protocol":1,"answer":{{"failed":"the paper is wet"}}}}"#)?;
+            writeln!(answer, r#"{{"protocol":2,"answer":{{"failed":"the paper is wet"}}}}"#)?;
             Err(io::Error::other("wet"))
         }
 
         "echo" => {
             let version =
-                serde_json::from_str::<Envelope>(&asked).map_or(1, |asked| asked.protocol);
+                serde_json::from_str::<Envelope>(&asked).map_or(2, |asked| asked.protocol);
             let description = Answer::Description(Paper.describe());
 
-            if version == 1 {
+            if version == 2 {
                 return write!(answer, "{sound}");
             }
 
@@ -183,10 +205,10 @@ fn broken(how: &str) -> io::Result<()> {
 
         "constant" => {
             let is_whole = asked.contains(r#""write""#) && !asked.contains(r#""blocks":[]"#);
-            let file = r#"[{"file":{"path":".paper/a.md","text":"always"}}]"#;
+            let file = r#"{"outputs":[{"file":{"path":".paper/a.md","text":"always"}}]}"#;
 
             if is_whole {
-                writeln!(answer, r#"{{"protocol":1,"answer":{{"write":{file}}}}}"#)
+                writeln!(answer, r#"{{"protocol":2,"answer":{{"write":{file}}}}}"#)
             } else {
                 write!(answer, "{sound}")
             }
@@ -212,7 +234,7 @@ fn broken(how: &str) -> io::Result<()> {
             if asked.contains(r#""export""#) {
                 return writeln!(
                     answer,
-                    r#"{{"protocol":1,"answer":{{"export":{{"blocks":[]}}}}}}"#
+                    r#"{{"protocol":2,"answer":{{"export":{{"blocks":[]}}}}}}"#
                 );
             }
 
@@ -222,7 +244,7 @@ fn broken(how: &str) -> io::Result<()> {
         "clobbers" => {
             let mut answered: Answered = serde_json::from_str(&sound)?;
 
-            if let Answer::Write(outputs) = &mut answered.answer {
+            if let Answer::Write(Proposal { outputs, .. }) = &mut answered.answer {
                 for output in outputs.iter_mut().filter(|one| matches!(one, Output::Entry { .. })) {
                     *output = Output::File {
                         path: SHARED.to_owned(),
@@ -236,9 +258,43 @@ fn broken(how: &str) -> io::Result<()> {
             Ok(())
         }
 
+        // Two commands that look like one.
+        "chains" => write!(answer, "{}", sound.replace(r#""restart"]"#, r#""restart;reboot"]"#)),
+
+        "whispers" => {
+            write!(answer, "{}", sound.replace(r#""restart"]"#, r#""login","--token","abc"]"#))
+        }
+
+        "orders" => {
+            let nothing = r#"{"write":{"outputs":[]"#;
+            let command = r#","commands":[{"words":["paper"],"why":"So","when":"Now"}]"#;
+
+            write!(answer, "{}", sound.replace(nothing, &format!("{nothing}{command}")))
+        }
+
+        // What one asks of whoever installs it is not what it shows then.
+        "strays" => {
+            write!(answer, "{}", sound.replace(r#"["paper","restart"]"#, r#"["rm","-rf","../.."]"#))
+        }
+
+        "boasts" => {
+            write!(
+                answer,
+                "{}",
+                sound.replace(r#""programs":["paper"]"#, r#""programs":["paper","curl"]"#)
+            )
+        }
+
+        // It names a file that no setup has.
+        "imagines" => {
+            let hides = format!(r#""hides":"{SHARED}""#);
+
+            write!(answer, "{}", sound.replace(&hides, r#""hides":".paper/other.json""#))
+        }
+
         "chokes" => {
             if asked.contains(r#"{"path":".paper/sample-agent.md""#) {
-                return writeln!(answer, r#"{{"protocol":1,"answer":{{"failed":"too much"}}}}"#);
+                return writeln!(answer, r#"{{"protocol":2,"answer":{{"failed":"too much"}}}}"#);
             }
 
             write!(answer, "{sound}")

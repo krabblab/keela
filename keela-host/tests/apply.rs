@@ -51,6 +51,8 @@ impl Folder {
             target: "desk".to_owned(),
             outputs: serde_json::from_value(outputs).unwrap(),
             abilities: Vec::new(),
+            hiding: Vec::new(),
+            commands: Vec::new(),
         };
 
         let request = PlanRequest {
@@ -418,7 +420,7 @@ fn a_link_that_comes_after_the_plan_leads_nowhere() {
 
 #[test]
 fn an_edit_after_the_plan_is_not_overwritten_with_it() {
-    let mut folder = Folder::new("late");
+    let mut folder = Folder::new("edited");
     let plan = folder.plan(json!([file("a.md", "One.")]));
 
     folder.apply(plan).unwrap();

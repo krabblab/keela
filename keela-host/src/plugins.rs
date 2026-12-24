@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use keela_target::{
     Answer, Answered, Asked, Block, Description, Envelope, Existing, Export, MAX_MESSAGE_BYTES,
-    Output, PROTOCOL, Question, Scope, Versions,
+    PROTOCOL, Proposal, Question, Scope, Versions,
 };
 
 use crate::process::{Ended, Limits, Running, Unended};
@@ -125,26 +125,28 @@ impl Plugin {
         }
     }
 
-    /// Asks which files and entries make a setup.
+    /// Asks which files and entries make a setup, and what is left to a person.
     ///
     /// # Errors
     ///
-    /// Fails when it gives no answer, or proposes something outside of the target's own places.
+    /// Fails when it gives no answer, or proposes something outside of the target's own places, or a command that
+    /// nobody should copy.
     pub fn write(
         &self,
         description: &Description,
         scope: Scope,
         blocks: &[Block],
-    ) -> Result<Vec<Output>, PluginError> {
+    ) -> Result<Proposal, PluginError> {
         let question = Question::Write { scope, blocks: blocks.to_vec() };
 
-        let Answer::Write(outputs) = self.ask(question)? else {
+        let Answer::Write(proposal) = self.ask(question)? else {
             return Err(PluginError::Other);
         };
 
-        right(description.mistakes_in(scope, &outputs))?;
+        right(description.mistakes_in(scope, &proposal.outputs))?;
+        right(description.mistakes_in_commands(&proposal))?;
 
-        Ok(outputs)
+        Ok(proposal)
     }
 
     fn ask(&self, ask: Question) -> Result<Answer, PluginError> {

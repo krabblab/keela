@@ -69,7 +69,8 @@ pub use pins::{LOCK_FILE, Pins, PinsError};
 pub use apply::{ApplyError, Recovered, apply, recover};
 
 pub use plan::{
-    AbilityChange, Action, Change, FileChange, Note, Plan, Request as PlanRequest, Wanted, plan,
+    AbilityChange, Action, Change, Elsewhere, FileChange, Hidden, Left, Note, Plan,
+    Request as PlanRequest, Wanted, plan,
 };
 
 pub use plugins::{Plugin, PluginError};

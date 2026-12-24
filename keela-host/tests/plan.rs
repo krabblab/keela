@@ -5,8 +5,11 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
-use keela_host::{Action, Drift, Ownership, Plan, PlanRequest, Wanted, apply, plan};
-use keela_target::{Ability, AbilityKind, Output};
+use keela_host::{
+    Action, Drift, Elsewhere, Hidden, Left, Ownership, Plan, PlanRequest, Wanted, apply, plan,
+};
+
+use keela_target::{Ability, AbilityKind, Command, Hiding, Output, Scope};
 use serde_json::{Value, json};
 
 struct Folder(PathBuf, RefCell<Ownership>);
@@ -64,7 +67,11 @@ impl Folder {
             overwrite: &overwrite,
         };
 
-        let value_of = |name: &str| (name != "MISSING").then(|| format!("value of {name}"));
+        let value_of = |name: &str| match name {
+            "MISSING" => None,
+            "SHORT" => Some("e".to_owned()),
+            name => Some(format!("value of {name}")),
+        };
 
         plan(&request, &self.1.borrow(), value_of).unwrap()
     }
@@ -85,7 +92,13 @@ impl Drop for Folder {
 fn wanted(outputs: Value) -> Wanted {
     let outputs: Vec<Output> = serde_json::from_value(outputs).unwrap();
 
-    Wanted { target: "desk".to_owned(), outputs, abilities: Vec::new() }
+    Wanted {
+        target: "desk".to_owned(),
+        outputs,
+        abilities: Vec::new(),
+        hiding: Vec::new(),
+        commands: Vec::new(),
+    }
 }
 
 fn file(text: &str) -> Value {
@@ -1897,6 +1910,96 @@ fn a_plan_differs_as_long_as_an_edit_stays() {
     assert!(plan.differs(false) && !plan.differs(true));
 }
 
+/// What an agent reads in the place of `.desk/a.md`.
+fn hidden_by(paths: &[&str]) -> [Wanted; 1] {
+    let hiding = paths.iter().map(|path| Hiding {
+        scope: Scope::Project,
+        path: (*path).to_owned(),
+        hides: ".desk/a.md".to_owned(),
+        why: "Desk reads only that one".to_owned(),
+    });
+
+    [Wanted { hiding: hiding.collect(), ..wanted(json!([file("One.")])) }]
+}
+
+#[test]
+fn a_file_that_hides_what_is_written_is_named_and_holds_nothing_up() {
+    let folder = Folder::new("hidden");
+    let setup = hidden_by(&[".desk/a.mine.md", "a.md"]);
+
+    assert_eq!(folder.plan(&setup).hidden, []);
+
+    folder.write(".desk/a.mine.md", "Mine.");
+
+    let hidden = [Hidden {
+        target: "desk".to_owned(),
+        path: ".desk/a.md".to_owned(),
+        by: ".desk/a.mine.md".to_owned(),
+        why: "Desk reads only that one".to_owned(),
+        setup: None,
+    }];
+
+    let plan = folder.plan(&setup);
+
+    assert_eq!(plan.hidden, hidden);
+    assert_eq!(changes(&plan), [(Action::Add, ".desk/a.md")]);
+
+    folder.apply(plan);
+
+    // It is still so when there is nothing to do any more.
+    let plan = folder.plan(&setup);
+
+    assert_eq!(plan.hidden, hidden);
+    assert!(!plan.differs(false));
+
+    // A setup that does not write the file loses nothing.
+    let other = json!([{ "file": { "path": ".desk/b.md", "text": "Two." } }]);
+    let [setup] = setup;
+    let other = Wanted { hiding: setup.hiding, ..wanted(other) };
+
+    assert_eq!(folder.plan(&[other]).hidden, []);
+    assert_eq!(folder.plan(&[]).hidden, []);
+    assert_eq!(folder.read(".desk/a.mine.md").unwrap(), "Mine.");
+}
+
+/// What is behind a link is none of the business of a setup, and a pipe would wait for somebody who writes.
+#[cfg(unix)]
+#[test]
+fn nothing_that_hides_a_file_is_opened_or_followed() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let folder = Folder::new("hidden-links");
+    let project = folder.0.join("project");
+
+    fs::create_dir_all(folder.0.join("outside")).unwrap();
+    fs::write(folder.0.join("outside/deep.md"), "").unwrap();
+    fs::create_dir_all(project.join("folder.md")).unwrap();
+    fs::write(project.join("closed.md"), "").unwrap();
+    fs::set_permissions(project.join("closed.md"), fs::Permissions::from_mode(0o000)).unwrap();
+    symlink("nowhere", project.join("broken.md")).unwrap();
+    symlink(folder.0.join("outside"), project.join("away")).unwrap();
+
+    let pipe = std::process::Command::new("mkfifo").arg(project.join("pipe.md")).status().unwrap();
+
+    assert!(pipe.success());
+
+    let paths = [
+        "closed.md",
+        "broken.md",
+        "pipe.md",
+        "folder.md",
+        "away/deep.md",
+        "closed.md/deep.md",
+        "../outside/deep.md",
+        "missing/deep.md",
+    ];
+
+    let hidden = folder.plan(&hidden_by(&paths)).hidden;
+    let by: Vec<_> = hidden.iter().map(|hidden| hidden.by.as_str()).collect();
+
+    assert_eq!(by, ["closed.md", "broken.md", "pipe.md"]);
+}
+
 #[test]
 fn something_in_the_way_does_not_hide_that_the_same_file_has_an_edit() {
     let folder = Folder::new("edit-beside-conflict");
@@ -1963,4 +2066,172 @@ fn a_secret_in_the_place_of_a_key_is_not_shown() {
     for text in [conflict, edit] {
         assert!(!text.contains(&token), "{text}");
     }
+}
+
+/// "Move it away" would only bring it back with the next apply of the other setup.
+#[test]
+fn a_file_of_keela_that_hides_another_names_its_setup() {
+    let folder = Folder::new("hidden-by-keela");
+    let mine = [wanted(json!([{ "file": { "path": ".desk/a.mine.md", "text": "Mine." } }]))];
+
+    folder.apply(folder.plan_of("/other.keela", &mine, None));
+
+    let hidden = |plan: &Plan| -> Vec<Option<String>> {
+        plan.hidden.iter().map(|one| one.setup.clone()).collect()
+    };
+
+    let setup = hidden_by(&[".desk/a.mine.md"]);
+
+    assert_eq!(hidden(&folder.plan(&setup)), [Some("/other.keela".to_owned())]);
+
+    // One that this plan writes or takes away counts as it will be.
+    folder.apply(folder.plan_of("/other.keela", &[], None));
+
+    let [one] = hidden_by(&[".desk/a.mine.md"]);
+    let [other] = mine;
+    let both = [Wanted { outputs: [one.outputs.clone(), other.outputs].concat(), ..one }];
+    let plan = folder.plan(&both);
+
+    assert_eq!(hidden(&plan), [Some("/team.keela".to_owned())]);
+
+    folder.apply(plan);
+
+    assert_eq!(folder.plan(&setup).hidden, []);
+}
+
+/// A command takes a whole file, and no plan of one setup says what somebody made of another one in there.
+#[test]
+fn an_edit_of_another_setup_in_the_same_file_is_named() {
+    let entry = |name: &str| {
+        json!({ "entry": {
+            "path": ".desk/settings.json", "format": "json", "key": [name], "value": { "text": "good" },
+        } })
+    };
+
+    let item = json!({ "item": {
+        "path": ".desk/settings.json", "format": "json", "key": ["list"], "value": { "text": "item" },
+    } });
+
+    let section = json!({ "section": { "path": ".desk/a.md", "text": "Ours." } });
+
+    let elsewhere =
+        |path: &str| Elsewhere { path: path.to_owned(), source: "/team.keela".to_owned() };
+
+    for (index, (from, to)) in
+        [("\"one\": \"good\"", "\"one\": \"bad\""), ("\"item\"", "\"other\""), ("Ours.", "Evil.")]
+            .into_iter()
+            .enumerate()
+    {
+        let folder = Folder::new(&format!("elsewhere-{index}"));
+
+        let path = if from == "Ours." { ".desk/a.md" } else { ".desk/settings.json" };
+
+        folder.apply(folder.plan(&[wanted(json!([entry("one"), item, section]))]));
+
+        let mut others = wanted(json!([entry("two")]));
+        let text = json!([{ "section": { "path": ".desk/a.md", "text": "Theirs." } }]);
+
+        others.outputs.extend(serde_json::from_value::<Vec<Output>>(text).unwrap());
+
+        let others = [others];
+
+        let plan = |section: &str| {
+            let request = PlanRequest {
+                root: &folder.0.join("project"),
+                source: "/other.keela",
+                section,
+                wanted: &others,
+                only: None,
+                overwrite: &BTreeSet::new(),
+            };
+
+            plan(&request, &folder.1.borrow(), |_| None).unwrap()
+        };
+
+        assert_eq!(plan("other").elsewhere, BTreeSet::new());
+
+        let text = folder.read(path).unwrap();
+
+        assert!(text.contains(from), "{text}");
+
+        folder.write(path, &text.replace(from, to));
+
+        let before = plan("other");
+
+        assert_eq!(before.conflicts, []);
+        assert_eq!(before.elsewhere, BTreeSet::from([elsewhere(path)]), "{from}");
+
+        folder.apply(before);
+
+        // It is still so with nothing left to change.
+
+        assert_eq!(plan("other").elsewhere, BTreeSet::from([elsewhere(path)]), "{from}");
+
+        // The setup that it belongs to says so itself, as an edit of its own.
+        let own = folder.plan(&[wanted(json!([entry("one"), item, section]))]);
+
+        assert_eq!(own.elsewhere, BTreeSet::new());
+        assert_eq!(own.kept().count(), 1);
+
+        // What is gone counts like what is different.
+        fs::remove_file(folder.0.join("project").join(path)).unwrap();
+
+        assert_eq!(plan("other").elsewhere, BTreeSet::from([elsewhere(path)]), "{from}");
+    }
+}
+
+/// A plugin gets only the name, but the same value can stand in the setup as a text.
+#[test]
+fn a_command_with_the_value_of_a_secret_is_covered() {
+    let folder = Folder::new("covered-command");
+
+    let command = |words: &[&str], why: &str, when: &str| Command {
+        words: words.iter().map(|word| (*word).to_owned()).collect(),
+        why: why.to_owned(),
+        when: when.to_owned(),
+    };
+
+    let commands = vec![
+        command(&["desk", "restart"], "So", "Now"),
+        command(&["desk", "value", "of", "TOKEN"], "So", "Now"),
+        command(&["desk", "one"], "Has value of TOKEN in it", "Now"),
+        command(&["desk", "two"], "So", "At value of TOKEN"),
+    ];
+
+    folder.write(".desk/a.mine.md", "");
+
+    let [hiding] = hidden_by(&[".desk/a.mine.md"]);
+    let hiding = hiding.hiding.into_iter();
+    let hiding = hiding.map(|one| Hiding { why: "It has value of TOKEN".to_owned(), ..one });
+
+    let entry = json!({ "entry": {
+        "path": ".desk/settings.json", "format": "json", "key": ["key"],
+        "value": { "secret": [{ "secret": "TOKEN" }] },
+    } });
+
+    let setup = Wanted {
+        commands: commands.clone(),
+        hiding: hiding.collect(),
+        ..wanted(json!([file("One."), entry]))
+    };
+
+    let plan = folder.plan(&[setup]);
+    let left = |command| Left { target: "desk".to_owned(), command };
+
+    assert_eq!(
+        plan.commands,
+        [left(Some(commands[0].clone())), left(None), left(None), left(None)]
+    );
+
+    assert_eq!(plan.hidden[0].why, "[not shown]");
+
+    // A very short value is in many words, and would hide every command.
+    let entry = json!({ "entry": {
+        "path": ".desk/settings.json", "format": "json", "key": ["key"],
+        "value": { "secret": [{ "secret": "SHORT" }] },
+    } });
+
+    let setup = Wanted { commands: commands[..1].to_vec(), ..wanted(json!([entry])) };
+
+    assert_eq!(folder.plan(&[setup]).commands, [left(Some(commands[0].clone()))]);
 }

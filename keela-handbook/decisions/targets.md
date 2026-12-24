@@ -23,10 +23,17 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
   A place can also be the files of one folder whose names end alike, for a target that keeps its profiles beside those keys.
 - **A plugin lists all versions it knows.** That answer never changes, so a later Keela can fall back to an older
   version, and a new one does not cut off every plugin at once.
+  Before the first release, nobody has a plugin of an older version, so Keela only knows the last one, and says which side to update.
 - **A target that imports a file gets that file, and its own command stays with a person.** Krabb changes its configuration by itself, so
   Keela never writes there. An import can replace more than a plan can show, so the page of the target says which command to run, and what
   it takes away. Such a file belongs to the setups as a whole, so that nothing which somebody else put into it is taken along
   without a word.
+- **A command that is left to a person is shown and never run.** The plugin says it with what it writes, because it depends on that. It is
+  a list of plain words and not a line, so that Keela can hold it to one program, and no text of a setup becomes a second one. The plugin names
+  its programs when somebody installs it, because no list of dangerous ones is ever complete. It waits as long
+  as the file is not what the setup says, because it would take that along.
+- **A file that hides another one is only looked for.** The plugin names it in its description, and never hears whether it is there, and Keela opens
+  nothing. It is a warning and no conflict: the file is of a person, who can want it exactly so.
 - **What is unknown is refused.** An older Keela that ignored a new field would do less than the plan
   of the plugin says, and nobody would see it.
 - **The environment is not passed on.** It holds keys of other programs, which end in logs when a plugin fails.
@@ -48,6 +55,6 @@ This keeps mistakes away and not attacks. A plugin has the rights of its user, s
 
 ## Open Again When
 
-- a target can only be changed by running its own commands, or people miss the one behind a file that a target
-  imports. The protocol then needs a third kind of change, which shows the command in the plan;
+- a target can only be changed by running its own commands, or people keep forgetting the ones that are left to them. The protocol then
+  needs a third kind of change, which somebody agrees to like to every other one;
 - starting a plugin takes long enough to be felt.

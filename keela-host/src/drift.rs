@@ -28,7 +28,7 @@ const MOST_READ: usize = 10_000;
 /// Finding what two texts have in common takes as many steps as their lines multiplied.
 const MOST_STEPS: usize = 1_000_000;
 
-const COVERED: &str = "[not shown]";
+pub(crate) const COVERED: &str = "[not shown]";
 
 /// A part that is not as Keela wrote it.
 #[derive(Debug, Clone, PartialEq, Eq)]
