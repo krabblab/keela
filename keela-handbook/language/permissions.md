@@ -189,7 +189,8 @@ The agent gets these variables of the environment, and no others without your ye
 it keeps in its files. `PATH` has only its whole paths, so nothing in the folder of the work is taken for a program. On Windows, `NoDefaultCurrentDirectoryInExePath` says the same to the shell.
 
 **A plugin can name variables that its agent needs for its login,** such as one with a key. `keela target add` and the question before a program runs show
-their names. The value goes only to the agent. An answer with such a value in it fails, and a failure never shows it. A program cannot name more.
+their names, and only the plugin says what they are for. Keela gives a value to the agent alone. When the agent writes one of at least 12 letters, whose name says that it is a key, the answer fails, and
+no failure shows it as it is. A plugin cannot name a variable with which a program loads or runs something else, such as `LD_PRELOAD` or `NODE_OPTIONS`. A program cannot name more.
 
 **That is order, and no wall.** The agent runs as you. An agent that runs commands, or reads outside of the folder, can read what every program of yours can, such as your files and, on Linux,
 the environment of Keela and of your shell in `/proc`. So start Keela without keys that no agent may see.

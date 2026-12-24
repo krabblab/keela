@@ -202,6 +202,8 @@ fn an_agent_works_and_answers() {
   tell(clerk, "Fail")
   tell(clerk, "Betray")
   tell(clerk, "Refuse")
+  tell(clerk, "Lengthen")
+  tell(clerk, "Repeat")
   tell(clerk, "Inventory")
 }
 "#,
@@ -221,9 +223,14 @@ fn an_agent_works_and_answers() {
 
     assert_eq!(lines[3], "`clerk` gave no answer: the value of PAPER_KEY is no key");
 
+    assert!(lines[4].ends_with("xxxthe value ..."), "{}", lines[4]);
+    assert!(lines[5].contains("it ended without an answer"), "{}", lines[5]);
+    assert!(lines[5].contains(r#"{"repeat":"the value of PAPER_KEY"}"#), "{}", lines[5]);
+    assert!(!lines.iter().any(|line| line.contains("a-long")), "{lines:?}");
+
     // Windows writes a whole path in a way that many programs cannot use, so no agent gets that.
 
-    assert_eq!(lines[4], format!("in {}", plain(&work).display()));
+    assert_eq!(lines[6], format!("in {}", plain(&work).display()));
     assert!(!lines.iter().any(|line| line.contains(r"\\?\")), "{lines:?}");
 
     for wanted in [

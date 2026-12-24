@@ -1706,7 +1706,7 @@ fn nobody_misses_what_a_plugin_says_about_its_agent() {
 It starts `desk2` when a program asks its agent. The other one starts `desk` when a program asks its agent.
 It says that the agent holds `tools`, `budget`, `deny.run`, `turns`. The other one says that the agent holds `tools`, and not `turns`.
 It does not say that the agent only reads until its `allow` says more. The other one says that the agent only reads until its `allow` says more.
-It gives its agent `DESK_KEY` from your environment, for its login.
+It gives its agent the variable `DESK_KEY` from your environment.
 ";
 
     let no = in_terminal(&folder, &["target", "add", "new.sh"], "y\nn\n");

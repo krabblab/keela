@@ -28,6 +28,7 @@ mod hosts;
 mod image;
 mod imports;
 mod json;
+mod keys;
 mod layout;
 mod memory;
 mod numbers;

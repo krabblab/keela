@@ -380,7 +380,7 @@ fn what_a_plugin_does_not_promise_is_shown() {
 
     assert!(
         shown.contains(
-            "\n    all of them get `DESK_HOME`, `DESK_KEY` from your environment, for its login\n"
+            "\n    all of them get the variables `DESK_HOME`, `DESK_KEY` from your environment\n"
         ),
         "{shown}"
     );

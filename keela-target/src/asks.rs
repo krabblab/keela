@@ -38,6 +38,77 @@ const FOR_KEELA: &str = "KEELA_";
 const MOST_VARIABLES: usize = 10;
 const LONGEST_VARIABLE: usize = 60;
 
+/// How the variables begin with which somebody makes a program load or run something else: those of the system, and those
+/// of the languages in which agents and their tools are written. No list has all of them, so people see the names, too.
+const LOADING_GROUPS: [&str; 24] = [
+    "LD_",
+    "DYLD_",
+    "_RLD",
+    "GCONV_",
+    "GLIBC_",
+    "MALLOC_",
+    "BASH_",
+    "NODE_",
+    "NPM_CONFIG_",
+    "BUN_",
+    "DENO_",
+    "ELECTRON_",
+    "PYTHON",
+    "PERL",
+    "RUBY",
+    "GEM_",
+    "BUNDLE_",
+    "JAVA_",
+    "JDK_JAVA_",
+    "LUA_",
+    "PHP",
+    "DOTNET_",
+    "CORECLR_",
+    "GIT_",
+];
+
+/// The same for whole names.
+const LOADING: [&str; 38] = [
+    "PATH",
+    "PATHEXT",
+    "COMSPEC",
+    "SHELL",
+    "HOME",
+    "USERPROFILE",
+    "SYSTEMROOT",
+    "WINDIR",
+    "ENV",
+    "IFS",
+    "CDPATH",
+    "PS4",
+    "PROMPT_COMMAND",
+    "SHELLOPTS",
+    "BASHOPTS",
+    "ZDOTDIR",
+    "FPATH",
+    "LOCPATH",
+    "NLSPATH",
+    "TERMINFO",
+    "OPENSSL_CONF",
+    "OPENSSL_ENGINES",
+    "OPENSSL_MODULES",
+    "GTK_MODULES",
+    "GTK_PATH",
+    "GIO_MODULE_DIR",
+    "QT_PLUGIN_PATH",
+    "_JAVA_OPTIONS",
+    "CLASSPATH",
+    "PSMODULEPATH",
+    "EDITOR",
+    "VISUAL",
+    "PAGER",
+    "BROWSER",
+    "LESSOPEN",
+    "LESSCLOSE",
+    "SSH_ASKPASS",
+    "SUDO_ASKPASS",
+];
+
 /// The fields of an agent that can count when it is asked. Where it runs and how long is for Keela alone, and
 /// what stands in blocks of its own is not passed on yet.
 const ASKED_FIELDS: [&str; 5] = ["description", "instructions", "model", "tools", "budget"];
@@ -70,7 +141,8 @@ pub struct Asks {
     pub stays_inside: bool,
 
     /// The names of the variables of the environment that it needs for its login, or that say where that is. Every
-    /// agent gets a few others anyway. A value never reaches the plugin.
+    /// agent gets a few others anyway. Keela gives a value to the agent alone, and the plugin sees one only when the agent
+    /// writes it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub variables: Vec<String>,
 }
@@ -271,6 +343,12 @@ impl Description {
             !is_plain || !seen.insert(name.clone())
         };
 
+        for name in variables.iter().filter(|name| is_loading(name)) {
+            found.push(format!(
+                "its agent cannot get the variable {name}, because that one can make a program run something else"
+            ));
+        }
+
         if variables.len() > MOST_VARIABLES || variables.iter().any(is_wrong) {
             found.push(format!(
                 "the variables that its agent needs are at most {MOST_VARIABLES} names in capital letters, each once, \
@@ -327,6 +405,11 @@ impl Description {
 
         found
     }
+}
+
+/// Whether a variable changes what a program loads or starts.
+fn is_loading(name: &str) -> bool {
+    LOADING.contains(&name) || LOADING_GROUPS.iter().any(|group| name.starts_with(group))
 }
 
 impl Reply {
