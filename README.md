@@ -13,7 +13,8 @@ Keela is a small, typed language for agents. Use it to define agents and their s
 them under version control, share them, apply them anywhere, and script the work agents do.
 
 It belongs to no single vendor. Krabb, Claude Code, Codex, and others are equal targets,
-and each one is a plugin. [Claude Code](keela-handbook/targets/claude-code.md) is the first that works.
+and each one is a plugin. [Claude Code](keela-handbook/targets/claude-code.md) and
+[Codex](keela-handbook/targets/codex.md) work today.
 
 > Keela is at the design stage. There is no release to [install](keela-handbook/install.md) yet, and
 > everything below may change.
