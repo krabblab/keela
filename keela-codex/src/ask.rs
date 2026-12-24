@@ -259,7 +259,9 @@ impl<'p> Place<'p> {
         } else if is_pattern && (kind == "allow" || is_whole || names.len() > 1) {
             "it takes a pattern only in `deny`, for one name, as in `*.env`"
         } else {
-            return Ok(Self { folder: if is_whole { plain } else { INSIDE }, names });
+            let folder = if is_whole { plain } else { INSIDE };
+
+            return Ok(Self { folder, names });
         };
 
         Err(format!("`{kind}` of an agent that is asked cannot have {path:?}: {why}"))
