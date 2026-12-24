@@ -162,7 +162,7 @@ the text of strangers no commands, and run it where no secrets are.
 - **What you agreed to is what runs.** Right before each call, Keela compares the plugin with its checksum. The agent is the program in the place that was shown, also
   after an update. When the program itself may write to that place, or to one where a link there leads, `ask` fails, because it could put something else there.
 
-The agent gets these variables of the environment and no others, because the others often hold keys:
+The agent gets these variables of the environment, and no others without your yes, because the others often hold keys:
 
 | For | Variables |
 | --- | --- |
@@ -172,7 +172,10 @@ The agent gets these variables of the environment and no others, because the oth
 | Windows | `TEMP`, `TMP`, `USERPROFILE`, `USERNAME`, `USERDOMAIN`, `HOMEDRIVE`, `HOMEPATH`, `APPDATA`, `LOCALAPPDATA`, `PROGRAMDATA`, `PROGRAMFILES`, `PROGRAMFILES(X86)`, `PROGRAMW6432`, `COMMONPROGRAMFILES`, `SYSTEMROOT`, `SYSTEMDRIVE`, `WINDIR`, `COMSPEC`, `PATHEXT`, `OS`, `NUMBER_OF_PROCESSORS`, `PROCESSOR_ARCHITECTURE` |
 
 `KEELA_CALLS` comes with them. By this mark, Keela finds what the agent started, also when it went into a group of its own. So an agent uses the login that
-it keeps in its files. **A key that stands only in the environment does not reach it,** and neither does a variable that moves its folder.
+it keeps in its files.
+
+**A plugin can name variables that its agent needs for its login,** such as one with a key. `keela target add` and the question before a program runs show
+their names. The value goes only to the agent. An answer with such a value in it fails, and a failure never shows it. A program cannot name more.
 
 Some things can get away:
 

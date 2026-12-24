@@ -56,6 +56,7 @@ impl Target for Paper {
                 limits: Vec::new(),
                 only_reads: true,
                 stays_inside: true,
+                variables: vec!["PAPER_KEY".to_owned()],
             }),
         }
     }

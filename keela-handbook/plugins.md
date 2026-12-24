@@ -101,7 +101,8 @@ get.
         ],
         "options": ["color"],
         "only_reads": true,
-        "stays_inside": true
+        "stays_inside": true,
+        "variables": ["PAPER_KEY"]
       }
     }
   }
@@ -332,6 +333,7 @@ An agent that can be asked has `asks` in its description:
 | `limits` | The names of the options for an agent that take something away from it, whether they are in `options` or not. One that is not is a limit that nobody holds |
 | `only_reads` | `true` when the agent changes nothing, runs nothing, and reaches nothing until its `allow` says so |
 | `stays_inside` | `true` when it reads nothing outside of the folder where it is asked until its `allow` says so |
+| `variables` | The names of the variables of the environment that the agent needs for its login, or to find it. At most 10, in capital letters |
 
 What you leave out is not held, and people read it like that.
 
@@ -409,7 +411,8 @@ it does not.
 - **Start the agent with the least it needs.** What the agent does not say, such as a permission, is not allowed. An agent that is asked
   may only read, unless its `allow` says more. When the program cannot be held to something, answer with `failed`.
 - **The program is no part of the answer.** It is always the one in the description, in the folder where the program of Keela runs, and
-  with [a few variables](language/permissions.md#how-it-works) of the environment. A plugin cannot change any of it.
+  with [a few variables](language/permissions.md#how-it-works) of the environment, and with those in `variables`. A plugin never gets their values, and
+  whoever agrees sees their names.
 - **Everybody who uses the computer can see arguments.** So the prompt and the instructions go into the input or a file. Keela refuses an answer
   that has them in the arguments, as far as it finds them. A schema can be there as a `schema`, for an agent that takes it no other way. Keela does not
   look for the prompt in it, so it has to be one JSON object and nothing else.

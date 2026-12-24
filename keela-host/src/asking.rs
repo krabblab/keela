@@ -10,7 +10,7 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 
 use keela_target as target;
-use keela_target::{Argument, Call};
+use keela_target::{Argument, Call, names_secret};
 use rust_decimal::Decimal;
 use wasmtime::Linker;
 
@@ -41,7 +41,10 @@ const MOST_OUTPUT: usize = 4_000_000;
 /// How much is kept of what it says beside that. The end says why something failed.
 const MOST_SAID: usize = 100_000;
 
-/// What an agent gets of the environment. Everything else stays here, because it often holds keys, and a prompt can
+/// From here on, the value of a variable is looked for in what an agent says.
+const SHORTEST_KEY: usize = 12;
+
+/// What every agent gets of the environment, beside the few that its plugin names. Everything else stays here, because it often holds keys, and a prompt can
 /// come from a stranger.
 const ENVIRONMENT: [&str; 47] = [
     // Where its files, its login, and other programs are.
@@ -252,10 +255,38 @@ impl Work<'_> {
         let errors = String::from_utf8_lossy(&said).into_owned();
         let outcome = target::Outcome { status, output, errors, has_schema: false };
 
-        plugin()?.reply(outcome).map(|reply| reply.text).map_err(|error| match error {
-            PluginError::Failed(why) => format!("`{name}` gave no answer: {why}"),
-            error => format!("cannot read the answer of `{name}`: the plugin for {title}: {error}"),
-        })
+        let keys = self.keys();
+
+        match plugin()?.reply(outcome) {
+            Ok(reply) => match keys.iter().find(|(_, key)| reply.text.contains(key)) {
+                Some((variable, _)) => Err(format!(
+                    "the answer of `{name}` has the value of `{variable}` in it, so nobody gets it"
+                )),
+
+                None => Ok(reply.text),
+            },
+
+            Err(PluginError::Failed(why)) => {
+                Err(format!("`{name}` gave no answer: {}", without_keys(why, &keys)))
+            }
+
+            Err(error) => {
+                Err(format!("cannot read the answer of `{name}`: the plugin for {title}: {error}"))
+            }
+        }
+    }
+
+    /// The variables of its own that the agent gets.
+    fn variables(&self) -> impl Iterator<Item = &String> {
+        self.here.installed.description.asks.iter().flat_map(|asks| &asks.variables)
+    }
+
+    /// Those that could be a key, each with its value, which no text of the agent may show. A short one can be a word.
+    fn keys(&self) -> Vec<(&String, String)> {
+        let values = self.variables().filter_map(|name| Some((name, std::env::var(name).ok()?)));
+
+        // The others say where something is, and an answer can well name that.
+        values.filter(|(name, value)| names_secret(name) && value.len() >= SHORTEST_KEY).collect()
     }
 
     /// Starts the agent as its plugin says, and waits for its end.
@@ -270,7 +301,12 @@ impl Work<'_> {
         let (given, arguments) = given(&call).map_err(cannot)?;
 
         let mut command = Command::new(program);
-        let around = ENVIRONMENT.iter().filter_map(|name| Some((name, std::env::var_os(name)?)));
+        let own = self.variables().map(String::as_str);
+
+        let around = ENVIRONMENT
+            .into_iter()
+            .chain(own)
+            .filter_map(|name| Some((name, std::env::var_os(name)?)));
 
         command.args(arguments).env_clear().envs(around);
         command.current_dir(self.shared.reach.folder().map_err(cannot)?);
@@ -312,6 +348,11 @@ impl Work<'_> {
             Unended::Lost(error) => cannot(error),
         })
     }
+}
+
+/// A failure can repeat what the agent got.
+fn without_keys(text: String, keys: &[(&String, String)]) -> String {
+    keys.iter().fold(text, |text, (name, key)| text.replace(key, &format!("the value of {name}")))
 }
 
 /// Makes the files of a call, and its arguments with their places. The files are there as long as the folder is.

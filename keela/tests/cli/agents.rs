@@ -361,13 +361,27 @@ fn what_a_plugin_does_not_promise_is_shown() {
         "{shown}"
     );
 
-    let far = plugin("desk", &asks("desk", FEATURES, r#","options":["turns"],"only_reads":true"#));
+    let far = plugin(
+        "desk",
+        &asks(
+            "desk",
+            FEATURES,
+            r#","options":["turns"],"only_reads":true,"variables":["DESK_HOME","DESK_KEY"]"#,
+        ),
+    );
 
     fs::write(place.0.0.join("desk.sh"), far).unwrap();
 
     assert_eq!(place.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
 
     let shown = place.shown("bin", "\n");
+
+    assert!(
+        shown.contains(
+            "\n    all of them get `DESK_HOME`, `DESK_KEY` from your environment, for its login\n"
+        ),
+        "{shown}"
+    );
 
     assert!(
         shown.contains("    triager: sets `turns` to 3, reads anything that you can\n"),

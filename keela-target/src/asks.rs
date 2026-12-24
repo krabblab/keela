@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::answers::is_line;
 use crate::commands::{is_program, looks_secret};
 use crate::describe::{Description, Feature, OptionType};
-use crate::names::{Together, is_hidden, is_inside};
+use crate::names::{Together, is_hidden, is_inside, is_variable};
 use crate::reduce::only_for;
 use crate::sample::{differences, samples};
 use crate::secrets::names_secret;
@@ -30,6 +30,13 @@ const MOST_ANSWER_BYTES: usize = 1_000_000;
 
 /// From here on, a text is looked for in the arguments. A shorter one can be a word that is always there.
 const SHORTEST_SOUGHT: usize = 20;
+
+/// How the variables begin that Keela sets itself.
+const FOR_KEELA: &str = "KEELA_";
+
+/// How many variables a target can name, and how long a name is. Whoever installs it reads all of them.
+const MOST_VARIABLES: usize = 10;
+const LONGEST_VARIABLE: usize = 60;
 
 /// The fields of an agent that can count when it is asked. Where it runs and how long is for Keela alone, and
 /// what stands in blocks of its own is not passed on yet.
@@ -61,6 +68,11 @@ pub struct Asks {
     /// Whether it reads nothing outside of the folder where it is asked, as long as its `allow` says nothing else.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stays_inside: bool,
+
+    /// The names of the variables of the environment that it needs for its login, or that say where that is. Every
+    /// agent gets a few others anyway. A value never reaches the plugin.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variables: Vec<String>,
 }
 
 /// What an agent has to do.
@@ -186,7 +198,7 @@ impl Description {
 
     /// What is wrong with how it gives work to its agent.
     pub(crate) fn mistakes_in_asks(&self) -> Vec<String> {
-        let Some(Asks { program, features, options, limits, .. }) = &self.asks else {
+        let Some(Asks { program, features, options, limits, variables, .. }) = &self.asks else {
             return Vec::new();
         };
 
@@ -239,6 +251,26 @@ impl Description {
             if !seen.insert(name) {
                 found.push(format!("the limit {name:?} is there twice for when it is asked"));
             }
+        }
+
+        let mut seen = HashSet::new();
+
+        // What does not look like a name could be the secret itself, so nothing is repeated.
+        let is_wrong = |name: &String| {
+            let is_plain = is_variable(name)
+                && name.len() <= LONGEST_VARIABLE
+                && !name.contains(|letter: char| letter.is_ascii_lowercase())
+                && !name.starts_with(FOR_KEELA)
+                && !looks_secret(name);
+
+            !is_plain || !seen.insert(name.clone())
+        };
+
+        if variables.len() > MOST_VARIABLES || variables.iter().any(is_wrong) {
+            found.push(format!(
+                "the variables that its agent needs are at most {MOST_VARIABLES} names in capital letters, each once, \
+                 with at most {LONGEST_VARIABLE} letters and without `{FOR_KEELA}` before them"
+            ));
         }
 
         found

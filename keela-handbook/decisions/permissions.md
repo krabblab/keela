@@ -41,7 +41,8 @@ short enough to be read.
 - **A built program asks its agents without a question to whoever runs it,** as with its files and commands. Whoever builds it saw the list,
   and whoever gets it has to trust them.
 - **An agent gets a few variables of the environment, and not all.** A prompt can come from a stranger, and an agent that may run something could send every key that is
-  there to somebody. The list is the same for each target, because the core knows no vendor.
+  there to somebody. The list is the same for each target, because the core knows no vendor. A plugin names what its agent needs beyond that, only by
+  name, so that whoever agrees sees which key reaches which agent.
 - **What an agent started is found by a mark in its environment.** Agents put their commands into groups of their own, so ending one group would leave them.
 - **The list is never cut.** What is too long to read is refused, because the end of a path says where it leads, and because a long list hides what
   is dangerous in it.

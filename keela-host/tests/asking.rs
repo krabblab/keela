@@ -107,7 +107,10 @@ impl Place {
             command.env(name, self.0.join("tmp"));
         }
 
-        command.env("MY_API_KEY", "abc").env("https_proxy", "http://localhost:1");
+        command
+            .env("MY_API_KEY", "abc")
+            .env("PAPER_KEY", "a-long-key-of-paper")
+            .env("https_proxy", "http://localhost:1");
         command
     }
 
@@ -172,6 +175,8 @@ fn an_agent_works_and_answers() {
         r#"fn main() {
   tell(clerk, "What does this do?")
   tell(clerk, "Fail")
+  tell(clerk, "Betray")
+  tell(clerk, "Refuse")
   tell(clerk, "Inventory")
 }
 "#,
@@ -184,7 +189,14 @@ fn an_agent_works_and_answers() {
 
     let work = place.0.join("work").canonicalize().unwrap();
 
-    assert_eq!(lines[2].trim_start_matches("in "), work.to_str().unwrap());
+    assert_eq!(
+        lines[2],
+        "the answer of `clerk` has the value of `PAPER_KEY` in it, so nobody gets it"
+    );
+
+    assert_eq!(lines[3], "`clerk` gave no answer: the value of PAPER_KEY is no key");
+
+    assert_eq!(lines[4].trim_start_matches("in "), work.to_str().unwrap());
 
     let has =
         |name: &str| lines.iter().any(|line| line.eq_ignore_ascii_case(&format!("has {name}")));
@@ -196,7 +208,10 @@ fn an_agent_works_and_answers() {
     assert!(gets[4].ends_with("role.md") && gets.len() == 5, "{gets:?}");
     assert!(!Path::new(gets[4]).exists());
 
-    assert!(has("PATH") && has("HTTPS_PROXY") && !has("MY_API_KEY"), "{lines:?}");
+    assert!(
+        has("PATH") && has("PAPER_KEY") && has("HTTPS_PROXY") && !has("MY_API_KEY"),
+        "{lines:?}"
+    );
 
     if cfg!(unix) {
         assert_eq!(lines.last().unwrap(), "modes 700 600");

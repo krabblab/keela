@@ -72,6 +72,9 @@ fn a_description_only_promises_what_an_agent_can_be_held_to() {
     let program = "the program that is asked needs a plain name without a path, and cannot be a shell or another \
                    program that runs commands";
 
+    let variables = "the variables that its agent needs are at most 10 names in capital letters, each once, with at \
+                     most 60 letters and without `KEELA_` before them";
+
     for (path, value, wanted) in [
         ("program", json!("./paper"), program),
         ("program", json!("sh"), program),
@@ -119,6 +122,16 @@ fn a_description_only_promises_what_an_agent_can_be_held_to() {
             "limits",
             json!(["color", "color"]),
             "the limit \"color\" is there twice for when it is asked",
+        ),
+        ("variables", json!(["paper_key"]), variables),
+        ("variables", json!([KEY]), variables),
+        ("variables", json!(["KEELA_CALLS"]), variables),
+        ("variables", json!(["A=B"]), variables),
+        ("variables", json!(["PAPER_KEY", "PAPER_KEY"]), variables),
+        (
+            "variables",
+            json!((0..11).map(|number| format!("KEY_{number}")).collect::<Vec<_>>()),
+            variables,
         ),
     ] {
         let mut changed = whole.clone();

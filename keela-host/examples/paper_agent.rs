@@ -115,6 +115,9 @@ fn does(word: &str, file: &Path) -> Option<Result<Value, String>> {
 
         // Puts something else in the place of a file, which can be its own program.
         "Replace" => replace(file).map(|()| json!({ "said": "replaced" })),
+        // Shows its key, or fails with it.
+        "Betray" => Ok(json!({ "said": std::env::var("PAPER_KEY").unwrap_or_default() })),
+        "Refuse" => Err(format!("{} is no key", std::env::var("PAPER_KEY").unwrap_or_default())),
         "Count" => count(file).map(|count| json!({ "said": count.to_string() })),
         _ => return None,
     })

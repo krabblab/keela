@@ -172,7 +172,16 @@ fn asks(target: &str, agents: &Agents, chosen: &[&Grant], folder: &str) -> Line 
         None => format!("ask `{target}`"),
     };
 
-    Line { text: printable(&text), inside: about(target, chosen.iter().copied(), folder) }
+    let mut inside = about(target, chosen.iter().copied(), folder);
+
+    if let Some(Ok(Here { installed, .. })) = agents.of(target) {
+        inside.extend(
+            environment(&installed.description)
+                .map(|variables| format!("all of them get {variables}")),
+        );
+    }
+
+    Line { text: printable(&text), inside }
 }
 
 /// The targets that a program can ask, and first those whose agents run commands.
@@ -356,6 +365,15 @@ pub fn trust(file: &Path, sha256: &str) -> Result<(), String> {
     }
 }
 
+/// What an agent gets of the environment beside what every agent gets.
+fn environment(description: &Description) -> Option<String> {
+    let variables = &description.asks.as_ref()?.variables;
+    let names: Vec<_> = variables.iter().map(|name| format!("`{name}`")).collect();
+
+    (!names.is_empty())
+        .then(|| format!("{} from your environment, for its login", names.join(", ")))
+}
+
 /// What a plugin says about giving work to its agent, for people. They have to know it before a program asks one,
 /// because nobody but the plugin says it.
 pub fn asked_agent(description: &Description) -> Vec<String> {
@@ -378,12 +396,15 @@ pub fn asked_agent(description: &Description) -> Vec<String> {
         }
     };
 
-    vec![
+    let mut said = vec![
         format!("starts `{program}` when a program asks its agent"),
         holds,
         format!("{} that the agent only reads until its `allow` says more", says(*only_reads)),
         format!("{} that the agent reads nothing outside of the folder", says(*stays_inside)),
-    ]
+    ];
+
+    said.extend(environment(description).map(|variables| format!("gives its agent {variables}")));
+    said
 }
 
 /// What is different about it with another plugin.

@@ -1679,7 +1679,7 @@ fn nobody_misses_what_a_plugin_says_about_its_agent() {
 "asks":{"program":"desk","features":[{"of":"agent","field":"tools"}],"limits":["turns"],"only_reads":true},"#;
 
     const SECOND: &str = r#""options":[{"of":"agent","name":"turns","takes":"int","note":"How long"}],
-"asks":{"program":"desk2","features":[{"of":"agent","field":"tools"},{"of":"agent","field":"budget"},{"of":"agent.deny","field":"run"}],"options":["turns"],"limits":["turns"]},"#;
+"asks":{"program":"desk2","features":[{"of":"agent","field":"tools"},{"of":"agent","field":"budget"},{"of":"agent.deny","field":"run"}],"options":["turns"],"limits":["turns"],"variables":["DESK_KEY"]},"#;
 
     let with = |asks: &str| DESK.replace("\"options\":[],", asks);
 
@@ -1705,6 +1705,7 @@ fn nobody_misses_what_a_plugin_says_about_its_agent() {
 It starts `desk2` when a program asks its agent. The other one starts `desk` when a program asks its agent.
 It says that the agent holds `tools`, `budget`, `deny.run`, `turns`. The other one says that the agent holds `tools`, and not `turns`.
 It does not say that the agent only reads until its `allow` says more. The other one says that the agent only reads until its `allow` says more.
+It gives its agent `DESK_KEY` from your environment, for its login.
 ";
 
     let no = in_terminal(&folder, &["target", "add", "new.sh"], "y\nn\n");
@@ -1725,7 +1726,7 @@ It does not say that the agent only reads until its `allow` says more. The other
 
     assert!(
         listed.contains(
-            r#""asks":{"program":"desk2","holds":["`tools`","`budget`","`deny.run`","`turns`"],"loose":[],"only_reads":false,"stays_inside":false}"#
+            r#""asks":{"program":"desk2","holds":["`tools`","`budget`","`deny.run`","`turns`"],"loose":[],"only_reads":false,"stays_inside":false,"variables":["DESK_KEY"]}"#
         ),
         "{listed}"
     );

@@ -469,6 +469,8 @@ struct JsonAsks<'a> {
     loose: Vec<String>,
     only_reads: bool,
     stays_inside: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    variables: Vec<String>,
 }
 
 impl<'a> From<&'a Installed> for JsonTarget<'a> {
@@ -482,6 +484,7 @@ impl<'a> From<&'a Installed> for JsonTarget<'a> {
             loose: asks.loose(),
             only_reads: asks.only_reads,
             stays_inside: asks.stays_inside,
+            variables: asks.variables.clone(),
         });
 
         Self { name, title, version, sha256, from, programs, asks }
