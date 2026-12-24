@@ -1,9 +1,8 @@
 # Roadmap
 
-Keela is a small, typed language for agents. People use it to define agents and their
-setups, keep them under version control, share them, apply them anywhere, and script the
-work agents do. It belongs to no single vendor: Krabb, Claude Code, Codex, and others are
-equal targets.
+Keela is a small, typed language for agents. People use it to declare the agents a machine
+should have, install them, and ship the same declaration to other machines and other agents.
+It belongs to no single vendor: Krabb, Claude Code, Codex, and others are equal targets.
 
 This is a delivery plan, not a claim that the described features already ship.
 Versions express dependency and product priority. Milestone due dates are targets
@@ -32,8 +31,10 @@ earlier as increments.
   share it, and apply it on another machine or to another agent.
 - Serve everyone who works with agents: people who only read and adjust a file, developers,
   teams that run many agents, and agents that write Keela themselves.
-- Define and drive agents, and never be one. Keela hands work to an installed or hosted
-  agent and uses its answer. It contains no model loop of its own.
+- Declare agents, install them, and set them up. Keela never tells an agent what to do: it
+  sends no prompt, and it contains no model loop of its own.
+- Keep one contract for every agent, as infrastructure tools do for every cloud. Functions and
+  loops compute declarations, so a complex setup stays short.
 - Cover agents, agent operating systems, runtimes, and agent platforms. General cloud
   infrastructure is out of scope.
 - Stay neutral. The core knows no vendor, and every target is a plugin with its own typed
@@ -57,10 +58,8 @@ earlier as increments.
   system takes an explicit mark in the source.
 - Return failures as results, passed up with `?`. There are no exceptions.
 - Manage memory automatically, with immutable values by default and no lifetimes to learn.
-- Grant nothing by default. A program states the files, hosts, commands, agents, and
-  spending it needs, the user approves that list, and the host enforces it. For an agent
-  Keela drives, it passes the limits to that agent's own controls and reports any it cannot
-  enforce.
+- Grant nothing by default. A program states the files, hosts, and commands it needs, the user
+  approves that list, and the host enforces it.
 - Compile through WebAssembly to one self-contained native executable. Users install no
   virtual machine, toolchain, or linker.
 - Prefer one clear way to write each thing. A new keyword must earn its place.
@@ -168,17 +167,20 @@ untouched and no secret shared.
 Acceptance: the three targets pass the same conformance tests, one shared setup applies to
 all of them, and unsupported features are reported before anything changes.
 
-### Driving Agents
+### Installation
 
-- Let a script hand work to an installed agent with `ask`, and return its answer as a typed
-  value. Validate the answer, and return a failed result when it does not match.
-- Support Krabb, Claude Code, and Codex as the first agents a script can drive.
-- Enforce a time limit on every call, pass the declared permissions to the agent's own
-  controls, and report any it cannot enforce. Stop child processes when the program is
-  cancelled.
+Take an empty machine to a working agent with one file.
 
-Acceptance: a short script asks an agent for a structured review, handles a wrong answer and
-a timeout, and prints the result.
+- Let a setup say which agent belongs on the machine, and which version, in the same words for
+  every target.
+- Show in the plan what would be installed, from which official source, and how it is checked.
+  Install it before its settings are written.
+- Leave an agent alone that is there already in a fitting version. Warn before touching one
+  that somebody else set up.
+- Remove only an agent that Keela installed.
+
+Acceptance: on a machine without any agent, one `keela apply` installs Codex, Claude Code, or
+Krabb at the declared version and sets it up. A second `apply` changes nothing.
 
 ## v0.2 | Wide Grasp
 
@@ -188,7 +190,7 @@ Setups as code for personal agents too, and for any agent someone adds.
   build, plan, and apply.
 - Cover what personal agents need beyond coding agents, such as channels, schedules, and
   memory settings, without adding one vendor's concepts to the core.
-- Let scripts drive these agents with `ask` where they offer a supported way to do it.
+- Install these agents too, each from its official source.
 - Correct the target protocol where the new agents expose a weakness, and migrate the first
   three targets with it.
 - Document how to write, test, and publish a target.
@@ -200,6 +202,9 @@ publishes a working target from the guide alone.
 ## v0.3 | Firm Grip
 
 Scripts that can be trusted with long and consequential work.
+
+> This part was planned around programs that hand work to agents, which Keela does not do. It
+> is kept as it was until it is planned again.
 
 - Add durable functions that record each finished step, so a program can stop, resume after
   a restart, and never repeat a completed step. Report a step with an unknown outcome
@@ -252,6 +257,9 @@ platform, and a failed step leaves the remaining machines unchanged.
 ## v0.6 | Linked Claws
 
 Teams of agents described and driven as one program.
+
+> This part was planned around programs that hand work to agents, which Keela does not do. It
+> is kept as it was until it is planned again.
 
 - Describe teams, roles, and delegation, following Krabb's Orchestrator, Executor, and
   Subexecutor model where the target supports it.

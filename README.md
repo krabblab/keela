@@ -9,8 +9,8 @@
 
 `A little claw with big plans.`
 
-Keela is a small, typed language for agents. Use it to define agents and their setups, keep
-them under version control, share them, apply them anywhere, and script the work agents do.
+Keela is a small, typed language for agents. Use it to declare the agents a machine should
+have, install them, and ship the same declaration to other machines and other agents.
 
 It belongs to no single vendor. Krabb, Claude Code, Codex, and others are equal targets,
 and each one is a plugin.
@@ -29,24 +29,24 @@ and each one is a plugin.
 
 ## A First Look
 
-This is how Keela is written. Programs can be checked, formatted, and run already, and agents come next:
+This is how Keela is written. One function describes a reviewer, and a loop gives one for each language to Claude Code and
+to Codex. Programs can be checked, formatted, and run already. Setting agents up comes next, and installing them after that:
 
 ```keela
-pub agent reviewer {
+fn reviewer(language: String) -> Agent {
+  return agent "{language}-reviewer" {
+    description = "Reviews {language} code"
+    instructions = "Look for mistakes first, and for style last."
+  }
+}
+
+pub setup laptop {
   targets = [claude_code, codex]
-  tools = [git, files.read]
-  budget = 2.usd
-}
+  instructions = "Run the tests before you say that something works."
+  agents = for language in ["rust", "go"] { reviewer(language) }
 
-record Report {
-  summary: String
-  risk: String = "low"
-}
-
-fn main(branch: String = "main") {
-  const report = ask reviewer "Review {branch}" as Report?
-
-  print(report.summary)
+  claude_code { permission_mode = "plan" }
+  codex { sandbox_mode = "workspace-write" }
 }
 ```
 
@@ -69,7 +69,7 @@ Every file ends in `.keela`, and the command decides what happens to it:
 
 Evaluating a setup has no access to files, network, or models, so it cannot touch your
 machine. Applying one can, so review its hooks, commands, MCP servers, and instructions in the
-plan first. Keela hands work to agents and is never an agent itself.
+plan first. Keela sets agents up and never tells them what to do.
 
 ## Documentation
 
