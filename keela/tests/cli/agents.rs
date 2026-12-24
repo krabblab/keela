@@ -246,7 +246,7 @@ fn a_change_that_matters_asks_again() {
     );
 
     assert!(
-        second.contains("/bin/desk`), with your account and money\n    triager: only"),
+        second.contains("/bin/desk`), with your account and money\n    triager: reads"),
         "{second}"
     );
 }
