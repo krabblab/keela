@@ -9,8 +9,8 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use keela_target::{
-    Answer, Answered, Asked, Block, Description, Envelope, Existing, Export, MAX_MESSAGE_BYTES,
-    PROTOCOL, Proposal, Question, Scope, Versions,
+    Answer, Answered, Asked, Block, Call, Description, Envelope, Existing, Export,
+    MAX_MESSAGE_BYTES, Outcome, PROTOCOL, Proposal, Question, Reply, Scope, Task, Versions,
 };
 
 use crate::process::{Ended, Limits, Running, Unended};
@@ -100,7 +100,7 @@ impl Plugin {
 
         right(description.mistakes())?;
 
-        Ok(description)
+        Ok(*description)
     }
 
     /// Turns files that are there into blocks.
@@ -147,6 +147,37 @@ impl Plugin {
         right(description.mistakes_in_commands(&proposal))?;
 
         Ok(proposal)
+    }
+
+    /// Asks how the agent is started to do something. It starts nothing.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it gives no answer, or one that shows the task to others, reaches out of its folder, or is too
+    /// large.
+    pub fn call(&self, description: &Description, task: &Task) -> Result<Call, PluginError> {
+        let Answer::Ask(call) = self.ask(Question::Ask(task.clone()))? else {
+            return Err(PluginError::Other);
+        };
+
+        right(description.mistakes_in_call(task, &call))?;
+
+        Ok(call)
+    }
+
+    /// Asks what the agent answered, from what it wrote.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the agent gave no answer, or the plugin gives none or one that is too long.
+    pub fn reply(&self, outcome: Outcome) -> Result<Reply, PluginError> {
+        let Answer::Answer(reply) = self.ask(Question::Answer(outcome))? else {
+            return Err(PluginError::Other);
+        };
+
+        right(reply.mistakes())?;
+
+        Ok(reply)
     }
 
     fn ask(&self, ask: Question) -> Result<Answer, PluginError> {

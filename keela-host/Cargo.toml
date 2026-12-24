@@ -27,6 +27,12 @@ path = "examples/paper.rs"
 test = false
 doc = false
 
+[[bin]]
+name = "keela-paper-agent"
+path = "examples/paper_agent.rs"
+test = false
+doc = false
+
 [dependencies]
 cap-fs-ext.workspace = true
 cap-std.workspace = true

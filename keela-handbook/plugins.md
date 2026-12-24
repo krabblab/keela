@@ -44,6 +44,8 @@ them once somebody has agreed.
 | `describe` | What does the target have? | `description` |
 | `export` | What do these files say, as blocks? | `export` |
 | `write` | Which files and entries make this setup, and what is left to a person? | `write` |
+| `ask` | How is the agent started to do this? | `ask` |
+| `answer` | What did the agent answer? | `answer` |
 
 One `write` serves the whole way from looking at files to installing them, so what somebody looks at is what they
 get.
@@ -88,7 +90,15 @@ get.
           "why": "Paper reads only that one when it is there"
         }
       ],
-      "programs": ["paper"]
+      "programs": ["paper"],
+      "asks": {
+        "program": "paper",
+        "features": [
+          { "of": "agent", "field": "instructions" },
+          { "of": "agent", "field": "tools", "words": ["read", "search"] }
+        ],
+        "options": ["color"]
+      }
     }
   }
 }
@@ -105,6 +115,7 @@ get.
 | `reads` | What an export needs to see, in the same form. Keep it narrow: the folder of an agent often holds keys and old conversations too. What Keela cannot read of a file or pattern named here is always listed, before all else that is left out |
 | `hiding` | The files that the agent reads instead of one that a setup writes: the `path` of each, the file that it `hides`, and `why`. See [Files That Hide Others](#files-that-hide-others) |
 | `programs` | The programs whose commands the plugin can [leave to a person](#what-is-left-to-a-person), at most 5, by their plain names. `keela target add` and `keela target list` show them |
+| `asks` | How the agent [gets work](#ask), when it can be asked at all |
 
 Each list has at most 200 entries, and each title, version, word, note, and reason is one line of at most 200 characters.
 
@@ -300,13 +311,137 @@ what, and one of at most 200 characters for why. One block that breaks a rule ma
   person can decide.
 - A secret can only be a value in `environment`, `headers`, or an option of the target.
 
+## Ask
+
+`ask` in a program gives work to an agent and waits for the answer. **Keela does not do that yet:** today only `keela target test` asks
+these two questions, so that plugins can be ready. The plugin says how the program of the agent is started, and what
+its output means. It never starts the agent itself. Keela does, so the time limit and the end of everything that the agent started are
+the same for every target.
+
+An agent that can be asked has `asks` in its description:
+
+| Field | Holds |
+| --- | --- |
+| `program` | The program of the agent, by its plain name. A shell, or another program that runs what follows it, is refused, as in [`programs`](#what-is-left-to-a-person) |
+| `features` | What the agent is held to when it is asked, in the same form as the other `features`. A program often takes more than its files, or less |
+| `options` | The names of those `options` for an agent that count then, too. One that takes a `text_map` cannot, because its values can be secrets |
+
+`features` can have `description`, `instructions`, `model`, `tools`, and `budget` of an `agent`, and everything in its `allow`, `confirm`, and
+`deny`. **List only what really holds the agent.** Whoever runs a program agrees to it because of this list. Nobody is there to
+answer a question of the agent, so with `confirm` it has to refuse. The `timeout` is not in here, because Keela stops the agent.
+
+### How It Is Started
+
+```json question
+{
+  "protocol": 2,
+  "ask": {
+    "ask": {
+      "agent": {
+        "kind": "agent",
+        "name": "reviewer",
+        "fields": [
+          { "name": "instructions", "value": { "text": "Look for bugs first." } },
+          { "name": "tools", "value": { "list": [{ "text": "read" }] } }
+        ]
+      },
+      "prompt": "Review the last change.",
+      "schema": {
+        "type": "object",
+        "properties": { "verdict": { "enum": ["approve", "reject"] } },
+        "required": ["verdict"],
+        "additionalProperties": false
+      }
+    }
+  }
+}
+```
+
+```json answer
+{
+  "protocol": 2,
+  "answer": {
+    "ask": {
+      "arguments": [
+        { "text": "ask" },
+        { "text": "--tools" },
+        { "text": "read" },
+        { "text": "--role" },
+        { "file": "role.md" },
+        { "text": "--schema" },
+        { "file": "schema.json" }
+      ],
+      "input": "Review the last change.",
+      "files": [
+        { "name": "role.md", "text": "Look for bugs first." },
+        { "name": "schema.json", "text": "{\"type\":\"object\"}" }
+      ]
+    }
+  }
+}
+```
+
+Without a `schema`, the answer is a text. With one, pass it on if the agent takes a JSON Schema, and write into the input what is wanted if
+it does not.
+
+| Field | Holds |
+| --- | --- |
+| `arguments` | What the program gets, one by one. No shell splits them. A `text` stays as it is, and a `file` becomes the whole path of one of the `files` |
+| `input` | What the program reads from its input |
+| `files` | Files with a plain `name` and a `text`. Keela will make them in an empty folder that only the user can open, and remove them in the end |
+
+- **Start the agent with the least it needs.** What the agent does not say, such as a permission, is not allowed. An agent that is asked
+  may only read, unless its `allow` says more. When the program cannot be held to something, answer with `failed`.
+- **The program is no part of the answer.** It is always the one in the description, in the environment of the user and the folder where the
+  program of Keela runs. A plugin cannot change either.
+- **Everybody who uses the computer can see arguments.** So the prompt and the instructions go into the input or a file. Keela refuses an answer
+  that has them in the arguments, as far as it finds them. A schema can be there, for an agent that takes it no other way.
+- **A prompt can come from a stranger,** as with the text of an issue. Never make an argument, or the name of a file, from it.
+- **It cannot hold a secret,** and no flag such as `--token`. The agent uses the login that it has. Only what the prompt or the agent has itself
+  can be in the input and the files, whatever it looks like.
+- **It has a size.** There are at most 100 arguments with 30,000 bytes together, and at most 10 files, which have at most 10,000,000 bytes together
+  with the input. An argument has no line break, and nothing else that nobody sees.
+- For the same task, the answer is always the same.
+
+### What It Answered
+
+```json question
+{
+  "protocol": 2,
+  "ask": {
+    "answer": {
+      "status": 0,
+      "output": "{\"made\":{\"verdict\":\"approve\"}}\n",
+      "errors": "",
+      "has_schema": true
+    }
+  }
+}
+```
+
+```json answer
+{ "protocol": 2, "answer": { "answer": { "text": "{\"verdict\":\"approve\"}" } } }
+```
+
+`status` is the exit code, and `errors` what the program wrote to its error output. The `text` has at most 1,000,000 bytes. With a schema it is
+one JSON value and nothing around it. Keela will compare it with the schema itself, so the plugin does not have to.
+
+Answer with `failed` when the agent gave no answer, and with the reason that it gives, such as a limit that is used up. Never make up an
+answer, or take an error for one. An agent that Keela had to stop is no question for the plugin.
+
+### What An Agent Can Still Do
+
+What an agent reads can mislead it, and a prompt often has text from somebody else in it. Whatever the plugin passes on, a misled agent can
+still read the files that it is allowed to read, and send them to whoever runs its model. Keela only starts and stops the program.
+Everything inside of it is held by its own controls, or by nothing.
+
 ## When Something Is Wrong
 
 `failed` gives the reason to people. `speaks` lists the versions that a plugin knows, when the question has another one.
 Every version of the protocol has the field `protocol`, so look at it before everything else. The answer `speaks` stays the
 same in every version, and lists all versions that the plugin knows. A later Keela can then ask again in one of them.
 
-The version is 2. In version 1, `write` was a list of outputs, and there was no `hiding`. No release of Keela had that one, so Keela
+The version is 2. In version 1, `write` was a list of outputs, and there was no `hiding` and no `asks`. No release of Keela had that one, so Keela
 does not ask in it any more. For a plugin that only knows version 1, it says `Update the plugin`. An older Keela that asks one with
 version 2 says `Update Keela`.
 
@@ -342,7 +477,12 @@ and `failure` for each.
 | It writes the same for the same setup | Two answers are equal |
 | What it writes can be applied and removed | Keela applies that setup in an empty folder, has nothing to change then, and leaves nothing once it is removed |
 | It exports what is there, also when it is broken | No files give nothing, and broken ones give an answer |
+| It starts its agent as it may | Only with `asks`. The [start](#how-it-is-started) follows the rules above for a task with every feature, and is the same twice |
+| Everything it says its agent is held to changes how it starts | Only with `asks`. Without a feature or an option, or with another prompt or no schema, the start is another one, or `failed` |
+| It says what its agent answered, and when there is no answer | Only with `asks`. When the agent wrote nothing, it says `failed`, and broken output gives an answer or `failed` |
 | It writes no file itself | The folder is still empty |
+
+No agent is started for that. Keep some output of the real one with made-up content, and test in your plugin what becomes of it.
 
 ### Try It With Whole Setups
 
@@ -373,7 +513,7 @@ runs compare with them. To accept another answer, delete the file and record it 
 A failure begins with the name of the fixture. The plugin runs in its own folder and never gets to know where these are.
 
 [`paper.rs`](../keela-host/examples/paper.rs) is a whole plugin in Rust to begin with. The crate `keela-target` does
-the reading and answering there.
+the reading and answering there. The made-up agent that it starts is [`paper_agent.rs`](../keela-host/examples/paper_agent.rs).
 
 ## Versions
 

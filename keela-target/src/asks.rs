@@ -1,0 +1,387 @@
+//! How a target gives work to its agent. The plugin says how the program is started and what its output
+//! means, and only Keela starts it.
+
+use std::collections::HashSet;
+
+use serde::{Deserialize, Serialize};
+
+use crate::answers::is_line;
+use crate::commands::{is_program, looks_secret};
+use crate::describe::{Description, Feature, OptionType};
+use crate::names::{Together, is_hidden, is_inside};
+use crate::reduce::only_for;
+use crate::sample::{differences, samples};
+use crate::secrets::names_secret;
+use crate::setup::{Block, Place, Value};
+
+/// How many arguments a program gets, and how many bytes all of them have. Windows takes few more.
+const MOST_ARGUMENTS: usize = 100;
+const MOST_ARGUMENT_BYTES: usize = 30_000;
+
+/// How many files are made for one question.
+const MOST_FILES: usize = 10;
+
+/// How many bytes the input and the files have together, so that a message can hold them.
+const MOST_GIVEN_BYTES: usize = 10_000_000;
+
+/// How many bytes an answer has.
+const MOST_ANSWER_BYTES: usize = 1_000_000;
+
+/// From here on, a text is looked for in the arguments. A shorter one can be a word that is always there.
+const SHORTEST_SOUGHT: usize = 20;
+
+/// The fields of an agent that can count when it is asked. Where it runs and how long is for Keela alone, and
+/// what stands in blocks of its own is not passed on yet.
+const ASKED_FIELDS: [&str; 5] = ["description", "instructions", "model", "tools", "budget"];
+
+/// What a target says about giving work to its agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Asks {
+    /// The program of the agent, by its plain name. Keela starts no other one for this target.
+    pub program: String,
+
+    /// What the agent is held to when it is asked. That can be more or less than what its files can say.
+    pub features: Vec<Feature>,
+
+    /// The names of those options for an agent that count then, too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+}
+
+/// What an agent has to do.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Task {
+    /// Has only what the target can hold it to.
+    pub agent: Block,
+    /// Can be from anywhere, and no part of it is for the plugin.
+    pub prompt: String,
+
+    /// The JSON Schema of the answer. Without one, the answer is a text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<serde_json::Value>,
+}
+
+/// How the program is started. It has no name of a program, because the description has the only one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Call {
+    pub arguments: Vec<Argument>,
+
+    /// What the program reads from its input.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub input: String,
+
+    /// Files that Keela makes in an empty folder of its own, which only the user can open, and removes again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<Given>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Argument {
+    /// Reaches the program as it is.
+    Text(String),
+    /// The whole path of a file of this call, by its name. Only Keela knows where that is.
+    File(String),
+}
+
+/// A file that the program gets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Given {
+    pub name: String,
+    pub text: String,
+}
+
+/// How the program ended, and what it wrote.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Outcome {
+    /// The exit code. A program that Keela had to stop is no question for a plugin.
+    pub status: i32,
+    pub output: String,
+    pub errors: String,
+    /// Whether the task had a schema.
+    pub has_schema: bool,
+}
+
+/// What the agent answered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reply {
+    /// JSON when the task had a schema. Keela compares it with the schema itself.
+    pub text: String,
+}
+
+impl Description {
+    /// The same target as it is for an agent that is asked, or nothing when none can be.
+    pub fn when_asked(&self) -> Option<Self> {
+        let Asks { features, options, .. } = self.asks.as_ref()?;
+        let mut asked = self.clone();
+
+        asked.features.clone_from(features);
+        asked.options.retain(|option| option.of == "agent" && options.contains(&option.name));
+
+        Some(asked)
+    }
+
+    /// What is wrong with how it gives work to its agent.
+    pub(crate) fn mistakes_in_asks(&self) -> Vec<String> {
+        let Some(Asks { program, features, options }) = &self.asks else {
+            return Vec::new();
+        };
+
+        let mut found = Vec::new();
+
+        // The name itself can be anything, so it is not repeated.
+        if !is_program(program) {
+            found.push(
+                "the program that is asked needs a plain name without a path, and cannot be a shell or another \
+                 program that runs commands"
+                    .to_owned(),
+            );
+        }
+
+        for Feature { of, field, .. } in features {
+            let is_known = match of.split_once('.') {
+                Some((kind, _)) => kind == "agent",
+                None => of == "agent" && ASKED_FIELDS.contains(&&**field),
+            };
+
+            if !is_known {
+                found.push(format!("{of:?} cannot have {field:?} when it is asked"));
+            }
+        }
+
+        let mut seen = HashSet::new();
+
+        for name in options {
+            let option = self.options_of("agent").find(|option| option.name == *name);
+
+            // Its values can be secrets, and those have no place in a call.
+            if option.is_none_or(|option| option.takes == OptionType::TextMap) {
+                found.push(format!(
+                    "the option {name:?} is none that an agent can have when it is asked"
+                ));
+            }
+
+            if !seen.insert(name) {
+                found.push(format!("the option {name:?} is there twice for when it is asked"));
+            }
+        }
+
+        found
+    }
+
+    /// What is wrong with how a plugin wants to start its agent. A text that could be a secret is not repeated,
+    /// and neither is one of the task.
+    pub fn mistakes_in_call(&self, task: &Task, call: &Call) -> Vec<String> {
+        let Call { arguments, input, files } = call;
+
+        if self.asks.is_none() {
+            return vec!["its description does not say that its agent can be asked".to_owned()];
+        }
+
+        let argument_bytes =
+            arguments.iter().map(|argument| argument.text().len() + 1).sum::<usize>();
+        let given_bytes = files.iter().map(|file| file.text.len()).sum::<usize>() + input.len();
+
+        for (count, most, what) in [
+            (arguments.len(), MOST_ARGUMENTS, "arguments"),
+            (argument_bytes, MOST_ARGUMENT_BYTES, "bytes in its arguments"),
+            (files.len(), MOST_FILES, "files"),
+            (given_bytes, MOST_GIVEN_BYTES, "bytes in its input and files"),
+        ] {
+            if count > most {
+                return vec![format!("it gives its agent {count} {what}, and {most} is the most")];
+            }
+        }
+
+        let mut found = mistakes_in_files(arguments, files);
+
+        if arguments.iter().any(|argument| argument.text().contains(is_hidden)) {
+            found.push("an argument for its agent has a character that nobody sees".to_owned());
+        }
+
+        if shows_task(task, arguments) {
+            found.push(
+                "it puts the prompt or the instructions into the arguments, which every user of the computer can see. \
+                 Use the input or a file"
+                    .to_owned(),
+            );
+        }
+
+        if has_secret(task, call) {
+            found.push("it gives its agent something that looks like a secret".to_owned());
+        }
+
+        found
+    }
+}
+
+impl Reply {
+    /// What is wrong with it, whatever the task was.
+    pub fn mistakes(&self) -> Vec<String> {
+        let length = self.text.len();
+
+        let mistake = (length > MOST_ANSWER_BYTES)
+            .then(|| format!("the answer has {length} bytes, and {MOST_ANSWER_BYTES} is the most"));
+
+        mistake.into_iter().collect()
+    }
+}
+
+impl Argument {
+    fn text(&self) -> &str {
+        match self {
+            Self::Text(text) | Self::File(text) => text,
+        }
+    }
+}
+
+fn mistakes_in_files(arguments: &[Argument], files: &[Given]) -> Vec<String> {
+    let mut found = Vec::new();
+
+    let mut names = HashSet::new();
+
+    let together = Together::new(files.iter().map(|file| file.name.as_str()));
+
+    let asked: HashSet<_> = arguments
+        .iter()
+        .filter_map(|argument| match argument {
+            Argument::File(name) => Some(name.as_str()),
+            Argument::Text(_) => None,
+        })
+        .collect();
+
+    for Given { name, .. } in files {
+        // Everything that follows repeats the name.
+        if !is_inside(name) || name.contains('/') || !is_line(name) || looks_secret(name) {
+            found.push("a file for its agent needs a plain name without a folder".to_owned());
+            continue;
+        }
+
+        if !names.insert(name.as_str()) || together.clash(name).is_some() {
+            found.push(format!("the file {name:?} for its agent is there twice"));
+        }
+
+        if !asked.contains(name.as_str()) {
+            found.push(format!("no argument has the file {name:?}, so its agent never finds it"));
+        }
+    }
+
+    if asked.iter().any(|name| !files.iter().any(|file| file.name == *name)) {
+        found.push("an argument has a file that is not there".to_owned());
+    }
+
+    found
+}
+
+/// Whether an argument has the prompt or the instructions in it. This finds a mistake, and nobody who hides it.
+fn shows_task(task: &Task, arguments: &[Argument]) -> bool {
+    let instructions = task.agent.field("instructions").and_then(|field| field.value.as_text());
+
+    let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    // One word after another is the same text for everybody who looks.
+    let line = words(&arguments.iter().map(Argument::text).collect::<Vec<_>>().join(" "));
+
+    [Some(task.prompt.as_str()), instructions].into_iter().flatten().any(|text| {
+        let forms = [words(text), words(&quoted(text))];
+
+        forms[0].len() >= SHORTEST_SOUGHT && forms.iter().any(|form| line.contains(form))
+    })
+}
+
+/// Whether there is a secret that the plugin has from somewhere else. The prompt can have one, and whoever wrote
+/// the program decides about that.
+fn has_secret(task: &Task, call: &Call) -> bool {
+    let is_secret = |argument: &Argument| {
+        let text = argument.text();
+        let name = text.split('=').next().unwrap_or_default();
+
+        // A flag such as `--token` has its value in the next argument.
+        looks_secret(text) || (name.starts_with('-') && names_secret(name))
+    };
+
+    if call.arguments.iter().any(is_secret) {
+        return true;
+    }
+
+    let mut own = vec![task.prompt.as_str()];
+
+    task.agent.fields.iter().for_each(|field| texts_in(&field.value, &mut own));
+    own.retain(|text| looks_secret(text));
+
+    let texts = call.files.iter().map(|file| &file.text).chain([&call.input]);
+
+    texts.into_iter().any(|text| {
+        let mut rest = text.clone();
+
+        for own in &own {
+            rest = rest.replace(own, " ").replace(&quoted(own), " ");
+        }
+
+        looks_secret(&rest)
+    })
+}
+
+fn texts_in<'v>(value: &'v Value, found: &mut Vec<&'v str>) {
+    match value {
+        Value::Text(text) => found.push(text),
+        Value::List(items) => items.iter().for_each(|item| texts_in(item, found)),
+
+        Value::Block(block) => {
+            block.fields.iter().for_each(|field| texts_in(&field.value, found));
+        }
+
+        _ => {}
+    }
+}
+
+/// A text as JSON has it, without the quotes around it.
+fn quoted(text: &str) -> String {
+    let text = serde_json::Value::from(text).to_string();
+
+    text[1..text.len() - 1].to_owned()
+}
+
+/// A task that uses everything the target holds an agent to when it is asked, and the same one again and again
+/// with one difference each, whose name comes with it. There is none when the agent cannot be asked.
+pub fn sample_tasks(target: &Description) -> Option<(Task, Vec<(String, Task)>)> {
+    let asked = target.when_asked()?;
+
+    let task = |blocks: &[Block]| Task {
+        // It is still an agent when nothing holds it to anything.
+        agent: only_for(blocks, &asked).pop().unwrap_or_else(|| Block {
+            kind: "agent".to_owned(),
+            name: "sample-agent".to_owned(),
+            fields: Vec::new(),
+            place: Place::default(),
+        }),
+
+        prompt: "Look at \"this\" with {braces}, \\ and\na second line of the prompt.".to_owned(),
+
+        schema: Some(serde_json::json!({
+            "type": "object",
+            "properties": { "verdict": { "enum": ["yes", "no"] }, "why": { "type": "string" } },
+            "required": ["verdict", "why"],
+            "additionalProperties": false
+        })),
+    };
+
+    let [_, whole] = samples(&asked);
+    let whole = task(&whole);
+
+    let mut others: Vec<_> =
+        differences(&asked).map(|(name, blocks)| (format!("`{name}`"), task(&blocks))).collect();
+
+    let prompt = "Look at something else, and say what it is.".to_owned();
+
+    others.push(("the prompt".to_owned(), Task { prompt, ..whole.clone() }));
+    others.push(("the schema".to_owned(), Task { schema: None, ..whole.clone() }));
+
+    Some((whole, others))
+}

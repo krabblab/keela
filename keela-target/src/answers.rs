@@ -58,7 +58,9 @@ impl Description {
     pub fn mistakes(&self) -> Vec<String> {
         let mut found = Vec::new();
 
-        let words = self.features.iter().filter_map(|feature| feature.words.as_ref());
+        let asked = self.asks.as_ref().map_or(&[][..], |asks| &asks.features);
+
+        let words = self.features.iter().chain(asked).filter_map(|feature| feature.words.as_ref());
 
         let choices = self.options.iter().filter_map(|option| match &option.takes {
             OptionType::Choice(choices) => Some(choices),
@@ -68,6 +70,8 @@ impl Description {
         for (what, count) in [
             ("features", self.features.len()),
             ("options", self.options.len()),
+            ("features for when it is asked", asked.len()),
+            ("options for when it is asked", self.asks.as_ref().map_or(0, |a| a.options.len())),
             ("places", self.places.len()),
             ("places to read", self.reads.len()),
             ("files that hide others", self.hiding.len()),
@@ -91,19 +95,21 @@ impl Description {
             found.push("the title and the version need one short line each".to_owned());
         }
 
-        let mut seen = HashSet::new();
+        for features in [&*self.features, asked] {
+            let mut seen = HashSet::new();
 
-        for feature in &self.features {
-            // Where a setup goes is for Keela alone.
-            let is_known = feature.field != "targets"
-                && fields_of(&feature.of).is_some_and(|known| known.contains(&&*feature.field));
+            for feature in features {
+                // Where a setup goes is for Keela alone.
+                let is_known = feature.field != "targets"
+                    && fields_of(&feature.of).is_some_and(|known| known.contains(&&*feature.field));
 
-            if !is_known {
-                found.push(format!("{:?} has no field {:?}", feature.of, feature.field));
-            }
+                if !is_known {
+                    found.push(format!("{:?} has no field {:?}", feature.of, feature.field));
+                }
 
-            if !seen.insert((&feature.of, &feature.field)) {
-                found.push(format!("`{}.{}` is there twice", feature.of, feature.field));
+                if !seen.insert((&feature.of, &feature.field)) {
+                    found.push(format!("`{}.{}` is there twice", feature.of, feature.field));
+                }
             }
         }
 
@@ -172,6 +178,7 @@ impl Description {
         }
 
         found.extend(self.mistake_in_programs());
+        found.extend(self.mistakes_in_asks());
 
         found.truncate(MOST_TOLD);
         found

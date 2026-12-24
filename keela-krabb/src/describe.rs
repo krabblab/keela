@@ -36,6 +36,7 @@ pub fn description() -> Description {
         reads: places::read(),
         hiding: places::hiding(),
         programs: vec![commands::PROGRAM.to_owned()],
+        asks: None,
     }
 }
 

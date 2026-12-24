@@ -2,6 +2,7 @@
 
 use std::io::{self, Read, Write};
 
+use crate::asks::{Call, Outcome, Reply, Task};
 use crate::describe::Description;
 
 use crate::protocol::{
@@ -29,7 +30,28 @@ pub trait Target {
     ///
     /// Says for people why it cannot.
     fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, String>;
+
+    /// Says how the agent is started to do something. Only Keela starts it.
+    ///
+    /// # Errors
+    ///
+    /// Says for people why it cannot.
+    fn ask(&self, _: &Task) -> Result<Call, String> {
+        Err(UNASKED.to_owned())
+    }
+
+    /// Finds the answer in what the agent wrote.
+    ///
+    /// # Errors
+    ///
+    /// Says for people why there is none, such as what the agent itself says about it.
+    fn answer(&self, _: &Outcome) -> Result<Reply, String> {
+        Err(UNASKED.to_owned())
+    }
 }
+
+/// For a target that only has files.
+const UNASKED: &str = "this agent cannot be asked";
 
 /// Answers one question.
 ///
@@ -66,9 +88,11 @@ fn answered(target: &impl Target, asked: &[u8]) -> Answer {
     };
 
     let answer = match question {
-        Question::Describe => Ok(Answer::Description(target.describe())),
+        Question::Describe => Ok(Answer::Description(Box::new(target.describe()))),
         Question::Export { scope, files } => target.export(scope, &files).map(Answer::Export),
         Question::Write { scope, blocks } => target.write(scope, &blocks).map(Answer::Write),
+        Question::Ask(task) => target.ask(&task).map(Answer::Ask),
+        Question::Answer(outcome) => target.answer(&outcome).map(Answer::Answer),
     };
 
     answer.unwrap_or_else(Answer::Failed)

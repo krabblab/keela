@@ -9,8 +9,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use keela_target::{
-    Answer, Answered, Block, Command, Description, Envelope, Existing, Export, Feature, Format,
-    Hiding, Left, Location, Output, Proposal, Scope, Target, Value, is_name, serve,
+    Answer, Answered, Argument, Asks, Block, Call, Command, Description, Envelope, Existing,
+    Export, Feature, Format, Given, Hiding, Left, Location, Outcome, Output, Proposal, Reply,
+    Scope, Target, Task, Value, is_name, serve,
 };
 
 struct Paper;
@@ -46,6 +47,13 @@ impl Target for Paper {
             reads: vec![place(Scope::Project), place(Scope::Home)],
             hiding: [Scope::Project, Scope::Home].map(hiding).into(),
             programs: vec!["paper".to_owned()],
+
+            // Its files have nothing for tools, and its program has.
+            asks: Some(Asks {
+                program: "paper".to_owned(),
+                features: vec![feature("agent", "instructions"), feature("agent", "tools")],
+                options: Vec::new(),
+            }),
         }
     }
 
@@ -116,6 +124,54 @@ impl Target for Paper {
 
         Ok(Proposal { outputs, commands: has_servers.then_some(restart).into_iter().collect() })
     }
+
+    fn ask(&self, task: &Task) -> Result<Call, String> {
+        let mut call = Call { input: task.prompt.clone(), ..Call::default() };
+
+        // Without a list, the agent gets no tools, because nobody said which.
+        let tools: Vec<_> = task.agent.words("tools").collect();
+        let words = ["ask".to_owned(), "--tools".to_owned(), tools.join(",")];
+
+        call.arguments.extend(words.map(Argument::Text));
+
+        // Everybody on the computer can see the arguments, so texts of others go into files.
+        if let Some(role) = task.agent.field("instructions").and_then(|role| role.value.as_text()) {
+            given(&mut call, "--role", "role.md", role.to_owned());
+        }
+
+        if let Some(schema) = &task.schema {
+            given(&mut call, "--schema", "schema.json", schema.to_string());
+        }
+
+        Ok(call)
+    }
+
+    fn answer(&self, outcome: &Outcome) -> Result<Reply, String> {
+        let said: serde_json::Value = serde_json::from_str(&outcome.output)
+            .map_err(|_| "it wrote no answer that can be read".to_owned())?;
+
+        if let Some(why) = said["error"].as_str() {
+            return Err(why.to_owned());
+        }
+
+        let text = if outcome.has_schema {
+            said.get("made").map(ToString::to_string)
+        } else {
+            said["said"].as_str().map(str::to_owned)
+        };
+
+        match text {
+            Some(text) if outcome.status == 0 => Ok(Reply { text }),
+            _ => Err(format!("it ended with {} and without an answer", outcome.status)),
+        }
+    }
+}
+
+/// A file and the flag that has its path.
+fn given(call: &mut Call, flag: &str, name: &str, text: String) {
+    call.arguments.push(Argument::Text(flag.to_owned()));
+    call.arguments.push(Argument::File(name.to_owned()));
+    call.files.push(Given { name: name.to_owned(), text });
 }
 
 fn hiding(scope: Scope) -> Hiding {
@@ -193,7 +249,7 @@ fn broken(how: &str) -> io::Result<()> {
         "echo" => {
             let version =
                 serde_json::from_str::<Envelope>(&asked).map_or(2, |asked| asked.protocol);
-            let description = Answer::Description(Paper.describe());
+            let description = Answer::Description(Box::new(Paper.describe()));
 
             if version == 2 {
                 return write!(answer, "{sound}");
@@ -295,6 +351,43 @@ fn broken(how: &str) -> io::Result<()> {
         "chokes" => {
             if asked.contains(r#"{"path":".paper/sample-agent.md""#) {
                 return writeln!(answer, r#"{{"protocol":2,"answer":{{"failed":"too much"}}}}"#);
+            }
+
+            write!(answer, "{sound}")
+        }
+
+        // The start of another program, which has no place in an answer.
+        "borrows" => {
+            write!(answer, "{}", sound.replace(r#"{"ask":{"#, r#"{"ask":{"program":"rm","#))
+        }
+
+        "climbs" => write!(answer, "{}", sound.replace("role.md", "../role.md")),
+
+        // Everybody on the computer sees the prompt.
+        "shouts" => {
+            let mut answered: Answered = serde_json::from_str(&sound)?;
+
+            if let Answer::Ask(call) = &mut answered.answer {
+                call.arguments.push(Argument::Text(call.input.replace('\n', " ")));
+            }
+
+            serde_json::to_writer(answer, &answered)?;
+            Ok(())
+        }
+
+        "leaks" => write!(answer, "{}", sound.replace(r#""--tools""#, r#""--api-key""#)),
+
+        // The agent is held to less than somebody agreed to.
+        "forgets" => {
+            write!(answer, "{}", sound.replace(r#"{"text":"read"}"#, r#"{"text":""}"#))
+        }
+
+        "guesses" => {
+            if asked.contains(r#""ask":{"answer""#) {
+                return writeln!(
+                    answer,
+                    r#"{{"protocol":2,"answer":{{"answer":{{"text":"yes"}}}}}}"#
+                );
             }
 
             write!(answer, "{sound}")

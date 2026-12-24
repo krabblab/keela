@@ -20,7 +20,7 @@ fn description() -> Description {
     let answer: Answered = from_str(examples("answer")[0]).unwrap();
 
     match answer.answer {
-        Answer::Description(description) => description,
+        Answer::Description(description) => *description,
         other => panic!("{other:?}"),
     }
 }
@@ -47,7 +47,7 @@ fn mistakes_in(outputs: &Value) -> Vec<String> {
 fn the_examples_are_the_protocol() {
     let (questions, answers) = (examples("question"), examples("answer"));
 
-    assert_eq!((questions.len(), answers.len()), (3, 5));
+    assert_eq!((questions.len(), answers.len()), (5, 7));
 
     for text in questions {
         let message: Asked = from_str(text).unwrap();
@@ -141,6 +141,11 @@ fn a_description_has_to_make_sense() {
         // A place that is gone has nothing left to hide.
         if path.starts_with("/places") {
             changed["hiding"] = json!([]);
+        }
+
+        // The same goes for an option that an agent has when it is asked.
+        if path.starts_with("/options") {
+            changed["asks"]["options"] = json!([]);
         }
 
         let description: Description = from_value(changed).unwrap();
@@ -352,6 +357,12 @@ fn the_side_of_a_plugin_answers_everything_with_one_line() {
     assert_eq!(ask(questions[0])["description"]["name"], "paper");
     assert_eq!(ask(questions[1]), json!({ "write": { "outputs": [] } }));
     assert_eq!(ask(questions[2]), json!({ "failed": "there is no paper" }));
+
+    // Most targets only have files.
+    for question in &questions[3..] {
+        assert_eq!(ask(question), json!({ "failed": "this agent cannot be asked" }));
+    }
+
     assert_eq!(ask(r#"{"protocol":3,"new":1}"#), json!({ "speaks": [2] }));
 
     // An older Keela asks in the first version, and knows then what to say.
@@ -373,6 +384,8 @@ fn no_part_of_a_message_can_be_overlooked() {
         "/answer/description/features/0",
         "/answer/description/options/0",
         "/answer/description/hiding/0",
+        "/answer/description/asks",
+        "/answer/description/asks/features/0",
     ] {
         let mut changed = answer.clone();
 
@@ -790,6 +803,7 @@ fn a_target_with_very_little_has_samples_too() {
 
         target["features"] = features;
         target["options"] = options;
+        target["asks"]["options"] = json!([]);
 
         let target: Description = from_value(target).unwrap();
         let [_, whole] = samples(&target);

@@ -2,7 +2,10 @@
 
 use std::io;
 
-use keela_target::{Block, Description, Existing, PROTOCOL, Scope, differences, samples, verify};
+use keela_target::{
+    Block, Description, Existing, Outcome, PROTOCOL, Scope, Task, differences, sample_tasks,
+    samples, verify,
+};
 
 use crate::fixtures::{self, Fixtures};
 use crate::plugins::{Plugin, PluginError};
@@ -60,6 +63,17 @@ pub fn examine(plugin: &Plugin, fixtures: Option<&Fixtures>) -> io::Result<Vec<R
         require("It writes the same for the same setup", repeats(&plugin, description));
         require("What it writes can be applied and removed", goes_away(&plugin, description));
         require("It exports what is there, also when it is broken", exports(&plugin, description));
+
+        if let Some((task, others)) = sample_tasks(description) {
+            require("It starts its agent as it may", starts(&plugin, description, &task, &others));
+
+            require(
+                "Everything it says its agent is held to changes how it starts",
+                holds(&plugin, description, &task, &others),
+            );
+
+            require("It says what its agent answered, and when there is no answer", hears(&plugin));
+        }
 
         for (name, found) in
             fixtures.map(|all| fixtures::examine(&plugin, description, all)).unwrap_or_default()
@@ -272,6 +286,85 @@ fn exports(plugin: &Plugin, description: &Description) -> Result<(), String> {
         match plugin.export(description, scope, broken.collect()) {
             Ok(_) | Err(PluginError::Failed(_)) => {}
             Err(error) => return Err(format!("with broken files, {error}")),
+        }
+    }
+
+    Ok(())
+}
+
+/// Asks how the agent is started, twice for the task with everything.
+fn starts(
+    plugin: &Plugin,
+    description: &Description,
+    task: &Task,
+    others: &[(String, Task)],
+) -> Result<(), String> {
+    let ask = |task| plugin.call(description, task).map_err(|error| error.to_string());
+
+    if ask(task)? != ask(task)? {
+        return Err("two answers to the same question differ".to_owned());
+    }
+
+    for (name, other) in others {
+        match plugin.call(description, other) {
+            // It can need what is left out.
+            Ok(_) | Err(PluginError::Failed(_)) => {}
+            Err(error) => return Err(format!("with another task ({name}), {error}")),
+        }
+    }
+
+    Ok(())
+}
+
+/// Leaves out or changes one thing after another. When the start stays the same, the agent would be held to less
+/// than somebody agreed to, or never hear what it has to do.
+fn holds(
+    plugin: &Plugin,
+    description: &Description,
+    task: &Task,
+    others: &[(String, Task)],
+) -> Result<(), String> {
+    let ask = |task| match plugin.call(description, task) {
+        Err(PluginError::Failed(why)) => Ok(Err(why)),
+        answer => answer.map(Ok).map_err(|error| error.to_string()),
+    };
+
+    let whole = ask(task)?;
+
+    for (name, other) in others {
+        if ask(other)? == whole {
+            return Err(format!("{name} makes no difference"));
+        }
+    }
+
+    Ok(())
+}
+
+/// Shows it what no agent should print. An agent that failed without a word has no answer, and everything else can
+/// be one or not.
+fn hears(plugin: &Plugin) -> Result<(), String> {
+    for (status, output) in [(1, ""), (0, ""), (0, "{\"a\": [1,\n\u{0}\u{202e}]"), (0, "null")] {
+        for has_schema in [true, false] {
+            let outcome = Outcome {
+                status,
+                output: output.to_owned(),
+                errors: "no paper".to_owned(),
+                has_schema,
+            };
+
+            match plugin.reply(outcome) {
+                Err(PluginError::Failed(_)) => {}
+
+                Ok(_) if output.is_empty() => {
+                    return Err(format!(
+                        "it finds an answer where the agent wrote nothing and ended with {status}"
+                    ));
+                }
+
+                Ok(_) => {}
+
+                Err(error) => return Err(format!("with the output {output:?}, {error}")),
+            }
         }
     }
 

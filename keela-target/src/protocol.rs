@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::asks::{Call, Outcome, Reply, Task};
 use crate::describe::Description;
 use crate::setup::{Block, Value};
 
@@ -50,6 +51,10 @@ pub enum Question {
     Export { scope: Scope, files: Vec<Existing> },
     /// Which files and entries make this setup, and what is left to a person?
     Write { scope: Scope, blocks: Vec<Block> },
+    /// How is your agent started to do this?
+    Ask(Task),
+    /// What did your agent answer?
+    Answer(Outcome),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -62,9 +67,11 @@ pub struct Answered {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Answer {
-    Description(Description),
+    Description(Box<Description>),
     Export(Export),
     Write(Proposal),
+    Ask(Call),
+    Answer(Reply),
     /// Why there is no other answer, for people.
     Failed(String),
     /// The versions that the plugin speaks, when the question came in another one.

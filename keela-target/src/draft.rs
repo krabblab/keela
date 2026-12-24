@@ -183,6 +183,7 @@ mod tests {
             reads: Vec::new(),
             hiding: Vec::new(),
             programs: Vec::new(),
+            asks: None,
         };
 
         Draft::new(target, &[PLAIN])

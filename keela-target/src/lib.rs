@@ -4,6 +4,7 @@
 
 mod abilities;
 mod answers;
+mod asks;
 mod commands;
 mod describe;
 mod draft;
@@ -24,6 +25,7 @@ pub mod values;
 mod verify;
 
 pub use abilities::{Ability, AbilityKind, abilities};
+pub use asks::{Argument, Asks, Call, Given, Outcome, Reply, Task, sample_tasks};
 pub use describe::{Description, Feature, OptionField, OptionType};
 pub use draft::Draft;
 
