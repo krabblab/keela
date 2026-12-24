@@ -392,3 +392,191 @@ fn an_agent_ends_with_the_program() {
         assert!(place.is_still("too"));
     }
 }
+
+/// What an agent says is compared with the type, whatever its plugin and the schema promise.
+#[test]
+fn an_answer_with_a_type_is_a_value_or_a_reason() {
+    let main = r#"enum Verdict { approve, reject }
+record Problem { line: Int, text: String }
+
+record Review {
+  verdict: Verdict
+  problems: List<Problem> = []
+  score: Option<Decimal>
+  labels: Map<String, Int> = {}
+  next: Option<Review> = none
+}
+
+fn review(prompt: String) {
+  const review = ask clerk prompt as Review else error {
+    print(error.message)
+    return
+  }
+
+  const score = review.score else 0.5
+
+  print("{review.verdict} {review.problems.length()} {score} {review.next == none}")
+}
+
+fn numbers(prompt: String) {
+  const numbers = ask clerk prompt as List<Int> else error {
+    print(error.message)
+    return
+  }
+
+  print(numbers.length())
+}
+
+fn main() -> Result {
+  for answer in files.read("answers.txt")?.lines() { review("Say {answer}") }
+
+  numbers("Say \{\"answer\":[1,2]\}")
+  numbers("Say \{\"answer\":[1,\"2\"]\}")
+  numbers("Say [1]")
+  print(ask clerk "Hello" as String?)
+}
+"#;
+
+    let cases = [
+        (r#"{"verdict":"approve","score":null}"#, "approve 0 0.5 true"),
+        (
+            r#"{"verdict":"reject","problems":[{"line":3.0,"text":"a"}],"score":0.1,"labels":{"a":1}}"#,
+            "reject 1 0.1 true",
+        ),
+        (r#"{"verdict":"approve","next":{"verdict":"reject"}}"#, "approve 0 0.5 false"),
+        (
+            r#"{"verdict":"approve","score":0.1234567890123456789012345678}"#,
+            "approve 0 0.1234567890123456789012345678 true",
+        ),
+        ("{}", "`verdict` is missing"),
+        ("[]", "it is a list, and a Review was expected"),
+        (r#"{"verdict":"maybe SECRET"}"#, "`verdict` is no value of `Verdict`"),
+        (r#"{"verdict":null}"#, "`verdict` is null, and a Verdict was expected"),
+        (r#"{"verdict":"approve","SECRET":1}"#, "it has a field that `Review` does not have"),
+        (r#"{"verdict":"approve","verdict":"reject"}"#, "it has the same name twice"),
+        (
+            r#"{"verdict":"approve","problems":[{"line":1,"text":"a"},{"line":1.5,"text":"a"}]}"#,
+            "`problems[1].line` is a number that no Int can be",
+        ),
+        (
+            r#"{"verdict":"approve","problems":[{"line":9223372036854775808,"text":"a"}]}"#,
+            "`problems[0].line` is a number that no Int can be",
+        ),
+        (
+            r#"{"verdict":"approve","problems":[{"line":"1","text":"a"}]}"#,
+            "`problems[0].line` is a text, and an Int was expected",
+        ),
+        (r#"{"verdict":"approve","problems":[{"line":1}]}"#, "`problems[0].text` is missing"),
+        (
+            r#"{"verdict":"approve","problems":null}"#,
+            "`problems` is null, and a List<Problem> was expected",
+        ),
+        (
+            r#"{"verdict":"approve","score":0.12345678901234567890123456789}"#,
+            "`score` has more digits than a Decimal can have",
+        ),
+        (
+            r#"{"verdict":"approve","labels":{"SECRET":true}}"#,
+            "`labels[...]` is true or false, and an Int was expected",
+        ),
+        (r#"{"verdict":"approve","next":{}}"#, "`next.verdict` is missing"),
+    ];
+
+    let place = Place::with("typed", "allow { ask = [\"paper\"], read = [\".\"] }", main);
+
+    let deep = format!(
+        "{}{{\"verdict\":\"approve\"}}{}",
+        r#"{"verdict":"approve","next":"#.repeat(40),
+        "}".repeat(40)
+    );
+
+    let answers: Vec<_> = cases.iter().map(|(answer, _)| *answer).chain([&*deep]).collect();
+
+    fs::write(place.0.join("work/answers.txt"), answers.join("\n")).unwrap();
+
+    let lines = place.run();
+
+    for ((answer, wanted), line) in cases.iter().zip(&lines) {
+        let line = line.strip_prefix("`clerk` gave no `Review`: ").unwrap_or(line);
+
+        assert_eq!(line, *wanted, "{answer}");
+    }
+
+    let rest = &lines[cases.len()..];
+
+    assert!(rest[0].ends_with("is inside of more than 64 other values"), "{rest:?}");
+
+    assert_eq!(
+        rest[1..],
+        [
+            "2",
+            "`clerk` gave no `List<Int>`: `[1]` is a text, and an Int was expected",
+            "`clerk` gave no `List<Int>`: it is a list, and an object with the field `answer` was expected",
+            "Be short. | read | Hello",
+        ]
+    );
+}
+
+/// The plugin gets what the type says, and nothing that it could guess wrong.
+#[test]
+fn a_type_becomes_a_schema() {
+    let place = Place::new(
+        "schema",
+        r#"enum Verdict { approve, reject }
+record Note { text: String, more: List<Note> = [] }
+
+record Review {
+  verdict: Verdict
+  score: Decimal
+  why: Option<String>
+  first: Note
+  sure: Bool = true
+  labels: Map<String, Int>
+  rest: Any
+}
+
+fn main() {
+  const review = ask clerk "Schema" as Review else error {
+    print(error.message)
+    return
+  }
+
+  print(review.verdict)
+}
+"#,
+    );
+
+    assert_eq!(place.run(), ["`clerk` gave no answer: it is in a file"]);
+
+    let schema = fs::read(place.0.join("work/schema.json")).unwrap();
+    let schema: serde_json::Value = serde_json::from_slice(&schema).unwrap();
+
+    assert_eq!(
+        schema,
+        serde_json::json!({
+            "type": "object",
+            "properties": {
+                "verdict": { "type": "string", "enum": ["approve", "reject"] },
+                "score": { "type": "number" },
+                "why": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "first": { "$ref": "#/$defs/Note" },
+                "sure": { "type": "boolean" },
+                "labels": { "type": "object", "additionalProperties": { "type": "integer" } },
+                "rest": {}
+            },
+            "required": ["verdict", "score", "first", "labels", "rest"],
+            "additionalProperties": false,
+            "$defs": {
+                "Note": {
+                    "type": "object",
+                    "properties": {
+                        "text": { "type": "string" },
+                        "more": { "type": "array", "items": { "$ref": "#/$defs/Note" } }
+                    },
+                    "required": ["text"],
+                    "additionalProperties": false
+                }
+            }
+        })
+    );
+}

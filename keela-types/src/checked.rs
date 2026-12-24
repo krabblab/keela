@@ -80,6 +80,13 @@ impl<'p> Checked<'p> {
         fields.iter().map(|field| (field.name.as_str(), &field.of))
     }
 
+    /// Whether a field has a value when nobody gives one.
+    pub fn has_default(&self, id: Id, field: usize) -> bool {
+        self.record(id)
+            .and_then(|record| record.fields.get(field))
+            .is_some_and(|field| field.has_default)
+    }
+
     /// The place of a field among those of its record.
     pub fn field(&self, id: Id, name: &str) -> Option<usize> {
         self.record(id)?.by_name.get(name).copied()
@@ -106,11 +113,6 @@ impl<'p> Checked<'p> {
     /// Where the program asks an agent, by the number of the file. A file without `main` never does.
     pub fn asks(&self) -> &[(usize, Span)] {
         &self.asking.asks
-    }
-
-    /// Where it wants the answer to have a type, in the same way.
-    pub fn typed_asks(&self) -> &[(usize, Span)] {
-        &self.asking.typed
     }
 
     /// The constants and blocks that can hold an agent which the program asks, each with the place where it is

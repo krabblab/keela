@@ -151,24 +151,29 @@ impl Target for Paper {
     }
 
     fn answer(&self, outcome: &Outcome) -> Result<Reply, String> {
-        let said: serde_json::Value = serde_json::from_str(&outcome.output)
+        let Said { error, said, made } = serde_json::from_str(&outcome.output)
             .map_err(|_| "it wrote no answer that can be read".to_owned())?;
 
-        if let Some(why) = said["error"].as_str() {
-            return Err(why.to_owned());
+        if let Some(why) = error {
+            return Err(why);
         }
 
-        let text = if outcome.has_schema {
-            said.get("made").map(ToString::to_string)
-        } else {
-            said["said"].as_str().map(str::to_owned)
-        };
+        let text = if outcome.has_schema { made.map(|made| made.get().to_owned()) } else { said };
 
         match text {
             Some(text) if outcome.status == 0 => Ok(Reply { text }),
             _ => Err(format!("it ended with {} and without an answer", outcome.status)),
         }
     }
+}
+
+/// What the agent writes. The answer to a schema stays as it is, because reading a number can round it.
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+struct Said {
+    error: Option<String>,
+    said: Option<String>,
+    made: Option<Box<serde_json::value::RawValue>>,
 }
 
 /// A file and the flag that has its path.

@@ -688,6 +688,57 @@ fn main() {
 6:33: an Agent cannot be read from data. Ask for strings, numbers, enums, and records of them
 ```
 
+## Answers Of Agents
+
+After `ask`, `as` says what the answer has to be. Keela makes a JSON Schema from the type and gives it to the plugin of the agent. An answer
+that does not fit is a failed result, and the agent is not asked again.
+
+```keela
+enum Verdict { approve, reject }
+
+record Problem { line: Int, text: String }
+
+record Review {
+  verdict: Verdict
+  problems: List<Problem> = []
+  summary: Option<String>
+}
+
+agent reviewer { targets = [desk], instructions = "Look for bugs." }
+
+allow { ask = ["desk"] }
+
+fn main() {
+  const review = ask reviewer "Review this folder" as Review else error {
+    print(error.message)
+    return
+  }
+
+  print("{review.verdict}: {review.summary else "nothing more to say"}")
+}
+```
+
+```text
+`reviewer` gave no `Review`: `problems[2].line` is a text, and an Int was expected
+```
+
+| Type | In The Answer |
+| --- | --- |
+| `Bool`, `String`, an enum | `true` or `false`, a text, and the name of one value |
+| `Int` | A number without a part behind the dot, so `5.0` is fine and `5.5` is not |
+| `Decimal` | A number with at most 28 digits. It is never rounded |
+| A record | An object. A field with a default can be left out and has its default then. Every other name is refused |
+| `Option<T>` | The value or `null`. As a field it can also be left out: that is its default, or `none` without one |
+| `List<T>`, `Map<String, T>` | A list, or an object with any names |
+| `Any` | Anything. `null` becomes `none` |
+
+- **A type that no data can have is a mistake** in `keela check`: a function, an agent, a secret, a result, or an amount, whose unit nobody could be sure of.
+- **A failure says where the answer is wrong,** and never repeats what the agent wrote. An entry of a map is `labels[...]` then.
+- **An answer has a size:** at most 1 MB, and at most 64 values inside of each other. A name that is there twice is refused.
+- **The defaults are worked out before the agent starts.** A mistake in one costs nothing.
+
+A type cannot say whether an answer is true. It can still have what a stranger wrote into the prompt.
+
 ## Order And Circles
 
 Declarations can stand in any order. Functions may call each other in a circle. A constant or a default

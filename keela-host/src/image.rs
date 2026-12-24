@@ -1,5 +1,7 @@
 //! A compiled program: its native code, and what the code refers to.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::permissions::Permissions;
@@ -23,6 +25,9 @@ pub struct Image {
 
     /// The types that a program looks for in an `Any`.
     pub shapes: Vec<Shape>,
+
+    /// The types that an agent has to answer with.
+    pub answers: Vec<AnswerNote>,
 
     /// How many constants the program has.
     pub constants: u32,
@@ -78,6 +83,21 @@ pub enum Shape {
     Option(Box<Self>),
     Record(u32),
     Enum(u32),
+}
+
+/// The type of an answer. A record in it is only named, and `records` has the fields of each one, also of those deeper
+/// inside.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AnswerNote {
+    pub of: Shape,
+    pub records: BTreeMap<u32, Vec<Slot>>,
+}
+
+/// What a field takes, and the number of the value that it has when the answer leaves it out.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Slot {
+    pub of: Shape,
+    pub default: Option<u32>,
 }
 
 /// The code from `offset` on belongs to this place in the source, or to none when `line` is 0.

@@ -38,23 +38,7 @@ impl Setup {
         }
 
         let mut grants: Grants = Vec::new();
-
-        // The agent would work and cost money, and then every answer would fail.
-        let mut problems: Vec<_> = checked
-            .typed_asks()
-            .iter()
-            .map(|(file, span)| {
-                let diagnostic = Diagnostic::new(
-                    Code::Unsuited,
-                    *span,
-                    "an agent can only answer with a text for now",
-                );
-
-                let help = "Remove the `as`, and take what you need out of the text";
-
-                Problem { file: *file, diagnostic: diagnostic.with_help(help) }
-            })
-            .collect();
+        let mut problems = Vec::new();
 
         for (agent, place) in &self.agents {
             match self.granted(agent, *place, allowed, checked.project().targets()) {

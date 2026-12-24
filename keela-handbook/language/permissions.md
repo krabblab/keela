@@ -61,7 +61,7 @@ allow {
 ## Agents
 
 `ask` in `allow` names the targets whose agents the program can ask, as `keela target list` shows them. The three plugins that come with
-Keela say that their agents cannot be asked, so a program that names one is a mistake until they can. An answer is a text for now: a program that asks with `as` is a mistake.
+Keela say that their agents cannot be asked, so a program that names one is a mistake until they can. An answer is a text, or a value of the type after `as`.
 
 ```keela rejected
 allow { ask = ["phone", "desc"] }
@@ -158,7 +158,8 @@ the text of strangers no commands, and run it where no secrets are.
   seconds for that. Windows gives it none. What it did until then stays.
 - **At most 4 agents work at once** for one program. The others wait for their turn, which does not count as their time.
 - **It writes at most 4 MB,** and an answer has at most 1 MB. Both are text in UTF-8.
-- **Nothing is tried again.** A failure says why, and never holds the prompt.
+- **An answer with a type is [checked](types.md#answers-of-agents)** by Keela, whatever the agent and its plugin promise.
+- **Nothing is tried again,** also not after an answer that does not fit. A failure says why, and never holds the prompt.
 - **What you agreed to is what runs.** Right before each call, Keela compares the plugin with its checksum. The agent is the program in the place that was shown, also
   after an update. When the program itself may write to that place, or to one where a link there leads, `ask` fails, because it could put something else there.
 

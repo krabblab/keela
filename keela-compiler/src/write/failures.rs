@@ -6,6 +6,7 @@ use keela_syntax::tree::{Expression, ExpressionKind, Fallback};
 use keela_types::Type;
 use wasm_encoder::{Instruction, ValType};
 
+use super::parts::Part;
 use super::{Leave, Writer};
 use crate::operations::Operation;
 use crate::representation::held;
@@ -107,36 +108,41 @@ impl<'p> Writer<'_, 'p> {
         self.release(&result);
     }
 
-    /// Finds out whether a value is of a type. The answer of an agent can fail before.
+    /// Finds out whether a value is of a type.
     pub(super) fn checked_as(&mut self, inner: &'p Expression, result: &Type, span: Span) {
         let of = result.inside().cloned().unwrap_or(Type::Invalid);
-        let shape = self.program.shape(&of);
-        let is_answer = matches!(unwrapped(inner).kind, ExpressionKind::Ask(..));
 
-        self.write(inner, Some(&Type::Any));
-
-        if !is_answer {
-            return self.fit(shape, span);
+        if let ExpressionKind::Ask(agent, prompt) = &unwrapped(inner).kind {
+            return self.ask_for(agent, prompt, &of, span);
         }
 
-        let answer = self.keep(Type::Any);
+        let shape = self.program.shape(&of);
 
-        self.code.get(answer.local);
-        self.operate(Operation::Holds, span);
-        self.code.when(Some(ValType::EXTERNREF));
-        self.code.get(answer.local);
-        self.operate(Operation::Inside, span);
-        self.fit(shape, span);
-        self.code.emit(&Instruction::Else);
-        self.code.get(answer.local);
-        self.code.close();
-        self.release(&answer);
-    }
-
-    fn fit(&mut self, shape: u32, span: Span) {
+        self.write(inner, Some(&Type::Any));
         self.code.emit(&Instruction::I32Const(shape as i32));
         self.place(span);
         self.operate(Operation::Fit, span);
+    }
+
+    /// Asks an agent for an answer of a type. The defaults are worked out before, so that nothing of them can fail
+    /// after an agent did its work.
+    fn ask_for(&mut self, agent: &'p Expression, prompt: &'p Expression, of: &Type, span: Span) {
+        // Every answer is a text already.
+        if *of == Type::Text {
+            return self.ask(agent, prompt, span);
+        }
+
+        let (answer, defaults) = self.program.answer(of);
+
+        let defaults: Vec<_> =
+            defaults.into_iter().map(|(id, field)| Part::Default(id, field, span)).collect();
+
+        self.write(agent, Some(&Type::Any));
+        self.write(prompt, Some(&Type::Text));
+        self.list_of(&defaults, span);
+        self.code.emit(&Instruction::I32Const(answer as i32));
+        self.place(span);
+        self.operate(Operation::AskFor, span);
     }
 
     pub(super) fn ask(&mut self, agent: &'p Expression, prompt: &'p Expression, span: Span) {

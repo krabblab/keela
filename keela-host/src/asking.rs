@@ -10,20 +10,21 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 
 use keela_target as target;
-use keela_target::{Argument, Call, names_secret};
+use keela_target::{Argument, Call, names_secret, quoted};
 use rust_decimal::Decimal;
 use wasmtime::Linker;
 
 use crate::agents::Here;
 use crate::amounts::{Amount, Measure};
+use crate::answers::Wanted;
 use crate::commands::{LOOK, ended_by};
 use crate::files::{Attempt, cause, finish};
 use crate::folders::Temporary;
-use crate::operations::MODULE;
+use crate::operations::{MODULE, items};
 use crate::plugins::PluginError;
 use crate::process::{Ended, Limits, Running, Unended};
 use crate::setups::Teller;
-use crate::state::{Host, Outcome, Ref, Shared, State, reserve, take, text, text_in};
+use crate::state::{Host, Outcome, Ref, Shared, State, reserve, take, text, text_in, wrong};
 use crate::stop::{Stop, Why};
 use crate::value::Value;
 
@@ -105,8 +106,37 @@ pub(crate) fn add_to(linker: &mut Linker<State>) -> Outcome<()> {
         MODULE,
         "ask",
         |mut host: Host<'_>, agent: Ref, prompt: Ref, place: Ref| {
-            let answer = match answer(&mut host, agent, prompt)? {
+            let answer = match answer(&mut host, agent, prompt, None)? {
                 Ok(answer) => Ok(Value::Text(text(&mut host, answer)?)),
+                Err(problem) => Err(problem),
+            };
+
+            finish(&mut host, answer, place)
+        },
+    )?;
+
+    linker.func_wrap(
+        MODULE,
+        "ask_for",
+        |mut host: Host<'_>, agent: Ref, prompt: Ref, defaults: Ref, note: u32, place: Ref| {
+            let defaults = items(&mut host, defaults)?;
+            let shared = host.data().shared.clone();
+            let image = &shared.image;
+            let note =
+                image.answers.get(note as usize).ok_or_else(|| wrong("a type is missing"))?;
+
+            let name = match take(&host, agent)? {
+                Value::Block(agent) => agent.of.name.of.to_string(),
+                _ => return Err(wrong("an agent was expected")),
+            };
+
+            let wanted = Wanted { image, note };
+
+            let answer = match answer(&mut host, agent, prompt, Some(wanted.schema()))? {
+                Ok(answer) => wanted
+                    .read(&mut host, &answer, &defaults)?
+                    .map_err(|why| format!("`{name}` gave no {}: {why}", quoted(&wanted.name()))),
+
                 Err(problem) => Err(problem),
             };
 
@@ -188,7 +218,12 @@ fn goes_on(shared: &Shared) -> Outcome<()> {
 
 /// Has an agent do something, and waits for its answer. No message holds the prompt, or what an agent wrote beside
 /// the reason that its plugin finds.
-fn answer(host: &mut Host<'_>, agent: Ref, prompt: Ref) -> Attempt<String> {
+fn answer(
+    host: &mut Host<'_>,
+    agent: Ref,
+    prompt: Ref,
+    schema: Option<serde_json::Value>,
+) -> Attempt<String> {
     let (agent, prompt) = (take(host, agent)?, text_in(host, prompt)?);
     let shared = host.data().shared.clone();
 
@@ -207,7 +242,7 @@ fn answer(host: &mut Host<'_>, agent: Ref, prompt: Ref) -> Attempt<String> {
 
     let work = Work { shared: &shared, here, agent: &agent, limit: Limit::of(&agent) };
 
-    let answer = work.done(&prompt.of);
+    let answer = work.done(&prompt.of, schema);
 
     // It could have failed only because the program ends.
     goes_on(&shared)?;
@@ -224,7 +259,7 @@ struct Work<'w> {
 }
 
 impl Work<'_> {
-    fn done(&self, prompt: &str) -> Result<String, String> {
+    fn done(&self, prompt: &str, schema: Option<serde_json::Value>) -> Result<String, String> {
         let name = &self.agent.name;
         let description = &self.here.installed.description;
         let title = &description.title;
@@ -233,7 +268,7 @@ impl Work<'_> {
         let by_plugin = |error: PluginError| cannot(&format!("the plugin for {title}: {error}"));
 
         let task = description
-            .task(self.agent, prompt.to_owned())
+            .task(self.agent, prompt.to_owned(), schema)
             .ok_or_else(|| cannot(&format!("the plugin for {title} cannot ask its agent")))?;
 
         // Somebody could have changed it since the program began, also while the agent worked.
@@ -253,7 +288,8 @@ impl Work<'_> {
             .map_err(|_| format!("cannot read what `{name}` wrote: it is not text"))?;
 
         let errors = String::from_utf8_lossy(&said).into_owned();
-        let outcome = target::Outcome { status, output, errors, has_schema: false };
+        let has_schema = task.schema.is_some();
+        let outcome = target::Outcome { status, output, errors, has_schema };
 
         let keys = self.keys();
 

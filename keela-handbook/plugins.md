@@ -319,7 +319,7 @@ what, and one of at most 200 characters for why. One block that breaks a rule ma
 ## Ask
 
 `ask` in a program gives work to an agent and waits for the answer. Somebody has [agreed to](language/permissions.md#agents) what the agent may do
-before. For now a task never has a `schema`, except in `keela target test`. The plugin says how the program of the agent is started, and what
+before. The plugin says how the program of the agent is started, and what
 its output means. It never starts the agent itself. Keela does, so the time limit and the end of everything that the agent started are
 the same for every target.
 
@@ -400,7 +400,7 @@ what is in `confirm` has to be refused.
 ```
 
 Without a `schema`, the answer is a text. With one, pass it on if the agent takes a JSON Schema, and write into the input what is wanted if
-it does not.
+it does not. The schema is always one of an object. A field that is not in `required` can be left out. A record that is there more than once stands in `$defs`.
 
 | Field | Holds |
 | --- | --- |
@@ -444,7 +444,8 @@ it does not.
 ```
 
 `status` is the exit code, and `errors` the last 100,000 bytes that the program wrote to its error output. The `text` has at most 1,000,000 bytes. With a schema it is
-one JSON value and nothing around it, and Keela refuses anything else. Keela will compare it with the schema itself, so the plugin does not have to.
+one JSON value and nothing around it, and Keela refuses anything else. Keela compares it with the type itself, so the plugin does not have to.
+Pass the JSON on as the agent wrote it: a program that reads its numbers and writes them again can round them.
 
 After a `status` other than 0 there is no answer, whatever the output looks like. The plugin is asked all the same, because it knows where its
 agent says why, and Keela refuses an answer that is not `failed`. A question has at most 16,000,000 bytes as JSON, where a letter that nobody sees takes

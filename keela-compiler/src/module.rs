@@ -1,9 +1,9 @@
 //! Puts the functions of a program together, together with what they refer to.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-use keela_host::{BlockNote, Image, Literal, Mark, Named, Permissions, Shape};
+use keela_host::{AnswerNote, BlockNote, Image, Literal, Mark, Named, Permissions, Shape, Slot};
 use keela_syntax::Span;
 use keela_syntax::tree::{For, ItemKind};
 use keela_types::{Checked, Id, Signature, Type};
@@ -261,6 +261,46 @@ impl<'p> Program<'p> {
         self.image.shapes.push(shape);
 
         self.image.shapes.len() as u32 - 1
+    }
+
+    /// The type of an answer, and which defaults it needs, each by its record and the place of its field.
+    pub fn answer(&mut self, of: &Type) -> (u32, Vec<(Id, usize)>) {
+        let mut note = AnswerNote { of: self.shape_of(of), records: BTreeMap::new() };
+        let mut defaults = Vec::new();
+        let mut waiting = vec![of.clone()];
+
+        while let Some(of) = waiting.pop() {
+            let Type::Record(id, _) = of else {
+                waiting.extend(of.inside().cloned());
+                continue;
+            };
+
+            let record = self.record(id);
+
+            if note.records.contains_key(&record) {
+                continue;
+            }
+
+            let checked = self.checked;
+            let fields: Vec<_> = checked.fields(id).map(|(_, of)| of.clone()).collect();
+            let mut slots = Vec::with_capacity(fields.len());
+
+            for (field, of) in fields.iter().enumerate() {
+                let default = checked.has_default(id, field).then(|| {
+                    defaults.push((id, field));
+                    defaults.len() as u32 - 1
+                });
+
+                slots.push(Slot { of: self.shape_of(of), default });
+            }
+
+            note.records.insert(record, slots);
+            waiting.extend(fields);
+        }
+
+        self.image.answers.push(note);
+
+        (self.image.answers.len() as u32 - 1, defaults)
     }
 
     fn shape_of(&mut self, of: &Type) -> Shape {

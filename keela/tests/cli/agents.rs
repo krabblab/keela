@@ -764,27 +764,6 @@ fn main() { for who in [looker, runner] { print(ask who "Hello" else "") } }
     assert!(at("runner: runs `make`") < at("looker: reads"), "{said}");
 }
 
-/// The agent would work and cost money, and then the answer would fail.
-#[test]
-fn an_answer_with_a_type_is_refused_before_anything_starts() {
-    let place = Place::new("agents-typed", MAIN);
-    let wanted = "an agent can only answer with a text for now [K306]";
-
-    let typed = "record Label { name: String }\nfn label(who: Agent) -> Result<Label> { return ask who \"Hello\" as Label }\n";
-
-    // Nothing asks for it.
-    place.write(&format!("{typed}{MAIN}"));
-
-    assert_eq!(place.run(&["check"]).0, 0);
-
-    let main = MAIN.replace("{ about(who) }", "{ print(label(who)?.name) }");
-    let found =
-        place.mistakes(&format!("{typed}{main}").replace("fn main()", "fn main() -> Result"));
-
-    assert!(found.contains(wanted), "{found}");
-    assert!(!place.0.0.join("started").exists());
-}
-
 #[test]
 fn an_amount_below_zero_stops_the_program() {
     let main = r#"agent fixer { targets = [desk], budget = optional(1.usd) }
@@ -805,4 +784,23 @@ fn main() {
 
     assert_eq!(code, 1, "{all}");
     assert!(all.contains("`budget` has to be more than nothing, and this is -5.00 USD"), "{all}");
+}
+
+/// Nothing starts for an answer that no agent can give.
+#[test]
+fn an_answer_needs_a_type_that_data_can_have() {
+    let place = Place::new("agents-types", MAIN);
+
+    for of in ["Agent", "Secret", "Duration", "Usd", "Result<Int>", "Finished", "Job"] {
+        let more = "record Job { name: String, who: Agent }\n";
+
+        let ask = format!("const got = ask who \"Hello\" as {of}\n");
+        let main =
+            MAIN.replace("fn about(who: Agent) {", &format!("fn about(who: Agent) {{\n{ask}"));
+        let found = place.mistakes(&format!("{more}{main}"));
+
+        assert!(found.contains(&format!("{of} cannot be read from data")), "{of}: {found}");
+    }
+
+    assert!(!place.0.0.join("started").exists());
 }

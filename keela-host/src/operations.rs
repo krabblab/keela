@@ -406,7 +406,7 @@ fn is_of(value: &Value, shape: &Shape, steps: &mut u64) -> Option<bool> {
     })
 }
 
-fn name_of(shape: &Shape, image: &Image) -> String {
+pub(crate) fn name_of(shape: &Shape, image: &Image) -> String {
     let named = |names: &[crate::image::Named], index: u32| {
         names.get(index as usize).map_or(String::new(), |named| named.name.clone())
     };
@@ -451,7 +451,7 @@ fn described(value: &Value, image: &Image) -> String {
     with_article(name)
 }
 
-fn with_article(name: &str) -> String {
+pub(crate) fn with_article(name: &str) -> String {
     let article = if name.starts_with(['A', 'E', 'I', 'O', 'U']) { "an" } else { "a" };
 
     format!("{article} {name}")

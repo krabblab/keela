@@ -59,6 +59,19 @@ fn answer() -> Result<Value, String> {
         return Err("the paper is wet".to_owned());
     }
 
+    // Answers with what it is told, letter by letter.
+    if let (Some(told), Some(_)) = (prompt.strip_prefix("Say "), &schema) {
+        println!("{{\"made\":{told}}}");
+        std::process::exit(0);
+    }
+
+    // Shows what it has to answer with.
+    if let ("Schema", Some(schema)) = (prompt.as_str(), &schema) {
+        fs::write("schema.json", schema).map_err(|error| error.to_string())?;
+
+        return Err("it is in a file".to_owned());
+    }
+
     let mut words = prompt.split_whitespace();
 
     if let (Some(word), file) = (words.next(), words.next().unwrap_or_default())
