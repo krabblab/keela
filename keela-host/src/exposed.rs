@@ -9,8 +9,10 @@ use keela_target::{Description, Grant, Location, Scope};
 
 use crate::agents::{Agents, Here};
 use crate::areas::{Area, Counts, Spot, is_named};
+use crate::asking::usual_calls;
 use crate::cache::Cache;
 use crate::folders::home;
+use crate::ownership::Ownership;
 use crate::permissions::{Permissions, below, program_folders, real};
 use crate::targets::Targets;
 
@@ -40,7 +42,10 @@ pub enum Exposure {
     Settings(String),
     /// The plugins that Keela starts.
     Plugins,
-    /// What somebody said yes to, and the programs that Keela made ready.
+    /// What Keela remembers of its changes. The next `keela apply` puts back the files of one that was interrupted, such
+    /// as settings with a hook, before it asks anything.
+    Records,
+    /// What somebody said yes to, the programs that Keela made ready, and what the agents of other programs have to know.
     Agreements,
     /// A folder of `PATH`, where an agent finds the programs that it starts.
     Programs(PathBuf),
@@ -194,12 +199,27 @@ fn of_keela() -> impl Iterator<Item = Reason> {
     let plugins =
         Targets::open().ok().map(|targets| (targets.folder().to_owned(), Exposure::Plugins));
 
-    let agreements = Cache::usual().map(|folder| (folder, Exposure::Agreements));
+    // Fetched setups are not here, because each use compares them with their checksum in the project.
+    let others = [
+        (Ownership::usual(), Exposure::Records),
+        (Cache::usual(), Exposure::Agreements),
+        (usual_calls(), Exposure::Agreements),
+    ];
 
-    plugins
-        .into_iter()
-        .chain(agreements)
-        .map(|(folder, of)| (vec![Spot::new(&folder, Counts::All)], of))
+    let others = others.into_iter().filter_map(|(folder, of)| Some((folder?, of)));
+
+    let mut reasons: Vec<Reason> = Vec::new();
+
+    for (folder, of) in plugins.into_iter().chain(others) {
+        let spot = Spot::new(&folder, Counts::All);
+
+        match reasons.iter_mut().find(|(_, other)| *other == of) {
+            Some((spots, _)) => spots.push(spot),
+            None => reasons.push((vec![spot], of)),
+        }
+    }
+
+    reasons.into_iter()
 }
 
 /// The folders in which an agent finds programs, its own included, and what stands in them.
@@ -304,11 +324,16 @@ mod tests {
     /// They are somewhere else on each system, and always where Keela itself looks for them.
     #[test]
     fn the_folders_of_keela_matter_wherever_they_are() {
-        let folders = crate::folders::data().unwrap().join("targets");
-        let caches = crate::folders::caches().unwrap().join("programs");
+        let data = crate::folders::data().unwrap();
+        let caches = crate::folders::caches().unwrap();
         let reasons: Vec<_> = of_keela().collect();
 
-        for (folder, of) in [(folders, Exposure::Plugins), (caches, Exposure::Agreements)] {
+        for (folder, of) in [
+            (data.join("targets"), Exposure::Plugins),
+            (data.join("state"), Exposure::Records),
+            (caches.join("programs"), Exposure::Agreements),
+            (caches.join("calls"), Exposure::Agreements),
+        ] {
             let (spots, _) = reasons.iter().find(|(_, other)| *other == of).unwrap();
 
             for (path, wanted) in [
@@ -319,7 +344,9 @@ mod tests {
             ] {
                 let area = Area::of(Path::new("/"), path.to_str().unwrap());
 
-                assert_eq!(spots[0].is_reached(&area), wanted, "{}", path.display());
+                let is_reached = spots.iter().any(|spot| spot.is_reached(&area));
+
+                assert_eq!(is_reached, wanted, "{}", path.display());
             }
         }
     }

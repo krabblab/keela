@@ -379,7 +379,7 @@ impl Work<'_> {
 
         let name = &self.agent.name;
 
-        let own = folders::caches().map(|caches| caches.join("calls")).filter(is_apart).ok_or_else(|| {
+        let own = usual_calls().filter(is_apart).ok_or_else(|| {
             format!(
                 "cannot ask `{name}`: this program may read or write every folder where Keela could keep what its agent has to know. Name less in `read` and `write`"
             )
@@ -390,6 +390,11 @@ impl Work<'_> {
 
         Ok(own)
     }
+}
+
+/// Where the files of calls are when a program can reach the folder for temporary ones.
+pub(crate) fn usual_calls() -> Option<PathBuf> {
+    folders::caches().map(|caches| caches.join("calls"))
 }
 
 /// The folders in which the agent finds other programs. One without a whole path would be in the folder of the work.

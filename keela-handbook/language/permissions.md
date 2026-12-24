@@ -136,7 +136,7 @@ fn main() {
   costs. The line is there when `main` can come to an `agent` block, to a `with` that changes an agent, or to an agent inside of a record.
 - **You agree to a program in its place,** and not to what is in it, because agents update themselves often. Keela asks again when another program is found, or when the
   plugin is another one, and not after an update of the agent. Whoever can write to that place can put something else there.
-- **`write` can be more than it looks.** What a program puts into the settings of an agent, the plugins of Keela, the answers that Keela keeps, or a folder of
+- **`write` can be more than it looks.** What a program puts into the settings of an agent, the plugins of Keela, its notes about what it changed, the answers that it keeps, or a folder of
   `PATH` runs later, without `run` anywhere. Then the first line for that agent is
   ``this program can run anything as you, because it can change the settings of Desk``, or ``a program in `/home/ada/bin` ``. The same is said of an agent whose
   own `allow` names such a place, and of a program that asks no agent when it may change the files of Keela. It counts what may be written, and not what is, because
