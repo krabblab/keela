@@ -842,10 +842,12 @@ fn a_pipe_does_not_keep_a_program_waiting() {
 fn a_command_does_not_outlive_its_program() {
     let folder = Folder::new("outlives", &[]);
 
+    // It waits for its own child, because a shell looks at a signal only after a command that it runs
+    // in front, and one that arrives just before that command would be seen a minute later.
     let source = r#"allow { run = ["sh"] }
 
 fn main() -> Result {
-  commands.run("sh", ["-c", "trap 'echo asked > end; exit' TERM; echo ready > begin; sleep 60"])?
+  commands.run("sh", ["-c", "trap 'echo asked > end; exit' TERM; echo ready > begin; sleep 60 & wait"])?
 }
 "#;
 
