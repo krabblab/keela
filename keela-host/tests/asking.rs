@@ -222,8 +222,18 @@ fn an_agent_works_and_answers() {
     assert_eq!(lines[3], "`clerk` gave no answer: the value of PAPER_KEY is no key");
 
     // Windows writes a whole path in a way that many programs cannot use, so no agent gets that.
+
     assert_eq!(lines[4], format!("in {}", plain(&work).display()));
     assert!(!lines.iter().any(|line| line.contains(r"\\?\")), "{lines:?}");
+
+    for wanted in [
+        format!("looks for programs in {}", plain(&place.0.join("bin")).display()),
+        format!("runs as {}", plain(&place.agent()).display()),
+        format!("keeps files in {}", plain(&place.0.join("tmp")).display()),
+        format!("keeps files in {}", plain(&place.0.join("home")).display()),
+    ] {
+        assert!(lines.contains(&wanted), "{wanted}: {lines:?}");
+    }
 
     let has =
         |name: &str| lines.iter().any(|line| line.eq_ignore_ascii_case(&format!("has {name}")));

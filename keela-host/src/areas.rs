@@ -10,7 +10,7 @@ use keela_target::Location;
 
 use crate::folders::home;
 use crate::paths::{Key, folded, key};
-use crate::permissions::{real, steps, whole};
+use crate::permissions::{below, real, steps, whole};
 
 /// One way to a path: the parts of its name, after a start that has only one meaning.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,7 +86,7 @@ impl Area {
 
         let start = match plain.first() {
             Some(&"~") => match home() {
-                Some(home) => whole(&home, &plain[1..].join("/")),
+                Some(home) => below(&home, &plain[1..].join("/")),
                 None => return Self(None),
             },
 
@@ -306,6 +306,21 @@ mod tests {
             ("../home/notes/*.md", false),
         ] {
             assert_eq!(spot.is_reached(&Area::of_pattern(&work, pattern)), wanted, "{pattern}");
+        }
+
+        // An empty part does not lead out of the home.
+        let home = home().unwrap();
+        let settings = Spot::new(&home.join(".config/desk"), Counts::All);
+
+        for (path, wanted) in [
+            ("~/.config/desk/x", true),
+            ("~//.config/desk/x", true),
+            ("~/.//.config//./desk/x", true),
+            ("~///", true),
+            ("~//.config/d*", true),
+            ("~//.config/other", false),
+        ] {
+            assert_eq!(settings.is_reached(&Area::of_pattern(&work, path)), wanted, "{path}");
         }
 
         // What is a pattern for an agent is a name for a program.
