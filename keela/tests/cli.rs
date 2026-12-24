@@ -6,6 +6,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 #[cfg(unix)]
+#[path = "cli/agents.rs"]
+mod agents;
+
+#[cfg(unix)]
 #[path = "cli/imports.rs"]
 mod imports;
 
@@ -909,7 +913,7 @@ fn main() {}
 
     assert!(
         errors.starts_with(
-            "main.keela wants to connect to `api.example.com`, connect without encryption to `http://localhost:3000`, connect without checking who answers to `nas.local`. "
+            "main.keela wants to connect without checking who answers to `nas.local`, connect to `api.example.com`, connect without encryption to `http://localhost:3000`. "
         ),
         "{errors}"
     );
@@ -930,7 +934,7 @@ fn a_program_does_not_run_before_somebody_agrees() {
 
     assert_eq!((code, text.as_str()), (3, ""));
 
-    let start = "main.keela wants to read `notes`, write and remove `notes`, write and remove `..`, which is `";
+    let start = "main.keela wants to write and remove `notes`, write and remove `..`, which is `";
 
     assert!(errors.starts_with(start), "{errors}");
     assert!(errors.contains("run it with `--allow` if that is right."), "{errors}");
@@ -962,6 +966,11 @@ fn a_name_cannot_change_what_is_asked() {
 /// Runs a command in a terminal of its own, types something, and returns what the terminal shows.
 #[cfg(target_os = "linux")]
 fn in_terminal(folder: &Folder, arguments: &[&str], typed: &str) -> String {
+    command_in_terminal(folder.command(arguments), typed)
+}
+
+#[cfg(target_os = "linux")]
+fn command_in_terminal(mut command: Command, typed: &str) -> String {
     use std::io::Write;
 
     use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
@@ -973,8 +982,6 @@ fn in_terminal(folder: &Folder, arguments: &[&str], typed: &str) -> String {
 
     let name = ptsname(&ours, Vec::new()).unwrap();
     let open = || fs::File::options().read(true).write(true).open(name.to_str().unwrap()).unwrap();
-
-    let mut command = folder.command(arguments);
 
     command.stdin(open()).stdout(open()).stderr(open());
 
@@ -1006,7 +1013,7 @@ fn an_answer_counts_until_something_changes() {
 
     let refused = run("\n");
 
-    assert!(refused.contains("  read `notes`\n  write and remove `notes`\n"), "{refused}");
+    assert!(refused.contains("  write and remove `notes`\n"), "{refused}");
     assert!(refused.contains("Allow this? [y/N] "), "{refused}");
     assert!(refused.contains("did not run, because you did not agree"), "{refused}");
     assert!(!refused.contains("it ran"), "{refused}");
@@ -1200,8 +1207,8 @@ fn build_puts_a_program_and_its_runtime_into_one_file() {
     assert_eq!(
         rest,
         "It does not ask whoever runs it, and may
-  read `notes`
   run `git`
+  read `notes`
 A command can do everything that you can, also what is not in this list.\n"
     );
 
@@ -1221,7 +1228,7 @@ A command can do everything that you can, also what is not in this list.\n"
     let (code, result, _) = build(&folder, &keela, &["tasks/clean.keela", "--json"]);
 
     let built = format!(
-        r#""built":{{"file":"clean{suffix}","system":"{}","bytes":{},"allows":["read `notes`","run `git`"]}}}}"#,
+        r#""built":{{"file":"clean{suffix}","system":"{}","bytes":{},"allows":["run `git`","read `notes`"]}}}}"#,
         here(),
         bytes.len()
     );

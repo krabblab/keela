@@ -17,6 +17,28 @@ fn everything_the_language_has_runs() {
     assert_eq!(ran.text, include_str!("programs/everything.txt"));
 }
 
+/// The host decides, whatever the checker and the command line said before.
+#[test]
+fn an_agent_is_only_asked_where_everything_for_it_is_there() {
+    let asks = |allow: &str| {
+        let source = format!(
+            "agent writer {{ targets = [desk] }}\n{allow}\nfn main() {{\n  print((ask writer \"Hello\") else error {{ error.message }})\n}}\n"
+        );
+
+        run_main(&source).text
+    };
+
+    assert_eq!(
+        asks(""),
+        "this program may not ask `desk`. Add it to `ask = [...]` in the `allow` of its main file\n"
+    );
+
+    assert_eq!(
+        asks("allow { ask = [\"desk\"] }"),
+        "`desk` is not installed here: Keela has no plugin for it\n"
+    );
+}
+
 /// Checks a program as somebody does who does not trust it.
 fn worked_out(source: &str) -> String {
     let files = HashMap::from([("main".to_owned(), source.to_owned())]);

@@ -1,0 +1,441 @@
+//! What a person reads before a program may ask agents, and what makes Keela ask again.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::process::Command;
+
+use super::Folder;
+
+const FEATURES: &str = r#"{"of":"agent","field":"instructions"},{"of":"agent","field":"tools"},{"of":"agent.allow","field":"read"},{"of":"agent.allow","field":"write"},{"of":"agent.allow","field":"run"},{"of":"agent.allow","field":"connect"},{"of":"agent.deny","field":"read"}"#;
+
+const PROMISES: &str = r#","only_reads":true,"stays_inside":true"#;
+
+const MAIN: &str = r#"agent fixer {
+  targets = [desk, till]
+  description = "Fixes things"
+  instructions = "Fix it."
+  timeout = 2.minutes
+  allow { write = ["src"], run = ["make test"], connect = ["example.com"], read = ["notes", "../more"] }
+}
+
+agent triager {
+  targets = [desk]
+  budget = optional(1.usd)
+}
+
+agent idle { targets = [desk], allow { run = ["rm"] } }
+
+fn about(who: Agent) { print(ask who "Hello" else error { error.message }) }
+
+allow {
+  read = ["issues"]
+  ask = ["desk"]
+}
+
+fn main() {
+  for who in [triager, fixer] { about(who) }
+}
+"#;
+
+/// The plugin of a target whose agent can be asked.
+fn plugin(name: &str, asks: &str) -> String {
+    let title = name[..1].to_uppercase() + &name[1..];
+
+    format!(
+        r#"#!/bin/sh
+cat > /dev/null
+echo '{{"protocol":2,"answer":{{"description":{{"name":"{name}","title":"{title}","version":"1.2",
+"features":[{FEATURES}],"options":[{{"of":"agent","name":"turns","takes":"int","note":"How long"}},{{"of":"agent","name":"color","takes":"text","note":"Its color"}}],
+"places":[{{"scope":"home","path":".{name}/"}}]{asks}}}}}}}'
+"#
+    )
+}
+
+fn asks(name: &str, features: &str, more: &str) -> String {
+    format!(r#","asks":{{"program":"{name}","features":[{features}]{more}}}"#)
+}
+
+struct Place(Folder);
+
+impl Place {
+    /// A computer with the agent of `desk`, and with a plugin alone for `till`.
+    fn new(name: &str, main: &str) -> Self {
+        let desk = plugin("desk", &asks("desk", FEATURES, PROMISES));
+        let till = plugin("till", &asks("till", FEATURES, PROMISES));
+
+        let files =
+            [("main.keela", main), ("desk.sh", &desk), ("till.sh", &till), ("other/.keep", "")];
+
+        let place = Self(Folder::new(name, &files));
+
+        place.program("bin/desk");
+
+        for plugin in ["desk.sh", "till.sh"] {
+            assert_eq!(place.0.run(&["target", "add", plugin, "--allow"]).0, 0);
+        }
+
+        place
+    }
+
+    /// Something that can be started. Nothing here may ever do that.
+    fn program(&self, name: &str) -> PathBuf {
+        let path = self.0.0.join(name);
+
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "#!/bin/sh\ntouch started\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    fn write(&self, main: &str) {
+        fs::write(self.0.0.join("main.keela"), main).unwrap();
+    }
+
+    fn command(&self, folders: &str, arguments: &[&str]) -> Command {
+        let mut command = self.0.command(arguments);
+        let folders = folders.split(':').map(|folder| self.0.0.join(folder));
+        let system = ["/usr/bin", "/bin"].map(PathBuf::from);
+
+        command.env("PATH", std::env::join_paths(folders.chain(system)).unwrap());
+        command
+    }
+
+    fn run_with(&self, folders: &str, arguments: &[&str]) -> (i32, String, String) {
+        let output = self.command(folders, arguments).output().unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+
+        (output.status.code().unwrap(), text(output.stdout), text(output.stderr))
+    }
+
+    fn run(&self, arguments: &[&str]) -> (i32, String, String) {
+        self.run_with("bin", arguments)
+    }
+
+    /// Lets somebody answer, and returns what they saw.
+    #[cfg(target_os = "linux")]
+    fn shown(&self, folders: &str, typed: &str) -> String {
+        super::command_in_terminal(self.command(folders, &["run"]), typed)
+    }
+
+    fn mistakes(&self, main: &str) -> String {
+        self.write(main);
+
+        let (code, text, _) = self.run(&["check"]);
+
+        assert_eq!(code, 1, "{text}");
+        assert_eq!(self.run(&["run", "--allow"]).0, 1, "a mistake of `check` keeps it from running");
+        text
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_person_sees_what_each_agent_may_do() {
+    let place = Place::new("agents-shown", MAIN);
+    let program = place.0.0.canonicalize().unwrap().join("bin/desk");
+
+    let shown = place.shown("bin", "\n");
+
+    let wanted = format!(
+        "main.keela wants to
+  ask Desk (`{}`), with your account and money
+    fixer: runs `make test`, changes `src`, connects to `example.com`, reads `../more`
+    triager: only reads
+      not held: `budget`
+  read `issues`
+A command can do everything that you can, also what is not in this list.
+Keela cannot hold an agent to this. Its plugin says that it is held, and whoever runs its model gets what it reads.
+Allow this? [y/N] ",
+        program.display()
+    );
+
+    assert!(shown.contains(&wanted), "{shown}");
+    assert!(shown.contains("did not run, because you did not agree"), "{shown}");
+
+    // Without a person, the same is in one sentence.
+    let (code, _, said) = place.run(&["run"]);
+
+    assert_eq!(code, 3);
+
+    assert!(
+        said.contains(
+            "with your account and money (fixer: runs `make test`, changes `src`, connects to `example.com`, reads \
+             `../more`; triager: only reads; not held: `budget`), read `issues`. Nobody is here to agree"
+        ),
+        "{said}"
+    );
+
+    let yes = place.shown("bin", "y\n");
+
+    assert_eq!(yes.matches("this version of Keela cannot ask agents yet").count(), 2, "{yes}");
+    assert_eq!(place.run(&["run"]).0, 0);
+    assert!(!place.0.0.join("started").exists());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_change_that_matters_asks_again() {
+    let place = Place::new("agents-again", MAIN);
+    let is_asked = |folders| place.run_with(folders, &["run"]).0 == 3;
+
+    assert!(place.shown("bin", "y\n").contains("Allow this?"));
+    assert!(!is_asked("bin"));
+
+    // Another program with the same name, which comes first.
+    place.program("other/desk");
+
+    assert!(is_asked("other:bin"));
+    assert!(!is_asked("bin"));
+
+    // What the agent does has nothing to do with it, and its limits have.
+    for (from, to, wanted) in [
+        ("Fix it.", "Fix it now.", false),
+        ("\"src\"", "\"docs\"", true),
+        ("optional(1.usd)", "optional(2.usd)", true),
+        ("targets = [desk]\n", "targets = [desk]\n  tools = [read]\n", true),
+        ("targets = [desk]\n", "targets = [desk]\n  deny { read = [\".env\"] }\n", true),
+    ] {
+        place.write(&MAIN.replace(from, to));
+
+        assert_eq!(is_asked("bin"), wanted, "{from} to {to}");
+    }
+
+    // The same file, and another plugin for it.
+    place.write(MAIN);
+
+    let newer = plugin("desk", &asks("desk", FEATURES, PROMISES)).replace("1.2", "1.3");
+
+    fs::write(place.0.0.join("desk.sh"), newer).unwrap();
+
+    assert_eq!(place.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+    assert!(is_asked("bin"));
+
+    // The first one of its targets that is here does the work.
+    let both = MAIN.replace("[desk, till]", "[till, desk]").replace("[\"desk\"]", "[\"desk\", \"till\"]");
+
+    place.write(&both);
+
+    let first = place.shown("bin", "y\n");
+
+    assert!(first.contains("  ask `till`, which cannot be asked now: `till` is not installed here: there is no program `till` in the folders of `PATH`\n"), "{first}");
+    assert!(first.contains("fixer: runs"), "{first}");
+    assert!(!is_asked("bin"));
+
+    place.program("bin/till");
+
+    let second = place.shown("bin", "\n");
+
+    assert!(second.contains("/bin/till`), with your account and money\n    fixer: runs"), "{second}");
+    assert!(second.contains("/bin/desk`), with your account and money\n    triager: only"), "{second}");
+}
+
+#[test]
+fn a_program_asks_only_whom_it_names() {
+    let place = Place::new("agents-named", MAIN);
+
+    let (code, text, _) = place.run(&["check"]);
+
+    assert_eq!(code, 0, "{text}");
+
+    assert!(
+        text.contains("`desk` leaves out `budget` when a program asks the agent `triager`."),
+        "{text}"
+    );
+
+    for (from, to, wanted) in [
+        ("  ask = [\"desk\"]\n", "", "this program may not ask an agent [K603]"),
+        ("[\"desk\"]", "[\"desc\"]", "there is no target `desc` [K201]"),
+        ("[\"desk\"]", "[\"d{1}\"]", "a permission is written out, so that everybody can read it [K603]"),
+        ("[\"desk\"]", "\"desk\"", "`ask` takes a list of targets [K603]"),
+        ("[\"desk\"]", "[\"till\"]", "this program may not ask `triager`, which is for `desk` [K603]"),
+        ("  targets = [desk]\n", "", "a program asks `triager`, and nothing says on which target [K604]"),
+        ("optional(1.usd)", "1.usd", "Desk has nothing like `budget` for this agent [K604]"),
+        ("  targets = [desk]\n", "  targets = [desk]\n  confirm { run = [\"make\"] }\n", "Desk cannot hold this agent to `confirm.run` [K604]"),
+        ("\"src\"", "\"a`b\"", "nobody could read this before agreeing to it [K604]"),
+        ("\"src\"", "\"a\\u{202e}b\"", "nobody could read this before agreeing to it [K604]"),
+    ] {
+        let found = place.mistakes(&MAIN.replace(from, to));
+
+        assert!(found.contains(wanted), "{to}: {found}");
+        assert!(found.contains("1 mistake."), "{to}: {found}");
+    }
+
+    let long = format!("\"{}\"", "a".repeat(200));
+
+    assert!(place.mistakes(&MAIN.replace("\"src\"", &long)).contains("nobody could read this"));
+
+    let many: Vec<_> = (0..20).map(|number| format!("\"{number}\"")).collect();
+    let found = place.mistakes(&MAIN.replace("\"src\"", &many.join(", ")));
+
+    assert!(found.contains("this agent may do 23 things, and nobody reads more than 20"), "{found}");
+
+    let crowd = "const crowd = for number in 1 to 51 { agent \"a{number}\" { targets = [desk] } }\n";
+    let found = place.mistakes(&format!("{crowd}{}", MAIN.replace("[triager, fixer]", "crowd")));
+
+    assert!(found.contains("this program asks 51 agents, and nobody reads about more than 50"), "{found}");
+}
+
+/// The plugin has to say what holds, and what it does not say is shown.
+#[cfg(target_os = "linux")]
+#[test]
+fn what_a_plugin_does_not_promise_is_shown() {
+    let place = Place::new("agents-unsaid", MAIN);
+
+    let loose = plugin("desk", &asks("desk", FEATURES, r#","limits":["turns"],"stays_inside":true"#));
+
+    fs::write(place.0.0.join("desk.sh"), loose).unwrap();
+    assert_eq!(place.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
+    place.write(&MAIN.replace("optional(1.usd)\n", "optional(1.usd)\n  desk { turns = 3, color = \"red\" }\n"));
+
+    let shown = place.shown("bin", "\n");
+
+    assert!(
+        shown.contains(
+            "    triager: changes and runs anything\n      not held: `budget`, `turns`\n      left out: `color`\n"
+        ),
+        "{shown}"
+    );
+
+    let far = plugin("desk", &asks("desk", FEATURES, r#","options":["turns"],"only_reads":true"#));
+
+    fs::write(place.0.0.join("desk.sh"), far).unwrap();
+    assert_eq!(place.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
+    let shown = place.shown("bin", "\n");
+
+    assert!(shown.contains("    triager: reads anything that you can, sets `turns` to 3\n"), "{shown}");
+
+    place.write(MAIN);
+
+    let shown = place.shown("bin", "\n");
+
+    assert!(shown.contains("    triager: only reads, also anything that you can\n"), "{shown}");
+}
+
+#[test]
+fn an_agent_that_is_made_later_may_do_no_more_than_the_others() {
+    let main = r#"agent fixer { targets = [desk], allow { write = ["src"] }, budget = optional(1.usd) }
+
+allow { ask = ["desk"] }
+
+fn made(where: String) -> Agent {
+  return agent maker { targets = [desk], allow { write = [where] } }
+}
+
+fn main() {
+  for who in [
+    fixer with { timeout = 1.minutes },
+    made("src"),
+    made("/"),
+    fixer with { allow { run = ["make"] } },
+    fixer with { deny { read = [".env"] } },
+    agent plain { targets = [desk], tools = optional([read]) },
+    agent far { targets = [till] },
+    agent lost {},
+  ] {
+    print(ask who "Hello" else error { error.message })
+  }
+}
+"#;
+
+    let place = Place::new("agents-later", main);
+    let (code, text, said) = place.run(&["run", "--allow"]);
+
+    assert_eq!(code, 0, "{text}{said}");
+
+    let yet = "this version of Keela cannot ask agents yet";
+    let top = "Write this agent at the top of a file, so that Keela can show it";
+
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        [
+            yet,
+            yet,
+            &format!("nobody agreed that `maker` changes `/` on Desk. {top}"),
+            &format!("nobody agreed that `fixer` runs `make` on Desk. {top}"),
+            yet,
+            yet,
+            "this program may not ask `till`. Add it to `ask = [...]` in the `allow` of its main file",
+            "nothing says on which target `lost` is asked. Write `targets = [...]` in it",
+        ]
+    );
+}
+
+#[test]
+fn without_its_agent_a_program_is_not_shown() {
+    let place = Place::new("agents-gone", MAIN);
+
+    let (code, _, said) = place.run_with("other", &["run", "--allow"]);
+
+    assert_eq!(code, 3);
+
+    assert!(
+        said.contains(
+            "nobody can do the work of `triager`: `desk` is not installed here: there is no program `desk` in the folders of `PATH`"
+        ),
+        "{said}"
+    );
+
+    // A computer that only checks does not need the agent.
+    assert_eq!(place.run_with("other", &["check"]).0, 0);
+
+    let mute = plugin("desk", "");
+
+    fs::write(place.0.0.join("desk.sh"), mute).unwrap();
+    assert_eq!(place.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
+    let found = place.mistakes(MAIN);
+
+    assert!(found.contains("the plugin for Desk cannot ask its agent [K603]"), "{found}");
+}
+
+#[test]
+fn a_built_program_says_what_its_agents_may_do() {
+    let place = Place::new("agents-built", MAIN);
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let runtime = format!("keela-runtime {} {}\n", super::VERSION, super::here());
+
+    let keela =
+        super::installed(&place.0, &[(&format!("keela-runtime{suffix}"), runtime.as_str())]);
+
+    let build = |arguments: &[&str]| {
+        let mut command = Command::new(&keela);
+
+        // The plugins are at the place where this command finds them.
+        for (name, value) in place.command("bin", &[]).get_envs() {
+            command.env(name, value.unwrap_or_default());
+        }
+
+        let output = command.arg("build").args(arguments).current_dir(&place.0.0).output().unwrap();
+
+        String::from_utf8(output.stdout).unwrap()
+    };
+
+    let text = build(&["main.keela"]);
+
+    assert!(
+        text.ends_with(
+            "It does not ask whoever runs it, and may
+  ask `desk`, with the account and money of whoever runs it
+    fixer: runs `make test`, changes `src`, connects to `example.com`, reads `../more`
+    triager: only reads
+      not held: `budget`
+  read `issues`
+A command can do everything that you can, also what is not in this list.
+Keela cannot hold an agent to this. Its plugin says that it is held, and whoever runs its model gets what it reads.
+"
+        ),
+        "{text}"
+    );
+
+    let json = build(&["main.keela", "--json"]);
+
+    assert!(
+        json.contains(
+            "\"allows\":[\"ask `desk`, with the account and money of whoever runs it (fixer: runs `make test`,"
+        ),
+        "{json}"
+    );
+}
