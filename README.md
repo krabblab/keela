@@ -9,8 +9,8 @@
 
 `A little claw with big plans.`
 
-Keela is a small, typed language for agents. Use it to define agents and their setups, keep
-them under version control, share them, apply them anywhere, and script the work agents do.
+Keela is a small, typed language for agents. Use it to declare the agents a machine should
+have, install them, and ship the same declaration to other machines and other agents.
 
 It belongs to no single vendor. Krabb, Claude Code, Codex, and others are equal targets,
 and each one is a plugin. [Claude Code](keela-handbook/targets/claude-code.md),
@@ -31,29 +31,28 @@ and each one is a plugin. [Claude Code](keela-handbook/targets/claude-code.md),
 
 ## A First Look
 
-This is how Keela is written. Programs run already. Agents are checked, and applying them comes next:
+This is how Keela is written. One function describes a reviewer, and a loop gives one for each
+language to Claude Code and to Codex. Keela sets agents up already, and installing them comes next:
 
 ```keela
-pub agent reviewer {
+fn reviewer(language: String) -> Agent {
+  return agent "{language}-reviewer" {
+    description = "Reviews {language} code"
+    instructions = "Look for mistakes first, and for style last."
+  }
+}
+
+pub setup laptop {
   targets = [claude_code, codex]
-  description = "Reviews a change before it is merged"
-  tools = [read, search]
-  budget = optional(2.usd)
-}
+  instructions = "Run the tests before you say that something works."
+  agents = for language in ["rust", "go"] { reviewer(language) }
 
-record Report {
-  summary: String
-  risk: String = "low"
-}
-
-fn main(branch: String = "main") {
-  const report = ask reviewer "Review {branch}" as Report?
-
-  print(report.summary)
+  claude_code { permission_mode = "plan" }
+  codex { sandbox_mode = "workspace-write" }
 }
 ```
 
-The [language specification](keela-handbook/language/README.md) explains every part.
+The [language specification](keela-handbook/language/README.md) explains what works today.
 
 ## How It Works
 
@@ -69,11 +68,11 @@ Every file ends in `.keela`, and the command decides what happens to it:
 | `keela plan` | Shows what applying a setup would change. Works today. |
 | `keela apply` | Makes those changes and records what Keela owns. Works today. |
 | `keela remove` | Removes an applied setup, touching only what Keela owns. Works today. |
-| `keela run` | Runs the file's `main` function as a script. Works today, without agents. |
+| `keela run` | Runs the file's `main` function as a script. Works today. |
 
 Evaluating a setup has no access to files, network, or models, so it cannot touch your
 machine. Applying one can, so review its hooks, commands, MCP servers, and instructions in the
-plan first. Keela hands work to agents and is never an agent itself.
+plan first. Keela sets agents up and never tells them what to do.
 
 ## Documentation
 
