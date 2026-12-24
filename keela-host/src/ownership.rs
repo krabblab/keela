@@ -145,9 +145,12 @@ impl Ownership {
     ///
     /// Fails when it cannot be read, is damaged, or is of a version that this Keela does not know.
     pub fn open(root: &Path) -> Result<Self, OwnershipError> {
-        let folder = folders::data().ok_or(OwnershipError::Homeless)?;
+        Self::open_in(&Self::usual().ok_or(OwnershipError::Homeless)?, root)
+    }
 
-        Self::open_in(&folder.join("state"), root)
+    /// Where the records of this user are.
+    pub(crate) fn usual() -> Option<PathBuf> {
+        folders::data().map(|folder| folder.join("state"))
     }
 
     /// The same in another folder than the one of the user.

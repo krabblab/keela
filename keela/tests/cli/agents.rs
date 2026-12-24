@@ -828,16 +828,13 @@ fn what_can_make_something_run_is_said_first() {
     let data = if cfg!(target_os = "macos") {
         "HOME/Library/Application Support/keela"
     } else {
-        "HOME/keela/targets"
+        "HOME/keela"
     };
 
-    let caches = if cfg!(target_os = "macos") {
-        "HOME/Library/Caches/keela/programs"
-    } else {
-        "HOME/keela/programs"
-    };
+    let caches = if cfg!(target_os = "macos") { "HOME/Library/Caches/keela" } else { "HOME/keela" };
 
     let plugins = "the plugins of Keela".to_owned();
+    let records = "what Keela remembers of its changes".to_owned();
     let agreements = "what you agreed to".to_owned();
 
     for (write, wanted) in [
@@ -856,10 +853,12 @@ fn what_can_make_something_run_is_said_first() {
         ("HOME/.config", &settings),
         (".deskhooks/run.sh", &settings),
         ("../.deskhooks", &settings),
-        (data, &plugins),
-        (&format!("{data}/new"), &plugins),
-        (caches, &agreements),
-        (&format!("{caches}/new.keela-agreed"), &agreements),
+        (&format!("{data}/targets"), &plugins),
+        (&format!("{data}/targets/new"), &plugins),
+        (&format!("{data}/state/new.copy"), &records),
+        (&format!("{caches}/programs"), &agreements),
+        (&format!("{caches}/programs/new.keela-agreed"), &agreements),
+        (&format!("{caches}/calls/new"), &agreements),
     ] {
         let said = said(write);
 
@@ -873,18 +872,22 @@ fn what_can_make_something_run_is_said_first() {
     let all = said("..");
 
     assert!(
-        all.contains(&format!("can change {settings}, {plugins}, {agreements}, and {programs}")),
+        all.contains(&format!(
+            "can change {settings}, {plugins}, {records}, {agreements}, and {programs}"
+        )),
         "{all}"
     );
 
-    for write in ["notes", "bin/data/inside", "HOME/.desks", "HOME/.config/other"] {
+    let near = format!("{data}/new");
+
+    for write in ["notes", "bin/data/inside", "HOME/.desks", "HOME/.config/other", &near] {
         let said = said(write);
 
         assert!(!said.contains("can run anything"), "{write}: {said}");
     }
 
     // A program that asks nobody can also answer for another one.
-    let main = format!("allow {{ write = [\"{caches}/new\"] }}\n\nfn main() {{}}\n");
+    let main = format!("allow {{ write = [\"{caches}/programs/new\"] }}\n\nfn main() {{}}\n");
 
     place.write(&main.replace("HOME", home.to_str().unwrap()));
 
