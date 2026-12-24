@@ -514,20 +514,19 @@ impl<'w> Planner<'w> {
     }
 
     /// Remembers that the last line of a file had no end, and takes the end away again with the last part
-    /// of Keela. With something else behind that line, it stays.
+    /// of Keela. When somebody changed anything else in the file, the end can be theirs, and stays.
     fn end(&mut self, file: &mut Working<'_>, before: Option<&str>, is_shared: bool) {
         let old = self.plan.unended.remove(file.path);
 
         let (Some(before), Some(text)) = (before, &file.text) else { return };
 
-        let last_of = |text: &str| text.rsplit('\n').next().map_or(0, str::len);
         let ended = text.strip_suffix('\n');
 
         if is_shared {
             let is_new = !before.is_empty() && !before.ends_with('\n') && ended.is_some();
-            let last = old.or_else(|| is_new.then(|| last_of(before)));
+            let print = old.or_else(|| is_new.then(|| shared::print_text(before, self.salt)));
 
-            self.plan.unended.extend(last.map(|last| (file.path.to_owned(), last)));
+            self.plan.unended.extend(print.map(|print| (file.path.to_owned(), print)));
 
             return;
         }
@@ -537,7 +536,7 @@ impl<'w> Planner<'w> {
         // Whoever took the parts away by hand chose the end, too.
         if let Some(ended) = ended
             && text != before
-            && old == Some(last_of(ended))
+            && old == Some(shared::print_text(ended, self.salt))
         {
             file.text = Some(ended.to_owned());
         }
