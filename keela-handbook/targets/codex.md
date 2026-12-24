@@ -179,6 +179,34 @@ Some rules only show when the files are made. `keela check` does not know them, 
 cannot have [some settings](#approvals-and-the-sandbox) and [some secrets](#secrets), an agent needs a `description` and `instructions`,
 a hook on `end` has three seconds, and one on `prompt` or `finish` cannot have a `matcher`.
 
+## Giving It Work
+
+A program with `ask = ["codex"]` in its `allow` can [give work to Codex](../language/permissions.md#agents). Keela starts `codex exec` for each `ask`,
+which needs version 0.138.0 or later, a login that is already there, and your account pays for it.
+
+| In the `agent` | What Codex gets |
+| --- | --- |
+| `instructions` | The beginning of its input, before the prompt |
+| `allow.read` and `allow.write` | Paths of a permission profile that is only for this work. Without them, commands read the folder of the program and change nothing |
+| `allow.connect` | Hosts that commands reach through the proxy of Codex. Without it, they reach none |
+| `deny.read` and `deny.connect` | Paths and hosts that stay closed. A name alone counts in every folder |
+| `model_reasoning_effort` in `codex` | The setting of the same name |
+
+- **It works with a shell in a sandbox,** and that is its only tool. So it can always run commands, and they can do no more than the profile says. That is
+  why `keela check` refuses `run` in `allow` and `deny`, `write` in `deny`, and `tools`. It refuses `confirm`, since nobody is there to answer.
+- **`budget` is not held,** because Codex counts tokens and no money. Use `optional(...)`, and a `timeout`.
+- **Your `config.toml` and rules do not count,** and neither do hooks, plugins, servers, apps, and web search. What an organization has set for the computer
+  still does, and can change what is held. `AGENTS.md` is read as always.
+- **`.git`, `.codex`, `.agents`, and `.aws` stay as they are** in a folder that it may write, unless `write` names them.
+- **Codex looks for denied names when a command starts.** What is made after that can be read by the same command.
+- **A pattern can only be a name in `deny`,** as in `*.env`.
+- **For an answer with a type,** it gets the schema with `--output-schema` when every field is needed. Otherwise the schema stands in its input, because the
+  service refuses it. Keela checks the answer in both cases.
+- **Permission profiles are a beta of Codex** and can change. The hosts need its proxy, which is an experiment.
+
+For its login it may get `CODEX_API_KEY`, `CODEX_ACCESS_TOKEN`, `CODEX_HOME`, `CODEX_CA_CERTIFICATE`, and `OPENAI_IDENTITY_TOKEN_FILE`, when they are set.
+Its commands do not get variables with `KEY`, `SECRET`, or `TOKEN` in their names.
+
 ## Options
 
 These go into a block `codex { ... }` inside of the block that they are for. Each has the name that Codex has for it, without the table that it is
@@ -247,6 +275,7 @@ Everything here is from the documentation of Codex:
 [instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md),
 [approvals and the sandbox](https://learn.chatgpt.com/docs/agent-approvals-security),
 [MCP](https://learn.chatgpt.com/docs/extend/mcp), [hooks](https://learn.chatgpt.com/docs/hooks),
-[subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents), and
+[subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents),
+[runs without a person](https://learn.chatgpt.com/docs/non-interactive-mode), [permission profiles](https://learn.chatgpt.com/docs/permissions), and
 [skills](https://learn.chatgpt.com/docs/build-skills). Which files Codex skips when they are empty, how it reads a matcher, and where it looks for
 skills are from [its source](https://github.com/openai/codex).

@@ -2,7 +2,7 @@
 
 use keela_target::{Description, Feature, OptionField};
 
-use crate::{hooks, options, places};
+use crate::{ask, hooks, options, places};
 
 /// What a setup calls this target.
 pub const NAME: &str = "codex";
@@ -11,7 +11,7 @@ pub const TITLE: &str = "Codex";
 
 /// What Codex has something for.
 ///
-/// These are left out, so that Keela says it when a setup has one: an agent has no tools, permissions, hooks,
+/// These are left out, so that Keela says it when a setup has one: a subagent has no tools, permissions, hooks,
 /// budget, or time limit of its own, and nothing holds a whole conversation to a list of tools. Codex also has
 /// no permission for one path, command, or host that a setup could give without its rules, and those run what
 /// they allow outside of the sandbox.
@@ -48,7 +48,7 @@ pub fn description() -> Description {
         reads: places::read(),
         hiding: places::hiding(),
         programs: Vec::new(),
-        asks: None,
+        asks: Some(ask::asks()),
     }
 }
 
