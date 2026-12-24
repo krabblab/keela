@@ -223,7 +223,8 @@ in.
 An export says each of these with its reason. Nothing of it is changed.
 
 - Settings that no option has, each by its name. Among them are trust in folders, permission profiles, providers of models, `notify`, and an
-  `approval_policy` with `granular`.
+  `approval_policy` with `granular`. What can run, holds something back, or can have a secret comes first. Of all others, a file with more
+  than 100 only gets their number.
 - What a project cannot choose, as [above](#approvals-and-the-sandbox), and what Codex does not read in a project.
 - `[profiles.NAME]` and `profile` in `config.toml`, which Codex no longer reads.
 - Hooks for other events, those that do not run a command, and those with `commandWindows` or another field that a setup has nothing for.

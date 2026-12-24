@@ -211,7 +211,8 @@ An export says each of these with its reason. Nothing of it is changed.
   `~/.claude.json` for single projects.
 - `AGENTS.md`, because other agents read it too, commands, output styles, scripts in `.claude/hooks/`, and rules with `paths`.
 - Hooks for other events, and those that do not run a command. Servers of the types `sse` and `ws`, and those inside of an agent.
-- Settings that no option has, each by its name.
+- Settings that no option has, each by its name. What can run or holds something back comes first. Of all others, a file with more than 100
+  only gets their number.
 - A server of an agent whose `tools` do not have `mcp__NAME__*`, since a setup would give the agent all tools of it.
 - A skill with a `.claude-plugin` or a `.claude` folder inside. Claude Code loads plugins and more skills from there by itself, so a setup
   cannot write one either.
