@@ -85,8 +85,8 @@ These requirements apply to every milestone.
 
 - Choose the simplest design that meets the actual requirements. Keep small modules, typed
   errors, and bounded work, and record consequential language decisions with their reasons.
-- Treat every source file, package, plugin, agent answer, and existing configuration as
-  untrusted input. Bound parsing, evaluation, memory, and output size.
+- Treat every source file, package, plugin, and existing configuration as untrusted input.
+  Bound parsing, evaluation, memory, and output size.
 - Make errors a feature: give the file, line, and column, say what is wrong, and suggest the
   fix. Test the text of errors, because people and models both repair code from it.
 - Keep secrets out of source, generated files, state, logs, and exports. Store only named
@@ -169,17 +169,20 @@ all of them, and unsupported features are reported before anything changes.
 
 ### Installation
 
-Take an empty machine to a working agent with one file.
+Take a machine that has Keela and its plugins to a working agent with one file.
 
 - Let a setup say which agent belongs on the machine, and which version, in the same words for
   every target.
-- Show in the plan what would be installed, from which official source, and how it is checked.
-  Install it before its settings are written.
+- Let the plugin name the official source, never the setup, so a stranger's file cannot choose
+  what is downloaded.
+- Show in the plan what would be installed, from where, and how it is checked. Ask separately
+  before installing it, and do that before its settings are written.
+- Change no settings when an install fails.
 - Leave an agent alone that is there already in a fitting version. Warn before touching one
   that somebody else set up.
 - Remove only an agent that Keela installed.
 
-Acceptance: on a machine without any agent, one `keela apply` installs Codex, Claude Code, or
+Acceptance: on a machine that has the plugins and no agent, one `keela apply` installs Codex, Claude Code, or
 Krabb at the declared version and sets it up. A second `apply` changes nothing.
 
 ## v0.2 | Wide Grasp

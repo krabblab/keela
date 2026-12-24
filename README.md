@@ -30,8 +30,9 @@ and each one is a plugin.
 ## A First Look
 
 This is how Keela is written. One function describes a reviewer, and a loop gives one for each
-language to Claude Code and to Codex. Programs can be checked, formatted, and run already.
-Setting agents up comes next, and installing them after that:
+language to Claude Code and to Codex. Programs without a setup can be checked, formatted, and run
+already. Setting agents up comes next, and installing them after that, so this example cannot be
+checked yet:
 
 ```keela
 fn reviewer(language: String) -> Agent {
@@ -51,7 +52,7 @@ pub setup laptop {
 }
 ```
 
-The [language specification](keela-handbook/language/README.md) explains every part.
+The [language specification](keela-handbook/language/README.md) explains what works today.
 
 ## How It Works
 
@@ -66,7 +67,7 @@ Every file ends in `.keela`, and the command decides what happens to it:
 | `keela plan` | Shows what applying a setup would change. |
 | `keela apply` | Makes those changes and records what Keela owns. |
 | `keela remove` | Removes an applied setup, touching only what Keela owns. |
-| `keela run` | Runs the file's `main` function as a script. Works today, without agents. |
+| `keela run` | Runs the file's `main` function as a script. Works today. |
 
 Evaluating a setup has no access to files, network, or models, so it cannot touch your
 machine. Applying one can, so review its hooks, commands, MCP servers, and instructions in the
