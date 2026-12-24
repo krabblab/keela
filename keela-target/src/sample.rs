@@ -235,7 +235,8 @@ fn value(
 fn option_value(takes: &OptionType) -> Value {
     match takes {
         OptionType::Bool => Value::Bool(true),
-        OptionType::Int => Value::Int(3),
+        // More than the letters of any text here, because it can be the limit of one.
+        OptionType::Int => Value::Int(1_000),
         OptionType::Text => text("sample"),
         OptionType::Choice(choices) => text(choices.first().map_or("", String::as_str)),
         OptionType::TextList => Value::List(vec![text("sample")]),

@@ -185,6 +185,73 @@ fn a_setup_comes_changes_and_goes_without_a_trace() {
     assert_eq!(folder.1.borrow().owned(), []);
 }
 
+/// An entry in a TOML file, as a table or as a line.
+fn row(key: &[&str], is_table: bool) -> Value {
+    let text = json!({ "text": "x" });
+    let value = if is_table { json!({ "map": [["a", text]] }) } else { text };
+
+    json!({ "entry": { "path": ".desk/a.toml", "format": "toml", "key": key, "value": value } })
+}
+
+#[test]
+fn a_last_line_without_an_end_has_none_afterwards() {
+    let (table, line) = (row(&["mcp", "files"], true), row(&["model"], false));
+
+    let list = json!({ "item": {
+        "path": ".desk/a.toml", "format": "toml", "key": ["hooks", "stop"],
+        "value": { "map": [["run", { "text": "x" }]] }
+    } });
+
+    for toml in ["a = 1", "a = 1\r\nb = 2", "[t]\na = 1", "# Mine.", "a = 1\n\n[mcp]\nb = 1  "] {
+        for markdown in ["# Mine", "# Mine\r\n\r\nText."] {
+            let folder = Folder::new("unended");
+
+            folder.write(".desk/a.toml", toml);
+            folder.write("DESK.md", markdown);
+
+            // Step by step, with two setups, and with the first part gone before the last.
+            for (source, outputs) in [
+                ("/one.keela", json!([table, line, section("One.")])),
+                ("/two.keela", json!([list])),
+                ("/one.keela", json!([line, section("Two.")])),
+                ("/one.keela", json!([table])),
+                ("/one.keela", json!([])),
+                ("/two.keela", json!([])),
+            ] {
+                folder.apply(folder.plan_of(source, &[wanted(outputs)], None));
+            }
+
+            assert_eq!(folder.read(".desk/a.toml").as_deref(), Some(toml));
+
+            assert_eq!(folder.read("DESK.md").as_deref(), Some(markdown));
+            assert_eq!(folder.1.borrow().owned(), []);
+        }
+    }
+}
+
+#[test]
+fn a_line_that_somebody_added_since_then_keeps_its_end() {
+    let folder = Folder::new("ended");
+
+    folder.write("DESK.md", "# Mine");
+    folder.apply(folder.plan(&[wanted(json!([section("One.")]))]));
+
+    let text = folder.read("DESK.md").unwrap();
+
+    folder.write("DESK.md", &format!("{text}And more of mine.\n"));
+    folder.apply(folder.plan(&[]));
+
+    assert_eq!(folder.read("DESK.md").unwrap(), "# Mine\nAnd more of mine.\n");
+
+    // Without its marks, the section is gone already, and whoever did that chose the end.
+    folder.write("DESK.md", "# Mine");
+    folder.apply(folder.plan(&[wanted(json!([section("One.")]))]));
+    folder.write("DESK.md", "# Mine\n");
+    folder.apply(folder.plan(&[]));
+
+    assert_eq!(folder.read("DESK.md").unwrap(), "# Mine\n");
+}
+
 #[test]
 fn a_file_that_keela_made_for_an_entry_goes_away_with_it() {
     let folder = Folder::new("made");

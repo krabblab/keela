@@ -11,6 +11,7 @@ mod names;
 mod outputs;
 mod protocol;
 mod reduce;
+mod repository;
 mod sample;
 mod secrets;
 mod serve;
@@ -35,6 +36,7 @@ pub use protocol::{
 };
 
 pub use reduce::only_for;
+pub use repository::repository_in;
 pub use sample::{differences, samples};
 
 pub use secrets::{
