@@ -126,6 +126,20 @@ fn what_claude_code_would_not_do_is_refused() {
     );
 
     assert_eq!(
+        project(inner(
+            "hooks",
+            "hook",
+            "a",
+            json!([
+                { "name": "on", "value": { "text": "start" } },
+                { "name": "run", "value": { "text": "x" } },
+                { "name": "timeout", "value": { "duration": "-5" } }
+            ])
+        )),
+        "the hook `a` has a `timeout` of -5 seconds, and nothing ends before it starts. Give it another one"
+    );
+
+    assert_eq!(
         project(inner("skills", "skill", "synced", json!([]))),
         "Claude Code reads no skill with the name `synced`. Give it another one"
     );
