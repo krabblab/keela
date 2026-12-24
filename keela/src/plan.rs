@@ -14,11 +14,11 @@ use keela_host::{
 };
 
 use keela_target::{Description, Scope, abilities};
-use keela_types::Project;
+use keela_types::{Project, Repository};
 use serde::{Deserialize, Serialize};
 
 use crate::report::{Report, count};
-use crate::{check, generate};
+use crate::{check, generate, import};
 
 /// The version of a saved plan. An `apply` that reads another one refuses it.
 pub const VERSION: u32 = 1;
@@ -59,6 +59,8 @@ struct Given {
     source: String,
     plugins: BTreeMap<String, String>,
     wanted: Vec<Wanted>,
+    /// The repositories that a part of it comes from.
+    imports: Vec<Repository>,
 }
 
 /// A plan in a file. It is no list of orders: `keela apply` plans again, and goes on only when
@@ -134,6 +136,16 @@ fn finish(mut worked: Worked, wish: &Wish, report: &mut Report) {
 }
 
 impl Worked {
+    /// The repositories that a part of the setup comes from.
+    pub fn imports(&self) -> &[Repository] {
+        &self.given.imports
+    }
+
+    /// The same for people, in lines of their own.
+    pub fn origins(&self) -> String {
+        self.imports().iter().map(|import| format!("Uses {}\n", import::origin(import))).collect()
+    }
+
     pub fn has_change(&self) -> bool {
         !self.plan.changes.is_empty() || !self.plan.abilities.is_empty()
     }
@@ -207,7 +219,9 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
             });
         }
 
-        worked_out(place, Given { source: sum_of(&project), plugins, wanted }, wish)
+        let imports = project.repositories().cloned().collect();
+
+        worked_out(place, Given { source: sum_of(&project), plugins, wanted, imports }, wish)
     });
 
     worked.map_err(|why| report.stop(why)).ok()
@@ -218,7 +232,12 @@ pub fn work_out_removal(file: &Path, wish: &Wish, report: &mut Report) -> Result
     let place = place_of(file, wish, report)?;
 
     if place.is_here(wish.target.as_deref()) {
-        let given = Given { source: String::new(), plugins: BTreeMap::new(), wanted: Vec::new() };
+        let given = Given {
+            source: String::new(),
+            plugins: BTreeMap::new(),
+            wanted: Vec::new(),
+            imports: Vec::new(),
+        };
 
         return worked_out(place, given, wish);
     }
@@ -349,7 +368,7 @@ fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String
 
 fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), String> {
     let Placed { root, source, setup, section, ownership } = place;
-    let Given { source: sum, plugins, wanted } = given;
+    let Given { source: sum, plugins, wanted, imports } = given;
 
     let request = PlanRequest {
         root,
@@ -379,6 +398,9 @@ fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), 
         (file.path.clone(), saved)
     });
 
+    let from = imports.iter().map(|import| format!("uses {}", import::origin(import)));
+    let changes = lines(&plan).into_iter().chain(drift_lines(&plan));
+
     let saved = Saved {
         plan: VERSION,
         keela: env!("CARGO_PKG_VERSION").to_owned(),
@@ -391,7 +413,7 @@ fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), 
         plugins: plugins.clone(),
         proposal: checksum(&proposal),
         files: files.collect(),
-        changes: lines(&plan).iter().chain(&drift_lines(&plan)).map(Line::plain).collect(),
+        changes: from.chain(changes.map(|line| line.plain())).collect(),
         missing: plan.missing.clone(),
     };
 
@@ -578,7 +600,7 @@ fn advice(drift: &Drift, is_done: bool) -> String {
 }
 
 /// A name as a shell takes it. It can come from the setup of a stranger.
-fn quoted(name: &str) -> String {
+pub fn quoted(name: &str) -> String {
     let is_plain = |letter: char| letter.is_ascii_alphanumeric() || "-_./:".contains(letter);
 
     if name.chars().all(is_plain) {
@@ -646,6 +668,8 @@ pub fn text(worked: &Worked) -> String {
     if worked.is_shown {
         return text;
     }
+
+    text.push_str(&worked.origins());
 
     let lines = lines(plan);
     let (parts, able) = lines.split_at(plan.changes.len());

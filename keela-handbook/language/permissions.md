@@ -23,7 +23,7 @@ allow {
 | `connect_unverified` | The same, without checking that a host is who it says |
 
 - **Only the main file asks.** An `allow` in a file that it uses gives nothing, so a program shows all it can do
-  in one place.
+  in one place. Its list counts for all code in it, also for that of [an import](modules.md#another-repository).
 - **Paths are written out.** They are strings without values in them, so reading the source is enough to know
   them. A path begins in the folder where the program runs, unless it is a whole one. `"."` is that folder with
   everything in it. `~`, a backtick, and what begins with `//` or a backslash cannot be used.

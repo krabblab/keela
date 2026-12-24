@@ -9,6 +9,7 @@ use super::Checker;
 use super::bodies::unwrapped;
 use super::kind_of;
 use crate::project::all;
+use crate::repositories::IMPORT;
 use crate::setups::{fields_of, permission_fields};
 use crate::types::{Kind, Type, Words};
 
@@ -27,6 +28,11 @@ impl<'p> Checker<'p> {
         if block.kind.text == "allow" {
             self.allow(block);
 
+            return Type::Nothing;
+        }
+
+        // What stands in it was read before any type could be checked.
+        if block.kind.text == IMPORT {
             return Type::Nothing;
         }
 

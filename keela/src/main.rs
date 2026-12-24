@@ -6,6 +6,7 @@ mod explain;
 mod export;
 mod fmt;
 mod generate;
+mod import;
 mod plan;
 mod report;
 mod run;
@@ -275,6 +276,15 @@ Examples:
         allow: bool,
     },
 
+    /// Bring in setups from other Git repositories.
+    ///
+    /// No other command fetches anything. They work with what this brought, and compare it with the
+    /// checksum in `keela.lock` each time. Nothing from a repository runs here.
+    Import {
+        #[command(subcommand)]
+        command: ImportCommand,
+    },
+
     /// Work with target plugins.
     Target {
         #[command(subcommand)]
@@ -283,6 +293,67 @@ Examples:
 
     /// Show the installed version.
     Version,
+}
+
+#[derive(Subcommand)]
+enum ImportCommand {
+    /// Add a repository to a project, at one commit.
+    ///
+    /// It looks up which commit a branch or a tag stands for, fetches its files, writes an `import` with the
+    /// whole ID into the source, and keeps their checksum in `keela.lock`.
+    #[command(after_help = "\
+Examples:
+  keela import add https://github.com/ada/setup                   Take what it has now
+  keela import add https://github.com/ada/setup --revision v1.2   Take a tag, a branch, or a commit
+  keela import add ssh://git@github.com/ada/setup --name ada      Choose what stands before its files")]
+    Add {
+        /// The address of the repository, with `https://` or `ssh://`.
+        #[arg(value_name = "ADDRESS")]
+        address: String,
+
+        /// The main file of the project.
+        #[arg(default_value = "main.keela")]
+        file: PathBuf,
+
+        /// A tag, a branch, or the whole ID of a commit, instead of the branch that the repository shows
+        /// first.
+        #[arg(long, value_name = "NAME")]
+        revision: Option<String>,
+
+        /// What `use` calls it, instead of the last part of the address.
+        #[arg(long, value_name = "NAME")]
+        name: Option<String>,
+    },
+
+    /// Take another commit of a repository, and write its ID into the source.
+    #[command(after_help = "\
+Examples:
+  keela import update ada                   Take what it has now
+  keela import update ada --revision v1.3   Take a tag, a branch, or a commit")]
+    Update {
+        /// Its name in the source.
+        #[arg(value_name = "NAME")]
+        name: String,
+
+        /// The main file of the project.
+        #[arg(default_value = "main.keela")]
+        file: PathBuf,
+
+        /// A tag, a branch, or the whole ID of a commit, instead of the branch that the repository shows
+        /// first.
+        #[arg(long, value_name = "NAME")]
+        revision: Option<String>,
+    },
+
+    /// Get what a project imports and is not here yet.
+    ///
+    /// The files have to match the checksum in `keela.lock`. For a commit that is not in there yet, it adds
+    /// the checksum.
+    Fetch {
+        /// The main file of the project.
+        #[arg(default_value = "main.keela")]
+        file: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -380,6 +451,18 @@ fn main() -> ExitCode {
         }
 
         Command::Run { file, memory, allow } => run::run(&file, memory as usize * 1_000_000, allow),
+
+        Command::Import { command } => match command {
+            ImportCommand::Add { address, file, revision, name } => {
+                import::add(&address, &file, revision.as_deref(), name)
+            }
+
+            ImportCommand::Update { name, file, revision } => {
+                import::update(&name, &file, revision.as_deref())
+            }
+
+            ImportCommand::Fetch { file } => import::fetch(&file),
+        },
 
         Command::Target { command } => match command {
             TargetCommand::Add { program, sha256, allow } => {

@@ -18,7 +18,7 @@ pub fn draw(source: &Source, span: Span, mark: Style, dim: Style) -> String {
 
     let Some(line) = source.line(place.line) else { return String::new() };
 
-    if can_hold_secret(source, place.line) {
+    if can_hold_secret(source, place.line) || can_hold_login(line) {
         return String::new();
     }
 
@@ -92,6 +92,26 @@ fn can_hold_secret(source: &Source, line: usize) -> bool {
         !is_quoted_name(inside[..ends].trim())
             && (source.line_of(start)..=source.line_of(end)).contains(&line)
     })
+}
+
+/// Whether an address in this line can have a password or a token. Only the name of a user alone before a
+/// host for SSH, as in `ssh://git@github.com`, says nothing.
+fn can_hold_login(line: &str) -> bool {
+    line.split('"').any(|text| text.match_indices('@').any(|(at, _)| is_login(&text[..at])))
+}
+
+/// Whether what stands before an `@` can be more than the name of a user.
+fn is_login(before: &str) -> bool {
+    match before.rsplit_once("://") {
+        // An encoded sign can be the colon before a password.
+        Some((scheme, user)) => !scheme.ends_with("ssh") || user.contains([':', '%']),
+
+        // Without a scheme, or with half of one, it is one word, and other text can have these signs, too.
+        None => before
+            .rsplit(char::is_whitespace)
+            .next()
+            .is_some_and(|word| word.contains(':') || word.contains("//")),
+    }
 }
 
 /// Whether this is a name such as `"API_TOKEN"`, which everybody may see.

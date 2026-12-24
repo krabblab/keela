@@ -185,7 +185,7 @@ fn laid_out(file: &Path, report: &mut Report) -> Option<String> {
 }
 
 /// Puts a new text in the place of a file at once, so a full disk or a crash never leaves half of it.
-fn replace(file: &Path, text: &str) -> io::Result<()> {
+pub fn replace(file: &Path, text: &str) -> io::Result<()> {
     // What a link points to is replaced, and not the link.
     let file = file.canonicalize()?;
     let old = file.metadata()?;

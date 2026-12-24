@@ -27,6 +27,7 @@ use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Span};
 use crate::checked::Checked;
 use crate::graph;
 use crate::project::{Problem, Project};
+use crate::repositories::IMPORT;
 use crate::types::{Id, Kind, Signature, Type};
 
 pub use mentions::names_in;
@@ -346,6 +347,9 @@ fn item_name(kind: &ItemKind) -> Option<&Name> {
         ItemKind::Function(function) => Some(&function.name),
         ItemKind::Record(record) => Some(&record.name),
         ItemKind::Enum(choices) => Some(&choices.name),
+
+        // Only a `use` line can have its name, before that of a file.
+        ItemKind::Block(block) if block.kind.text == IMPORT => None,
 
         ItemKind::Block(block) => match &block.label {
             Some(keela_syntax::tree::Label::Name(name)) => Some(name),
