@@ -408,23 +408,23 @@ record Review {
 }
 
 fn review(prompt: String) {
-  const review = ask clerk prompt as Review else error {
+  const given = ask clerk prompt as Review else error {
     print(error.message)
     return
   }
 
-  const score = review.score else 0.5
+  const score = given.score else 0.5
 
-  print("{review.verdict} {review.problems.length()} {score} {review.next == none}")
+  print("{given.verdict} {given.problems.length()} {score} {given.next == none}")
 }
 
 fn numbers(prompt: String) {
-  const numbers = ask clerk prompt as List<Int> else error {
+  const given = ask clerk prompt as List<Int> else error {
     print(error.message)
     return
   }
 
-  print(numbers.length())
+  print(given.length())
 }
 
 fn main() -> Result {

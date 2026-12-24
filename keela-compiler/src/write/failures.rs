@@ -4,7 +4,7 @@ use keela_host::Literal;
 use keela_syntax::Span;
 use keela_syntax::tree::{Expression, ExpressionKind, Fallback};
 use keela_types::Type;
-use wasm_encoder::{Instruction, ValType};
+use wasm_encoder::Instruction;
 
 use super::parts::Part;
 use super::{Leave, Writer};
