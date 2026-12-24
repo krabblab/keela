@@ -5,7 +5,6 @@
 //! where one is not obvious.
 
 mod agents;
-mod config;
 mod describe;
 mod export;
 mod hooks;

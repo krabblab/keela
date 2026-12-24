@@ -8,6 +8,7 @@ mod describe;
 mod draft;
 pub mod frontmatter;
 mod names;
+pub mod options;
 mod outputs;
 mod protocol;
 mod reduce;
@@ -17,6 +18,7 @@ mod secrets;
 mod serve;
 mod setup;
 mod source;
+pub mod toml;
 pub mod values;
 mod verify;
 
