@@ -86,7 +86,12 @@ fn every_example_does_what_it_says() {
                 continue;
             }
 
-            if fence.section == "permissions.md, Agents" && fence.text.contains("fn main") {
+            // Only the compiler refuses an answer with a type, and a test of the runtime looks at that.
+            let is_asked = fence.section == "permissions.md, Agents"
+                && fence.text.contains("fn main")
+                || fence.section == "types.md, Agents" && fence.text.contains("as Verdict");
+
+            if is_asked {
                 assert_eq!(errors(&files, inside), "", "{}", fence.place);
 
                 continue;
