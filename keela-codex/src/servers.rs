@@ -14,6 +14,7 @@ const BEARER: &str = "Bearer ";
 pub const NOTHING: &str = "a setup has nothing for this part of a server";
 const HELPER: &str = "it runs a command, and a setup only has those of hooks and servers";
 const SIGN_IN: &str = "it says how Codex signs in there, and can have a secret or run a command";
+const ELSEWHERE: &str = "it says on which computer the server runs, and a setup has nothing for it";
 
 /// The name of the one secret that a value is, or nothing when it is more or less than that.
 fn only_secret(value: &Value) -> Option<&str> {
@@ -209,7 +210,12 @@ pub fn read(
         if !is_known {
             let why = match key.as_str() {
                 "http_headers_helper" => HELPER,
-                "auth" | "identity" | "oauth" | "bearer_token" => SIGN_IN,
+
+                "auth" | "identity" | "oauth" | "oauth_resource" | "scopes" | "bearer_token" => {
+                    SIGN_IN
+                }
+
+                "environment_id" => ELSEWHERE,
                 _ => NOTHING,
             };
 

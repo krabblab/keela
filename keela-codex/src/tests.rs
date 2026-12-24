@@ -641,6 +641,52 @@ fn a_risky_setting_does_not_hide_behind_unknown_ones() {
     assert!(agent[1].contains("`hooks`: they run commands"), "{}", agent[1]);
 }
 
+/// A setting that matters has a reason of its own, so that no number of others hides it.
+#[test]
+fn a_setting_that_matters_says_why() {
+    let many: String = (0..200).map(|number| format!("a{number} = 1\n")).collect();
+
+    for (why, keys) in [
+        (
+            "it says where the work of a person is sent",
+            "openai_base_url chatgpt_base_url model_provider",
+        ),
+        (
+            "it changes the instructions that Codex gets",
+            "model_instructions_file model_catalog_json instructions compact_prompt \
+             experimental_compact_prompt_file",
+        ),
+        ("it changes the sandbox", "windows allow_symlinked_codex_home"),
+        (
+            "it says how people sign in or where their keys are",
+            "cli_auth_credentials_store forced_login_method forced_chatgpt_workspace_id \
+             mcp_oauth_credentials_store mcp_oauth_callback_url",
+        ),
+        ("it says what OpenAI hears about the work", "analytics feedback"),
+        ("it says which skills are on", "skills"),
+        ("it can hide warnings", "notice"),
+    ] {
+        for key in keys.split_whitespace() {
+            let found = left(Scope::Home, ".codex/config.toml", &format!("{many}{key} = \"x\"\n"));
+            let wanted = format!(".codex/config.toml, `{key}`: {why}");
+
+            assert!(found[0].starts_with(&wanted), "{key}: {}", found[0]);
+        }
+    }
+
+    for (key, why) in [
+        ("oauth_resource", "it says how Codex signs in there"),
+        ("scopes", "it says how Codex signs in there"),
+        ("environment_id", "it says on which computer the server runs"),
+    ] {
+        let server = format!("[mcp_servers.a]\nurl = \"https://x.com\"\n{many}{key} = \"x\"\n");
+
+        let found = left(Scope::Home, ".codex/config.toml", &server);
+
+        assert!(found[0].contains(&format!("`{key}`: {why}")), "{key}: {}", found[0]);
+    }
+}
+
 /// The answer of a plugin has an end, and one file must not take the others along.
 #[test]
 fn a_file_with_very_much_in_it_does_not_stop_an_export() {

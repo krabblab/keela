@@ -10,8 +10,17 @@ use crate::options::{self, SETTINGS};
 
 pub const NOTHING: &str = "a setup has nothing for this setting";
 
+const SENT: &str = "it says where the work of a person is sent, and a setup has nothing for it";
+const TOLD: &str = "it changes the instructions that Codex gets, and a setup only has `AGENTS.md`";
+const SANDBOX: &str = "it changes the sandbox, and a setup has nothing for this part of it";
+
+const SIGN_IN: &str =
+    "it says how people sign in or where their keys are, and a setup has nothing for it";
+
+const REPORTED: &str = "it says what OpenAI hears about the work, and a setup has nothing for it";
+
 /// Settings that no setup has for a reason that is not obvious.
-const REASONS: [(&str, &str); 19] = [
+const REASONS: [(&str, &str); 45] = [
     ("projects", "it says which folders this person trusts, and no setup can say that for them"),
     (
         "profiles",
@@ -42,6 +51,32 @@ const REASONS: [(&str, &str); 19] = [
         "desktop",
         "it can have commands that open files, and a setup only has those of hooks and servers",
     ),
+    ("openai_base_url", SENT),
+    ("chatgpt_base_url", SENT),
+    ("model_provider", SENT),
+    ("experimental_realtime_webrtc_call_base_url", SENT),
+    ("experimental_realtime_ws_base_url", SENT),
+    ("model_instructions_file", TOLD),
+    ("model_catalog_json", TOLD),
+    ("instructions", TOLD),
+    ("compact_prompt", TOLD),
+    ("experimental_compact_prompt_file", TOLD),
+    ("include_permissions_instructions", TOLD),
+    ("experimental_realtime_start_instructions", TOLD),
+    ("experimental_realtime_ws_backend_prompt", TOLD),
+    ("experimental_realtime_ws_startup_context", TOLD),
+    ("windows", SANDBOX),
+    ("allow_symlinked_codex_home", SANDBOX),
+    ("cli_auth_credentials_store", SIGN_IN),
+    ("forced_login_method", SIGN_IN),
+    ("forced_chatgpt_workspace_id", SIGN_IN),
+    ("mcp_oauth_credentials_store", SIGN_IN),
+    ("mcp_oauth_callback_url", SIGN_IN),
+    ("mcp_enterprise_managed_auth", SIGN_IN),
+    ("analytics", REPORTED),
+    ("feedback", REPORTED),
+    ("skills", "it says which skills are on, and a setup only has skills of its own"),
+    ("notice", "it can hide warnings, and a setup has nothing for them"),
     ("agents", "each agent that a setup can hold has a file of its own in `.codex/agents/`"),
 ];
 
