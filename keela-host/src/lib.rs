@@ -6,6 +6,7 @@
 mod agents;
 mod amounts;
 mod apply;
+mod areas;
 mod asking;
 mod cache;
 mod collections;
@@ -31,6 +32,7 @@ mod memory;
 mod numbers;
 mod operations;
 mod ownership;
+mod paths;
 mod permissions;
 mod pins;
 mod plan;

@@ -10,8 +10,10 @@ use cap_std::fs::Dir;
 use keela_target::Grant;
 use serde::{Deserialize, Serialize};
 
-use crate::exposed::key;
+use crate::areas::{Area, Counts, Spot};
+use crate::exposed::changed_by;
 use crate::hosts::Hosts;
+use crate::paths::plain_form;
 
 /// As many as Linux follows before it calls them endless.
 const MOST_LINKS: usize = 40;
@@ -63,6 +65,8 @@ pub(crate) struct Reach {
     read: Vec<Asked>,
     write: Vec<Asked>,
     run: Vec<Asked>,
+    /// What its agents may do.
+    agents: Vec<Grant>,
     pub hosts: Arc<Hosts>,
 }
 
@@ -227,7 +231,9 @@ fn can_run(path: &Path) -> bool {
 
 /// The folder in which everything begins.
 pub fn working_folder() -> io::Result<PathBuf> {
-    std::env::current_dir().and_then(|folder| folder.canonicalize()).map(|folder| short(&folder))
+    std::env::current_dir()
+        .and_then(|folder| folder.canonicalize())
+        .map(|folder| plain_form(&folder))
 }
 
 impl Reach {
@@ -241,6 +247,7 @@ impl Reach {
                 read: Vec::new(),
                 write: Vec::new(),
                 run: Vec::new(),
+                agents: Vec::new(),
                 hosts: Arc::default(),
             };
         }
@@ -263,7 +270,9 @@ impl Reach {
 
         let hosts = Hosts::new(&permissions.connect, &permissions.connect_unverified);
 
-        Self { folder, read, write, run, hosts: Arc::new(hosts) }
+        let agents = permissions.agents.concat();
+
+        Self { folder, read, write, run, agents, hosts: Arc::new(hosts) }
     }
 
     /// The folder in which the program runs, and everything that it starts.
@@ -271,26 +280,22 @@ impl Reach {
         self.folder.as_deref().map_err(|error| error.kind().into())
     }
 
-    /// Whether the program can read or change what is in a folder with such a name. Keela makes others beside it whose
-    /// names only begin like that.
-    pub fn can_reach(&self, folder: &Path) -> bool {
-        let ways: Vec<_> = steps(folder).iter().map(|step| key(step)).collect();
+    /// Whether the program can read, or it or one of its agents can change, a folder that Keela makes with such a name.
+    pub fn can_reach(&self, folder: &Path, name: &str) -> bool {
+        let Ok(work) = &self.folder else {
+            return true;
+        };
 
-        self.read
-            .iter()
-            .chain(&self.write)
-            .flat_map(|root| [Some(&root.written), root.real.as_ref().ok()])
-            .flatten()
-            .map(|root| key(root))
-            .any(|root| {
-                ways.iter().any(|way| {
-                    let (name, above) = way.split_last().expect("a folder has a name");
+        let spot = Spot::new(folder, Counts::Beginning(name.to_owned()));
+        let own = self.read.iter().chain(&self.write).map(|asked| Area::of(work, &asked.path));
+        let of_agents = self.agents.iter().flat_map(|grant| changed_by(grant, work));
 
-                    way.starts_with(&root)
-                        || root.starts_with(above)
-                            && root.get(above.len()).is_some_and(|other| other.starts_with(name))
-                })
-            })
+        // A link can lead elsewhere now than when the program began, and files still go to where it led then.
+        let first = self.read.iter().chain(&self.write).map(|asked| {
+            asked.real.as_ref().map_or_else(|_| Area::unknown(), |real| Area::at(real))
+        });
+
+        own.chain(of_agents).chain(first).any(|area| spot.is_reached(&area))
     }
 
     /// Finds a command, and the folder it runs in.
@@ -436,7 +441,7 @@ fn after_link(folder: &Path, way: &Path) -> Option<PathBuf> {
         let next = known.join(part);
 
         if let Ok(target) = next.read_link() {
-            return Some(plain(&known.join(short(&target)).join(rest.as_path())));
+            return Some(plain(&known.join(plain_form(&target)).join(rest.as_path())));
         }
 
         known = next;
@@ -476,7 +481,7 @@ pub fn real(path: &Path) -> io::Result<PathBuf> {
     loop {
         let error = match known.canonicalize() {
             Ok(real) => {
-                let mut real = short(&real);
+                let mut real = plain_form(&real);
 
                 real.extend(missing.iter().rev());
 
@@ -519,25 +524,12 @@ fn plain(path: &Path) -> PathBuf {
     plain
 }
 
-/// Windows writes a path whose links are resolved as `\\?\C:\...`, and people and programs do not.
-/// Written in two ways, one place would look like two.
-fn short(path: &Path) -> PathBuf {
-    let simple = path.to_str().and_then(|text| text.strip_prefix(r"\\?\"));
-
-    match simple {
-        Some(simple) if simple.as_bytes().get(1) == Some(&b':') => PathBuf::from(simple),
-        _ => path.to_owned(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn a_path_has_one_way_to_be_written() {
-        assert_eq!(short(Path::new(r"\\?\C:\notes")), Path::new(r"C:\notes"));
-        assert_eq!(short(Path::new(r"\\?\UNC\there\notes")), Path::new(r"\\?\UNC\there\notes"));
         assert_eq!(plain(Path::new("/a/./b/../../../c")), Path::new("/c"));
     }
 

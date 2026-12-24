@@ -49,6 +49,8 @@ fn answer() -> Result<Value, String> {
             "--role" => role = read()?,
             "--schema" => schema = Some(read()?),
             "--tools" => tools = value,
+            // It changes nothing, so it can be allowed anything.
+            "--write" => {}
             _ => return Err(format!("{flag} is not known")),
         }
     }

@@ -21,6 +21,7 @@ use crate::commands::{LOOK, ended_by};
 use crate::files::{Attempt, cause, finish};
 use crate::folders::{self, Temporary};
 use crate::operations::MODULE;
+use crate::paths::plain_form;
 use crate::plugins::PluginError;
 use crate::process::{Ended, Limits, Running, Unended};
 use crate::setups::Teller;
@@ -388,7 +389,9 @@ impl Work<'_> {
 
             // The answer was checked, so a file has a folder.
             Argument::File(name) => {
-                folder.as_ref().map(|folder| folder.path().join(name)).unwrap_or_default()
+                let path = folder.as_ref().map(|folder| folder.path().join(name));
+
+                path.map(|path| plain_form(&path)).unwrap_or_default()
             }
         });
 
@@ -401,7 +404,7 @@ impl Work<'_> {
     /// instructions than those that somebody was shown.
     fn folder_of_calls(&self) -> Result<PathBuf, String> {
         let is_apart =
-            |folder: &PathBuf| !self.shared.reach.can_reach(&folder.join(format!("keela-{CALL}-")));
+            |folder: &PathBuf| !self.shared.reach.can_reach(folder, &format!("keela-{CALL}-"));
 
         let usual = std::env::temp_dir();
 
