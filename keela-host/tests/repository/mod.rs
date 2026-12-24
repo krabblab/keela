@@ -1,7 +1,6 @@
 //! Repositories that the tests make themselves, and a Git that finds them without a network.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -42,8 +41,16 @@ impl Repositories {
             script,
         );
 
-        fs::write(self.git(), wrapper).unwrap();
-        fs::set_permissions(self.git(), fs::Permissions::from_mode(0o755)).unwrap();
+        // Another test can start a program at the same time, which then holds each file that is open here for a
+        // moment, and Linux runs no file that somebody can write. So another process writes this one.
+        let written = Command::new("sh")
+            .args(["-c", "printf %s \"$2\" > \"$1\" && chmod 755 \"$1\"", "sh"])
+            .arg(self.git())
+            .arg(wrapper)
+            .status()
+            .unwrap();
+
+        assert!(written.success());
     }
 
     pub fn git(&self) -> PathBuf {

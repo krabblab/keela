@@ -536,21 +536,30 @@ mod tests {
 
     #[test]
     fn what_is_left_out_of_a_difference_costs_little() {
-        let start = std::time::Instant::now();
+        // Each of the entries has the name of the map before its own.
+        let time_with = |name: String| {
+            let many = (0..200_000).map(|key| (key.to_string(), Tree::Plain("1".to_owned())));
+            let found = Tree::Map(vec![(name, Tree::Map(many.collect()))]);
+            let value = &Value::Map(Vec::new());
+            let places = &BTreeSet::new();
+            let start = std::time::Instant::now();
 
-        // Each of these has the long name before its own.
-        let many = (0..200_000).map(|key| (key.to_string(), Tree::Plain("1".to_owned())));
-        let found = Tree::Map(vec![("x".repeat(1_000_000), Tree::Map(many.collect()))]);
-        let value = &Value::Map(Vec::new());
-        let places = &BTreeSet::new();
+            for wanted in
+                [None, Some(Wanted { format: Format::Json, value, places, is_known: true })]
+            {
+                let diff = Diff::of_entry(&[], &found, wanted, &|_| String::new(), &[]);
 
-        for wanted in [None, Some(Wanted { format: Format::Json, value, places, is_known: true })] {
-            let diff = Diff::of_entry(&[], &found, wanted, &|_| String::new(), &[]);
+                assert_eq!((diff.lines.len(), diff.more), (MOST_LINES, 200_000 - MOST_LINES));
+            }
 
-            assert_eq!((diff.lines.len(), diff.more), (MOST_LINES, 200_000 - MOST_LINES));
-        }
+            start.elapsed()
+        };
 
-        assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+        // A fixed limit would measure the machine. Copying the long name for each entry takes far longer than this.
+        let short = time_with("x".to_owned());
+        let long = time_with("x".repeat(1_000_000));
+
+        assert!(long < short * 3 + std::time::Duration::from_secs(2), "{long:?} against {short:?}");
     }
 
     #[test]
