@@ -640,8 +640,8 @@ fn main() -> Result {
 
     let deep = format!(
         "{}{{\"verdict\":\"approve\"}}{}",
-        r#"{"verdict":"approve","next":"#.repeat(40),
-        "}".repeat(40)
+        r#"{"verdict":"approve","next":"#.repeat(64),
+        "}".repeat(64)
     );
 
     let answers: Vec<_> = cases.iter().map(|(answer, _)| *answer).chain([&*deep]).collect();
@@ -669,6 +669,33 @@ fn main() -> Result {
             "Be short. | read | Hello",
         ]
     );
+}
+
+#[test]
+fn a_default_that_fails_does_so_before_the_agent_starts() {
+    let place = Place::new(
+        "default",
+        r#"record Score { points: Int = 1 / zero(), why: String }
+
+fn zero() -> Int { return 0 }
+
+fn main() {
+  const score = ask clerk "Count starts" as Score else error {
+    print(error.message)
+    return
+  }
+
+  print(score.why)
+}
+"#,
+    );
+
+    let output = place.command().output().unwrap();
+    let errors = String::from_utf8_lossy(&output.stderr);
+
+    assert!(!output.status.success());
+    assert!(errors.contains("zero"), "{errors}");
+    assert!(!place.0.join("work/starts").exists());
 }
 
 /// The plugin gets what the type says, and nothing that it could guess wrong.

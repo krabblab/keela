@@ -83,34 +83,34 @@ pub fn ask(task: &Task) -> Result<Call, String> {
 
     call.arguments.extend(ALWAYS.map(text));
 
-    flag(&mut call, "--tools", [tools_of(agent).join(",")]);
+    flag(&mut call, "--tools", [tools_of(agent).join(",")])?;
 
     for (kind, name, more) in [
         ("allow", "--allowedTools", Vec::new()),
-        ("deny", "--disallowedTools", option_texts(agent, "disallowed_tools")),
+        ("deny", "--disallowedTools", tools_taken(agent)?),
     ] {
         let rules = rules_of(agent, kind)?.into_iter().chain(more).collect::<Vec<_>>();
 
         // A flag without a value would take the next one.
         if !rules.is_empty() {
-            flag(&mut call, name, rules);
+            flag(&mut call, name, rules)?;
         }
     }
 
     if let Some(model) = word("model") {
-        flag(&mut call, "--model", [model.to_owned()]);
+        flag(&mut call, "--model", [model.to_owned()])?;
     }
 
     if let Some(Value::Usd(most)) = agent.field("budget").map(|field| &field.value) {
-        flag(&mut call, "--max-budget-usd", [most.clone()]);
+        flag(&mut call, "--max-budget-usd", [most.clone()])?;
     }
 
     if let Some(Value::Int(most)) = option(agent, "max_turns") {
-        flag(&mut call, "--max-turns", [most.to_string()]);
+        flag(&mut call, "--max-turns", [most.to_string()])?;
     }
 
     if let Some(effort) = option(agent, "effort").and_then(Value::as_text) {
-        flag(&mut call, "--effort", [effort.to_owned()]);
+        flag(&mut call, "--effort", [effort.to_owned()])?;
     }
 
     // Everybody on the computer can see the arguments.
@@ -128,10 +128,34 @@ pub fn ask(task: &Task) -> Result<Call, String> {
     Ok(call)
 }
 
+/// The tools that it never gets. Each stands alone in the arguments, so a rule or an option of Claude Code in the place
+/// of a name could take a limit away, or start a server.
+fn tools_taken(agent: &Block) -> Result<Vec<String>, String> {
+    let tools = option_texts(agent, "disallowed_tools");
+
+    let is_name = |tool: &&String| {
+        tool.starts_with(|letter: char| letter.is_ascii_alphabetic())
+            && tool.chars().all(|letter| letter.is_ascii_alphanumeric() || "_-".contains(letter))
+    };
+
+    if let Some(tool) = tools.iter().find(|tool| !is_name(tool)) {
+        return Err(format!(
+            "`disallowed_tools` of an agent that is asked cannot have {tool:?}: it takes only the names of tools, such as `Bash`. \
+             A limit for paths, commands, or hosts goes into `deny`"
+        ));
+    }
+
+    Ok(tools)
+}
+
 /// The tools it has at all. Without a list, those that its permissions are for.
+///
+/// The one that fetches pages reaches some domains without any rule, so it is only there where hosts are allowed.
 fn tools_of(agent: &Block) -> Vec<String> {
     if agent.field("tools").is_some() {
-        return tools::names(agent.words("tools"));
+        let reaches_hosts = allowed(agent, "connect").next().is_some();
+
+        return tools::names(agent.words("tools").filter(|tool| reaches_hosts || *tool != "fetch"));
     }
 
     let needed = [("write", "edit"), ("run", "run"), ("connect", "fetch")]
@@ -186,8 +210,10 @@ fn settings(agent: &Block) -> String {
         .filter(|path| is_whole(path))
         .collect();
 
+    // Commands would inherit the key of its login. https://code.claude.com/docs/en/env-vars says what this takes out.
     let settings = json!({
         "autoMemoryEnabled": false,
+        "env": { "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1" },
         "permissions": { "additionalDirectories": folders },
     });
 
@@ -198,9 +224,25 @@ fn text(text: &str) -> Argument {
     Argument::Text(text.to_owned())
 }
 
-fn flag(call: &mut Call, name: &str, values: impl IntoIterator<Item = String>) {
+/// An option with what it takes. No text of a program can begin another one.
+fn flag(
+    call: &mut Call,
+    name: &str,
+    values: impl IntoIterator<Item = String>,
+) -> Result<(), String> {
     call.arguments.push(text(name));
-    call.arguments.extend(values.into_iter().map(Argument::Text));
+
+    for value in values {
+        if value.starts_with('-') {
+            return Err(format!(
+                "`{name}` of Claude Code cannot take {value:?}, because what begins with `-` is another option there"
+            ));
+        }
+
+        call.arguments.push(Argument::Text(value));
+    }
+
+    Ok(())
 }
 
 fn file(call: &mut Call, flag: &str, name: &str, content: String) {
@@ -213,6 +255,8 @@ fn file(call: &mut Call, flag: &str, name: &str, content: String) {
 /// stays as it is, because reading a number can round it.
 #[derive(serde::Deserialize)]
 struct Ended {
+    #[serde(rename = "type")]
+    kind: String,
     subtype: String,
     is_error: bool,
     result: Option<String>,
@@ -221,10 +265,15 @@ struct Ended {
     structured_output: Option<Box<RawValue>>,
     #[serde(default)]
     errors: Vec<String>,
+    /// Why it stopped. Older versions do not say it.
+    terminal_reason: Option<String>,
+    num_turns: Option<u64>,
 }
 
 pub fn answer(outcome: &Outcome) -> Result<Reply, String> {
-    let Ok(ended) = serde_json::from_str::<Ended>(&outcome.output) else {
+    let ended = serde_json::from_str::<Ended>(&outcome.output).ok();
+
+    let Some(ended) = ended.filter(|ended| ended.kind == "result") else {
         // It says there what is wrong with its flags or its login.
         let said = outcome.errors.lines().rev().find(|line| !line.trim().is_empty());
 
@@ -234,10 +283,30 @@ pub fn answer(outcome: &Outcome) -> Result<Reply, String> {
         });
     };
 
-    let Ended { subtype, is_error, result, earlier_results, structured_output, errors } = ended;
+    let Ended {
+        subtype,
+        is_error,
+        result,
+        earlier_results,
+        structured_output,
+        errors,
+        terminal_reason,
+        num_turns,
+        ..
+    } = ended;
+
+    let early = terminal_reason.filter(|reason| reason != "completed");
+    let said = result.as_deref().map(|said| format!(": {said}")).unwrap_or_default();
 
     let why = match &*subtype {
-        "success" if !is_error && outcome.status == 0 => None,
+        "success" if !is_error && outcome.status == 0 => match (early, num_turns) {
+            (Some(reason), _) => Some(format!("it stopped with `{reason}`{said}")),
+
+            // A rule of the organization refused the prompt, and this is what that says.
+            (None, Some(0)) => Some(format!("its model was never asked{said}")),
+            (None, _) => None,
+        },
+
         "success" => result.clone(),
         "error_max_turns" => Some("it took as many steps as its `max_turns` allows".to_owned()),
         "error_max_budget_usd" => Some("it reached its `budget`".to_owned()),
@@ -318,12 +387,17 @@ mod tests {
 
         assert_eq!(
             call.files[0].text,
-            r#"{"autoMemoryEnabled":false,"permissions":{"additionalDirectories":[]}}"#
+            r#"{"autoMemoryEnabled":false,"env":{"CLAUDE_CODE_SUBPROCESS_ENV_SCRUB":"1"},"permissions":{"additionalDirectories":[]}}"#
         );
 
         let none = ask(&task(&json!([{ "name": "tools", "value": list(&[]) }]), None)).unwrap();
 
         assert_eq!(arguments(&none)[..2], ["--tools", ""]);
+
+        // It would reach the domains that Claude Code knows.
+        let fetch = json!([{ "name": "tools", "value": list(&["read", "fetch"]) }]);
+
+        assert_eq!(arguments(&ask(&task(&fetch, None)).unwrap())[..2], ["--tools", "Read"]);
     }
 
     #[test]
@@ -387,6 +461,46 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_tool_that_is_taken_away_is_only_a_name() {
+        let taken = |tool: &str| {
+            let option = block("claude_code", &[("disallowed_tools", list(&["mcp__a__b", tool]))]);
+
+            ask(&task(&json!([option]), None))
+        };
+
+        assert!(taken("Bash").is_ok());
+
+        for tool in ["--mcp-config=x.json", "--allowedTools=Bash", "Read(!.env)", "A,B", "*", ""] {
+            assert_eq!(
+                taken(tool).unwrap_err(),
+                format!(
+                    "`disallowed_tools` of an agent that is asked cannot have {tool:?}: it takes only the names of tools, such as \
+                     `Bash`. A limit for paths, commands, or hosts goes into `deny`"
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn no_value_begins_another_option() {
+        let own = |name: &str, value: serde_json::Value| block("claude_code", &[(name, value)]);
+        let evil = "--mcp-config=x.json";
+
+        for (field, option, value) in [
+            (json!({ "name": "model", "value": { "text": evil } }), "--model", evil),
+            (own("effort", json!({ "text": evil })), "--effort", evil),
+            (own("max_turns", json!({ "int": -9 })), "--max-turns", "-9"),
+        ] {
+            assert_eq!(
+                ask(&task(&json!([field]), None)).unwrap_err(),
+                format!(
+                    "`{option}` of Claude Code cannot take {value:?}, because what begins with `-` is another option there"
+                )
+            );
+        }
+    }
+
     /// Nobody was shown the second rule as one.
     #[test]
     fn a_permission_cannot_become_two_rules() {
@@ -418,13 +532,12 @@ mod tests {
 
     #[test]
     fn only_a_run_that_went_well_has_an_answer() {
-        let done = r#"{"type":"result","subtype":"success","is_error":false,"result":"Done","structured_output":{"a": 9007199254740993, "b": 0.10}}"#;
+        let done = r#"{"type":"result","subtype":"success","is_error":false,"num_turns":3,"terminal_reason":"completed","result":"Done","structured_output":{"a": 9007199254740993, "b": 0.10}}"#;
 
         assert_eq!(reply(0, done, "", false).unwrap(), "Done");
         assert_eq!(reply(0, done, "", true).unwrap(), r#"{"a": 9007199254740993, "b": 0.10}"#);
 
-        let twice =
-            r#"{"subtype":"success","is_error":false,"earlier_results":["One"],"result":"Two"}"#;
+        let twice = r#"{"type":"result","subtype":"success","is_error":false,"earlier_results":["One"],"result":"Two"}"#;
 
         assert_eq!(reply(0, twice, "", false).unwrap(), "One\n\nTwo");
 
@@ -433,42 +546,42 @@ mod tests {
             (1, done, "", false, "Done"),
             (
                 1,
-                r#"{"subtype":"success","is_error":true,"result":"Please run /login"}"#,
+                r#"{"type":"result","subtype":"success","is_error":true,"result":"Please run /login"}"#,
                 "",
                 false,
                 "Please run /login",
             ),
             (
                 0,
-                r#"{"subtype":"success","is_error":true,"result":""}"#,
+                r#"{"type":"result","subtype":"success","is_error":true,"result":""}"#,
                 "",
                 false,
                 "it failed and gave no reason",
             ),
             (
                 1,
-                r#"{"subtype":"error_max_budget_usd","is_error":true,"errors":[]}"#,
+                r#"{"type":"result","subtype":"error_max_budget_usd","is_error":true,"errors":[]}"#,
                 "",
                 false,
                 "it reached its `budget`",
             ),
             (
                 1,
-                r#"{"subtype":"error_max_turns","is_error":true,"errors":[]}"#,
+                r#"{"type":"result","subtype":"error_max_turns","is_error":true,"errors":[]}"#,
                 "",
                 false,
                 "it took as many steps as its `max_turns` allows",
             ),
             (
                 1,
-                r#"{"subtype":"error_max_structured_output_retries","is_error":true}"#,
+                r#"{"type":"result","subtype":"error_max_structured_output_retries","is_error":true}"#,
                 "",
                 true,
                 "it found no answer of the type that was asked for",
             ),
             (
                 1,
-                r#"{"subtype":"error_during_execution","is_error":true,"errors":["No","luck"]}"#,
+                r#"{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No","luck"]}"#,
                 "",
                 false,
                 "No luck",
@@ -479,6 +592,27 @@ mod tests {
                 "error: unknown option '--restricted'\n\n",
                 false,
                 "error: unknown option '--restricted'",
+            ),
+            (
+                0,
+                r#"{"type":"assistant","subtype":"success","is_error":false,"result":"Done"}"#,
+                "",
+                false,
+                "it ended with 0 and without an answer that can be read",
+            ),
+            (
+                0,
+                r#"{"type":"result","subtype":"success","is_error":false,"result":"Overloaded","terminal_reason":"api_error"}"#,
+                "",
+                false,
+                "it stopped with `api_error`: Overloaded",
+            ),
+            (
+                0,
+                r#"{"type":"result","subtype":"success","is_error":false,"result":"Not here","num_turns":0}"#,
+                "",
+                false,
+                "its model was never asked: Not here",
             ),
             (0, "hello", "", false, "it ended with 0 and without an answer that can be read"),
         ] {

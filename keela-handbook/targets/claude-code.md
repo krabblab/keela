@@ -160,6 +160,13 @@ each `ask`, which needs version 2.1.248 or later, a login that is already there,
 - **Its tools for files stay in the folder of the program** and in the folders of `read` and `write`, which have to be there. A path to somewhere else is written as a whole, without `~` or `..`.
 - **`run` gives it the shell,** where Claude Code also lets it run commands that only read, such as `ls` and `cat`, without a rule. `deny.read` holds
   its tools and the commands that it understands, and not a script that opens a file itself.
+- **`connect` does not hold back every page.** Where it names a host, Claude Code also fetches from
+  [a set of documentation domains](https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior) that it knows, without a rule. Name one of them in `deny.connect` to close it. Without
+  `connect`, the agent does not get the tool, also when `tools` has `fetch`.
+- **Commands do not inherit the key of its login.** Keela sets `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, which takes what looks like one out of
+  [their environment](https://code.claude.com/docs/en/env-vars#what-the-subprocess-environment-scrub-removes). Before version 2.1.251 it took out `ANTHROPIC_API_KEY` and not the others below. On macOS and Windows,
+  a command that `run` allows can still look for one in other processes of yours.
+- **`disallowed_tools` takes only the names of tools here.** A rule for a path, a command, or a host goes into `deny`.
 - **`tools = [web_search]` finds nothing,** because a search needs a rule that `allow` has no field for.
 - **Brackets in `allow` and `deny` are refused,** as they would end a rule.
 - **For an answer with a type,** it gets the schema with `--json-schema`, and Keela checks the answer again.
