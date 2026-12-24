@@ -31,7 +31,7 @@ pub use outputs::Outputs;
 
 pub use protocol::{
     Answer, Answered, Asked, Envelope, Existing, Export, Format, Left, Location, MAX_MESSAGE_BYTES,
-    Output, PROTOCOL, Question, Scope, Speaks, Versions,
+    Output, PROTOCOL, Pattern, Question, Scope, Speaks, Versions,
 };
 
 pub use reduce::only_for;

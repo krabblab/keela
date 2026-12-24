@@ -164,3 +164,49 @@ fn a_link_reaches_nothing_outside() {
         ]
     );
 }
+
+/// A target can keep its files beside keys and old conversations.
+#[test]
+fn a_pattern_reads_only_the_files_that_fit() {
+    let folder = Folder::new("pattern");
+
+    for path in [
+        ".pen/deep.pen.toml",
+        ".pen/pen.toml",
+        ".pen/.pen.toml",
+        ".pen/keys.json",
+        ".pen/old/fast.pen.toml",
+        ".pen/folder.pen.toml/inner.md",
+    ] {
+        folder.write(path, b"text");
+    }
+
+    folder.write(".pen/large.pen.toml", &vec![b'a'; 1_000_001]);
+
+    let place = |path| json!({ "scope": "project", "path": path });
+
+    let mut pen = desk();
+
+    pen.reads = from_value(json!([
+        place(".pen/pen.toml"),
+        place(".pen/*.toml"),
+        place(".pen/*.pen.toml"),
+        place(".gone/*.toml")
+    ]))
+    .unwrap();
+
+    let found = gather(&folder.0.join("root"), &pen, Scope::Project).unwrap();
+
+    assert_eq!(paths(&found), [".pen/.pen.toml", ".pen/deep.pen.toml", ".pen/pen.toml"]);
+
+    pen.reads.remove(1);
+
+    let found = gather(&folder.0.join("root"), &pen, Scope::Project).unwrap();
+
+    assert_eq!(paths(&found), [".pen/deep.pen.toml", ".pen/pen.toml"]);
+
+    assert_eq!(
+        left(&found),
+        [".pen/folder.pen.toml: it is no file", ".pen/large.pen.toml: it is too large"]
+    );
+}

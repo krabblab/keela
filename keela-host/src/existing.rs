@@ -1,11 +1,12 @@
 //! Reads the files of a target, which anybody could have written.
 
+use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read};
 use std::path::Path;
 
 use cap_std::ambient_authority;
 use cap_std::fs::Dir;
-use keela_target::{Description, Existing, Left, Scope};
+use keela_target::{Description, Existing, Left, Location, Pattern, Scope};
 
 use crate::stop::printable;
 
@@ -54,7 +55,7 @@ pub fn gather(root: &Path, target: &Description, scope: Scope) -> io::Result<Gat
     let mut places: Vec<_> = target
         .reads
         .iter()
-        .filter(|place| place.scope == scope)
+        .filter(|place| place.scope == scope && place.pattern().is_none())
         .map(|place| place.path.trim_end_matches('/'))
         .collect();
 
@@ -71,6 +72,12 @@ pub fn gather(root: &Path, target: &Description, scope: Scope) -> io::Result<Gat
 
     for place in places.iter().filter(|place| !is_inside(place)) {
         gathered.look(&folder, place, DEEPEST);
+    }
+
+    let patterns = target.reads.iter().filter(|place| place.scope == scope);
+
+    for pattern in patterns.filter_map(Location::pattern) {
+        gathered.look_for(&folder, pattern);
     }
 
     gathered.files.sort_by(|one, other| one.path.cmp(&other.path));
@@ -152,30 +159,7 @@ impl Gathered {
             return self.leave(path, "it is too deep inside of other folders");
         };
 
-        // One more than fits shows that there are too many.
-        let room = MOST_ENTRIES.saturating_sub(self.entries).min(MOST_IN_FOLDER);
-
-        let names = folder.read_dir(path).and_then(|entries| {
-            entries
-                .take(room + 1)
-                .map(|entry| Ok(entry?.file_name()))
-                .collect::<io::Result<Vec<_>>>()
-        });
-
-        let mut names = match names {
-            Ok(names) => names,
-            Err(error) => return self.leave(path, &error.to_string()),
-        };
-
-        self.entries += names.len();
-
-        if names.len() > room {
-            return self.leave(path, "there are too many files");
-        }
-
-        names.sort_unstable();
-
-        for name in names {
+        for name in self.names_in(folder, path) {
             match name.to_str() {
                 Some(name) if !name.contains(char::is_control) => {
                     self.look(folder, &format!("{path}/{name}"), deeper);
@@ -188,6 +172,65 @@ impl Gathered {
                 }
             }
         }
+    }
+
+    /// Reads the files in one folder whose names fit. The others there are none of its business.
+    fn look_for(&mut self, folder: &Dir, pattern: Pattern<'_>) {
+        if !folder.is_dir(pattern.folder) {
+            return;
+        }
+
+        for name in self.names_in(folder, pattern.folder) {
+            let name = name.to_string_lossy();
+            let path = format!("{}/{name}", pattern.folder);
+
+            // Another place can have it too.
+            if !pattern.fits(&name) || self.files.iter().any(|file| file.path == path) {
+                continue;
+            }
+
+            if folder.is_dir(&path) {
+                self.leave(&path, "it is no file");
+            } else if name.contains(char::is_control) {
+                self.leave(&path, "its name has characters that cannot be shown");
+            } else {
+                self.look(folder, &path, DEEPEST);
+            }
+        }
+    }
+
+    /// What is in a folder, in order. Nothing comes back when there is too much.
+    fn names_in(&mut self, folder: &Dir, path: &str) -> Vec<OsString> {
+        // One more than fits shows that there are too many.
+        let room = MOST_ENTRIES.saturating_sub(self.entries).min(MOST_IN_FOLDER);
+
+        let names = folder.read_dir(path).and_then(|entries| {
+            entries
+                .take(room + 1)
+                .map(|entry| Ok(entry?.file_name()))
+                .collect::<io::Result<Vec<_>>>()
+        });
+
+        let mut names = match names {
+            Ok(names) => names,
+
+            Err(error) => {
+                self.leave(path, &error.to_string());
+
+                return Vec::new();
+            }
+        };
+
+        self.entries += names.len();
+
+        if names.len() > room {
+            self.leave(path, "there are too many files");
+
+            return Vec::new();
+        }
+
+        names.sort_unstable();
+        names
     }
 
     fn leave(&mut self, path: &str, why: &str) {

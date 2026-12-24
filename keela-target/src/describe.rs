@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::protocol::Location;
+use crate::protocol::{Location, Scope};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -46,6 +46,10 @@ pub struct OptionField {
     pub takes: OptionType,
     /// What it does, for people.
     pub note: String,
+
+    /// The only scope that has it. The plugin refuses a setup that uses it in the other one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<Scope>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +68,14 @@ pub enum OptionType {
 impl Description {
     pub(crate) fn feature(&self, of: &str, field: &str) -> Option<&Feature> {
         self.features.iter().find(|feature| feature.of == of && feature.field == field)
+    }
+
+    /// The same target with only those options that a setup can use there.
+    pub fn in_scope(&self, scope: Scope) -> Self {
+        let mut found = self.clone();
+
+        found.options.retain(|option| option.scope.is_none_or(|only| only == scope));
+        found
     }
 
     /// What it has in the place of one kind of block.

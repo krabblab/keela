@@ -323,7 +323,7 @@ fn leaves_alone(
     answers: &Answers<'_>,
 ) -> Result<(), String> {
     let Answers { fixture, files, .. } = answers;
-    let [_, whole] = samples(description);
+    let [_, whole] = samples(&description.in_scope(fixture.scope));
 
     let outputs =
         plugin.write(description, fixture.scope, &whole).map_err(|error| error.to_string())?;

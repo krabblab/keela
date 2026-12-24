@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::describe::{Description, OptionType};
 use crate::names::{Together, is_hidden, is_inside, is_name, is_variable};
-use crate::protocol::{Export, Format, Location, Output, Scope};
+use crate::protocol::{Export, Format, Output, Scope};
 use crate::setup::{Block, Part, Value};
 use crate::verify::{PERMISSIONS, verify_for};
 
@@ -134,7 +134,10 @@ impl Description {
         }
 
         for place in self.places.iter().chain(&self.reads) {
-            if !is_inside(place.path.strip_suffix('/').unwrap_or(&place.path)) {
+            let one = place.pattern().map(|pattern| pattern.path("a"));
+            let path = one.as_deref().unwrap_or(&place.path);
+
+            if !is_inside(path.strip_suffix('/').unwrap_or(path)) {
                 found.push(format!("the place {:?} is no path inside of its folder", place.path));
             }
         }
@@ -145,16 +148,7 @@ impl Description {
 
     /// Whether a file is in one of the places that belong to the target.
     pub fn owns(&self, scope: Scope, path: &str) -> bool {
-        let holds = |place: &Location| {
-            place.scope == scope
-                && if place.path.ends_with('/') {
-                    path.starts_with(&place.path)
-                } else {
-                    path == place.path
-                }
-        };
-
-        self.places.iter().any(holds)
+        self.places.iter().any(|place| place.scope == scope && place.holds(path))
     }
 
     /// What is wrong with files and entries that the plugin proposes.

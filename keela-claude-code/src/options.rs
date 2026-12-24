@@ -252,7 +252,13 @@ impl Own {
 }
 
 pub fn describe(of: &str, name: &str, takes: OptionType, note: &str) -> OptionField {
-    OptionField { of: of.to_owned(), name: name.to_owned(), takes, note: note.to_owned() }
+    OptionField {
+        of: of.to_owned(),
+        name: name.to_owned(),
+        takes,
+        note: note.to_owned(),
+        scope: None,
+    }
 }
 
 /// The fields for a file, from the part of a block that is only for this target.
