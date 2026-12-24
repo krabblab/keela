@@ -46,6 +46,10 @@ record Report {
   risk: String = "low"
 }
 
+allow {
+  ask = ["claude_code", "codex"]
+}
+
 fn main(branch: String = "main") {
   const report = ask reviewer "Review {branch}" as Report?
 

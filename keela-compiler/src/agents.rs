@@ -63,6 +63,12 @@ impl Setup {
             return Err(in_order(problems));
         }
 
+        // One that is only made while the program runs may do no more than all of these.
+        let targets = checked.project().targets().iter();
+        let used = targets.filter(|target| allowed.contains(&target.name));
+
+        grants.extend(used.filter_map(Description::grant_for_others).map(|grant| vec![grant]));
+
         let omitted = grants.iter().flatten().flat_map(omitted).collect();
 
         Ok((grants, omitted))

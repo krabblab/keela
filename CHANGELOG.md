@@ -30,5 +30,6 @@ Semantic Versioning.
 - Use a setup from a Git repository with `keela import add`. The source names one commit, `keela.lock` keeps the checksum of its files, and another checksum is refused. Only `keela import` fetches anything, and it runs nothing from the repository.
 - `keela fmt` lays out files in one style.
 - `keela build` puts a program into one executable, for Linux, macOS, and Windows, that needs nothing else.
+- Name the targets whose agents a program can ask, with `ask` in `allow`. Before it runs, Keela shows which program is started, what each agent may do, and which limits nobody holds. Asking itself does not work yet.
 - Read and write files, run commands, and ask hosts over HTTP. A program lists what it needs in `allow`, and you agree before it runs.
 - Install Keela with one command, which checks what it downloads.

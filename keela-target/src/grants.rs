@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::abilities::shown;
 use crate::describe::Description;
 use crate::names::is_hidden;
-use crate::setup::{Block, Field, Value};
+use crate::setup::{Block, Field, Place, Value};
 use crate::verify::{Finding, owner, verify_for};
 
 /// How many things one agent may do. Nobody reads more before agreeing.
@@ -43,7 +43,24 @@ pub struct Grant {
 impl Grant {
     /// Whether it may run commands, which can do more than any list says.
     pub fn runs_commands(&self) -> bool {
-        self.powers.iter().any(|power| power.starts_with(RUNS))
+        self.powers.iter().any(|power| power.starts_with(RUNS) || power == ANYTHING)
+    }
+
+    /// What it may do, in one line.
+    pub fn does(&self) -> String {
+        // Reading is what every agent may do, and here it is only more of it.
+        if self.powers.iter().all(|power| power.starts_with(READS)) {
+            let more = self.powers.iter().map(|power| format!(", also {}", &power[READS.len()..]));
+
+            return format!("only reads{}", more.collect::<String>());
+        }
+
+        self.powers.join(", ")
+    }
+
+    /// What every agent may do on a target that says nothing about itself, which has no name.
+    pub fn is_for_others(&self) -> bool {
+        self.agent.is_empty()
     }
 
     /// The first thing that is not in any of the others for the same target, in words that go on after "that".
@@ -70,11 +87,29 @@ impl Grant {
 
 const RUNS: &str = "runs ";
 
+/// What an agent may do when its plugin does not say that it only reads.
+const ANYTHING: &str = "changes and runs anything";
+
+const READS: &str = "reads ";
+const READS_ANYWHERE: &str = "reads anything that you can";
+
 impl Description {
+    /// What an agent may do on this target that says nothing, such as one that a function makes.
+    pub fn grant_for_others(&self) -> Option<Grant> {
+        let agent = Block {
+            kind: "agent".to_owned(),
+            name: "other".to_owned(),
+            fields: Vec::new(),
+            place: Place::default(),
+        };
+
+        self.grant(&agent)?.ok().map(|grant| Grant { agent: String::new(), ..grant })
+    }
+
     /// What an agent may do when it is asked on this target, or what keeps it from being asked. There is nothing when
     /// the target cannot ask any.
     pub fn grant(&self, agent: &Block) -> Option<Result<Grant, Vec<Finding>>> {
-        let target = self.when_asked()?;
+        let (asks, target) = (self.asks.as_ref()?, self.when_asked()?);
         let mut agent = agent.clone();
 
         agent.fields.retain(|field| !FOR_KEELA.contains(&field.name.as_str()));
@@ -87,15 +122,23 @@ impl Description {
             omission.what.strip_suffix(&of_agent).map(str::to_owned).unwrap_or(omission.what)
         });
 
-        let (mut not_held, left_out): (Vec<_>, Vec<_>) =
+        let (mut not_held, mut left_out): (Vec<_>, Vec<_>) =
             gaps.partition(|gap| gap.as_str() == "`budget`");
 
-        let mut powers = Vec::new();
+        // What nobody promises can happen, so it is no gap that a source could accept for itself.
+        let mut powers: Vec<_> = [(asks.only_reads, ANYTHING), (asks.stays_inside, READS_ANYWHERE)]
+            .into_iter()
+            .filter(|(is_promised, _)| !is_promised)
+            .map(|(_, power)| power.to_owned())
+            .collect();
 
         for (block, field) in inner_fields(&agent) {
-            // One that the target does not look at then can be a limit, which only its plugin knows.
-            if block == self.name && !target.options_of("agent").any(|one| one.name == field.name) {
-                not_held.push(format!("`{}.{}`", self.name, field.name));
+            let counts = target.options_of("agent").any(|option| option.name == field.name);
+
+            if block == self.name && !counts {
+                let gap = format!("`{}`", field.name);
+
+                if asks.limits.contains(&field.name) { not_held.push(gap) } else { left_out.push(gap) }
             }
         }
 
@@ -180,7 +223,7 @@ fn powers_of<'a>(agent: &'a Block, target: &Description) -> Vec<Power<'a>> {
         options.collect(),
         allowed("write", "changes ", |_| true),
         allowed("connect", "connects to ", |_| true),
-        allowed("read", "reads ", is_outside),
+        allowed("read", READS, is_outside),
     ]
     .concat()
 }

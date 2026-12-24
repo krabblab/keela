@@ -47,15 +47,19 @@ for the first time, `keela run` shows the list and asks:
 
 ```text
 main.keela wants to
-  read `notes`
   write and remove `reports`
+  read `notes`
 Allow this? [y/N]
 ```
 
 A yes is kept for this file, in this folder, with this list, and for the places its paths lead to. When one
 of them changes, or Keela itself is updated, it asks again. A path that leads somewhere else than it says is
 shown with that place. The same goes for a command that is found somewhere else. When there are commands in the
-list, the question says that they can do everything that you can.
+list, the question says that they can do everything that you can. The most dangerous comes first.
+
+For [agents](language/permissions.md#agents), the list names the target, the whole path of the program that is started, and what each agent may do
+beyond reading. Keela asks again when the plugin or that path changes, when another target does the work, and when any limit of an agent is
+different. It says which one is missing when no target of an agent is here, and runs nothing.
 
 Code from [an import](#an-import) can do the same as the rest of the program. So the question names each repository with its commit, and another
 commit needs another yes.
@@ -77,7 +81,8 @@ It does not ask whoever runs it, and may
 
 The list in `allow` is a part of the executable, which can do nothing beyond it. Only the commands it runs
 can do whatever the person who started it can. Unlike `keela run`, it asks
-nobody, as with any other program. Its paths begin in the folder where somebody runs it. Whoever can change
+nobody, as with any other program. The same goes for agents: a built program uses the account of whoever runs it, with the agents that
+are installed there. Its paths begin in the folder where somebody runs it. Whoever can change
 the file can change what it does, so get it from somebody you trust.
 
 The systems are `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, `macos-aarch64`, `windows-x86_64`, and

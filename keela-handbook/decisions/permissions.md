@@ -32,6 +32,12 @@ short enough to be read.
 - **An answer is kept for the program, its folder, its list, and where the paths lead.** It does not depend on the rest
   of the source, because changing the source cannot give it more than the list.
 
+- **An agent is asked by its target, and never by a name that a program makes up.** The list shows what each agent of the source may do, because that
+  differs more than the target does. An agent that is made later is compared with it, so nobody has to foresee it.
+- **A gap is a mistake unless the source accepts it,** and then the list shows it. A warning would scroll away, and a refusal without a way out
+  would keep people from targets that hold less.
+- **The list is never cut.** What is too long to read is refused, because the end of a path says where it leads.
+
 ## Alternatives
 
 - **WASI, the files of WebAssembly itself.** It would bring whole folders and open files into the program, while

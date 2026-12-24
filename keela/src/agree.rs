@@ -13,8 +13,8 @@ pub const COMMANDS: &str =
     "A command can do everything that you can, also what is not in this list.";
 
 /// What everybody should know who lets a program ask agents.
-pub const AGENTS: &str =
-    "An agent holds itself to this, and sends what it reads to whoever runs its model.";
+pub const AGENTS: &str = "Keela cannot hold an agent to this. Its plugin says that it is held, and whoever runs its \
+                          model gets what it reads.";
 
 /// One thing that a program may do, for people.
 pub struct Line {
@@ -60,6 +60,10 @@ pub fn chosen<'p>(
     let chosen = permissions.agents.iter().filter_map(|grants| {
         let first = grants.first()?;
         let targets = grants.iter().map(|grant| grant.target.as_str());
+
+        if first.is_for_others() {
+            return Some(Ok(first));
+        }
 
         let here = match agents.choose(&first.agent, targets) {
             Ok(here) => here,
@@ -177,7 +181,10 @@ fn asks(target: &str, agents: &Agents, chosen: &[&Grant]) -> Line {
 fn about<'g>(target: &str, grants: impl Iterator<Item = &'g Grant>) -> Vec<String> {
     let mut found: Vec<(&Grant, Vec<&str>)> = Vec::new();
 
-    for grant in grants.filter(|grant| grant.target == target) {
+    let grants: Vec<_> = grants.filter(|grant| grant.target == target).collect();
+    let has_named = grants.iter().any(|grant| !grant.is_for_others());
+
+    for grant in grants.into_iter().filter(|grant| !has_named || !grant.is_for_others()) {
         let is_same = |(other, _): &&mut (&Grant, _)| {
             (&other.powers, &other.not_held, &other.left_out)
                 == (&grant.powers, &grant.not_held, &grant.left_out)
@@ -190,11 +197,6 @@ fn about<'g>(target: &str, grants: impl Iterator<Item = &'g Grant>) -> Vec<Strin
         }
     }
 
-    // One that is only made while the program runs may do nothing more than those that are shown.
-    if found.is_empty() {
-        return vec!["every agent only reads".to_owned()];
-    }
-
     found.sort_by_key(|(grant, _)| {
         (!grant.runs_commands(), grant.powers.is_empty(), grant.not_held.is_empty())
     });
@@ -203,10 +205,9 @@ fn about<'g>(target: &str, grants: impl Iterator<Item = &'g Grant>) -> Vec<Strin
 }
 
 fn lines_of(grant: &Grant, names: &[&str]) -> Vec<String> {
-    let Grant { powers, not_held, left_out, .. } = grant;
-    let does = if powers.is_empty() { "only reads".to_owned() } else { powers.join(", ") };
-
-    let mut lines = vec![format!("{}: {does}", names.join(", "))];
+    let Grant { not_held, left_out, .. } = grant;
+    let names = if grant.is_for_others() { "every agent".to_owned() } else { names.join(", ") };
+    let mut lines = vec![format!("{names}: {}", grant.does())];
 
     for (what, gaps) in [("not held", not_held), ("left out", left_out)] {
         if !gaps.is_empty() {

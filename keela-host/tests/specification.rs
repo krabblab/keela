@@ -19,7 +19,13 @@ fn problems(files: &HashMap<String, String>) -> Vec<(Code, String)> {
 
     let found = match checked(&project) {
         Ok(checked) => match setup(&checked).unwrap() {
-            Ok(setup) => setup.verify(project.targets()).0,
+            Ok(setup) => {
+                let mut found = setup.verify(project.targets()).0;
+
+                found.extend(setup.grants(&checked).err().unwrap_or_default());
+                found
+            }
+
             Err(problem) => vec![problem],
         },
 

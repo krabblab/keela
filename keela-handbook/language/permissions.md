@@ -21,6 +21,7 @@ allow {
 | `run` | Run these commands, with whatever it gives to them |
 | `connect` | Ask these hosts over HTTP, and send them whatever it wants |
 | `connect_unverified` | The same, without checking that a host is who it says |
+| `ask` | Give work to the agents of these targets, with [your account and money](#agents) |
 
 - **Only the main file asks.** An `allow` in a file that it uses gives nothing, so a program shows all it can do
   in one place. Its list counts for all code in it, also for that of [an import](modules.md#another-repository).
@@ -56,6 +57,87 @@ allow {
 2:3: there is no permission `raed`. Did you mean `read`?
 3:11: `write` takes a list of paths. Write it as in `write = ["notes"]`
 ```
+
+## Agents
+
+`ask` in `allow` names the targets whose agents the program can ask, as `keela target list` shows them. **Asking does not work yet:** a program
+can be checked, shown, and agreed to, and then every `ask` in it gives a failed result that says so. The three plugins that come with Keela say that their
+agents cannot be asked, so a program that names one is a mistake until they can.
+
+```keela rejected
+allow { ask = ["phone", "desc"] }
+```
+
+```text
+1:16: the plugin for Phone cannot ask its agent. Choose another target, or install a version of the plugin that can
+1:25: there is no target `desc`. Did you mean `desk`?
+```
+
+An agent says in its `targets` who does its work. It is the first one that the program may ask and that is here, with its plugin and its
+program. When that one fails, no other takes its place.
+
+```keela
+agent fixer {
+  targets = [desk]
+  instructions = "Fix what the prompt says, and nothing else."
+  allow { write = ["src"], run = ["make test"] }
+  budget = optional(2.usd)
+}
+
+allow { ask = ["desk"] }
+
+fn main() -> Result {
+  print(ask fixer "The date in the footer is wrong."?)
+}
+```
+
+Before it runs, `keela run` shows which program is started, and what each agent may do:
+
+```text
+main.keela wants to
+  ask Desk (`/usr/bin/desk`), with your account and money
+    fixer: runs `make test`, changes `src`
+      not held: `budget`
+A command can do everything that you can, also what is not in this list.
+Keela cannot hold an agent to this. Its plugin says that it is held, and whoever runs its model gets what it reads.
+Allow this? [y/N]
+```
+
+Without the target in `ask`, the program does not run, and neither does one with an agent that names no target:
+
+```keela rejected
+agent fixer { targets = [desk], deny { read = [".env"] } }
+agent triager { instructions = "Name one label." }
+
+allow { ask = ["desk"] }
+
+fn main() {
+  for agent in [fixer, triager] { print(ask agent "The footer is wrong." else "") }
+}
+```
+
+```text
+1:40: Desk cannot hold this agent to `deny.read`. Without it more would be possible there, so it cannot be optional. Remove it, or take `desk` out of `targets`
+2:1: a program asks `triager`, and nothing says on which target. Write `targets = [...]` in it. The first one that is here does the work
+```
+
+- **An agent only reads until its own [`allow`](setups.md#what-an-agent-may-do) says more.** Nobody answers its questions, so what is in `confirm` is refused.
+  What the list shows as changed, run, or reached is all that its `allow` gives.
+- **A limit that the target does not hold is a mistake** before anything runs, unless it stands in `optional(...)`. The list then shows it as
+  `not held`. `tools`, `confirm`, and `deny` cannot be optional.
+- **What a plugin does not promise is shown.** When it does not say that its agent only reads, the list says that the agent can change and run
+  anything. The same goes for reading outside of the folder.
+- **The agents at the top of a file are shown,** also those in a list or a map, wherever a function that `main` can call uses them. One that a
+  function makes may do no more on that target than those in the list together. Otherwise `ask` fails and says what nobody agreed to.
+- **Each call is checked again** where the program runs, with the plugin that is there. A built program has the same list in it. Without the plugin or the
+  program of the agent, `ask` fails there with a message such as `` `desk` is not installed here ``.
+- **A list that nobody can read is refused:** more than 20 things for one agent, more than 50 agents, or something with more than 200 letters, with a
+  backtick, or with something that nobody sees.
+
+**Text in a prompt can come from anybody,** such as the words of an issue or a change. It can mislead an agent. Whatever the list says, a misled agent can
+still read what it is allowed to read, and send it to whoever runs its model. With a command or a host in its `allow` it can send it elsewhere, too.
+Keela starts and stops its program. Everything inside of it is held by the agent's own controls, or by nothing. So give an agent that reads
+the text of strangers no commands, and run it where no secrets are.
 
 ## Files
 

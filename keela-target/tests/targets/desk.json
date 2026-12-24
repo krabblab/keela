@@ -253,5 +253,42 @@
       "scope": "home",
       "path": ".desk/"
     }
-  ]
+  ],
+  "asks": {
+    "program": "desk",
+    "features": [
+      {
+        "of": "agent",
+        "field": "instructions"
+      },
+      {
+        "of": "agent",
+        "field": "model"
+      },
+      {
+        "of": "agent",
+        "field": "tools"
+      },
+      {
+        "of": "agent.allow",
+        "field": "read"
+      },
+      {
+        "of": "agent.allow",
+        "field": "write"
+      },
+      {
+        "of": "agent.allow",
+        "field": "run"
+      }
+    ],
+    "options": [
+      "color"
+    ],
+    "limits": [
+      "turns"
+    ],
+    "only_reads": true,
+    "stays_inside": true
+  }
 }
