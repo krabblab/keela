@@ -22,6 +22,8 @@ a copy, asks it to describe itself, and knows its target, so a setup can name it
   version is only there once you install it, and Keela asks before one takes the place of another that still works.
 - **It names the programs whose commands it can [show you](#what-is-left-to-a-person).** Keela lists them once it is installed, in
   `keela target list`, and before another version that names more takes its place. Remove it when one surprises you.
+- **It says which program a [question](#ask) starts, and what holds its agent.** Keela lists that in the same places, with every
+  difference to the version before. It is the word of the plugin, and Keela cannot test it.
 - **A setup never installs one.** When it names a target without a plugin, `keela check` says so, and how to add it.
 - **To remove it**, use `keela target remove NAME`. What it wrote for a setup stays.
 
@@ -97,7 +99,9 @@ get.
           { "of": "agent", "field": "instructions" },
           { "of": "agent", "field": "tools", "words": ["read", "search"] }
         ],
-        "options": ["color"]
+        "options": ["color"],
+        "only_reads": true,
+        "stays_inside": true
       }
     }
   }
@@ -325,12 +329,21 @@ An agent that can be asked has `asks` in its description:
 | `program` | The program of the agent, by its plain name. A shell, or another program that runs what follows it, is refused, as in [`programs`](#what-is-left-to-a-person) |
 | `features` | The fields that count when it is asked, in the same form as the other `features`. A program often takes more than its files, or less |
 | `options` | The names of those `options` for an agent that count then, too. One that takes a `text_map` cannot, because its values can be secrets |
+| `limits` | The names of the options for an agent that take something away from it, whether they are in `options` or not. One that is not is a limit that nobody holds |
+| `only_reads` | `true` when the agent changes nothing, runs nothing, and reaches nothing until its `allow` says so |
+| `stays_inside` | `true` when it reads nothing outside of the folder where it is asked until its `allow` says so |
+
+What you leave out is not held, and people read it like that.
 
 `features` can have `description`, `instructions`, `model`, `tools`, and `budget` of an `agent`, and everything in its `allow`, `confirm`, and
 `deny`. The `timeout` is not in here, because Keela stops the agent.
 
 Some of them are limits: `tools`, `budget`, and all of `confirm` and `deny`. **List a limit, or an option that is one, only when the
-agent holds it.** Whoever runs a program agrees to it because of this list. Nobody is there to answer a question of the agent, so
+agent holds it.** A sentence in the prompt that asks for it holds nothing.
+
+**A limit is your word.** Keela cannot test it: `keela target test` only finds out whether a limit changes how the agent starts. So
+`keela target add` and `keela target list` show what you say here, together with the program, and that nobody tested it. Before another
+version takes the place of yours, they show each difference. Whoever runs a program agrees to it because of this list. Nobody is there to answer a question of the agent, so
 what is in `confirm` has to be refused.
 
 ### How It Is Started
@@ -389,7 +402,7 @@ it does not.
 
 | Field | Holds |
 | --- | --- |
-| `arguments` | What the program gets, one by one. No shell splits them. A `text` stays as it is, and a `file` becomes the whole path of one of the `files` |
+| `arguments` | What the program gets, one by one. No shell splits them. A `text` stays as it is, a `file` becomes the whole path of one of the `files`, and a `schema` is for a program that takes the schema in no other way |
 | `input` | What the program reads from its input |
 | `files` | Files with a plain `name` and a `text`. Keela will make them in an empty folder that only the user can open, and remove them in the end |
 
@@ -398,7 +411,8 @@ it does not.
 - **The program is no part of the answer.** It is always the one in the description, in the environment of the user and the folder where the
   program of Keela runs. A plugin cannot change either.
 - **Everybody who uses the computer can see arguments.** So the prompt and the instructions go into the input or a file. Keela refuses an answer
-  that has them in the arguments, as far as it finds them. A schema can be there, for an agent that takes it no other way.
+  that has them in the arguments, as far as it finds them. A schema can be there as a `schema`, for an agent that takes it no other way. Keela does not
+  look for the prompt in it, so it has to be one JSON object and nothing else.
 - **A prompt can come from a stranger,** as with the text of an issue. Never make an argument, or the name of a file, from it.
 - **It cannot hold a secret,** and no flag such as `--token`. The agent uses the login that it has. Only what the prompt or the agent has itself
   can be in the input and the files, whatever it looks like.
@@ -427,7 +441,11 @@ it does not.
 ```
 
 `status` is the exit code, and `errors` what the program wrote to its error output. The `text` has at most 1,000,000 bytes. With a schema it is
-one JSON value and nothing around it. Keela will compare it with the schema itself, so the plugin does not have to.
+one JSON value and nothing around it, and Keela refuses anything else. Keela will compare it with the schema itself, so the plugin does not have to.
+
+After a `status` other than 0 there is no answer, whatever the output looks like. The plugin is asked all the same, because it knows where its
+agent says why, and Keela refuses an answer that is not `failed`. A question has at most 16,000,000 bytes as JSON, where a letter that nobody sees takes
+six. With more output than that, the plugin is not asked.
 
 Answer with `failed` when the agent gave no answer, and with the reason that it gives, such as a limit that is used up. Never make up an
 answer, or take an error for one. An agent that Keela had to stop is no question for the plugin.

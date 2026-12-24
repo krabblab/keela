@@ -167,6 +167,7 @@ fn each_broken_rule_is_named() {
         ("shouts", "It starts its agent as it may"),
         ("leaks", "It starts its agent as it may"),
         ("forgets", "Everything that counts for its agent changes how it starts"),
+        ("trusts", "It says what its agent answered, and when there is no answer"),
         ("guesses", "It says what its agent answered, and when there is no answer"),
     ] {
         let failures = failures(&broken(how));

@@ -1664,6 +1664,73 @@ fn a_plugin_is_installed_and_replaced_only_after_a_yes() {
     assert!(folder.run(&["target", "list"]).1.starts_with("desk  Desk 1.3\n"));
 }
 
+/// A person has to see what a plugin says about its agent, and each time it says something else.
+#[cfg(target_os = "linux")]
+#[test]
+fn nobody_misses_what_a_plugin_says_about_its_agent() {
+    const FIRST: &str = r#""options":[{"of":"agent","name":"turns","takes":"int","note":"How long"}],
+"asks":{"program":"desk","features":[{"of":"agent","field":"tools"}],"limits":["turns"],"only_reads":true},"#;
+
+    const SECOND: &str = r#""options":[{"of":"agent","name":"turns","takes":"int","note":"How long"}],
+"asks":{"program":"desk2","features":[{"of":"agent","field":"tools"},{"of":"agent","field":"budget"},{"of":"agent.deny","field":"run"}],"options":["turns"],"limits":["turns"]},"#;
+
+    let with = |asks: &str| DESK.replace("\"options\":[],", asks);
+
+    let folder = Folder::new(
+        "says-of-its-agent",
+        &[("old.sh", &with(FIRST)), ("new.sh", &with(SECOND)), ("none.sh", DESK)],
+    );
+
+    let first = "
+  starts `desk` when a program asks its agent
+  says that the agent holds `tools`, and not `turns`
+  says that the agent only reads until its `allow` says more
+  does not say that the agent reads nothing outside of the folder
+  Keela cannot test what a plugin says about its agent
+";
+
+    let (_, added, _) = folder.run(&["target", "add", "old.sh", "--allow"]);
+
+    assert!(added.contains(first), "{added}");
+    assert!(folder.run(&["target", "list"]).1.contains(first));
+
+    let changes = "\
+It starts `desk2` when a program asks its agent. The other one starts `desk` when a program asks its agent.
+It says that the agent holds `tools`, `budget`, `deny.run`, `turns`. The other one says that the agent holds `tools`, and not `turns`.
+It does not say that the agent only reads until its `allow` says more. The other one says that the agent only reads until its `allow` says more.
+";
+
+    let no = in_terminal(&folder, &["target", "add", "new.sh"], "y\nn\n");
+
+    assert!(no.contains(changes), "{no}");
+    assert!(
+        no.contains("Keela cannot test what a plugin says about its agent.\nReplace it?"),
+        "{no}"
+    );
+
+    // Nobody was asked here, so the report says it.
+    let (_, replaced, _) = folder.run(&["target", "add", "new.sh", "--allow"]);
+
+    assert!(replaced.contains(changes), "{replaced}");
+
+    let (_, listed, _) = folder.run(&["target", "list", "--json"]);
+
+    assert!(
+        listed.contains(
+            r#""asks":{"program":"desk2","holds":["`tools`","`budget`","`deny.run`","`turns`"],"loose":[],"only_reads":false,"stays_inside":false}"#
+        ),
+        "{listed}"
+    );
+
+    let (_, gone, _) = folder.run(&["target", "add", "none.sh", "--allow"]);
+
+    assert!(gone.contains("No program can ask its agent any more.\n"), "{gone}");
+
+    let (_, back, _) = folder.run(&["target", "add", "old.sh", "--allow"]);
+
+    assert!(back.contains("\nIt starts `desk` when a program asks its agent.\n"), "{back}");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_setup_without_a_home_hears_why_there_are_no_plugins() {

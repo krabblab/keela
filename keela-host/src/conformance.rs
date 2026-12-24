@@ -343,7 +343,14 @@ fn holds(
 /// Shows it what no agent should print. An agent that failed without a word has no answer, and everything else can
 /// be one or not.
 fn hears(plugin: &Plugin) -> Result<(), String> {
-    for (status, output) in [(1, ""), (0, ""), (0, "{\"a\": [1,\n\u{0}\u{202e}]"), (0, "null")] {
+    for (status, output) in [
+        (1, ""),
+        (0, ""),
+        (0, "{\"a\": [1,\n\u{0}\u{202e}]"),
+        (0, "null"),
+        (1, "yes"),
+        (137, "{\"a\": 1}"),
+    ] {
         for has_schema in [true, false] {
             let outcome = Outcome {
                 status,
@@ -363,7 +370,9 @@ fn hears(plugin: &Plugin) -> Result<(), String> {
 
                 Ok(_) => {}
 
-                Err(error) => return Err(format!("with the output {output:?}, {error}")),
+                Err(error) => {
+                    return Err(format!("with {status} and the output {output:?}, {error}"));
+                }
             }
         }
     }

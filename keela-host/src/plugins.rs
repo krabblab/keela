@@ -58,6 +58,8 @@ pub enum PluginError {
     Slow(Duration),
     #[error("its answer is longer than {MAX_MESSAGE_BYTES} bytes")]
     Long,
+    #[error("what it has to read is longer than {MAX_MESSAGE_BYTES} bytes")]
+    Large,
     #[error("it ended without an answer{0}")]
     Ended(String),
     #[error("its answer cannot be read: {0}")]
@@ -169,13 +171,16 @@ impl Plugin {
     ///
     /// # Errors
     ///
-    /// Fails when the agent gave no answer, or the plugin gives none or one that is too long.
+    /// Fails when the agent failed or gave no answer, or the plugin gives none, one that is too long, or one that is
+    /// no JSON after a schema.
     pub fn reply(&self, outcome: Outcome) -> Result<Reply, PluginError> {
+        let Outcome { status, has_schema, .. } = outcome;
+
         let Answer::Answer(reply) = self.ask(Question::Answer(outcome))? else {
             return Err(PluginError::Other);
         };
 
-        right(reply.mistakes())?;
+        right(reply.mistakes(status, has_schema))?;
 
         Ok(reply)
     }
@@ -183,6 +188,11 @@ impl Plugin {
     fn ask(&self, ask: Question) -> Result<Answer, PluginError> {
         let question = serde_json::to_vec(&Asked::new(ask))
             .map_err(|error| PluginError::Unreadable(error.to_string()))?;
+
+        // What nobody can see takes six times as much in JSON, so only this says how much it is.
+        if question.len() > MAX_MESSAGE_BYTES {
+            return Err(PluginError::Large);
+        }
 
         self.answer_to(question)
     }

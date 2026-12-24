@@ -50,6 +50,7 @@ fn start(folder: &Folder, call: &Call, has_schema: bool) -> Outcome {
 
     let arguments = call.arguments.iter().map(|argument| match argument {
         Argument::Text(text) => text.into(),
+        Argument::Schema(text) => text.into(),
         Argument::File(name) => folder.0.join(name).into_os_string(),
     });
 
@@ -119,4 +120,46 @@ fn a_plugin_cannot_start_what_it_likes() {
     let error = plugin(&["--broken", "borrows"]).call(&description(), &task()).unwrap_err();
 
     assert!(error.to_string().contains("unknown field `program`"), "{error}");
+}
+
+#[test]
+fn a_failed_agent_has_no_answer_whatever_its_plugin_says() {
+    let answered = |status, output: &str, has_schema| {
+        let outcome =
+            Outcome { status, output: output.to_owned(), errors: String::new(), has_schema };
+
+        plugin(&["--broken", "trusts"]).reply(outcome).map(|reply| reply.text)
+    };
+
+    assert_eq!(answered(0, "{\"a\":1}", true).unwrap(), "{\"a\":1}");
+
+    for status in [1, 137] {
+        let error = answered(status, "{\"a\":1}", true).unwrap_err().to_string();
+
+        assert!(error.contains(&format!("although its agent ended with {status}")), "{error}");
+    }
+
+    let error = answered(0, "Yes, it is.", true).unwrap_err().to_string();
+
+    assert!(error.contains("not one JSON value"), "{error}");
+    assert_eq!(answered(0, "Yes, it is.", false).unwrap(), "Yes, it is.");
+}
+
+/// What nobody can see takes six times as much on its way to the plugin.
+#[test]
+fn an_output_that_does_not_fit_is_named_before_a_plugin_runs() {
+    let outcome = |letter: &str| Outcome {
+        status: 0,
+        output: letter.repeat(4_000_000),
+        errors: String::new(),
+        has_schema: false,
+    };
+
+    let error = plugin(&[]).reply(outcome("\u{1}")).unwrap_err().to_string();
+
+    assert_eq!(error, "what it has to read is longer than 16000000 bytes");
+
+    let error = plugin(&[]).reply(outcome("a")).unwrap_err().to_string();
+
+    assert_eq!(error, "it says: it wrote no answer that can be read");
 }
