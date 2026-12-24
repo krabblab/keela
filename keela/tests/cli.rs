@@ -2612,3 +2612,66 @@ fn a_file_that_the_example_cannot_name_is_left_out() {
     assert_eq!(code, 0, "{errors}");
     assert!(result.contains("Left out .paper/later/b.md: no agent can have this name"), "{result}");
 }
+
+/// Files that nobody misses stand behind what can be a risk.
+#[cfg(unix)]
+#[test]
+fn an_export_names_its_places_and_what_the_plugin_says_first() {
+    let own = r#"{"what":".till/colors","why":"Keela has no colors"}"#;
+
+    let more: Vec<_> =
+        (0..49).map(|number| format!(r#"{{"what":"own {number}","why":"no"}}"#)).collect();
+
+    let till = TILL
+        .replace(own, &format!("{own},{}", more.join(",\n")))
+        .replace(r#""reads":["#, r#""reads":[{"scope":"project","path":".till/config"},"#);
+
+    let mut files =
+        vec![("till.sh".to_owned(), till), (".till/config".to_owned(), "\0".to_owned())];
+
+    files.extend((0..60).map(|number| (format!(".till/a/{number:02}.png"), "\0".to_owned())));
+
+    let files: Vec<_> = files.iter().map(|(path, text)| (path.as_str(), text.as_str())).collect();
+    let folder = Folder::new("export-order", &files);
+
+    assert_eq!(folder.run(&["target", "add", "till.sh", "--allow"]).0, 0);
+
+    let (code, result, errors) = folder.run(&["export", "till"]);
+
+    assert_eq!(code, 0, "{errors}");
+
+    let text = folder.read("till.keela");
+    let (_, left) = text.split_once("It leaves out:\n").unwrap();
+    let left: Vec<_> = left.lines().take_while(|line| line.starts_with("// - ")).collect();
+
+    assert_eq!(left[0], "// - .till/config: it is no text");
+    assert_eq!(left[1], "// - .till/colors: Keela has no colors");
+    assert_eq!(left[50], "// - own 48: no");
+    assert_eq!(left[51..], ["// - 51 more"]);
+
+    let at = |line: &str| result.find(line).unwrap_or_else(|| panic!("{line}: {result}"));
+
+    assert!(at("Left out .till/config:") < at("Left out .till/colors:"));
+    assert!(at("Left out own 48:") < at("Left out .till/a/00.png:"));
+
+    // An error has room for a few reasons only.
+
+    let nothing = r#"echo '{"protocol":1,"answer":{"export":{"blocks":[],"left":[{"what":"own","why":"no"}]}}}' ;; #"#;
+    let till = files[0].1.replacen("echo '", nothing, 1);
+    let (before, after) = till.split_once(";; #").unwrap();
+    let (_, after) = after.split_once(";;").unwrap();
+
+    fs::write(folder.0.join("till.sh"), format!("{before};;{after}")).unwrap();
+    fs::remove_file(folder.0.join("till.keela")).unwrap();
+
+    assert_eq!(folder.run(&["target", "add", "till.sh", "--allow"]).0, 0);
+
+    let (code, _, errors) = folder.run(&["export", "till"]);
+
+    assert_eq!(code, 3);
+
+    assert!(
+        errors.contains("Left out .till/config: it is no text, own: no, .till/a/00"),
+        "{errors}"
+    );
+}
