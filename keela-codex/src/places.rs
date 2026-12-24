@@ -3,7 +3,7 @@
 //! The paths are the same on every system. On Windows, the home folder is `%USERPROFILE%`. See
 //! <https://learn.chatgpt.com/docs/config-file/config-basic>.
 
-use keela_target::{Location, Scope};
+use keela_target::{Hiding, Location, Scope};
 
 pub const CONFIG: &str = ".codex/config.toml";
 pub const AGENTS: &str = ".codex/agents/";
@@ -46,6 +46,22 @@ pub fn instructions(scope: Scope) -> [&'static str; 2] {
         Scope::Project => ["AGENTS.md", "AGENTS.override.md"],
         Scope::Home => [".codex/AGENTS.md", ".codex/AGENTS.override.md"],
     }
+}
+
+/// In a project, Codex goes by the name alone. At home, it goes past an empty file.
+pub fn hiding() -> Vec<Hiding> {
+    let of = |(scope, why): (Scope, &str)| {
+        let [hides, path] = instructions(scope).map(str::to_owned);
+
+        Hiding { scope, path, hides, why: why.to_owned() }
+    };
+
+    [
+        (Scope::Project, "Codex reads only that one in this folder, also when it is empty"),
+        (Scope::Home, "Codex reads only that one, unless it is empty"),
+    ]
+    .map(of)
+    .into()
 }
 
 pub fn profile(name: &str) -> String {

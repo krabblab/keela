@@ -34,7 +34,7 @@ pub fn description() -> Description {
         options: all_options(),
         places: places::written(),
         reads: places::read(),
-        hiding: Vec::new(),
+        hiding: places::hiding(),
     }
 }
 

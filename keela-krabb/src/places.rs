@@ -3,7 +3,7 @@
 //! Krabb reads its own configuration from another place, and changes that by itself. A setup never touches it.
 //! See <https://github.com/krabblab/krabb/blob/v0.1.4/krabb-docs/krabfile.md>.
 
-use keela_target::{Existing, Location, Scope};
+use keela_target::{Existing, Hiding, Location, Scope};
 
 pub const KRABBFILE: &str = "Krabbfile";
 
@@ -16,6 +16,18 @@ pub fn written() -> Vec<Location> {
 
 pub fn read() -> Vec<Location> {
     each(&[KRABBFILE, KRABFILE])
+}
+
+/// Krabb looks for the old name when nobody gives it one.
+pub fn hiding() -> Vec<Hiding> {
+    let of = |scope| Hiding {
+        scope,
+        path: KRABFILE.to_owned(),
+        hides: KRABBFILE.to_owned(),
+        why: "Krabb 0.1.4 imports that one when a command names no file".to_owned(),
+    };
+
+    [Scope::Project, Scope::Home].map(of).into()
 }
 
 /// The file that counts, and the one that does not because of it.

@@ -67,5 +67,36 @@
         }
       }
     }
+  ],
+  "commands": [
+    {
+      "words": [
+        "krabb",
+        "validate",
+        "--path",
+        "Krabbfile"
+      ],
+      "why": "Krabb says what it would refuse, and changes nothing",
+      "when": "First"
+    },
+    {
+      "words": [
+        "krabb",
+        "import",
+        "--path",
+        "Krabbfile"
+      ],
+      "why": "Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before",
+      "when": "Once that is fine"
+    },
+    {
+      "words": [
+        "krabb",
+        "service",
+        "restart"
+      ],
+      "why": "A Krabb that runs goes on with what it had",
+      "when": "After the import"
+    }
   ]
 }
