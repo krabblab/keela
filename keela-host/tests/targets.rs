@@ -149,7 +149,20 @@ fn a_record_is_read_as_if_a_stranger_wrote_it() {
         assert!(matches!(home.targets().list(), Err(TargetsError::Damaged(_))), "{to}");
     }
 
-    fs::write(home.record(), "{\"version\": 2, \"later\": true}").unwrap();
+    // An earlier Keela would call it damaged, so the number says that it is only later.
+
+    assert!(sound.contains("\"version\": 2,"), "{sound}");
+
+    // The record of an earlier Keela has less, and stays good.
+    let mut earlier: serde_json::Value = serde_json::from_str(&sound).unwrap();
+
+    earlier["version"] = 1.into();
+    earlier["description"].as_object_mut().unwrap().remove("hiding").unwrap();
+    fs::write(home.record(), earlier.to_string()).unwrap();
+
+    assert_eq!(home.targets().list().unwrap()[0].description.hiding, []);
+
+    fs::write(home.record(), "{\"version\": 3, \"later\": true}").unwrap();
 
     assert!(matches!(home.targets().list(), Err(TargetsError::Later(_))));
 
@@ -231,7 +244,7 @@ mod scripts {
             r#"#!/bin/sh
 cat > /dev/null
 {first}
-echo '{{"protocol":1,"answer":{{"description":{{"name":"{name}","title":"{name}","version":"{version}",
+echo '{{"protocol":2,"answer":{{"description":{{"name":"{name}","title":"{name}","version":"{version}",
 "features":[],"options":[],"places":[{{"scope":"home","path":".{name}/"}}]}}}}}}'
 "#
         );

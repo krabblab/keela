@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
-use keela_host::{Action, Drift, Ownership, Plan, PlanRequest, Wanted, apply, plan};
-use keela_target::{Ability, AbilityKind, Output};
+use keela_host::{Action, Drift, Hidden, Ownership, Plan, PlanRequest, Wanted, apply, plan};
+use keela_target::{Ability, AbilityKind, Hiding, Output, Scope};
 use serde_json::{Value, json};
 
 struct Folder(PathBuf, RefCell<Ownership>);
@@ -85,7 +85,7 @@ impl Drop for Folder {
 fn wanted(outputs: Value) -> Wanted {
     let outputs: Vec<Output> = serde_json::from_value(outputs).unwrap();
 
-    Wanted { target: "desk".to_owned(), outputs, abilities: Vec::new() }
+    Wanted { target: "desk".to_owned(), outputs, abilities: Vec::new(), hiding: Vec::new() }
 }
 
 fn file(text: &str) -> Value {
@@ -1895,6 +1895,95 @@ fn a_plan_differs_as_long_as_an_edit_stays() {
     let plan = folder.plan_over("/team.keela", &setup, None, &[".desk/a.md"]);
 
     assert!(plan.differs(false) && !plan.differs(true));
+}
+
+/// What an agent reads in the place of `.desk/a.md`.
+fn hidden_by(paths: &[&str]) -> [Wanted; 1] {
+    let hiding = paths.iter().map(|path| Hiding {
+        scope: Scope::Project,
+        path: (*path).to_owned(),
+        hides: ".desk/a.md".to_owned(),
+        why: "Desk reads only that one".to_owned(),
+    });
+
+    [Wanted { hiding: hiding.collect(), ..wanted(json!([file("One.")])) }]
+}
+
+#[test]
+fn a_file_that_hides_what_is_written_is_named_and_holds_nothing_up() {
+    let folder = Folder::new("hidden");
+    let setup = hidden_by(&[".desk/a.mine.md", "a.md"]);
+
+    assert_eq!(folder.plan(&setup).hidden, []);
+
+    folder.write(".desk/a.mine.md", "Mine.");
+
+    let hidden = [Hidden {
+        target: "desk".to_owned(),
+        path: ".desk/a.md".to_owned(),
+        by: ".desk/a.mine.md".to_owned(),
+        why: "Desk reads only that one".to_owned(),
+    }];
+
+    let plan = folder.plan(&setup);
+
+    assert_eq!(plan.hidden, hidden);
+    assert_eq!(changes(&plan), [(Action::Add, ".desk/a.md")]);
+
+    folder.apply(plan);
+
+    // It is still so when there is nothing to do any more.
+    let plan = folder.plan(&setup);
+
+    assert_eq!(plan.hidden, hidden);
+    assert!(!plan.differs(false));
+
+    // A setup that does not write the file loses nothing.
+    let other = json!([{ "file": { "path": ".desk/b.md", "text": "Two." } }]);
+    let [setup] = setup;
+    let other = Wanted { hiding: setup.hiding, ..wanted(other) };
+
+    assert_eq!(folder.plan(&[other]).hidden, []);
+    assert_eq!(folder.plan(&[]).hidden, []);
+    assert_eq!(folder.read(".desk/a.mine.md").unwrap(), "Mine.");
+}
+
+/// What is behind a link is none of the business of a setup, and a pipe would wait for somebody who writes.
+#[cfg(unix)]
+#[test]
+fn nothing_that_hides_a_file_is_opened_or_followed() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let folder = Folder::new("hidden-links");
+    let project = folder.0.join("project");
+
+    fs::create_dir_all(folder.0.join("outside")).unwrap();
+    fs::write(folder.0.join("outside/deep.md"), "").unwrap();
+    fs::create_dir_all(project.join("folder.md")).unwrap();
+    fs::write(project.join("closed.md"), "").unwrap();
+    fs::set_permissions(project.join("closed.md"), fs::Permissions::from_mode(0o000)).unwrap();
+    symlink("nowhere", project.join("broken.md")).unwrap();
+    symlink(folder.0.join("outside"), project.join("away")).unwrap();
+
+    let pipe = std::process::Command::new("mkfifo").arg(project.join("pipe.md")).status().unwrap();
+
+    assert!(pipe.success());
+
+    let paths = [
+        "closed.md",
+        "broken.md",
+        "pipe.md",
+        "folder.md",
+        "away/deep.md",
+        "closed.md/deep.md",
+        "../outside/deep.md",
+        "missing/deep.md",
+    ];
+
+    let hidden = folder.plan(&hidden_by(&paths)).hidden;
+    let by: Vec<_> = hidden.iter().map(|hidden| hidden.by.as_str()).collect();
+
+    assert_eq!(by, ["closed.md", "broken.md", "pipe.md"]);
 }
 
 #[test]

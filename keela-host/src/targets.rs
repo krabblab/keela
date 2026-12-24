@@ -17,7 +17,7 @@ use crate::folders;
 use crate::plugins::{Plugin, PluginError};
 
 /// The version of the records. It changes when an older Keela would misread them.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 /// More than any plugin needs.
 const MOST_PROGRAM_BYTES: u64 = 200_000_000;

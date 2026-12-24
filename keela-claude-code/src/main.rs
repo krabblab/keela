@@ -23,7 +23,7 @@ mod tests;
 use std::io;
 use std::process::ExitCode;
 
-use keela_target::{Block, Description, Existing, Export, Output, Scope, Target, serve};
+use keela_target::{Block, Description, Existing, Export, Proposal, Scope, Target, serve};
 
 struct ClaudeCode;
 
@@ -36,8 +36,8 @@ impl Target for ClaudeCode {
         Ok(export::export(scope, files))
     }
 
-    fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, String> {
-        write::write(scope, blocks)
+    fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, String> {
+        write::write(scope, blocks).map(Proposal::from)
     }
 }
 

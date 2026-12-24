@@ -317,7 +317,7 @@ fn json_keeps_its_shape() {
     assert_eq!(folder.run(&["fmt", "--json"]), (0, format!("{expected}\n"), String::new()));
 
     let version = env!("CARGO_PKG_VERSION");
-    let formats = format!(r#""keela":"{version}","language":1,"protocol":1,"state":1"#);
+    let formats = format!(r#""keela":"{version}","language":1,"protocol":2,"state":1"#);
 
     let expected = format!(
         r#"{{"version":1,"command":"version","ok":true,"complete":true,"errors":[],{formats}}}"#
@@ -1421,7 +1421,7 @@ fn target_test_says_what_a_plugin_is_missing() {
         "plugin",
         &[(
             "plugin.sh",
-            "#!/bin/sh\ncat > /dev/null\necho '{\"protocol\":1,\"answer\":{\"speaks\":[7]}}'\n",
+            "#!/bin/sh\ncat > /dev/null\necho '{\"protocol\":2,\"answer\":{\"speaks\":[7]}}'\n",
         )],
     );
 
@@ -1433,7 +1433,14 @@ fn target_test_says_what_a_plugin_is_missing() {
 
     assert_eq!(code, 1);
     assert!(result.contains("no   It refuses a version of the protocol"), "{result}");
-    assert!(result.contains("it speaks version 7, and this Keela speaks version 1"), "{result}");
+
+    assert!(
+        result.contains(
+            "it speaks version 7, and this Keela speaks version 2 of the protocol. Update Keela"
+        ),
+        "{result}"
+    );
+
     assert!(result.ends_with("3 requirements not met.\n"), "{result}");
 
     // A script is found although it runs in another folder, and everything after the program is for it.
@@ -1478,7 +1485,7 @@ fn target_test_tries_whole_setups() {
 #[cfg(unix)]
 const DESK: &str = r#"#!/bin/sh
 cat > /dev/null
-echo '{"protocol":1,"answer":{"description":{"name":"desk","title":"Desk","version":"1.2",
+echo '{"protocol":2,"answer":{"description":{"name":"desk","title":"Desk","version":"1.2",
 "features":[{"of":"agent","field":"instructions"}],"options":[],
 "places":[{"scope":"home","path":".desk/"}]}}}'
 "#;
@@ -2426,13 +2433,13 @@ const TILL: &str = r#"#!/bin/sh
 question=$(cat)
 
 case "$question" in
-  *'"export"'*) echo '{"protocol":1,"answer":{"export":{"blocks":[{"kind":"agent","name":"cashier","fields":[
+  *'"export"'*) echo '{"protocol":2,"answer":{"export":{"blocks":[{"kind":"agent","name":"cashier","fields":[
     {"name":"instructions","value":{"text":"WORDS"}},
     {"name":"mcp","value":{"list":[{"block":{"kind":"mcp","name":"tickets","fields":[
       {"name":"run","value":{"list":[{"text":"tickets"}]}},
       {"name":"environment","value":{"map":[["TICKETS_TOKEN",{"text":"a-real-key"}]]}}]}}]}}]}],
     "left":[{"what":".till/colors","why":"Keela has no colors"}]}}}' | tr -d '\n' ;;
-  *) echo '{"protocol":1,"answer":{"description":{"name":"till","title":"Till","version":"1",
+  *) echo '{"protocol":2,"answer":{"description":{"name":"till","title":"Till","version":"1",
     "features":[{"of":"agent","field":"instructions"},{"of":"agent","field":"mcp"},
     {"of":"mcp","field":"run"},{"of":"mcp","field":"environment"}],"options":[],
     "places":[{"scope":"project","path":".till/"}],"reads":[{"scope":"project","path":".till/"}]}}}' | tr -d '\n' ;;
@@ -2546,8 +2553,8 @@ fn an_error_of_an_export_quotes_nothing() {
             r#"{"name":"tools","value":{"list":[{"text":"read // a-real-key\\n, run"}]}}"#)
             .replace(r#"{"of":"agent","field":"mcp"}"#,
                 r#"{"of":"agent","field":"mcp"},{"of":"agent","field":"tools"}"#)),
-        ("says", till.replace(r#"echo '{"protocol":1,"answer":{"export""#,
-            r#"echo '{"protocol":1,"answer":{"failed":"token=a-real-key1"}}'; exit; echo '{"a":{"b""#)),
+        ("says", till.replace(r#"echo '{"protocol":2,"answer":{"export""#,
+            r#"echo '{"protocol":2,"answer":{"failed":"token=a-real-key1"}}'; exit; echo '{"a":{"b""#)),
     ];
 
     for (name, answer) in answers {
@@ -2677,7 +2684,7 @@ fn an_export_names_its_places_and_what_the_plugin_says_first() {
 
     // An error has room for a few reasons only.
 
-    let nothing = r#"echo '{"protocol":1,"answer":{"export":{"blocks":[],"left":[{"what":"own","why":"no"}]}}}' ;; #"#;
+    let nothing = r#"echo '{"protocol":2,"answer":{"export":{"blocks":[],"left":[{"what":"own","why":"no"}]}}}' ;; #"#;
     let till = files[0].1.replacen("echo '", nothing, 1);
     let (before, after) = till.split_once(";; #").unwrap();
     let (_, after) = after.split_once(";;").unwrap();
@@ -2867,4 +2874,292 @@ fn a_plan_with_very_much_in_the_way_stays_short() {
     let json: serde_json::Value = serde_json::from_str(&json).unwrap();
 
     assert_eq!(json["planned"]["conflicts"].as_array().unwrap().len(), 42);
+}
+
+/// What the example leaves to a person, and what comes before it.
+const LEFT_TO_YOU: &str = "Keela runs none of them.
+  paper restart
+      After the change: Paper reads its servers only when it starts
+";
+
+#[test]
+fn the_commands_that_are_left_to_a_person_show_when_they_are_due() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new("leaves-commands", &[("main.keela", TEAM)]);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let run = |arguments: &[&str]| with_secret(&folder, arguments).1;
+
+    let due = |arguments: &[&str]| {
+        let json: serde_json::Value = serde_json::from_str(&run(arguments)).unwrap();
+        let command = json["planned"]["commands"][0].clone();
+
+        assert_eq!(
+            command,
+            serde_json::json!({
+                "target": "paper",
+                "words": ["paper", "restart"],
+                "why": "Paper reads its servers only when it starts",
+                "when": "After the change",
+                "due": command["due"],
+            })
+        );
+
+        command["due"].as_bool().unwrap()
+    };
+
+    let once = "Once this is applied, these are left to you for paper, in ";
+
+    let later = "Something is left to you for paper, but not yet: first everything has to be as the setup \
+                 says. Then `keela plan --commands` shows it.\n";
+
+    // Without its secret, nothing can be applied, and only a question gets an answer.
+    let (_, result, _) = folder.run(&["plan"]);
+
+    assert!(!result.contains("left to you"), "{result}");
+    assert!(folder.run(&["plan", "--commands"]).1.contains(later));
+
+    let result = run(&["plan"]);
+
+    assert_eq!(result.matches(once).count(), 1, "{result}");
+    assert!(result.contains(&format!("{LEFT_TO_YOU}2 to add")), "{result}");
+    assert!(result.contains(folder.0.canonicalize().unwrap().to_str().unwrap()), "{result}");
+    assert!(due(&["plan", "--json"]));
+
+    // Whoever did not agree has nothing to do.
+    let (code, result, _) = with_secret(&folder, &["apply"]);
+
+    assert_eq!(code, 3);
+    assert!(!result.contains("left to you"), "{result}");
+
+    let result = run(&["apply", "--yes", "--allow"]);
+
+    assert!(result.contains("\nThese are left to you for paper, in "), "{result}");
+    assert!(result.contains(&format!("{LEFT_TO_YOU}Done: 2 added")), "{result}");
+    assert_eq!(result.matches("left to you").count(), 1, "{result}");
+
+    // Nothing changes any more, so only a question shows them again.
+    for arguments in [&["plan"][..], &["apply"], &["plan", "--check"]] {
+        assert_eq!(run(arguments).lines().last(), Some("Nothing to change."));
+        assert!(!run(arguments).contains("left to you"));
+    }
+
+    assert!(!due(&["plan", "--json"]));
+
+    let result = run(&["plan", "--commands"]);
+
+    assert!(result.contains("These are left to you for paper, in "), "{result}");
+    assert!(result.contains(&format!("{LEFT_TO_YOU}Nothing to change.")), "{result}");
+
+    // A command would take what somebody else wrote.
+    let edited = folder.read(".paper/settings.json").replace("s3cret", "pasted by hand");
+
+    fs::write(folder.0.join(".paper/settings.json"), edited).unwrap();
+    fs::remove_file(folder.0.join(".paper/reviewer.md")).unwrap();
+
+    assert!(!due(&["plan", "--json"]));
+
+    for arguments in [&["plan"][..], &["apply", "--yes", "--allow"], &["plan", "--commands"]] {
+        let result = run(arguments);
+
+        assert_eq!(result.matches(later).count(), 1, "{result}");
+        assert!(!result.contains("paper restart"), "{result}");
+    }
+
+    let part = ".paper/settings.json:servers.tickets";
+    let result = run(&["apply", "--yes", "--allow", "--overwrite", part]);
+
+    assert!(result.contains(&format!("{LEFT_TO_YOU}Done: ")), "{result}");
+
+    // What goes away leaves nothing to do, and so does a setup without servers.
+    let result = run(&["remove", "--yes"]);
+
+    assert!(!result.contains("left to you"), "{result}");
+
+    let text = "pub agent helper { targets = [paper], instructions = \"Help.\" }\n";
+
+    fs::write(folder.0.join("main.keela"), text).unwrap();
+
+    assert!(!run(&["plan"]).contains("left to you"));
+    assert!(run(&["plan", "--commands"]).contains("No command is left to you.\n1 to add"));
+}
+
+/// One target of a setup can have something in the way that another one has not, but all of it is one change.
+#[test]
+fn no_command_is_due_while_something_is_in_the_way() {
+    let Some(paper) = paper() else { return };
+
+    let files = [("main.keela", TEAM), (".paper/reviewer.md", "Mine.")];
+    let folder = Folder::new("holds-commands", &files);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let (code, result, _) = with_secret(&folder, &["plan", "--commands"]);
+
+    assert_eq!(code, 3);
+    assert!(!result.contains("left to you"), "{result}");
+
+    let (_, json, _) = with_secret(&folder, &["plan", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+
+    assert_eq!(json["planned"]["commands"][0]["due"], false);
+}
+
+#[test]
+fn a_file_that_hides_what_a_setup_writes_is_a_warning() {
+    let Some(paper) = paper() else { return };
+
+    let mine = ".paper/settings.mine.json";
+
+    let folder = Folder::new(
+        "hides-a-file",
+        &[("main.keela", TEAM), (mine, "{ \"key\": \"own-s3cret\" }\n")],
+    );
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let warning = "Warning: .paper/settings.mine.json hides .paper/settings.json. Paper reads only that one when \
+                   it is there. Move .paper/settings.mine.json away, so that what the setup says counts.\n";
+
+    for arguments in [&["plan"][..], &["apply", "--yes", "--allow"], &["apply"], &["plan"]] {
+        let (code, result, errors) = with_secret(&folder, arguments);
+
+        assert_eq!((code, errors.as_str()), (0, ""), "{result}");
+        assert_eq!(result.matches(warning).count(), 1, "{result}");
+    }
+
+    // It is as the setup says, and only the agent looks somewhere else.
+    let (code, result, _) = with_secret(&folder, &["plan", "--check", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&result).unwrap();
+
+    assert_eq!(code, 0, "{result}");
+    assert!(!result.contains("own-s3cret"), "{result}");
+
+    assert_eq!(
+        json["planned"]["hidden"],
+        serde_json::json!([{
+            "target": "paper",
+            "path": ".paper/settings.json",
+            "by": mine,
+            "why": "Paper reads only that one when it is there",
+        }])
+    );
+
+    // The home of a person has files of its own.
+    let (_, result, _) = with_secret(&folder, &["plan", "--home"]);
+
+    assert!(!result.contains("Warning"), "{result}");
+
+    fs::remove_file(folder.0.join(mine)).unwrap();
+
+    assert!(!with_secret(&folder, &["plan"]).1.contains("Warning"));
+}
+
+/// In a terminal, the plan comes with a question, and the commands once it is done.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_command_is_shown_after_the_answer_and_a_warning_before() {
+    let Some(paper) = paper() else { return };
+
+    // The secret has its value in the source here, because a terminal gets no environment.
+    let text = TEAM.replace("secret(\"TICKETS_TOKEN\")", "\"x\"");
+    let mine = (".paper/settings.mine.json", "{}\n");
+    let folder = Folder::new("asks-before-commands", &[("main.keela", text.as_str()), mine]);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let shown = in_terminal(&folder, &["apply", "--allow"], "y\n");
+    let places = ["Warning", "Make these changes?", "These are left to you", "Done: 2 added"];
+
+    let places = places.map(|text| {
+        assert_eq!(shown.matches(text).count(), 1, "{text}: {shown}");
+        shown.find(text).unwrap()
+    });
+
+    assert!(places.is_sorted(), "{shown}");
+
+    let shown = in_terminal(&folder, &["remove"], "n\n");
+
+    assert!(!shown.contains("left to you"), "{shown}");
+}
+
+/// A plugin from before stays installed, and says what to do about it.
+#[cfg(unix)]
+#[test]
+fn a_plugin_of_another_version_says_which_side_is_behind() {
+    use std::os::unix::fs::PermissionsExt;
+
+    for (speaks, help) in [("[1]", "Update the plugin"), ("[3]", "Update Keela")] {
+        let script = format!(
+            "#!/bin/sh\ncat > /dev/null\necho '{{\"protocol\":2,\"answer\":{{\"speaks\":{speaks}}}}}'\n"
+        );
+
+        let folder = Folder::new("other-version", &[("plugin.sh", script.as_str())]);
+        let plugin = folder.0.join("plugin.sh");
+
+        fs::set_permissions(&plugin, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let (code, _, errors) = folder.run(&["target", "add", "./plugin.sh", "--allow"]);
+        let version = &speaks[1..2];
+
+        assert_eq!(code, 3);
+
+        let wanted = format!(
+            "it speaks version {version}, and this Keela speaks version 2 of the protocol. {help}."
+        );
+
+        assert!(errors.contains(&wanted), "{errors}");
+    }
+}
+
+/// A plugin whose agent has a list that others share, and a file that only a command takes.
+#[cfg(unix)]
+const STALL: &str = r#"#!/bin/sh
+read -r question
+item='{"item":{"path":".till/hooks.json","format":"json","key":["hooks"],"value":{"text":"count twice"}}}'
+case "$question" in
+  *'"describe"'*) echo '{"protocol":2,"answer":{"description":{"name":"till","title":"Till","version":"1",
+"features":[{"of":"agent","field":"instructions"}],"places":[{"scope":"project","path":".till/"}]}}}' | tr -d '\n' ;;
+  *'One.'*) echo '{"protocol":2,"answer":{"write":{"outputs":['"$item"']}}}' ;;
+  *) echo '{"protocol":2,"answer":{"write":{"outputs":[{"file":{"path":".till/a.md","text":"Two."}}],
+"commands":[{"words":["till","open"],"why":"So","when":"Now"}]}}}' | tr -d '\n' ;;
+esac
+"#;
+
+/// Nobody can say which item it was, but a command would take it along.
+#[cfg(unix)]
+#[test]
+fn an_edited_item_holds_a_command_back() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let setup =
+        |text: &str| format!("pub agent a {{ targets = [till], instructions = {text:?} }}\n");
+
+    let folder = Folder::new("edited-item", &[("till", STALL), ("main.keela", &setup("One."))]);
+
+    fs::set_permissions(folder.0.join("till"), fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert_eq!(folder.run(&["target", "add", "./till", "--allow"]).0, 0);
+
+    let (code, result, errors) = folder.run(&["apply", "--yes"]);
+
+    assert_eq!((code, errors.as_str()), (0, ""), "{result}");
+
+    let hooks = folder.read(".till/hooks.json").replace("twice", "once");
+
+    fs::write(folder.0.join(".till/hooks.json"), hooks).unwrap();
+    fs::write(folder.0.join("main.keela"), setup("Two.")).unwrap();
+
+    let result = folder.run(&["plan"]).1;
+
+    assert!(result.contains("1 thing was changed outside Keela, and stays as yours."), "{result}");
+    assert!(result.contains("Something is left to you for till, but not yet"), "{result}");
+    assert!(!result.contains("till open"), "{result}");
+
+    // It is not Keela's any more after that, so nothing is different.
+
+    assert_eq!(folder.run(&["apply", "--yes"]).0, 0);
+    assert!(folder.run(&["plan", "--commands"]).1.contains("  till open\n      Now: So\n"));
 }

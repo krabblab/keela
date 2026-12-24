@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::protocol::{Location, Scope};
+use crate::protocol::{Hiding, Location, Scope};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -21,6 +21,9 @@ pub struct Description {
     /// What an export needs to see. It has no more than that, because homes hold keys as well.
     #[serde(default)]
     pub reads: Vec<Location>,
+    /// The files that hide what a setup writes, as long as they are there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hiding: Vec<Hiding>,
 }
 
 /// A field that the target has something for. It lacks every field that is not listed.

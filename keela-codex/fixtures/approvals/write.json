@@ -1,67 +1,69 @@
-[
-  {
-    "entry": {
-      "path": ".codex/config.toml",
-      "format": "toml",
-      "key": [
-        "sandbox_workspace_write",
-        "exclude_tmpdir_env_var"
-      ],
-      "value": {
-        "bool": true
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".codex/config.toml",
+        "format": "toml",
+        "key": [
+          "sandbox_workspace_write",
+          "exclude_tmpdir_env_var"
+        ],
+        "value": {
+          "bool": true
+        }
       }
-    }
-  },
-  {
-    "entry": {
-      "path": ".codex/config.toml",
-      "format": "toml",
-      "key": [
-        "mcp_servers",
-        "shell"
-      ],
-      "value": {
-        "map": [
-          [
-            "command",
-            {
-              "text": "shell-server"
-            }
+    },
+    {
+      "entry": {
+        "path": ".codex/config.toml",
+        "format": "toml",
+        "key": [
+          "mcp_servers",
+          "shell"
+        ],
+        "value": {
+          "map": [
+            [
+              "command",
+              {
+                "text": "shell-server"
+              }
+            ]
           ]
-        ]
+        }
       }
-    }
-  },
-  {
-    "entry": {
-      "path": ".codex/config.toml",
-      "format": "toml",
-      "key": [
-        "mcp_servers",
-        "careful"
-      ],
-      "value": {
-        "map": [
-          [
-            "command",
-            {
-              "text": "careful-server"
-            }
-          ],
-          [
-            "default_tools_approval_mode",
-            {
-              "text": "prompt"
-            }
+    },
+    {
+      "entry": {
+        "path": ".codex/config.toml",
+        "format": "toml",
+        "key": [
+          "mcp_servers",
+          "careful"
+        ],
+        "value": {
+          "map": [
+            [
+              "command",
+              {
+                "text": "careful-server"
+              }
+            ],
+            [
+              "default_tools_approval_mode",
+              {
+                "text": "prompt"
+              }
+            ]
           ]
-        ]
+        }
+      }
+    },
+    {
+      "section": {
+        "path": "AGENTS.md",
+        "text": "Ask before you delete anything.\n"
       }
     }
-  },
-  {
-    "section": {
-      "path": "AGENTS.md",
-      "text": "Ask before you delete anything.\n"
-    }
-  }
-]
+  ]
+}

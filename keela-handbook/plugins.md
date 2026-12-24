@@ -41,7 +41,7 @@ them once somebody has agreed.
 | --- | --- | --- |
 | `describe` | What does the target have? | `description` |
 | `export` | What do these files say, as blocks? | `export` |
-| `write` | Which files and entries make this setup? | `write` |
+| `write` | Which files and entries make this setup, and what is left to a person? | `write` |
 
 One `write` serves the whole way from looking at files to installing them, so what somebody looks at is what they
 get.
@@ -49,12 +49,12 @@ get.
 ## Describe
 
 ```json question
-{ "protocol": 1, "ask": "describe" }
+{ "protocol": 2, "ask": "describe" }
 ```
 
 ```json answer
 {
-  "protocol": 1,
+  "protocol": 2,
   "answer": {
     "description": {
       "name": "paper",
@@ -77,7 +77,15 @@ get.
         }
       ],
       "places": [{ "scope": "project", "path": ".paper/" }, { "scope": "home", "path": ".paper/" }],
-      "reads": [{ "scope": "project", "path": ".paper/" }]
+      "reads": [{ "scope": "project", "path": ".paper/" }],
+      "hiding": [
+        {
+          "scope": "project",
+          "path": ".paper/settings.mine.json",
+          "hides": ".paper/settings.json",
+          "why": "Paper reads only that one when it is there"
+        }
+      ]
     }
   }
 }
@@ -92,14 +100,28 @@ get.
 | `options` | Fields that only this target has. Each takes a `bool`, an `int`, a `text`, a `choice`, a `text_list`, or a `text_map`, whose values can hold secrets. One with a `scope` is only for a `project` or only for the `home`, and the plugin refuses it in the other one |
 | `places` | The files and folders that a setup can change, in the folder of a `project` or in the `home` of a person. A folder ends with `/`. In a folder, one `*` in the name of a file stands for any letters, as in `.paper/*.paper.toml`, for a target that keeps files beside others that are none of its setup. Keela writes nowhere else for it |
 | `reads` | What an export needs to see, in the same form. Keep it narrow: the folder of an agent often holds keys and old conversations too. What Keela cannot read of a file or pattern named here is always listed, before all else that is left out |
+| `hiding` | The files that the agent reads instead of one that a setup writes: the `path` of each, the file that it `hides`, and `why`. See [Files That Hide Others](#files-that-hide-others) |
 
-Each list has at most 200 entries, and each title, version, word, and note is one line of at most 200 characters.
+Each list has at most 200 entries, and each title, version, word, note, and reason is one line of at most 200 characters.
+
+### Files That Hide Others
+
+Some agents read another file instead of the one that a setup writes, as long as it is there. A plugin never sees that when it writes, so
+it lists such files here. When a setup writes the file at `hides`, Keela looks whether there is one at `path`. It opens neither that file nor
+a link in its place. `keela plan` and `keela apply` then name both files with the reason, say to move one away, and go on:
+
+```text
+Warning: .paper/settings.mine.json hides .paper/settings.json. Paper reads only that one when it is there. Move .paper/settings.mine.json away, so that what the setup says counts.
+```
+
+`path` is one file in the folder of its `scope`, and `hides` one file in the `places`. Neither can look like a secret. List only what
+takes the place of the whole file. One that adds something, or changes a setting or two, would give a warning that people learn to skip.
 
 ## Write
 
 ```json question
 {
-  "protocol": 1,
+  "protocol": 2,
   "ask": {
     "write": {
       "scope": "project",
@@ -139,27 +161,38 @@ Each list has at most 200 entries, and each title, version, word, and note is on
 
 ```json answer
 {
-  "protocol": 1,
+  "protocol": 2,
   "answer": {
-    "write": [
-      { "file": { "path": ".paper/reviewer.md", "text": "Look for bugs first.\n" } },
-      {
-        "entry": {
-          "path": ".paper/settings.json",
-          "format": "json",
-          "key": ["servers", "tickets"],
-          "value": {
-            "map": [
-              ["command", { "text": "tickets-server" }],
-              ["environment", { "map": [["TOKEN", { "secret": [{ "secret": "TICKETS_TOKEN" }] }]] }]
-            ]
+    "write": {
+      "outputs": [
+        { "file": { "path": ".paper/reviewer.md", "text": "Look for bugs first.\n" } },
+        {
+          "entry": {
+            "path": ".paper/settings.json",
+            "format": "json",
+            "key": ["servers", "tickets"],
+            "value": {
+              "map": [
+                ["command", { "text": "tickets-server" }],
+                ["environment", { "map": [["TOKEN", { "secret": [{ "secret": "TICKETS_TOKEN" }] }]] }]
+              ]
+            }
           }
         }
-      }
-    ]
+      ],
+      "commands": [
+        {
+          "words": ["paper", "restart"],
+          "why": "Paper reads its servers only when it starts",
+          "when": "After the change"
+        }
+      ]
+    }
   }
 }
 ```
+
+`outputs` is what Keela writes:
 
 - A `file` belongs to the setup alone. It can have `"is_executable": true`.
 - A `section` is a part of a Markdown file that other things share. It has a `path` and a `text`, and Keela marks where it
@@ -175,17 +208,46 @@ Each list has at most 200 entries, and each title, version, word, and note is on
 - A value is a `bool`, an `int`, a `decimal` in digits, a `text`, a `secret`, a `list`, or a `map` with its keys in order. Blocks also
   hold a `duration` in seconds, `tokens`, and money as `usd`, `eur`, or `gbp`, which no file has.
 - A path uses `/`, plain letters, digits, `-`, `_`, `.`, and spaces, and stays in the places of the target.
-- For the same setup, the answer is always the same. For one without blocks it is empty.
+- For the same setup, the answer is always the same. For one without blocks it has no outputs and no commands.
 
 Keela has checked the blocks against the description before, and left out what the target does not have, so a plugin does not
 have to look for it. An agent with an empty list of `tools` gets no tools. A hook that was only for tools that the target does
 not have is left out as a whole.
 
+### What Is Left To A Person
+
+Some agents take a file only through a command of their own, or read it only when they start. `commands` lists what somebody has to run
+once the outputs are there, in this order. Leave it out when there is nothing. **Keela only shows them.** It never runs one, also not with `--yes`:
+
+```text
+These are left to you for paper, in /home/ada/shop. Keela runs none of them.
+  paper restart
+      After the change: Paper reads its servers only when it starts
+```
+
+They show after `keela plan` and `keela apply` when something changes for the target, and always with `keela plan --commands`. As
+long as an edit of somebody else stays there, Keela only says that something is left for later, because a command would take that edit along.
+
+| Field | Holds |
+| --- | --- |
+| `words` | The program and each word after it, for itself. No shell splits them, and Keela adds the quotes that somebody needs to copy them |
+| `why` | What the command does, or what happens without it. When it takes something away, say so here |
+| `when` | When it is needed, as in `After the import` |
+
+- **Somebody copies this, so it can only be one plain command.** The first word is the name of a program, without a path. It cannot be
+  a shell, or another program that runs what follows it, such as `sudo`. Every word has only plain letters, digits, and `-_./:=@,+`,
+  so also no blank, `;`, `|`, `$`, or quote.
+- **It cannot hold a secret,** also not in a reason, and no flag such as `--token`. Name the command that asks for it.
+- **Take no free text from a setup into it.** A setup can be from a stranger, and a word such as `--force` is a plain one, too.
+- **It has to do with what was written.** An answer without outputs has no commands. There are at most 10, each with at most
+  20 words and 200 characters. `why` and `when` are one line of at most 200 characters each.
+- **It counts in the folder of the scope,** which Keela names above the commands. So a path begins there, as in `outputs`.
+
 ## Export
 
 ```json question
 {
-  "protocol": 1,
+  "protocol": 2,
   "ask": {
     "export": {
       "scope": "project",
@@ -200,7 +262,7 @@ not have is left out as a whole.
 
 ```json answer
 {
-  "protocol": 1,
+  "protocol": 2,
   "answer": {
     "export": {
       "blocks": [
@@ -231,12 +293,16 @@ what, and one of at most 200 characters for why. One block that breaks a rule ma
 Every version of the protocol has the field `protocol`, so look at it before everything else. The answer `speaks` stays the
 same in every version, and lists all versions that the plugin knows. A later Keela can then ask again in one of them.
 
+The version is 2. In version 1, `write` was a list of outputs, and there was no `hiding`. No release of Keela had that one, so Keela
+does not ask in it any more. For a plugin that only knows version 1, it says `Update the plugin`. An older Keela that asks one with
+version 2 says `Update Keela`.
+
 ```json answer
-{ "protocol": 1, "answer": { "failed": "settings.json is no JSON: line 3" } }
+{ "protocol": 2, "answer": { "failed": "settings.json is no JSON: line 3" } }
 ```
 
 ```json answer
-{ "protocol": 1, "answer": { "speaks": [1] } }
+{ "protocol": 2, "answer": { "speaks": [2] } }
 ```
 
 Keela refuses an answer with a field or a kind of change that it does not know, because leaving it out would
@@ -257,7 +323,8 @@ and `failure` for each.
 | It describes its target | The description follows the rules above |
 | It refuses a version of the protocol that it does not know | It answers with `speaks` |
 | It answers what is no question with an error | It answers with `failed`, and does not crash |
-| It writes a setup that uses all it has | One setup with every feature and option becomes files in its places |
+| It writes a setup that uses all it has | One setup with every feature and option becomes files in its places, and what it leaves to a person follows the rules above |
+| What it says is hidden is what it writes | That setup, or one without one of its features or options, has each file that `hiding` names in `hides` |
 | Everything it says it has changes something | Without a feature or an option, the answer is another one, or `failed`. What a block always has, such as `hook.run`, gets another value. For `words`, only the first ones are tried |
 | It writes the same for the same setup | Two answers are equal |
 | What it writes can be applied and removed | Keela applies that setup in an empty folder, has nothing to change then, and leaves nothing once it is removed |
@@ -286,7 +353,7 @@ runs compare with them. To accept another answer, delete the file and record it 
 | Requirement | Means |
 | --- | --- |
 | It exports every fixture | Its files can be read, the answer follows the rules above, and it has blocks or something in `left` |
-| It gives the answers that are stored with a fixture | `export` and `write` answer as before. `write` gets what was exported, with names instead of secrets. Without a stored answer, this is not met |
+| It gives the answers that are stored with a fixture | `export` and `write` answer as before, also with the same `commands`. `write` gets what was exported, with names instead of secrets. Without a stored answer, this is not met |
 | It writes every fixture so that an export says the same again | What was exported is applied in an empty folder, and exported from there. Only the names of secrets can differ |
 | It can be applied beside every fixture, and removed without a trace | A setup with everything is added to the files that are there. Nothing replaces a whole file that is there. Once it is removed, each is as before |
 

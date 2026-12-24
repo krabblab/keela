@@ -4,6 +4,7 @@
 
 mod abilities;
 mod answers;
+mod commands;
 mod describe;
 mod draft;
 pub mod frontmatter;
@@ -33,8 +34,8 @@ pub use names::is_name;
 pub use outputs::Outputs;
 
 pub use protocol::{
-    Answer, Answered, Asked, Envelope, Existing, Export, Format, Left, Location, MAX_MESSAGE_BYTES,
-    Output, PROTOCOL, Pattern, Question, Scope, Speaks, Versions,
+    Answer, Answered, Asked, Command, Envelope, Existing, Export, Format, Hiding, Left, Location,
+    MAX_MESSAGE_BYTES, Output, PROTOCOL, Pattern, Proposal, Question, Scope, Speaks, Versions,
 };
 
 pub use reduce::only_for;

@@ -109,6 +109,10 @@ Examples:
         #[arg(long)]
         check: bool,
 
+        /// Show the commands that are left to you, also when nothing changes. Keela runs none of them.
+        #[arg(long)]
+        commands: bool,
+
         /// Keep the plan in this file. It has no value of a secret.
         #[arg(long, short, value_name = "FILE")]
         output: Option<PathBuf>,
@@ -442,7 +446,7 @@ fn main() -> ExitCode {
 
         Command::Fmt { paths, check } => fmt::run(&paths, check),
 
-        Command::Plan { file, target, home, overwrite, check, output } => {
+        Command::Plan { file, target, home, overwrite, check, commands, output } => {
             let overwrite = overwrite.into_iter().collect();
             let wish = plan::Wish {
                 target,
@@ -451,6 +455,7 @@ fn main() -> ExitCode {
                 output,
                 is_change: false,
                 is_check: check,
+                has_commands: commands,
             };
 
             plan::run(&file, &wish)
@@ -465,6 +470,7 @@ fn main() -> ExitCode {
                 output: None,
                 is_change: true,
                 is_check: false,
+                has_commands: false,
             };
 
             apply::run(&file, wish, plan.as_deref(), &apply::Answers { yes, allow })
@@ -479,6 +485,7 @@ fn main() -> ExitCode {
                 output: None,
                 is_change: true,
                 is_check: false,
+                has_commands: false,
             };
 
             apply::remove(&file, &wish, &apply::Answers { yes, allow: false })

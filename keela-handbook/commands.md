@@ -233,7 +233,27 @@ What it can do then
 - **What a setup no longer has is removed,** when it is still as Keela wrote it.
 - **A link is not followed.** When a target's folder is one, Keela says so and stops.
 
+- **`Warning: A hides B`** names a file of yours that the agent reads instead of one that the setup writes. Keela only looks whether it is there.
+  Nothing is held up, and `--check` does not count it, but the setup does nothing there until you move that file away.
+
 [How Keela plans](decisions/plans.md) has the reasons.
+
+### What Is Left To You
+
+Some agents take a file only with a command of their own, or read it only when they start. Then the plan, and the apply after it, say what is
+yours to run, in which folder, and why:
+
+```text
+These are left to you for paper, in /home/ada/shop. Keela runs none of them.
+  paper restart
+      After the change: Paper reads its servers only when it starts
+```
+
+- **They show when something changes for the target.** `keela plan --commands` shows them at any time, for instance when you did not get to it.
+- **They wait until everything is as the setup says.** A command takes what is in the file, so as long as an edit outside Keela stays there,
+  or a secret has no value, you only read that something is left to you later.
+- **They come from the plugin, and Keela checks them:** each is one program with plain words, without a shell or a secret. What the program does
+  then is still its own matter, so read the reason first.
 
 ### An Edit Outside Keela
 
@@ -356,7 +376,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `keela`, `language`, `protocol`, `state` | Only for `version`: the version of Keela, and the numbers of the language, of the [protocol for plugins](plugins.md), and of the [record of what Keela owns](decisions/ownership.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
-| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, whether something `differs` from [what the setup says](#in-a-script), the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, the `secrets` that each gets, and `deleted` when somebody deleted what is added again, the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
+| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, whether something `differs` from [what the setup says](#in-a-script), the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, the `secrets` that each gets, and `deleted` when somebody deleted what is added again, what is `hidden` with its `target`, its `path`, the file that it is hidden `by`, and `why`, the `commands` [left to you](#what-is-left-to-you) with their `target`, `words`, `why`, `when`, and whether they are `due`, the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, and the `file` that keeps the plan |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
 | `imported` | Only for `import`: each repository with its `name`, its address as `git`, its `revision`, and its `sha256`, the `reference` that somebody asked for, the commit `before`, whether it was `fetched` just now, its `files`, and what is `left` out. When nothing was fetched, `left` is not there |
 | `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |

@@ -51,6 +51,7 @@ impl Folder {
             target: "desk".to_owned(),
             outputs: serde_json::from_value(outputs).unwrap(),
             abilities: Vec::new(),
+            hiding: Vec::new(),
         };
 
         let request = PlanRequest {

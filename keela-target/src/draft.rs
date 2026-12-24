@@ -181,6 +181,7 @@ mod tests {
             options: Vec::new(),
             places: Vec::new(),
             reads: Vec::new(),
+            hiding: Vec::new(),
         };
 
         Draft::new(target, &[PLAIN])

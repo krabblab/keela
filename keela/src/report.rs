@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anstyle::{AnsiColor, Style};
-use keela_host::{Action, Installed, Note, Part, Recovered, Requirement, STATE, printable};
+use keela_host::{Action, Hidden, Installed, Note, Part, Recovered, Requirement, STATE, printable};
 use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
-use keela_target::{Ability, Description, Left, Omission, PROTOCOL, Suspect};
+use keela_target::{Ability, Command, Description, Left, Omission, PROTOCOL, Suspect};
 use serde::Serialize;
 
 use crate::explain::Explained;
@@ -214,6 +214,8 @@ struct JsonPlan<'a> {
     abilities: Vec<JsonAbility<'a>>,
     unchanged: usize,
     left: Vec<Left>,
+    hidden: Vec<JsonHidden<'a>>,
+    commands: Vec<JsonCommand<'a>>,
     conflicts: Vec<Left>,
     missing: Vec<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -255,6 +257,25 @@ struct JsonDrift<'a> {
     diff: Vec<String>,
     /// How many lines of the difference are left out.
     more: usize,
+}
+
+/// A file that an agent reads instead of the one at `path`.
+#[derive(Serialize)]
+struct JsonHidden<'a> {
+    target: &'a str,
+    path: &'a str,
+    by: &'a str,
+    why: &'a str,
+}
+
+/// A command that Keela never runs.
+#[derive(Serialize)]
+struct JsonCommand<'a> {
+    target: &'a str,
+    #[serde(flatten)]
+    command: &'a Command,
+    /// Whether something changes for its target, and nothing there is in the way or something else.
+    due: bool,
 }
 
 #[derive(Serialize)]
@@ -341,6 +362,16 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             unsure: change.is_unsure,
         });
 
+        let hidden = planned.hidden.iter().map(|Hidden { target, path, by, why }| JsonHidden {
+            target,
+            path,
+            by,
+            why,
+        });
+
+        let commands = worked.commands().into_iter();
+        let commands = commands.map(|(target, command, due)| JsonCommand { target, command, due });
+
         Self {
             root: place.root.display().to_string(),
             done: *is_done,
@@ -351,6 +382,8 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             abilities: abilities.collect(),
             unchanged: planned.unchanged,
             left: notes(&planned.notes),
+            hidden: hidden.collect(),
+            commands: commands.collect(),
             conflicts: notes(&planned.conflicts),
             missing: planned.missing.iter().map(String::as_str).collect(),
             file: file.as_ref().map(|file| file.display().to_string()),
@@ -585,6 +618,11 @@ impl Report {
 
         if let Some(worked) = &self.planned {
             text.push_str(&plan::text(worked));
+
+            // Whoever said no, or could not go on, has nothing to do yet.
+            if self.stopped.is_none() {
+                text.push_str(&plan::commands(worked));
+            }
         }
 
         for GeneratedFile { path, shared, .. } in self.files.iter().flat_map(|made| &made.files) {

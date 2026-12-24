@@ -1,69 +1,71 @@
-[
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "version"
-      ],
-      "value": {
-        "text": "0.1"
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": "Krabbfile",
+        "format": "toml",
+        "key": [
+          "version"
+        ],
+        "value": {
+          "text": "0.1"
+        }
       }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config"
-      ],
-      "value": {
-        "map": [
-          [
-            "preset",
-            {
-              "text": "loose"
-            }
-          ],
-          [
-            "channels",
-            {
-              "map": [
-                [
-                  "telegram",
-                  {
-                    "map": [
-                      [
-                        "allow",
-                        {
-                          "list": [
-                            {
-                              "text": "-1001234567890"
-                            }
-                          ]
-                        }
+    },
+    {
+      "entry": {
+        "path": "Krabbfile",
+        "format": "toml",
+        "key": [
+          "config"
+        ],
+        "value": {
+          "map": [
+            [
+              "preset",
+              {
+                "text": "loose"
+              }
+            ],
+            [
+              "channels",
+              {
+                "map": [
+                  [
+                    "telegram",
+                    {
+                      "map": [
+                        [
+                          "allow",
+                          {
+                            "list": [
+                              {
+                                "text": "-1001234567890"
+                              }
+                            ]
+                          }
+                        ]
                       ]
-                    ]
-                  }
+                    }
+                  ]
                 ]
-              ]
-            }
+              }
+            ]
           ]
-        ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": "Krabbfile",
+        "format": "toml",
+        "key": [
+          "plugins"
+        ],
+        "value": {
+          "list": []
+        }
       }
     }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "plugins"
-      ],
-      "value": {
-        "list": []
-      }
-    }
-  }
-]
+  ]
+}

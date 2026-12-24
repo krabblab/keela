@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use keela_host::{Fixtures, Plugin, PluginError, examine};
-use keela_target::{Existing, Output, Scope, samples};
+use keela_target::{Command, Existing, Output, Scope, samples};
 
 /// The plugin of the example.
 fn paper(arguments: &[&str]) -> Plugin {
@@ -26,10 +26,13 @@ fn a_plugin_describes_writes_and_exports() {
     assert_eq!(description.name, "paper");
 
     let [_, blocks] = samples(&description);
-    let outputs = plugin.write(&description, Scope::Project, &blocks).unwrap();
+    let proposal = plugin.write(&description, Scope::Project, &blocks).unwrap();
+    let outputs = proposal.outputs;
     let paths: Vec<_> = outputs.iter().map(Output::path).collect();
 
     assert_eq!(paths, [".paper/sample-agent.md", ".paper/settings.json"]);
+
+    assert_eq!(proposal.commands.iter().map(Command::line).collect::<Vec<_>>(), ["paper restart"]);
 
     // The secret stays a name on the whole way.
 
@@ -58,7 +61,7 @@ fn a_broken_plugin_ends_with_a_reason() {
         ("nonsense", "its answer cannot be read: expected value at line 1 column 1"),
         (
             "old",
-            "it speaks version 0, and this Keela speaks version 1 of the protocol. Update the plugin",
+            "it speaks version 0, and this Keela speaks version 2 of the protocol. Update the plugin",
         ),
     ] {
         assert_eq!(broken(how).describe().unwrap_err().to_string(), wanted, "{how}");
@@ -98,6 +101,22 @@ fn nothing_is_taken_that_leaves_the_places_of_the_target() {
         assert_eq!(error.to_string(), wanted);
     }
 
+    for (how, wanted) in [
+        (
+            "chains",
+            "command 1 for a person has a word with something else than letters, digits, and `-_./:=@,+`, so \
+             it could be two commands",
+        ),
+        ("whispers", "command 1 for a person has something that looks like a secret"),
+        ("orders", "it leaves commands to a person, and writes nothing"),
+    ] {
+        let blocks = if how == "orders" { &[] } else { blocks.as_slice() };
+
+        let error = broken(how).write(&description, Scope::Home, blocks).unwrap_err();
+
+        assert_eq!(error.to_string(), wanted);
+    }
+
     let error = broken("unknown").write(&description, Scope::Home, &blocks).unwrap_err();
 
     assert!(error.to_string().contains("unknown field `mode`"), "{error}");
@@ -133,6 +152,10 @@ fn each_broken_rule_is_named() {
         ("old", "It describes its target"),
         ("echo", "It refuses a version of the protocol that it does not know"),
         ("constant", "Everything it says it has changes something"),
+        ("chains", "It writes a setup that uses all it has"),
+        ("whispers", "It writes a setup that uses all it has"),
+        ("orders", "It writes a setup that uses all it has"),
+        ("imagines", "What it says is hidden is what it writes"),
     ] {
         let failures = failures(&broken(how));
 

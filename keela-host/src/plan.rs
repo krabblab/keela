@@ -10,7 +10,7 @@ use cap_std::ambient_authority;
 use cap_std::fs::Dir;
 
 use keela_target::{
-    Ability, Format, Output, Part as TextPart, Value, is_inside, is_name, is_variable,
+    Ability, Format, Hiding, Output, Part as TextPart, Value, is_inside, is_name, is_variable,
 };
 
 use crate::drift::{self, Beyond, Diff, Drift};
@@ -27,6 +27,8 @@ pub struct Wanted {
     /// The proposal has to be one that the description of its target allows.
     pub outputs: Vec<Output>,
     pub abilities: Vec<Ability>,
+    /// The files that could hide the outputs, all in the scope of the folder.
+    pub hiding: Vec<Hiding>,
 }
 
 /// A setup that is about to go into a folder.
@@ -80,6 +82,17 @@ pub struct Note {
     pub why: String,
 }
 
+/// A file that is there, and that an agent reads instead of one that the setup writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hidden {
+    pub target: String,
+    /// What the setup writes.
+    pub path: String,
+    /// What hides it.
+    pub by: String,
+    pub why: String,
+}
+
 /// A file as it is, and as it has to be.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileChange {
@@ -101,6 +114,8 @@ pub struct Plan {
     pub unchanged: usize,
     /// What stays although one could think that it goes.
     pub notes: Vec<Note>,
+    /// What the setup writes, and an agent does not read. It holds nothing up.
+    pub hidden: Vec<Hidden>,
     /// What has to be settled first. With one of these, nothing may be changed.
     pub conflicts: Vec<Note>,
     /// The secrets that have no value here. Until each has one, `files` is not what somebody needs.
@@ -152,6 +167,8 @@ pub fn plan(
     for output in request.wanted.iter().flat_map(|wanted| &wanted.outputs) {
         planner.fill(output, &value_of);
     }
+
+    planner.plan.hidden = hidden(&planner.folder, request.wanted);
 
     let (mine, others) = planner.sides_of(ownership.owned(), request);
 
@@ -213,6 +230,36 @@ pub fn plan(
     }
 
     Ok(plan)
+}
+
+/// Looks which files hide something that a setup writes.
+fn hidden(folder: &Dir, wanted: &[Wanted]) -> Vec<Hidden> {
+    let found = wanted.iter().flat_map(|Wanted { target, outputs, hiding, .. }| {
+        let is_written = |path: &str| outputs.iter().any(|output| output.path() == path);
+
+        hiding.iter().filter(move |one| is_written(&one.hides) && is_there(folder, &one.path)).map(
+            |Hiding { path, hides, why, .. }| Hidden {
+                target: target.clone(),
+                path: hides.clone(),
+                by: path.clone(),
+                why: why.clone(),
+            },
+        )
+    });
+
+    found.collect()
+}
+
+/// Whether there is a file, or a link in its place. It looks through no link, and into no file.
+fn is_there(folder: &Dir, path: &str) -> bool {
+    let mut folders = path.match_indices('/').map(|(end, _)| &path[..end]);
+
+    folders.all(|at| folder.symlink_metadata(at).is_ok_and(|found| found.is_dir()))
+        && match folder.symlink_metadata(path) {
+            Ok(found) => !found.is_dir(),
+            // Nobody can say so, and a warning too much is better than one that is missing.
+            Err(error) => error.kind() != ErrorKind::NotFound,
+        }
 }
 
 /// Both sides of one file.
@@ -294,6 +341,7 @@ impl<'w> Planner<'w> {
             };
 
             let mut wanted = request.wanted.iter().flat_map(|wanted| &wanted.outputs);
+
             let is_wanted =
                 wanted.any(|output| self.is_same(&one, output) && self.can_share(output));
 
@@ -486,8 +534,10 @@ impl<'w> Planner<'w> {
 
         let coming: Vec<_> = wanted.iter().map(|(_, output)| self.part_of(output)).collect();
         let staying = self.plan.owned.iter().filter(|owned| owned.part.path() == path);
+
         let staying: Vec<_> =
             staying.chain(kept.iter().copied()).map(|one| one.part.clone()).collect();
+
         let was_there: Vec<_> = mine.iter().chain(&others).map(|owned| &owned.part).collect();
 
         if let Err(why) = clean(&mut file, &was_there, staying.iter().chain(&coming)) {
