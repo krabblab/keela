@@ -333,7 +333,7 @@ An agent that can be asked has `asks` in its description:
 | `limits` | The names of the options for an agent that take something away from it, whether they are in `options` or not. One that is not is a limit that nobody holds |
 | `only_reads` | `true` when the agent changes nothing, runs nothing, and reaches nothing until its `allow` says so |
 | `stays_inside` | `true` when it reads nothing outside of the folder where it is asked until its `allow` says so |
-| `variables` | The names of the variables of the environment that the agent needs for its login, or to find it. At most 10, in capital letters |
+| `variables` | The names of the variables of the environment that the agent needs for its login, or to find it. At most 10, in capital letters. None that makes a program load or run something else, such as `LD_PRELOAD`, `NODE_OPTIONS`, or `PATH` |
 
 What you leave out is not held, and people read it like that.
 

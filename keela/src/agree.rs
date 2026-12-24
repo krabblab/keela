@@ -463,8 +463,14 @@ fn environment(description: &Description) -> Option<String> {
     let variables = &description.asks.as_ref()?.variables;
     let names: Vec<_> = variables.iter().map(|name| format!("`{name}`")).collect();
 
-    (!names.is_empty())
-        .then(|| format!("{} from your environment, for its login", names.join(", ")))
+    let what = match names.len() {
+        0 => return None,
+        1 => "variable",
+        _ => "variables",
+    };
+
+    // Nobody but the plugin says what they are for.
+    Some(format!("the {what} {} from your environment", names.join(", ")))
 }
 
 /// What a plugin says about giving work to its agent, for people. They have to know it before a program asks one,
