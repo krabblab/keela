@@ -1,0 +1,161 @@
+$ keela export krabb --output setup.keela --reviewed --home
+Exported 3 parts of the setup of Krabb into setup.keela.
+Read it before you share it: only you know what is private in it.
+
+$ keela check setup.keela
+No mistakes in 1 file.
+
+$ keela build setup.keela --home
+  krabb/Krabbfile  (shared)
+Built 1 file into build. No agent reads them there.
+Copy what is in build/krabb into your home folder for Krabb.
+A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
+
+# build/krabb/Krabbfile
+version = "0.1"
+
+[config]
+preset = "standard"
+
+[config.channels.telegram]
+allow = ["-1001234567890"]
+owner = "123456789"
+member = ["223344556", "334455667"]
+
+[[plugins]]
+id = "openai"
+source = "index:openai@0.1.0"
+revision = "local"
+version = "0.1.0"
+capabilities = ["model", "vision", "context"]
+
+[[plugins]]
+id = "telegram"
+source = "index:telegram"
+revision = "local"
+version = "0.1.0"
+capabilities = ["channel"]
+
+$ keela plan setup.keela --home
+In /home/ada
+  + add     Krabbfile, `version`  for krabb
+  + add     Krabbfile, `config`  for krabb
+  + add     Krabbfile, `plugins`  for krabb
+What it can do then
+  + add     option setup openai plugin: `openai`  for krabb
+  + add     option setup openai plugin_capabilities: `model`, `vision`, `context`  for krabb
+  + add     option setup openai plugin_source: `index:openai@0.1.0`  for krabb
+  + add     option setup openai plugin_version: `0.1.0`  for krabb
+  + add     option setup personal preset: `standard`  for krabb
+  + add     option setup telegram allow: `-1001234567890`  for krabb
+  + add     option setup telegram channel: `telegram`  for krabb
+  + add     option setup telegram member: `223344556`, `334455667`  for krabb
+  + add     option setup telegram owner: `123456789`  for krabb
+  + add     option setup telegram plugin: `telegram`  for krabb
+  + add     option setup telegram plugin_capabilities: `channel`  for krabb
+  + add     option setup telegram plugin_source: `index:telegram`  for krabb
+  + add     option setup telegram plugin_version: `0.1.0`  for krabb
+Once this is applied, these are left to you for krabb, in /home/ada. Keela runs none of them.
+A command can take a whole file, also what others wrote into Krabbfile.
+  krabb validate --path Krabbfile
+      When: First
+      Why: Krabb says what it would refuse, and changes nothing
+  krabb import --path Krabbfile
+      When: Once that is fine
+      Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
+  krabb service restart
+      When: After the import
+      Why: A Krabb that runs goes on with what it had
+3 to add, 0 to change, 0 to remove. Nothing is changed yet.
+
+$ keela apply setup.keela --yes --allow --home
+In /home/ada
+  + add     Krabbfile, `version`  for krabb
+  + add     Krabbfile, `config`  for krabb
+  + add     Krabbfile, `plugins`  for krabb
+What it can do then
+  + add     option setup openai plugin: `openai`  for krabb
+  + add     option setup openai plugin_capabilities: `model`, `vision`, `context`  for krabb
+  + add     option setup openai plugin_source: `index:openai@0.1.0`  for krabb
+  + add     option setup openai plugin_version: `0.1.0`  for krabb
+  + add     option setup personal preset: `standard`  for krabb
+  + add     option setup telegram allow: `-1001234567890`  for krabb
+  + add     option setup telegram channel: `telegram`  for krabb
+  + add     option setup telegram member: `223344556`, `334455667`  for krabb
+  + add     option setup telegram owner: `123456789`  for krabb
+  + add     option setup telegram plugin: `telegram`  for krabb
+  + add     option setup telegram plugin_capabilities: `channel`  for krabb
+  + add     option setup telegram plugin_source: `index:telegram`  for krabb
+  + add     option setup telegram plugin_version: `0.1.0`  for krabb
+These are left to you for krabb, in /home/ada. Keela runs none of them.
+A command can take a whole file, also what others wrote into Krabbfile.
+  krabb validate --path Krabbfile
+      When: First
+      Why: Krabb says what it would refuse, and changes nothing
+  krabb import --path Krabbfile
+      When: Once that is fine
+      Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
+  krabb service restart
+      When: After the import
+      Why: A Krabb that runs goes on with what it had
+Done: 3 added, 0 changed, 0 removed.
+
+# Files After The Apply
+Krabbfile
+
+$ keela plan setup.keela --check --home
+Nothing to change.
+
+# Somebody Edits Krabbfile
+- owner = "123456789"
++ owner = "987654321"
+
+$ keela plan setup.keela --check --home
+In /home/ada
+  ! drift   Krabbfile, `config`  for krabb, and stays
+      - config.channels.telegram.owner = "987654321"
+      + config.channels.telegram.owner = "123456789"
+      To write what the setup has, add `--overwrite Krabbfile:config`.
+Krabbfile is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
+(exit code 4)
+
+$ keela apply setup.keela --yes --allow --overwrite Krabbfile:config --home
+In /home/ada
+  ~ change  Krabbfile, `config`  for krabb
+  ! drift   Krabbfile, `config`  for krabb, and is overwritten
+      - config.channels.telegram.owner = "987654321"
+      + config.channels.telegram.owner = "123456789"
+These are left to you for krabb, in /home/ada. Keela runs none of them.
+A command can take a whole file, also what others wrote into Krabbfile.
+  krabb validate --path Krabbfile
+      When: First
+      Why: Krabb says what it would refuse, and changes nothing
+  krabb import --path Krabbfile
+      When: Once that is fine
+      Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
+  krabb service restart
+      When: After the import
+      Why: A Krabb that runs goes on with what it had
+Done: 0 added, 1 changed, 0 removed.
+
+$ keela remove setup.keela --yes --home
+In /home/ada
+  - remove  Krabbfile, `version`  for krabb
+  - remove  Krabbfile, `config`  for krabb
+  - remove  Krabbfile, `plugins`  for krabb
+What it can do then
+  - remove  option setup openai plugin: `openai`  for krabb
+  - remove  option setup openai plugin_capabilities: `model`, `vision`, `context`  for krabb
+  - remove  option setup openai plugin_source: `index:openai@0.1.0`  for krabb
+  - remove  option setup openai plugin_version: `0.1.0`  for krabb
+  - remove  option setup personal preset: `standard`  for krabb
+  - remove  option setup telegram allow: `-1001234567890`  for krabb
+  - remove  option setup telegram channel: `telegram`  for krabb
+  - remove  option setup telegram member: `223344556`, `334455667`  for krabb
+  - remove  option setup telegram owner: `123456789`  for krabb
+  - remove  option setup telegram plugin: `telegram`  for krabb
+  - remove  option setup telegram plugin_capabilities: `channel`  for krabb
+  - remove  option setup telegram plugin_source: `index:telegram`  for krabb
+  - remove  option setup telegram plugin_version: `0.1.0`  for krabb
+Done: 0 added, 0 changed, 3 removed.
+

@@ -1,0 +1,308 @@
+$ keela export claude_code --output setup.keela --reviewed --home
+Left out .claude.json, `projects`: it has servers that are only for one project on this computer
+Left out .claude/CLAUDE.md, `@`: it takes in other files, which do not come with it, and are looked for from another folder then
+Left out .claude/skills/synced/: they come from an account of claude.ai, which keeps them itself
+Left out .claude/settings.json, `theme`: a setup has nothing for this setting
+Exported 2 parts of the setup of Claude Code into setup.keela.
+It is not all of it. The file says what is missing, too.
+It has no value of an `environment` or of `headers`. Whoever uses it needs one for `CALENDAR_AUTHORIZATION`, `EDITOR`, `FILES_KEY`.
+Read it before you share it: only you know what is private in it.
+
+$ keela check setup.keela
+No mistakes in 1 file.
+
+$ keela build setup.keela --home
+  claude_code/.claude.json  (shared)
+  claude_code/.claude/agents/planner.md
+  claude_code/.claude/rules/personal.md
+  claude_code/.claude/settings.json  (shared)
+  claude_code/.claude/skills/tidy/SKILL.md
+Built 5 files into build. No agent reads them there.
+Copy what is in build/claude_code into your home folder for Claude Code.
+A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
+build/claude_code/.claude.json needs the value of `CALENDAR_AUTHORIZATION` where it says `${CALENDAR_AUTHORIZATION}`.
+build/claude_code/.claude.json needs the value of `FILES_KEY` where it says `${FILES_KEY}`.
+build/claude_code/.claude/settings.json needs the value of `EDITOR` where it says `${EDITOR}`.
+
+# build/claude_code/.claude/agents/planner.md
+---
+name: planner
+description: Makes a plan before any change.
+model: inherit
+background: false
+effort: max
+---
+
+Ask what is unclear, and then write the plan.
+
+# build/claude_code/.claude/rules/personal.md
+Answer in short sentences.
+
+My notes are in @~/notes/README.md
+
+# build/claude_code/.claude/settings.json
+{
+  "model": "opus",
+  "permissions": {
+    "defaultMode": "auto",
+    "allow": [
+      "Read(~/notes/**)",
+      "Edit(drafts/**)",
+      "WebSearch"
+    ],
+    "deny": [
+      "Read(~/.ssh/**)"
+    ]
+  },
+  "effortLevel": "high",
+  "outputStyle": "Explanatory",
+  "language": "italian",
+  "agent": "planner",
+  "alwaysThinkingEnabled": true,
+  "autoMemoryEnabled": false,
+  "cleanupPeriodDays": 20,
+  "env": {
+    "EDITOR": "${EDITOR}"
+  },
+  "hooks": {
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./tidy.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "notify-send done",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "date"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+# build/claude_code/.claude/skills/tidy/SKILL.md
+---
+name: tidy
+description: Sorts the list, and takes out what is there twice.
+---
+
+Sorts the list, and takes out what is there twice.
+
+# build/claude_code/.claude.json
+{
+  "mcpServers": {
+    "calendar": {
+      "type": "http",
+      "url": "https://mcp.example.com/calendar",
+      "headers": {
+        "Authorization": "Bearer ${CALENDAR_AUTHORIZATION}"
+      }
+    },
+    "files": {
+      "command": "files-server",
+      "args": [
+        "--folder",
+        "~/notes"
+      ],
+      "env": {
+        "FILES_KEY": "${FILES_KEY}"
+      }
+    }
+  }
+}
+
+$ keela plan setup.keela --home
+In /home/ada
+  + add     .claude.json, `mcpServers.calendar`  for claude_code, gets `CALENDAR_AUTHORIZATION`
+  + add     .claude.json, `mcpServers.files`  for claude_code, gets `FILES_KEY`
+  + add     .claude/agents/planner.md  for claude_code
+  + add     .claude/rules/personal.md  for claude_code
+  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
+  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
+  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
+  + add     .claude/settings.json, one item of `permissions.deny`  for claude_code
+  + add     .claude/settings.json, one item of `hooks.SessionEnd`  for claude_code
+  + add     .claude/settings.json, one item of `hooks.Stop`  for claude_code
+  + add     .claude/settings.json, one item of `hooks.UserPromptSubmit`  for claude_code
+  + add     .claude/settings.json, `model`  for claude_code
+  + add     .claude/settings.json, `permissions.defaultMode`  for claude_code
+  + add     .claude/settings.json, `effortLevel`  for claude_code
+  + add     .claude/settings.json, `outputStyle`  for claude_code
+  + add     .claude/settings.json, `language`  for claude_code
+  + add     .claude/settings.json, `agent`  for claude_code
+  + add     .claude/settings.json, `alwaysThinkingEnabled`  for claude_code
+  + add     .claude/settings.json, `autoMemoryEnabled`  for claude_code
+  + add     .claude/settings.json, `cleanupPeriodDays`  for claude_code
+  + add     .claude/settings.json, `env.EDITOR`  for claude_code, gets `EDITOR`
+  + add     .claude/skills/tidy/SKILL.md  for claude_code
+What it can do then
+  + add     hook end_1: runs `./tidy.sh` on `end`  for claude_code
+  + add     hook finish_1: runs `notify-send done` on `finish`  for claude_code
+  + add     hook prompt_1: runs `date` on `prompt`  for claude_code
+  + add     server calendar: connects to `https://mcp.example.com/calendar`, where `Authorization` is `Bearer ${CALENDAR_AUTHORIZATION}`  for claude_code
+  + add     server files: runs `files-server --folder ~/notes`, where `FILES_KEY` is `${FILES_KEY}`  for claude_code
+  + add     permission setup personal, allow read: `~/notes/**`  for claude_code
+  + add     permission setup personal, allow write: `drafts`  for claude_code
+  + add     permission setup personal, deny read: `~/.ssh/**`  for claude_code
+  + add     option agent planner background: false  for claude_code
+  + add     option agent planner effort: `max`  for claude_code
+  + add     option hook finish_1 async: true  for claude_code
+  + add     option setup personal allow_rules: `WebSearch`  for claude_code
+  + add     option setup personal auto_memory: false  for claude_code
+  + add     option setup personal cleanup_days: 20  for claude_code
+  + add     option setup personal effort: `high`  for claude_code
+  + add     option setup personal environment: `EDITOR` is `${EDITOR}`  for claude_code
+  + add     option setup personal language: `italian`  for claude_code
+  + add     option setup personal main_agent: `planner`  for claude_code
+  + add     option setup personal output_style: `Explanatory`  for claude_code
+  + add     option setup personal permission_mode: `auto`  for claude_code
+  + add     option setup personal thinking: true  for claude_code
+22 to add, 0 to change, 0 to remove. Nothing is changed yet.
+
+$ keela apply setup.keela --yes --allow --home
+In /home/ada
+  + add     .claude.json, `mcpServers.calendar`  for claude_code, gets `CALENDAR_AUTHORIZATION`
+  + add     .claude.json, `mcpServers.files`  for claude_code, gets `FILES_KEY`
+  + add     .claude/agents/planner.md  for claude_code
+  + add     .claude/rules/personal.md  for claude_code
+  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
+  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
+  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
+  + add     .claude/settings.json, one item of `permissions.deny`  for claude_code
+  + add     .claude/settings.json, one item of `hooks.SessionEnd`  for claude_code
+  + add     .claude/settings.json, one item of `hooks.Stop`  for claude_code
+  + add     .claude/settings.json, one item of `hooks.UserPromptSubmit`  for claude_code
+  + add     .claude/settings.json, `model`  for claude_code
+  + add     .claude/settings.json, `permissions.defaultMode`  for claude_code
+  + add     .claude/settings.json, `effortLevel`  for claude_code
+  + add     .claude/settings.json, `outputStyle`  for claude_code
+  + add     .claude/settings.json, `language`  for claude_code
+  + add     .claude/settings.json, `agent`  for claude_code
+  + add     .claude/settings.json, `alwaysThinkingEnabled`  for claude_code
+  + add     .claude/settings.json, `autoMemoryEnabled`  for claude_code
+  + add     .claude/settings.json, `cleanupPeriodDays`  for claude_code
+  + add     .claude/settings.json, `env.EDITOR`  for claude_code, gets `EDITOR`
+  + add     .claude/skills/tidy/SKILL.md  for claude_code
+What it can do then
+  + add     hook end_1: runs `./tidy.sh` on `end`  for claude_code
+  + add     hook finish_1: runs `notify-send done` on `finish`  for claude_code
+  + add     hook prompt_1: runs `date` on `prompt`  for claude_code
+  + add     server calendar: connects to `https://mcp.example.com/calendar`, where `Authorization` is `Bearer ${CALENDAR_AUTHORIZATION}`  for claude_code
+  + add     server files: runs `files-server --folder ~/notes`, where `FILES_KEY` is `${FILES_KEY}`  for claude_code
+  + add     permission setup personal, allow read: `~/notes/**`  for claude_code
+  + add     permission setup personal, allow write: `drafts`  for claude_code
+  + add     permission setup personal, deny read: `~/.ssh/**`  for claude_code
+  + add     option agent planner background: false  for claude_code
+  + add     option agent planner effort: `max`  for claude_code
+  + add     option hook finish_1 async: true  for claude_code
+  + add     option setup personal allow_rules: `WebSearch`  for claude_code
+  + add     option setup personal auto_memory: false  for claude_code
+  + add     option setup personal cleanup_days: 20  for claude_code
+  + add     option setup personal effort: `high`  for claude_code
+  + add     option setup personal environment: `EDITOR` is `${EDITOR}`  for claude_code
+  + add     option setup personal language: `italian`  for claude_code
+  + add     option setup personal main_agent: `planner`  for claude_code
+  + add     option setup personal output_style: `Explanatory`  for claude_code
+  + add     option setup personal permission_mode: `auto`  for claude_code
+  + add     option setup personal thinking: true  for claude_code
+Done: 22 added, 0 changed, 0 removed.
+
+# Files After The Apply
+.claude/agents/planner.md
+.claude/rules/personal.md
+.claude/settings.json
+.claude/skills/tidy/SKILL.md
+.claude.json
+
+$ keela plan setup.keela --check --home
+Nothing to change.
+
+# Somebody Edits .claude.json
+- "~/notes"
++ "~/everything"
+
+$ keela plan setup.keela --check --home
+In /home/ada
+  ! drift   .claude.json, `mcpServers.files`  for claude_code, and stays
+      - files.args[1] = "~/everything"
+      + files.args[1] = "~/notes"
+      To write what the setup has, add `--overwrite .claude.json:mcpServers.files`.
+.claude.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
+(exit code 4)
+
+$ keela apply setup.keela --yes --allow --overwrite .claude.json:mcpServers.files --home
+In /home/ada
+  ~ change  .claude.json, `mcpServers.files`  for claude_code, gets `FILES_KEY`
+  ! drift   .claude.json, `mcpServers.files`  for claude_code, and is overwritten
+      - files.args[1] = "~/everything"
+      + files.args[1] = "~/notes"
+Done: 0 added, 1 changed, 0 removed.
+
+$ keela remove setup.keela --yes --home
+In /home/ada
+  - remove  .claude.json, `mcpServers.calendar`  for claude_code
+  - remove  .claude.json, `mcpServers.files`  for claude_code
+  - remove  .claude/agents/planner.md  for claude_code
+  - remove  .claude/rules/personal.md  for claude_code
+  - remove  .claude/settings.json, `model`  for claude_code
+  - remove  .claude/settings.json, `permissions.defaultMode`  for claude_code
+  - remove  .claude/settings.json, `effortLevel`  for claude_code
+  - remove  .claude/settings.json, `outputStyle`  for claude_code
+  - remove  .claude/settings.json, `language`  for claude_code
+  - remove  .claude/settings.json, `agent`  for claude_code
+  - remove  .claude/settings.json, `alwaysThinkingEnabled`  for claude_code
+  - remove  .claude/settings.json, `autoMemoryEnabled`  for claude_code
+  - remove  .claude/settings.json, `cleanupPeriodDays`  for claude_code
+  - remove  .claude/settings.json, `env.EDITOR`  for claude_code
+  - remove  .claude/settings.json, one item of `permissions.allow`  for claude_code
+  - remove  .claude/settings.json, one item of `permissions.allow`  for claude_code
+  - remove  .claude/settings.json, one item of `permissions.allow`  for claude_code
+  - remove  .claude/settings.json, one item of `permissions.deny`  for claude_code
+  - remove  .claude/settings.json, one item of `hooks.SessionEnd`  for claude_code
+  - remove  .claude/settings.json, one item of `hooks.Stop`  for claude_code
+  - remove  .claude/settings.json, one item of `hooks.UserPromptSubmit`  for claude_code
+  - remove  .claude/skills/tidy/SKILL.md  for claude_code
+What it can do then
+  - remove  hook end_1: runs `./tidy.sh` on `end`  for claude_code
+  - remove  hook finish_1: runs `notify-send done` on `finish`  for claude_code
+  - remove  hook prompt_1: runs `date` on `prompt`  for claude_code
+  - remove  server calendar: connects to `https://mcp.example.com/calendar`, where `Authorization` is `Bearer ${CALENDAR_AUTHORIZATION}`  for claude_code
+  - remove  server files: runs `files-server --folder ~/notes`, where `FILES_KEY` is `${FILES_KEY}`  for claude_code
+  - remove  permission setup personal, allow read: `~/notes/**`  for claude_code
+  - remove  permission setup personal, allow write: `drafts`  for claude_code
+  - remove  permission setup personal, deny read: `~/.ssh/**`  for claude_code
+  - remove  option agent planner background: false  for claude_code
+  - remove  option agent planner effort: `max`  for claude_code
+  - remove  option hook finish_1 async: true  for claude_code
+  - remove  option setup personal allow_rules: `WebSearch`  for claude_code
+  - remove  option setup personal auto_memory: false  for claude_code
+  - remove  option setup personal cleanup_days: 20  for claude_code
+  - remove  option setup personal effort: `high`  for claude_code
+  - remove  option setup personal environment: `EDITOR` is `${EDITOR}`  for claude_code
+  - remove  option setup personal language: `italian`  for claude_code
+  - remove  option setup personal main_agent: `planner`  for claude_code
+  - remove  option setup personal output_style: `Explanatory`  for claude_code
+  - remove  option setup personal permission_mode: `auto`  for claude_code
+  - remove  option setup personal thinking: true  for claude_code
+Done: 0 added, 0 changed, 22 removed.
+

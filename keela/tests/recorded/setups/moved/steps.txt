@@ -1,0 +1,379 @@
+$ keela check setup.keela
+`krabb` leaves out `instructions` of the setup `project`.
+`krabb` leaves out `skills` of the setup `project`.
+`krabb` leaves out `mcp` of the setup `project`.
+`krabb` leaves out `hooks` of the setup `project`.
+`krabb` leaves out `description` of the agent `guide`.
+`krabb` leaves out `description` of the agent `reviewer`.
+No mistakes in 1 file.
+
+$ keela build setup.keela
+`krabb` leaves out `instructions` of the setup `project`.
+`krabb` leaves out `skills` of the setup `project`.
+`krabb` leaves out `mcp` of the setup `project`.
+`krabb` leaves out `hooks` of the setup `project`.
+`krabb` leaves out `description` of the agent `guide`.
+`krabb` leaves out `description` of the agent `reviewer`.
+  codex/.agents/skills/release-notes/SKILL.md
+  codex/.agents/skills/release-notes/agents/openai.yaml
+  codex/.agents/skills/release-notes/example.md
+  codex/.agents/skills/release-notes/scripts/changes.sh
+  codex/.codex/agents/guide.toml
+  codex/.codex/agents/reviewer.toml
+  codex/.codex/config.toml  (shared)
+  codex/AGENTS.md  (shared)
+  krabb/Krabbfile  (shared)
+Built 9 files into build. No agent reads them there.
+Copy what is in build/codex into the folder of a project for Codex.
+Copy what is in build/krabb into the folder of a project for Krabb.
+A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
+
+# build/codex/.agents/skills/release-notes/SKILL.md
+---
+name: release-notes
+description: Writes the notes for a release. Use it when somebody asks what is new.
+---
+
+# Release Notes
+
+Use `scripts/changes.sh`, and the example in [example.md](example.md).
+
+# build/codex/.agents/skills/release-notes/agents/openai.yaml
+policy:
+  allow_implicit_invocation: false
+
+# build/codex/.agents/skills/release-notes/example.md
+## 1.2
+
+- Faster search.
+
+# build/codex/.agents/skills/release-notes/scripts/changes.sh
+#!/bin/sh
+git log --oneline "$1"..
+
+# build/codex/.codex/agents/guide.toml
+name = "guide"
+description = "Explains how the shop works. Use it for questions such as: where are the prices?"
+developer_instructions = "Answer with the files that you read."
+
+# build/codex/.codex/agents/reviewer.toml
+name = "reviewer"
+description = "Reviews a change: use it before every commit"
+model_reasoning_effort = "high"
+developer_instructions = """
+Look for mistakes first, and for style last.
+
+---
+
+Say where each mistake is."""
+
+# build/codex/.codex/config.toml
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+[mcp_servers.docs]
+url = "https://mcp.example.com/docs"
+bearer_token_env_var = "DOCS_TOKEN"
+
+[mcp_servers.tickets]
+command = "npx"
+args = ["-y", "@example/tickets"]
+env_vars = ["TICKETS_TOKEN"]
+
+[mcp_servers.tickets.env]
+TICKETS_AREA = "shop"
+
+[[hooks.PostToolUse]]
+matcher = "apply_patch"
+
+[[hooks.PostToolUse.hooks]]
+type = "command"
+command = "make format"
+statusMessage = "Formatting"
+
+[[hooks.PreToolUse]]
+matcher = "Bash"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "./check-command.sh"
+timeout = 5
+
+[[hooks.SessionStart]]
+matcher = "startup|resume"
+
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = "cat NEWS.md"
+
+# build/codex/AGENTS.md
+# Shop
+
+The API is in `api/`, and the pages are in `web/`.
+
+- Run `make test` before you say that something works.
+- Prices are always in cents.
+- Write every text for people in plain words.
+
+# build/krabb/Krabbfile
+version = "0.1"
+plugins = []
+
+[config]
+preset = "standard"
+
+[config.agents.guide]
+provider = "openai"
+instructions = "Answer with the files that you read."
+
+[config.agents.reviewer]
+provider = "openai"
+instructions = """
+Look for mistakes first, and for style last.
+
+---
+
+Say where each mistake is."""
+
+[config.clients.tui]
+shell = false
+
+[config.clients.cli]
+shell = false
+
+[config.channels.telegram]
+shell = false
+
+[config.channels.discord]
+shell = false
+
+[config.channels.slack]
+shell = false
+
+[config.channels.signal]
+shell = false
+
+[config.channels.whatsapp]
+shell = false
+
+$ keela plan setup.keela
+`krabb` leaves out `instructions` of the setup `project`.
+`krabb` leaves out `skills` of the setup `project`.
+`krabb` leaves out `mcp` of the setup `project`.
+`krabb` leaves out `hooks` of the setup `project`.
+`krabb` leaves out `description` of the agent `guide`.
+`krabb` leaves out `description` of the agent `reviewer`.
+In /home/ada/shop
+  + add     .agents/skills/release-notes/SKILL.md  for codex
+  + add     .agents/skills/release-notes/agents/openai.yaml  for codex
+  + add     .agents/skills/release-notes/example.md  for codex
+  + add     .agents/skills/release-notes/scripts/changes.sh  for codex
+  + add     .codex/agents/guide.toml  for codex
+  + add     .codex/agents/reviewer.toml  for codex
+  + add     .codex/config.toml, one item of `hooks.PostToolUse`  for codex
+  + add     .codex/config.toml, one item of `hooks.PreToolUse`  for codex
+  + add     .codex/config.toml, one item of `hooks.SessionStart`  for codex
+  + add     .codex/config.toml, `approval_policy`  for codex
+  + add     .codex/config.toml, `sandbox_mode`  for codex
+  + add     .codex/config.toml, `mcp_servers.docs`  for codex
+  + add     .codex/config.toml, `mcp_servers.tickets`  for codex
+  + add     AGENTS.md, section `setup`  for codex
+  + add     Krabbfile, `version`  for krabb
+  + add     Krabbfile, `config`  for krabb
+  + add     Krabbfile, `plugins`  for krabb
+What it can do then
+  + add     hook check_command: runs `./check-command.sh` on `before_tool`, for `run`  for codex
+  + add     hook format: runs `make format` on `after_tool`, for `edit`  for codex
+  + add     hook news: runs `cat NEWS.md` on `start`  for codex
+  + add     skill release-notes: brings `example.md`, `scripts/changes.sh`  for codex
+  + add     server docs: connects to `https://mcp.example.com/docs`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for codex
+  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_AREA` is `shop` and `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for codex
+  + add     option agent reviewer model_reasoning_effort: `high`  for codex
+  + add     option hook format status_message: `Formatting`  for codex
+  + add     option hook news matcher: `startup|resume`  for codex
+  + add     option setup project approval_policy: `on-request`  for codex
+  + add     option setup project sandbox_mode: `workspace-write`  for codex
+  + add     option skill release-notes allow_implicit_invocation: false  for codex
+  + add     option agent guide provider: `openai`  for krabb
+  + add     option agent reviewer provider: `openai`  for krabb
+  + add     option setup project preset: `standard`  for krabb
+Once this is applied, these are left to you for krabb, in /home/ada/shop. Keela runs none of them.
+A command can take a whole file, also what others wrote into Krabbfile.
+  krabb validate --path Krabbfile
+      When: First
+      Why: Krabb says what it would refuse, and changes nothing
+  krabb import --path Krabbfile
+      When: Once that is fine
+      Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
+  krabb service restart
+      When: After the import
+      Why: A Krabb that runs goes on with what it had
+17 to add, 0 to change, 0 to remove. Nothing is changed yet.
+
+$ keela apply setup.keela --yes --allow
+`krabb` leaves out `instructions` of the setup `project`.
+`krabb` leaves out `skills` of the setup `project`.
+`krabb` leaves out `mcp` of the setup `project`.
+`krabb` leaves out `hooks` of the setup `project`.
+`krabb` leaves out `description` of the agent `guide`.
+`krabb` leaves out `description` of the agent `reviewer`.
+In /home/ada/shop
+  + add     .agents/skills/release-notes/SKILL.md  for codex
+  + add     .agents/skills/release-notes/agents/openai.yaml  for codex
+  + add     .agents/skills/release-notes/example.md  for codex
+  + add     .agents/skills/release-notes/scripts/changes.sh  for codex
+  + add     .codex/agents/guide.toml  for codex
+  + add     .codex/agents/reviewer.toml  for codex
+  + add     .codex/config.toml, one item of `hooks.PostToolUse`  for codex
+  + add     .codex/config.toml, one item of `hooks.PreToolUse`  for codex
+  + add     .codex/config.toml, one item of `hooks.SessionStart`  for codex
+  + add     .codex/config.toml, `approval_policy`  for codex
+  + add     .codex/config.toml, `sandbox_mode`  for codex
+  + add     .codex/config.toml, `mcp_servers.docs`  for codex
+  + add     .codex/config.toml, `mcp_servers.tickets`  for codex
+  + add     AGENTS.md, section `setup`  for codex
+  + add     Krabbfile, `version`  for krabb
+  + add     Krabbfile, `config`  for krabb
+  + add     Krabbfile, `plugins`  for krabb
+What it can do then
+  + add     hook check_command: runs `./check-command.sh` on `before_tool`, for `run`  for codex
+  + add     hook format: runs `make format` on `after_tool`, for `edit`  for codex
+  + add     hook news: runs `cat NEWS.md` on `start`  for codex
+  + add     skill release-notes: brings `example.md`, `scripts/changes.sh`  for codex
+  + add     server docs: connects to `https://mcp.example.com/docs`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for codex
+  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_AREA` is `shop` and `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for codex
+  + add     option agent reviewer model_reasoning_effort: `high`  for codex
+  + add     option hook format status_message: `Formatting`  for codex
+  + add     option hook news matcher: `startup|resume`  for codex
+  + add     option setup project approval_policy: `on-request`  for codex
+  + add     option setup project sandbox_mode: `workspace-write`  for codex
+  + add     option skill release-notes allow_implicit_invocation: false  for codex
+  + add     option agent guide provider: `openai`  for krabb
+  + add     option agent reviewer provider: `openai`  for krabb
+  + add     option setup project preset: `standard`  for krabb
+These are left to you for krabb, in /home/ada/shop. Keela runs none of them.
+A command can take a whole file, also what others wrote into Krabbfile.
+  krabb validate --path Krabbfile
+      When: First
+      Why: Krabb says what it would refuse, and changes nothing
+  krabb import --path Krabbfile
+      When: Once that is fine
+      Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
+  krabb service restart
+      When: After the import
+      Why: A Krabb that runs goes on with what it had
+Done: 17 added, 0 changed, 0 removed.
+
+# Files After The Apply
+.agents/skills/release-notes/SKILL.md
+.agents/skills/release-notes/agents/openai.yaml
+.agents/skills/release-notes/example.md
+.agents/skills/release-notes/scripts/changes.sh  (can run)
+.codex/agents/guide.toml
+.codex/agents/reviewer.toml
+.codex/config.toml
+AGENTS.md
+Krabbfile
+
+$ keela plan setup.keela --check
+`krabb` leaves out `instructions` of the setup `project`.
+`krabb` leaves out `skills` of the setup `project`.
+`krabb` leaves out `mcp` of the setup `project`.
+`krabb` leaves out `hooks` of the setup `project`.
+`krabb` leaves out `description` of the agent `guide`.
+`krabb` leaves out `description` of the agent `reviewer`.
+Nothing to change.
+
+# Somebody Edits .codex/config.toml
+- sandbox_mode = "workspace-write"
++ sandbox_mode = "danger-full-access"
+
+# Somebody Edits Krabbfile
+- preset = "standard"
++ preset = "unrestricted"
+
+$ keela plan setup.keela --check
+`krabb` leaves out `instructions` of the setup `project`.
+`krabb` leaves out `skills` of the setup `project`.
+`krabb` leaves out `mcp` of the setup `project`.
+`krabb` leaves out `hooks` of the setup `project`.
+`krabb` leaves out `description` of the agent `guide`.
+`krabb` leaves out `description` of the agent `reviewer`.
+In /home/ada/shop
+  ! drift   .codex/config.toml, `sandbox_mode`  for codex, and stays
+      - sandbox_mode = "danger-full-access"
+      + sandbox_mode = "workspace-write"
+      To write what the setup has, add `--overwrite .codex/config.toml:sandbox_mode`.
+  ! drift   Krabbfile, `config`  for krabb, and stays
+      - config.preset = "unrestricted"
+      + config.preset = "standard"
+      To write what the setup has, add `--overwrite Krabbfile:config`.
+2 files are not what the setup says: 2 things were changed outside Keela, and stay as they are. Overwrite each with `--overwrite`, or move the edits into the setup.
+(exit code 4)
+
+$ keela apply setup.keela --yes --allow --overwrite .codex/config.toml:sandbox_mode --overwrite Krabbfile:config
+`krabb` leaves out `instructions` of the setup `project`.
+`krabb` leaves out `skills` of the setup `project`.
+`krabb` leaves out `mcp` of the setup `project`.
+`krabb` leaves out `hooks` of the setup `project`.
+`krabb` leaves out `description` of the agent `guide`.
+`krabb` leaves out `description` of the agent `reviewer`.
+In /home/ada/shop
+  ~ change  .codex/config.toml, `sandbox_mode`  for codex
+  ~ change  Krabbfile, `config`  for krabb
+  ! drift   .codex/config.toml, `sandbox_mode`  for codex, and is overwritten
+      - sandbox_mode = "danger-full-access"
+      + sandbox_mode = "workspace-write"
+  ! drift   Krabbfile, `config`  for krabb, and is overwritten
+      - config.preset = "unrestricted"
+      + config.preset = "standard"
+These are left to you for krabb, in /home/ada/shop. Keela runs none of them.
+A command can take a whole file, also what others wrote into Krabbfile.
+  krabb validate --path Krabbfile
+      When: First
+      Why: Krabb says what it would refuse, and changes nothing
+  krabb import --path Krabbfile
+      When: Once that is fine
+      Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
+  krabb service restart
+      When: After the import
+      Why: A Krabb that runs goes on with what it had
+Done: 0 added, 2 changed, 0 removed.
+
+$ keela remove setup.keela --yes
+In /home/ada/shop
+  - remove  .agents/skills/release-notes/SKILL.md  for codex
+  - remove  .agents/skills/release-notes/agents/openai.yaml  for codex
+  - remove  .agents/skills/release-notes/example.md  for codex
+  - remove  .agents/skills/release-notes/scripts/changes.sh  for codex
+  - remove  .codex/agents/guide.toml  for codex
+  - remove  .codex/agents/reviewer.toml  for codex
+  - remove  .codex/config.toml, `approval_policy`  for codex
+  - remove  .codex/config.toml, `sandbox_mode`  for codex
+  - remove  .codex/config.toml, `mcp_servers.docs`  for codex
+  - remove  .codex/config.toml, `mcp_servers.tickets`  for codex
+  - remove  .codex/config.toml, one item of `hooks.PostToolUse`  for codex
+  - remove  .codex/config.toml, one item of `hooks.PreToolUse`  for codex
+  - remove  .codex/config.toml, one item of `hooks.SessionStart`  for codex
+  - remove  AGENTS.md, section `setup`  for codex
+  - remove  Krabbfile, `version`  for krabb
+  - remove  Krabbfile, `config`  for krabb
+  - remove  Krabbfile, `plugins`  for krabb
+What it can do then
+  - remove  hook check_command: runs `./check-command.sh` on `before_tool`, for `run`  for codex
+  - remove  hook format: runs `make format` on `after_tool`, for `edit`  for codex
+  - remove  hook news: runs `cat NEWS.md` on `start`  for codex
+  - remove  skill release-notes: brings `example.md`, `scripts/changes.sh`  for codex
+  - remove  server docs: connects to `https://mcp.example.com/docs`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for codex
+  - remove  server tickets: runs `npx -y @example/tickets`, where `TICKETS_AREA` is `shop` and `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for codex
+  - remove  option agent reviewer model_reasoning_effort: `high`  for codex
+  - remove  option hook format status_message: `Formatting`  for codex
+  - remove  option hook news matcher: `startup|resume`  for codex
+  - remove  option setup project approval_policy: `on-request`  for codex
+  - remove  option setup project sandbox_mode: `workspace-write`  for codex
+  - remove  option skill release-notes allow_implicit_invocation: false  for codex
+  - remove  option agent guide provider: `openai`  for krabb
+  - remove  option agent reviewer provider: `openai`  for krabb
+  - remove  option setup project preset: `standard`  for krabb
+Done: 0 added, 0 changed, 17 removed.
+

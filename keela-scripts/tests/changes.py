@@ -113,6 +113,11 @@ class MainTests(unittest.TestCase):
         self.assertEqual(members['keela-syntax'], 'keela-syntax')
         self.assertEqual(set(dependencies), set(members))
 
+    def test_a_target_plugin_runs_the_recorded_setups(self):
+        for path in ('keela-codex/src/write.rs', 'keela-krabb/fixtures/family/home/Krabbfile'):
+            with self.subTest(path=path):
+                self.assertIn('keela', changes.select([path], *changes.workspace()))
+
 
 if __name__ == '__main__':
     unittest.main()

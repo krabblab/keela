@@ -1,0 +1,133 @@
+# What Each Target Has
+
+<!-- `make record` makes this page from what the plugins say about themselves. Do not change it by hand. -->
+
+What a [setup](../language/setups.md) can say, and which agent has something for it:
+
+- **Yes**: the target has it.
+- **In part**: it has some of it, and the words below the table say what.
+- **No**: it has nothing for it, and `keela check` says so before anything changes.
+
+A few rules only show in `keela plan`, such as what a project cannot choose for everyone who works there. The page of each target
+has them, and how it does what stands here.
+
+## Targets
+
+- [Claude Code](claude-code.md) is `claude_code` in a setup. Its plugin has the version 0.1.0, and works in a project and at home.
+- [Codex](codex.md) is `codex` in a setup. Its plugin has the version 0.1.0, and works in a project and at home.
+- [Krabb](krabb.md) is `krabb` in a setup. Its plugin has the version 0.1.0, and works in a project and at home.
+
+## Agents
+
+The fields of [`agent`](../language/setups.md#agents).
+
+| Field | Claude Code | Codex | Krabb |
+| --- | --- | --- | --- |
+| `description` | Yes | Yes | No |
+| `instructions` | Yes | Yes | Yes |
+| `model` | Yes | Yes | Yes |
+| `tools` | Yes | No | No |
+| `skills` | Yes | Yes | No |
+| `mcp` | Yes | Yes | No |
+| `hooks` | Yes | No | No |
+| `agents` | Yes | No | No |
+| `budget` | No | No | No |
+| `timeout` | No | No | No |
+| `allow` | No | No | No |
+| `confirm` | No | No | No |
+| `deny` | No | No | No |
+
+The same in words:
+
+- Claude Code has nothing for `budget`, `timeout`, `allow`, `confirm`, and `deny`.
+- Codex has nothing for `tools`, `hooks`, `agents`, `budget`, `timeout`, `allow`, `confirm`, and `deny`.
+- Krabb has nothing for `description`, `tools`, `skills`, `mcp`, `hooks`, `agents`, `budget`, `timeout`, `allow`, `confirm`, and `deny`.
+
+## Setups
+
+The fields of [`setup`](../language/setups.md#setups).
+
+| Field | Claude Code | Codex | Krabb |
+| --- | --- | --- | --- |
+| `instructions` | Yes | Yes | No |
+| `model` | Yes | Yes | Yes |
+| `tools` | No | No | No |
+| `skills` | Yes | Yes | No |
+| `mcp` | Yes | Yes | No |
+| `hooks` | Yes | Yes | No |
+| `agents` | Yes | Yes | Yes |
+| `allow` | Yes | No | No |
+| `confirm` | Yes | No | No |
+| `deny` | Yes | No | No |
+
+The same in words:
+
+- Claude Code has nothing for `tools`.
+- Codex has nothing for `tools`, `allow`, `confirm`, and `deny`.
+- Krabb has nothing for `instructions`, `tools`, `skills`, `mcp`, `hooks`, `allow`, `confirm`, and `deny`.
+
+## Skills
+
+The fields of [`skill`](../language/setups.md#skills).
+
+| Field | Claude Code | Codex | Krabb |
+| --- | --- | --- | --- |
+| `description` | Yes | Yes | No |
+| `instructions` | Yes | Yes | No |
+| `files` | Yes | Yes | No |
+
+The same in words:
+
+- Claude Code has all of it.
+- Codex has all of it.
+- Krabb has nothing for any of it.
+
+## Hooks
+
+The fields of [`hook`](../language/setups.md#hooks).
+
+| Field | Claude Code | Codex | Krabb |
+| --- | --- | --- | --- |
+| `on` | Yes | Yes | No |
+| `run` | Yes | Yes | No |
+| `tools` | Yes | In part | No |
+| `timeout` | Yes | Yes | No |
+
+The same in words:
+
+- Claude Code has all of it.
+- Codex has something for all of it. Of `tools`, it has `edit` and `run`, and nothing for `read`, `search`, `fetch`, and `web_search`.
+- Krabb has nothing for any of it.
+
+## MCP Servers
+
+The fields of [`mcp`](../language/setups.md#mcp-servers).
+
+| Field | Claude Code | Codex | Krabb |
+| --- | --- | --- | --- |
+| `run` | Yes | Yes | No |
+| `environment` | Yes | Yes | No |
+| `url` | Yes | Yes | No |
+| `headers` | Yes | Yes | No |
+
+The same in words:
+
+- Claude Code has all of it.
+- Codex has all of it.
+- Krabb has nothing for any of it.
+
+## Options Of One Target
+
+What only one target has stands in a block with its name, and nobody else reads it. The page of the target explains each option. This is how
+many there are, because a project cannot have all of them.
+
+| Target | Project | Home |
+| --- | --- | --- |
+| Claude Code | 53 | 53 |
+| Codex | 30 | 33 |
+| Krabb | 43 | 46 |
+
+Only at home:
+
+- Codex: `network_access`, `profile`, and `writable_roots`.
+- Krabb: `admin`, `member`, and `owner`.

@@ -1,0 +1,75 @@
+// Exported from Codex by its plugin 0.1.0.
+//
+// This is only a part of the setup. It leaves out:
+// - .codex/config.toml, `hooks`, SubagentStop: a setup has no event like this
+// - .codex/config.toml, `hooks`, state: it says which hooks this person agreed to
+// - .codex/config.toml, `approval_policy`: a setup has no value like this one for it
+// - .codex/config.toml, `profile`: Codex no longer reads it. Start Codex with `--profile NAME` instead
+// - .codex/config.toml, `projects`: it says which folders this person trusts, and no setup can say that for them
+// - .codex/config.toml, `profiles`: Codex no longer reads them. Move each to a file `~/.codex/NAME.config.toml` of its own
+// - .codex/hooks.json, `hooks`, PreToolUse, number 1: it has `commandWindows`, which a setup has nothing for
+// - .codex/empty.config.toml: nothing in it is for a setup
+// - .codex/rules/default.rules: it has rules for commands, and those run outside of the sandbox when a rule allows them. A setup has nothing like it
+// - .codex/config.toml, `tui`: a setup has nothing for this setting
+// - .agents/skills/tidy/agents/openai.yaml, `interface.display_name`: a setup has nothing for this part of a skill
+
+skill tidy {
+  description = "Tidies a folder"
+  instructions = "Ask first."
+  codex {
+    allow_implicit_invocation = false
+  }
+}
+
+hook finish_1 {
+  on = finish
+  run = "say done"
+  codex {
+    async = true
+  }
+}
+
+hook start_1 {
+  on = start
+  run = "date"
+  codex {
+    matcher = "startup|resume"
+  }
+}
+
+pub setup personal {
+  targets = [codex]
+  instructions = "Answer in short sentences."
+  model = "gpt-6.1-sol"
+  skills = [tidy]
+  hooks = [finish_1, start_1]
+  codex {
+    sandbox_mode = "workspace-write"
+    network_access = true
+    writable_roots = ["/home/ada/cache"]
+    file_opener = "cursor"
+  }
+}
+
+mcp history {
+  run = ["history-server"]
+}
+
+const deep_review_finish_1 = hook "deep-review_finish_1" {
+  on = finish
+  run = "say reviewed"
+}
+
+pub const deep_review = setup "deep-review" {
+  targets = [codex]
+  instructions = "Review like an owner."
+  model = "gpt-6.2-sol"
+  mcp = [history]
+  hooks = [deep_review_finish_1]
+  codex {
+    profile = "deep-review"
+    approval_policy = "never"
+    sandbox_mode = "read-only"
+    model_reasoning_effort = "high"
+  }
+}

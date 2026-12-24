@@ -115,7 +115,7 @@ class Coverage(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(self.gated(), [])
 
-    def test_the_command_line_is_tested_with_the_example_plugin(self):
+    def test_the_command_line_is_tested_with_every_plugin(self):
         self.add('keela')
 
         result = self.gate(KEELA_COVERAGE_PACKAGES='one keela')
@@ -123,14 +123,19 @@ class Coverage(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
         calls = (self.root / 'calls').read_text().splitlines()
-        built = [index for index, call in enumerate(calls) if '--bin keela-paper' in call]
+        built = [index for index, call in enumerate(calls) if 'llvm-cov run' in call]
+        plugins = [calls[index].rsplit(' ', 1)[-1] for index in built]
 
-        # After the cleanup, which would take it away, and before the tests.
-        self.assertEqual(len(built), 1)
+        self.assertEqual(
+            plugins, ['keela-paper', 'keela-claude-code', 'keela-codex', 'keela-krabb'])
+
+        # After the cleanup, which would take them away, and before the tests.
         self.assertIn('llvm-cov clean', calls[built[0] - 1])
-        self.assertIn('--fail-under-lines 80 --locked -p keela', calls[built[0] + 1])
+        self.assertIn('--fail-under-lines 80 --locked -p keela', calls[built[-1] + 1])
 
-        self.assertEqual(self.gate(FAIL='--bin keela-paper').returncode, 1)
+        for plugin in ('keela-paper', 'keela-claude-code'):
+            with self.subTest(plugin=plugin):
+                self.assertEqual(self.gate(FAIL=f'--bin {plugin}').returncode, 1)
 
     def test_a_workspace_that_cannot_be_read_fails_the_gate(self):
         (self.root / 'metadata.json').write_text('')

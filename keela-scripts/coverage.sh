@@ -13,6 +13,7 @@ profile=${1:-full}
 selection=${KEELA_COVERAGE_PACKAGES:-}
 badge=${KEELA_COVERAGE_BADGE:-}
 cargo_command=${CARGO:-cargo}
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 case "$profile" in
     full)
@@ -82,13 +83,23 @@ if [[ -n "$badge" && (-n "$selection" || "$profile" != full) ]]; then
     badge=
 fi
 
-# The tests of the command line start the example plugin, which is a program of another package.
-# Without it they would leave themselves out, so it is built beside Keela first.
+# The tests of the command line start the example plugin and the target plugins, which are programs of
+# other packages. Without them they would leave themselves out, so they are built beside Keela first.
 prepare() {
     [[ "$1" == keela ]] || return 0
 
+    local folder plugin
+
+    # Bash does not stop at a failure in here, because the caller looks at the result.
     "$cargo_command" llvm-cov run --no-report --locked -p keela-host --bin keela-paper \
-        </dev/null >/dev/null
+        </dev/null >/dev/null || return 1
+
+    for folder in "$repo_root"/keela-*/fixtures; do
+        plugin=$(basename "$(dirname "$folder")")
+
+        "$cargo_command" llvm-cov run --no-report --locked -p "$plugin" --bin "$plugin" \
+            </dev/null >/dev/null || return 1
+    done
 }
 
 export KEELA_NEEDS_PLUGIN=1

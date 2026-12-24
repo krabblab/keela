@@ -1,0 +1,178 @@
+$ keela check setup.keela --target codex
+setup.keela:103:5: Codex has nothing like `allow.read` for this setup [K604]
+  103 |     read = ["."]
+      |     ^^^^
+Write `read = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:104:5: Codex has nothing like `allow.write` for this setup [K604]
+  104 |     write = ["web/**"]
+      |     ^^^^^
+Write `write = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:105:5: Codex has nothing like `allow.run` for this setup [K604]
+  105 |     run = ["make test", "git diff"]
+      |     ^^^
+Write `run = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:106:5: Codex has nothing like `allow.connect` for this setup [K604]
+  106 |     connect = ["docs.example.com"]
+      |     ^^^^^^^
+Write `connect = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:109:5: Codex cannot hold this setup to `confirm.run` [K604]
+  109 |     run = ["git push"]
+      |     ^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `codex` out of `targets`.
+
+setup.keela:112:5: Codex cannot hold this setup to `deny.read` [K604]
+  112 |     read = [".env"]
+      |     ^^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `codex` out of `targets`.
+
+setup.keela:113:5: Codex cannot hold this setup to `deny.run` [K604]
+  113 |     run = ["rm -rf"]
+      |     ^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `codex` out of `targets`.
+
+setup.keela:139:3: Codex cannot hold this agent to `tools` [K604]
+  139 |   tools = [read, search]
+      |   ^^^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `codex` out of `targets`.
+
+setup.keela:145:3: Codex cannot hold this agent to `tools` [K604]
+  145 |   tools = [read]
+      |   ^^^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `codex` out of `targets`.
+
+setup.keela:155:3: Codex cannot hold this agent to `tools` [K604]
+  155 |   tools = [read]
+      |   ^^^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `codex` out of `targets`.
+
+setup.keela:178:3: Codex cannot hold this agent to `tools` [K604]
+  178 |   tools = [read, search, run]
+      |   ^^^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `codex` out of `targets`.
+
+setup.keela:180:3: Codex has nothing like `hooks` for this agent [K604]
+  180 |   hooks = [reviewer_before_tool_1]
+      |   ^^^^^
+Write `hooks = optional(...)` if the setup is fine without it there, or remove it.
+
+12 mistakes. Read about K604 on https://github.com/krabblab/keela/blob/main/keela-handbook/errors.md#k604
+(exit code 1)
+
+$ keela check setup.keela --target krabb
+setup.keela:90:3: Krabb has nothing like `instructions` for this setup [K604]
+  90 |   instructions = """
+     |   ^^^^^^^^^^^^
+Write `instructions = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:99:3: Krabb has nothing like `skills` for this setup [K604]
+  99 |   skills = [release_notes]
+     |   ^^^^^^
+Write `skills = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:100:3: Krabb has nothing like `mcp` for this setup [K604]
+  100 |   mcp = [docs, tickets]
+      |   ^^^
+Write `mcp = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:101:3: Krabb has nothing like `hooks` for this setup [K604]
+  101 |   hooks = [after_tool_1, before_tool_1, start_1]
+      |   ^^^^^
+Write `hooks = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:103:5: Krabb has nothing like `allow.read` for this setup [K604]
+  103 |     read = ["."]
+      |     ^^^^
+Write `read = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:104:5: Krabb has nothing like `allow.write` for this setup [K604]
+  104 |     write = ["web/**"]
+      |     ^^^^^
+Write `write = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:105:5: Krabb has nothing like `allow.run` for this setup [K604]
+  105 |     run = ["make test", "git diff"]
+      |     ^^^
+Write `run = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:106:5: Krabb has nothing like `allow.connect` for this setup [K604]
+  106 |     connect = ["docs.example.com"]
+      |     ^^^^^^^
+Write `connect = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:109:5: Krabb cannot hold this setup to `confirm.run` [K604]
+  109 |     run = ["git push"]
+      |     ^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `krabb` out of `targets`.
+
+setup.keela:112:5: Krabb cannot hold this setup to `deny.read` [K604]
+  112 |     read = [".env"]
+      |     ^^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `krabb` out of `targets`.
+
+setup.keela:113:5: Krabb cannot hold this setup to `deny.run` [K604]
+  113 |     run = ["rm -rf"]
+      |     ^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `krabb` out of `targets`.
+
+setup.keela:132:3: Krabb has nothing like `instructions` for this setup [K604]
+  132 |   instructions = "Write every text for people in plain words."
+      |   ^^^^^^^^^^^^
+Write `instructions = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:137:3: Krabb has nothing like `description` for this agent [K604]
+  137 |   description = "Explains how the shop works. Use it for questions such as: where are the...
+      |   ^^^^^^^^^^^
+Write `description = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:139:3: Krabb cannot hold this agent to `tools` [K604]
+  139 |   tools = [read, search]
+      |   ^^^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `krabb` out of `targets`.
+
+setup.keela:144:3: Krabb has nothing like `description` for this agent [K604]
+  144 |   description = "Looks things up in the code."
+      |   ^^^^^^^^^^^
+Write `description = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:145:3: Krabb cannot hold this agent to `tools` [K604]
+  145 |   tools = [read]
+      |   ^^^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `krabb` out of `targets`.
+
+setup.keela:153:3: Krabb has nothing like `description` for this agent [K604]
+  153 |   description = "Splits a change into steps"
+      |   ^^^^^^^^^^^
+Write `description = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:155:3: Krabb cannot hold this agent to `tools` [K604]
+  155 |   tools = [read]
+      |   ^^^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `krabb` out of `targets`.
+
+setup.keela:169:3: Krabb has nothing like `description` for this agent [K604]
+  169 |   description = "Reviews a change: use it before every commit"
+      |   ^^^^^^^^^^^
+Write `description = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:178:3: Krabb cannot hold this agent to `tools` [K604]
+  178 |   tools = [read, search, run]
+      |   ^^^^^
+Without it more would be possible there, so it cannot be optional. Remove it, or take `krabb` out of `targets`.
+
+setup.keela:179:3: Krabb has nothing like `mcp` for this agent [K604]
+  179 |   mcp = [tickets]
+      |   ^^^
+Write `mcp = optional(...)` if the setup is fine without it there, or remove it.
+
+setup.keela:180:3: Krabb has nothing like `hooks` for this agent [K604]
+  180 |   hooks = [reviewer_before_tool_1]
+      |   ^^^^^
+Write `hooks = optional(...)` if the setup is fine without it there, or remove it.
+
+22 mistakes. Read about K604 on https://github.com/krabblab/keela/blob/main/keela-handbook/errors.md#k604
+(exit code 1)
+

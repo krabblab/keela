@@ -1,0 +1,138 @@
+$ keela export krabb --output setup.keela --reviewed
+Exported 2 parts of the setup of Krabb into setup.keela.
+Read it before you share it: only you know what is private in it.
+
+$ keela check setup.keela
+No mistakes in 1 file.
+
+$ keela build setup.keela
+  krabb/Krabbfile  (shared)
+Built 1 file into build. No agent reads them there.
+Copy what is in build/krabb into the folder of a project for Krabb.
+A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
+
+# build/krabb/Krabbfile
+version = "0.1"
+plugins = []
+
+[config]
+preset = "standard"
+
+[config.channels.discord]
+shell = false
+allow = ["987654321098765432"]
+
+[config.channels.telegram]
+shell = false
+
+[config.channels.slack]
+shell = false
+
+[config.channels.signal]
+shell = false
+
+[config.channels.whatsapp]
+shell = false
+
+[config.clients.tui]
+shell = false
+
+[config.clients.cli]
+shell = false
+
+$ keela plan setup.keela
+In /home/ada/shop
+  + add     Krabbfile, `version`  for krabb
+  + add     Krabbfile, `config`  for krabb
+  + add     Krabbfile, `plugins`  for krabb
+What it can do then
+  + add     option setup discord allow: `987654321098765432`  for krabb
+  + add     option setup discord channel: `discord`  for krabb
+  + add     option setup discord shell: `off`  for krabb
+  + add     option setup project preset: `standard`  for krabb
+Once this is applied, these are left to you for krabb, in /home/ada/shop. Keela runs none of them.
+A command can take a whole file, also what others wrote into Krabbfile.
+  krabb validate --path Krabbfile
+      When: First
+      Why: Krabb says what it would refuse, and changes nothing
+  krabb import --path Krabbfile
+      When: Once that is fine
+      Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
+  krabb service restart
+      When: After the import
+      Why: A Krabb that runs goes on with what it had
+3 to add, 0 to change, 0 to remove. Nothing is changed yet.
+
+$ keela apply setup.keela --yes --allow
+In /home/ada/shop
+  + add     Krabbfile, `version`  for krabb
+  + add     Krabbfile, `config`  for krabb
+  + add     Krabbfile, `plugins`  for krabb
+What it can do then
+  + add     option setup discord allow: `987654321098765432`  for krabb
+  + add     option setup discord channel: `discord`  for krabb
+  + add     option setup discord shell: `off`  for krabb
+  + add     option setup project preset: `standard`  for krabb
+These are left to you for krabb, in /home/ada/shop. Keela runs none of them.
+A command can take a whole file, also what others wrote into Krabbfile.
+  krabb validate --path Krabbfile
+      When: First
+      Why: Krabb says what it would refuse, and changes nothing
+  krabb import --path Krabbfile
+      When: Once that is fine
+      Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
+  krabb service restart
+      When: After the import
+      Why: A Krabb that runs goes on with what it had
+Done: 3 added, 0 changed, 0 removed.
+
+# Files After The Apply
+Krabbfile
+
+$ keela plan setup.keela --check
+Nothing to change.
+
+# Somebody Edits Krabbfile
+- preset = "standard"
++ preset = "unrestricted"
+
+$ keela plan setup.keela --check
+In /home/ada/shop
+  ! drift   Krabbfile, `config`  for krabb, and stays
+      - config.preset = "unrestricted"
+      + config.preset = "standard"
+      To write what the setup has, add `--overwrite Krabbfile:config`.
+Krabbfile is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
+(exit code 4)
+
+$ keela apply setup.keela --yes --allow --overwrite Krabbfile:config
+In /home/ada/shop
+  ~ change  Krabbfile, `config`  for krabb
+  ! drift   Krabbfile, `config`  for krabb, and is overwritten
+      - config.preset = "unrestricted"
+      + config.preset = "standard"
+These are left to you for krabb, in /home/ada/shop. Keela runs none of them.
+A command can take a whole file, also what others wrote into Krabbfile.
+  krabb validate --path Krabbfile
+      When: First
+      Why: Krabb says what it would refuse, and changes nothing
+  krabb import --path Krabbfile
+      When: Once that is fine
+      Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
+  krabb service restart
+      When: After the import
+      Why: A Krabb that runs goes on with what it had
+Done: 0 added, 1 changed, 0 removed.
+
+$ keela remove setup.keela --yes
+In /home/ada/shop
+  - remove  Krabbfile, `version`  for krabb
+  - remove  Krabbfile, `config`  for krabb
+  - remove  Krabbfile, `plugins`  for krabb
+What it can do then
+  - remove  option setup discord allow: `987654321098765432`  for krabb
+  - remove  option setup discord channel: `discord`  for krabb
+  - remove  option setup discord shell: `off`  for krabb
+  - remove  option setup project preset: `standard`  for krabb
+Done: 0 added, 0 changed, 3 removed.
+

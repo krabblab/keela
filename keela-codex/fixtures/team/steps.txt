@@ -1,0 +1,216 @@
+$ keela export codex --output setup.keela --reviewed
+Left out .codex/config.toml, `sandbox_workspace_write.network_access`: no setup for a project can have it, because it opens the sandbox
+Left out .codex/config.toml, `notify`: Codex does not read it in a project
+Left out .codex/config.toml, `agents`: each agent that a setup can hold has a file of its own in `.codex/agents/`
+Left out .codex/agents/reader.toml: it has `features`, which a setup has nothing for, and it can hold the agent back
+Left out .codex/agents/reviewer.toml, `sandbox_mode`: it changes nothing, because an agent has what the conversation has that starts it
+Left out .codex/hooks/check.sh: a setup can run a script in a hook, and cannot hold it. Share it on its own
+Left out .codex/rules/git.rules: it has rules for commands, and those run outside of the sandbox when a rule allows them. A setup has nothing like it
+Left out .agents/skills/release-notes/SKILL.md, `license`: a setup has nothing for this field of a skill
+Exported 2 parts of the setup of Codex into setup.keela.
+It is not all of it. The file says what is missing, too.
+It has no value of an `environment` or of `headers`. Whoever uses it needs one for `DOCS_TOKEN`, `TICKETS_TOKEN`.
+Read it before you share it: only you know what is private in it.
+
+$ keela check setup.keela
+No mistakes in 1 file.
+
+$ keela build setup.keela
+  codex/.agents/skills/release-notes/SKILL.md
+  codex/.agents/skills/release-notes/scripts/changes.sh
+  codex/.codex/agents/reviewer.toml
+  codex/.codex/config.toml  (shared)
+  codex/AGENTS.md  (shared)
+Built 5 files into build. No agent reads them there.
+Copy what is in build/codex into the folder of a project for Codex.
+A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
+
+# build/codex/.agents/skills/release-notes/SKILL.md
+---
+name: release-notes
+description: Writes the notes for a release
+---
+
+Read the log since the last tag.
+
+# build/codex/.agents/skills/release-notes/scripts/changes.sh
+#!/bin/sh
+git log --oneline
+
+# build/codex/.codex/agents/reviewer.toml
+name = "reviewer"
+description = "Reviews a change before it is merged"
+model_reasoning_effort = "high"
+developer_instructions = """
+Look for mistakes first, and for style last.
+Say "nothing" when there is nothing.
+"""
+
+# build/codex/.codex/config.toml
+model = "gpt-6.1-sol"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+web_search = "cached"
+model_reasoning_effort = "medium"
+project_doc_fallback_filenames = ["TEAM.md"]
+
+[sandbox_workspace_write]
+exclude_slash_tmp = true
+
+[mcp_servers.tickets]
+command = "npx"
+args = ["-y", "@example/tickets"]
+env_vars = ["TICKETS_TOKEN"]
+startup_timeout_sec = 20
+
+[mcp_servers.docs]
+url = "https://docs.example.com/mcp"
+bearer_token_env_var = "DOCS_TOKEN"
+enabled_tools = ["search"]
+
+[[hooks.PostToolUse]]
+matcher = "apply_patch"
+
+[[hooks.PostToolUse.hooks]]
+type = "command"
+command = "make format"
+timeout = 60
+statusMessage = "Formatting"
+
+# build/codex/AGENTS.md
+# Shop
+
+Run `make test` before you say that something works.
+
+<!-- A note for people. -->
+
+$ keela plan setup.keela
+In /home/ada/shop
+  + add     .agents/skills/release-notes/SKILL.md  for codex
+  + add     .agents/skills/release-notes/scripts/changes.sh  for codex
+  + add     .codex/agents/reviewer.toml  for codex
+  + add     .codex/config.toml, one item of `hooks.PostToolUse`  for codex
+  + add     .codex/config.toml, `model`  for codex
+  + add     .codex/config.toml, `approval_policy`  for codex
+  + add     .codex/config.toml, `sandbox_mode`  for codex
+  + add     .codex/config.toml, `sandbox_workspace_write.exclude_slash_tmp`  for codex
+  + add     .codex/config.toml, `web_search`  for codex
+  + add     .codex/config.toml, `model_reasoning_effort`  for codex
+  + add     .codex/config.toml, `project_doc_fallback_filenames`  for codex
+  + add     .codex/config.toml, `mcp_servers.tickets`  for codex
+  + add     .codex/config.toml, `mcp_servers.docs`  for codex
+  + add     AGENTS.md, section `setup`  for codex
+What it can do then
+  + add     hook after_tool_1: runs `make format` on `after_tool`, for `edit`  for codex
+  + add     skill release-notes: brings `scripts/changes.sh`  for codex
+  + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for codex
+  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for codex
+  + add     option agent reviewer model_reasoning_effort: `high`  for codex
+  + add     option hook after_tool_1 status_message: `Formatting`  for codex
+  + add     option mcp docs enabled_tools: `search`  for codex
+  + add     option mcp tickets startup_timeout_sec: 20  for codex
+  + add     option setup project approval_policy: `on-request`  for codex
+  + add     option setup project exclude_slash_tmp: true  for codex
+  + add     option setup project model_reasoning_effort: `medium`  for codex
+  + add     option setup project project_doc_fallback_filenames: `TEAM.md`  for codex
+  + add     option setup project sandbox_mode: `workspace-write`  for codex
+  + add     option setup project web_search: `cached`  for codex
+14 to add, 0 to change, 0 to remove. Nothing is changed yet.
+
+$ keela apply setup.keela --yes --allow
+In /home/ada/shop
+  + add     .agents/skills/release-notes/SKILL.md  for codex
+  + add     .agents/skills/release-notes/scripts/changes.sh  for codex
+  + add     .codex/agents/reviewer.toml  for codex
+  + add     .codex/config.toml, one item of `hooks.PostToolUse`  for codex
+  + add     .codex/config.toml, `model`  for codex
+  + add     .codex/config.toml, `approval_policy`  for codex
+  + add     .codex/config.toml, `sandbox_mode`  for codex
+  + add     .codex/config.toml, `sandbox_workspace_write.exclude_slash_tmp`  for codex
+  + add     .codex/config.toml, `web_search`  for codex
+  + add     .codex/config.toml, `model_reasoning_effort`  for codex
+  + add     .codex/config.toml, `project_doc_fallback_filenames`  for codex
+  + add     .codex/config.toml, `mcp_servers.tickets`  for codex
+  + add     .codex/config.toml, `mcp_servers.docs`  for codex
+  + add     AGENTS.md, section `setup`  for codex
+What it can do then
+  + add     hook after_tool_1: runs `make format` on `after_tool`, for `edit`  for codex
+  + add     skill release-notes: brings `scripts/changes.sh`  for codex
+  + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for codex
+  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for codex
+  + add     option agent reviewer model_reasoning_effort: `high`  for codex
+  + add     option hook after_tool_1 status_message: `Formatting`  for codex
+  + add     option mcp docs enabled_tools: `search`  for codex
+  + add     option mcp tickets startup_timeout_sec: 20  for codex
+  + add     option setup project approval_policy: `on-request`  for codex
+  + add     option setup project exclude_slash_tmp: true  for codex
+  + add     option setup project model_reasoning_effort: `medium`  for codex
+  + add     option setup project project_doc_fallback_filenames: `TEAM.md`  for codex
+  + add     option setup project sandbox_mode: `workspace-write`  for codex
+  + add     option setup project web_search: `cached`  for codex
+Done: 14 added, 0 changed, 0 removed.
+
+# Files After The Apply
+.agents/skills/release-notes/SKILL.md
+.agents/skills/release-notes/scripts/changes.sh  (can run)
+.codex/agents/reviewer.toml
+.codex/config.toml
+AGENTS.md
+
+$ keela plan setup.keela --check
+Nothing to change.
+
+# Somebody Edits AGENTS.md
+- Run `make test`
++ Run nothing
+
+$ keela plan setup.keela --check
+In /home/ada/shop
+  ! drift   AGENTS.md, section `setup`  for codex, and stays
+      - Run nothing before you say that something works.
+      + Run `make test` before you say that something works.
+      To write what the setup has, add `--overwrite AGENTS.md:setup`.
+AGENTS.md is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
+(exit code 4)
+
+$ keela apply setup.keela --yes --allow --overwrite AGENTS.md:setup
+In /home/ada/shop
+  ~ change  AGENTS.md, section `setup`  for codex
+  ! drift   AGENTS.md, section `setup`  for codex, and is overwritten
+      - Run nothing before you say that something works.
+      + Run `make test` before you say that something works.
+Done: 0 added, 1 changed, 0 removed.
+
+$ keela remove setup.keela --yes
+In /home/ada/shop
+  - remove  .agents/skills/release-notes/SKILL.md  for codex
+  - remove  .agents/skills/release-notes/scripts/changes.sh  for codex
+  - remove  .codex/agents/reviewer.toml  for codex
+  - remove  .codex/config.toml, `model`  for codex
+  - remove  .codex/config.toml, `approval_policy`  for codex
+  - remove  .codex/config.toml, `sandbox_mode`  for codex
+  - remove  .codex/config.toml, `sandbox_workspace_write.exclude_slash_tmp`  for codex
+  - remove  .codex/config.toml, `web_search`  for codex
+  - remove  .codex/config.toml, `model_reasoning_effort`  for codex
+  - remove  .codex/config.toml, `project_doc_fallback_filenames`  for codex
+  - remove  .codex/config.toml, `mcp_servers.tickets`  for codex
+  - remove  .codex/config.toml, `mcp_servers.docs`  for codex
+  - remove  .codex/config.toml, one item of `hooks.PostToolUse`  for codex
+  - remove  AGENTS.md, section `setup`  for codex
+What it can do then
+  - remove  hook after_tool_1: runs `make format` on `after_tool`, for `edit`  for codex
+  - remove  skill release-notes: brings `scripts/changes.sh`  for codex
+  - remove  server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for codex
+  - remove  server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for codex
+  - remove  option agent reviewer model_reasoning_effort: `high`  for codex
+  - remove  option hook after_tool_1 status_message: `Formatting`  for codex
+  - remove  option mcp docs enabled_tools: `search`  for codex
+  - remove  option mcp tickets startup_timeout_sec: 20  for codex
+  - remove  option setup project approval_policy: `on-request`  for codex
+  - remove  option setup project exclude_slash_tmp: true  for codex
+  - remove  option setup project model_reasoning_effort: `medium`  for codex
+  - remove  option setup project project_doc_fallback_filenames: `TEAM.md`  for codex
+  - remove  option setup project sandbox_mode: `workspace-write`  for codex
+  - remove  option setup project web_search: `cached`  for codex
+Done: 0 added, 0 changed, 14 removed.
+
