@@ -589,8 +589,9 @@ fn resolved(path: &Path) -> Result<PathBuf, GeneratedError> {
             Err(error) => return Err(failed(error)),
         }
 
-        // A link that leads nowhere is there, and could lead somewhere once its end is made.
-        if fs::symlink_metadata(there).is_ok() {
+        // A link that leads nowhere is there, and could lead somewhere once its end is made. A folder that is there by now
+        // is one that another build just made.
+        if fs::symlink_metadata(there).is_ok_and(|found| found.is_symlink()) {
             return Err(failed(io::Error::other("a link in it leads nowhere")));
         }
 
