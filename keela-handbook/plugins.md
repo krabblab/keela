@@ -395,14 +395,15 @@ it. Name the official source of the program, and nothing that repeats it.
 | `program` | The one of the `commands` that says its version |
 | `version` | The words after it that make it do so, such as `["--version"]`. Keela takes the first version in what it says |
 | `oldest` | The oldest version that understands what the plugin writes. Leave it out when each one does |
-| `hosts` | The names of 1 to 5 hosts. Keela asks no other one, also when an address leads to another place, so name those as well. `keela target add` and `keela target list` show them |
+| `hosts` | The names of 1 to 5 hosts. Keela asks no other one, also when an address leads to another place, so name those as well |
 | `latest` | Where the number of the newest version stands: the address `at`, how to `read` it, and the text that it comes `after`, such as `v` |
 | `checksums` | The address of the file with the checksums of a version |
 | `builds` | What each kind of computer gets, at most 8 |
-| `commands` | What people can call afterwards, 1 to 5: the `name`, and the `file` in what is unpacked. Neither has `.exe`, which Keela adds on Windows |
+| `commands` | What people can call afterwards, 1 to 5: the `name`, and the `file` in what is unpacked. Neither has an ending such as `.exe`, which Keela adds on Windows. No command is a shell, or named like Keela |
 
 An address begins with `https://` and one of the `hosts`. `{version}` stands for the version there, and in the names of files and folders. `checksums` and each build need it, so that a
-version is never another one. `latest` cannot have it. A version is three numbers, as in `1.4.0`, and can have more after a hyphen, as in `1.4.0-rc.1`.
+version is never another one. `latest` cannot have it. An address has at most 300 characters, and each part of its path only letters, digits, and
+`-_.+`, with no dot at the beginning. A version is three numbers, as in `1.4.0`, and can have more after a hyphen, as in `1.4.0-rc.1`.
 
 | `read` | The Newest Version Is |
 | --- | --- |
@@ -415,9 +416,11 @@ version is never another one. `latest` cannot have it. A version is three number
 | `system` | `linux`, `linux_musl`, `macos`, or `windows`. A program that runs on both kinds of Linux is there twice |
 | `processor` | `x86_64` or `aarch64` |
 | `at` | The address of the file |
-| `sha256` | Where its checksum is in `checksums`: `"listed"` before the name of the file, as `sha256sum` writes it, or `{ "json": ["linux-x64", "checksum"] }` |
+| `sha256` | Where its checksum is in `checksums`: `"listed"` before the name of the file, as `sha256sum` writes it, which no other build has then, or `{ "json": ["linux-x64", "checksum"] }` |
 | `packed` | What the file is `as`, `tar_gz` or `zip`, and the `folder` in it where everything is. Without `packed`, the file is the program, and there is one command, whose `file` is its `name` |
 
+- **People see where it comes from.** `keela target add` and `keela target list` show the addresses as far as the version, because many people can have files on one host. When another version of the plugin
+  names another place, they hear of it before they agree.
 - **There is always a checksum.** A source without one is none that Keela can use.
 - **No script runs.** A program that only its own script can install is left to a person.
 - **A setup only chooses the version,** so nobody else's setup can name another source. The word `version` belongs to Keela then, and no option of a `setup` can have that name.

@@ -528,7 +528,7 @@ struct JsonTarget<'a> {
     /// The commands that Keela can run for it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     runs: Vec<String>,
-    /// The programs that Keela can install for it, and the only hosts from which it downloads them.
+    /// The programs that Keela can install for it, where they come from, and the only hosts that it asks for them.
     #[serde(skip_serializing_if = "Option::is_none")]
     installs: Option<JsonInstall<'a>>,
 }
@@ -536,6 +536,7 @@ struct JsonTarget<'a> {
 #[derive(Serialize)]
 struct JsonInstall<'a> {
     commands: Vec<&'a str>,
+    from: BTreeSet<&'a str>,
     hosts: &'a [String],
 }
 
@@ -556,6 +557,7 @@ impl<'a> From<&'a Installed> for JsonTarget<'a> {
 
         let installs = install.as_ref().map(|install| JsonInstall {
             commands: install.commands.iter().map(|command| &*command.name).collect(),
+            from: install.sources(),
             hosts: &install.hosts,
         });
 

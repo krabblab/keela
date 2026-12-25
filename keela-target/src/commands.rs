@@ -87,7 +87,7 @@ const RUNNERS: [&str; 63] = [
 ];
 
 /// How Windows ends the name of a program, which nobody has to write.
-const PROGRAM_ENDS: [&str; 6] = [".exe", ".cmd", ".bat", ".com", ".ps1", ".vbs"];
+pub(crate) const PROGRAM_ENDS: [&str; 6] = [".exe", ".cmd", ".bat", ".com", ".ps1", ".vbs"];
 
 impl Command {
     /// The command as somebody can copy it into any shell.
