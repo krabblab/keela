@@ -287,7 +287,7 @@ fn zipped(entries: &[(&str, &str)]) -> Vec<u8> {
     let mut whole = ZipWriter::new(Cursor::new(Vec::new()));
 
     for (path, text) in entries {
-        whole.start_file(*path, SimpleFileOptions::default()).unwrap();
+        whole.start_file(*path, SimpleFileOptions::default().unix_permissions(0o755)).unwrap();
         whole.write_all(text.as_bytes()).unwrap();
     }
 
