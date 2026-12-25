@@ -370,6 +370,42 @@ fn a_program_that_would_lose_something_is_left_to_a_person() {
 }
 
 #[test]
+fn an_edit_shows_also_where_keela_can_change_nothing() {
+    let place = Place::new("program-old-edit", "0.1", None);
+
+    assert_eq!(place.run(&["apply", "--yes"]).0, 0);
+    assert_eq!(place.settings(), "a=1\nb=2\n");
+
+    let (code, plan, _) = place.run(&["plan"]);
+
+    assert_eq!((code, &*plan), (0, "Nothing to change.\n"));
+
+    fs::write(place.path(".cache/desk/settings"), "a=9\nb=2\n").unwrap();
+
+    let (code, plan, _) = place.run(&["plan"]);
+
+    assert_eq!(code, 0);
+    assert!(plan.contains("Desk 0.1 forgets who may sit there. Update it.\n"), "{plan}");
+    assert!(plan.contains("Somebody changed `a` in Desk, and it stays.\n"), "{plan}");
+    assert!(!plan.contains("--overwrite"), "{plan}");
+
+    // Whoever does it by hand needs this to end well first.
+
+    assert_eq!(place.run(&["plan", "--check"]).0, 0);
+
+    let (code, _, errors) = place.run(&["apply", "--yes", "--overwrite", "desk:a"]);
+
+    assert_eq!(code, 3);
+
+    assert!(
+        errors.contains("Desk takes nothing from Keela now, so `desk:a` cannot be overwritten."),
+        "{errors}"
+    );
+
+    assert_eq!(place.settings(), "a=9\nb=2\n");
+}
+
+#[test]
 fn a_program_that_is_not_here_keeps_nobody_from_the_file() {
     let place = Place::new("program-missing", "0.2", None);
 

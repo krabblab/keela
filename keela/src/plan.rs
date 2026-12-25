@@ -275,6 +275,15 @@ impl Worked {
             }
         }
 
+        for program in self.programs.iter().filter(|program| program.is_left()) {
+            if let Some(edit) = program.edits.iter().find(|edit| edit.is_overwritten) {
+                return Err(format!(
+                    "{} takes nothing from Keela now, so `{}` cannot be overwritten. `keela plan` says why",
+                    program.title, edit.name
+                ));
+            }
+        }
+
         let unknown = self.saved.overwrite.iter().find(|name| !is_known(name));
 
         if let Some(name) = unknown.filter(|_| self.plan.conflicts.is_empty()) {

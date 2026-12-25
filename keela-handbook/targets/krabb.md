@@ -56,6 +56,7 @@ They find mistakes, show what would change, and change it. With `--home`, `expor
 - **Even a look leaves something:** every command of Krabb can write into its `logs`.
 - **Krabb gets only what the setup says.** When the `Krabbfile` has more, the plan names it, and nothing changes.
 - **What you change in Krabb stays,** as [every edit](../commands.md#an-edit-outside-keela), with a name such as `--overwrite krabb:channels.telegram.owner`.
+  In a Krabb older than 0.2, the plan only names it.
 - **When you have another Krabb,** name its folder in a `setup`: `krabb { home = "~/krabb-shop" }`. Keela makes none by itself. It does not start that one again, because
   `krabb service restart` is for the one of the service. The same goes for `KRABB_HOME`, `KRABB_CONFIG_DIR`, and the others in your environment, which Keela follows like Krabb does.
 

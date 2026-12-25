@@ -181,8 +181,16 @@ impl Program {
             self.taken = Some(Taken::open(&self.target, &self.title, &stands.home)?);
         }
 
-        self.now =
-            (stands.is_set_up && stands.cannot.is_none()).then(|| taker.show()).transpose()?;
+        let has_note = self.taken.as_ref().is_some_and(|taken| taken.note.is_some());
+
+        self.now = match &stands.cannot {
+            _ if !stands.is_set_up => None,
+            None => Some(taker.show()?),
+
+            // Only to say what somebody changed, so one that does not show it is no reason to stop.
+            Some(_) if has_note => taker.show().ok(),
+            Some(_) => None,
+        };
 
         self.stands = Some(stands);
 
@@ -238,10 +246,25 @@ impl Program {
         let has_it = is_ours && began.is_none() && taken.is_same(text);
         let restarts = stands.is_running && had.is_some_and(|had| had.restarts);
 
+        let edits = |now: &[Setting]| -> Vec<Edit> {
+            let edit = |setting: String| {
+                let name = format!("{}:{setting}", self.target);
+
+                Edit { is_overwritten: want.overwrite.contains(&name), setting, name }
+            };
+
+            taken.changed(now).into_iter().map(edit).collect()
+        };
+
         if let Some(why) = &stands.cannot {
-            let is_done = has_it && !restarts && stands.is_set_up;
+            let edits =
+                self.now.as_ref().filter(|_| is_ours).map_or_else(Vec::new, |(_, now)| edits(now));
+
+            let is_done = has_it && !restarts && stands.is_set_up && edits.is_empty();
 
             let act = if is_done { Act::Nothing } else { Act::Leave(why.clone()) };
+
+            self.edits = edits;
 
             return Ok(act);
         }
@@ -263,13 +286,7 @@ impl Program {
         }
 
         if is_ours {
-            let edit = |setting: String| {
-                let name = format!("{}:{setting}", self.target);
-
-                Edit { is_overwritten: want.overwrite.contains(&name), setting, name }
-            };
-
-            self.edits = taken.changed(now).into_iter().map(edit).collect();
+            self.edits = edits(now);
 
             // It would only take the whole file.
             let is_kept = self.edits.iter().any(|edit| !edit.is_overwritten);
@@ -322,7 +339,7 @@ impl Program {
 
     /// Whether the program is not as the setup says, as far as Keela could change that.
     pub fn differs(&self) -> bool {
-        self.is_act() || self.edits.iter().any(|edit| !edit.is_overwritten)
+        self.is_act() || (!self.is_left() && self.edits.iter().any(|edit| !edit.is_overwritten))
     }
 
     /// Whether the commands of its plugin are left to a person.
@@ -538,7 +555,9 @@ impl Program {
         for Edit { setting, name, is_overwritten } in &self.edits {
             let setting = printable(setting);
 
-            if *is_overwritten {
+            if self.is_left() {
+                let _ = writeln!(text, "Somebody changed `{setting}` in {title}, and it stays.");
+            } else if *is_overwritten {
                 let _ = writeln!(
                     text,
                     "Somebody changed `{setting}` in {title}, and it is overwritten."
