@@ -182,7 +182,7 @@ pub fn check_that_none_runs(place: &Placed, steps: &[Step]) -> Result<(), String
 
             Err(why) => {
                 return Err(format!(
-                    "Keela cannot see any more whether {} runs, so nothing was changed: {why}",
+                    "Keela cannot see any more whether {} runs, so it was not removed: {why}",
                     printable(&program.title)
                 ));
             }

@@ -122,7 +122,10 @@ fn a_program_only_takes_a_file_of_its_target() {
 
     assert_eq!(
         mistakes_with(|takes| takes["program"] = json!("scissors")),
-        ["the program that takes a file is none of its `programs`"]
+        [
+            "the program that takes a file is none of its `programs`",
+            "the program that it installs is another one than the one that takes its file"
+        ]
     );
 }
 
