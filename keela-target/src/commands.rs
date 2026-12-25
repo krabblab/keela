@@ -11,8 +11,8 @@ const MOST_COMMANDS: usize = 10;
 
 /// How many words one command can have, and how many characters with the blanks between them. It has to be
 /// read as a whole before somebody runs it.
-const MOST_WORDS: usize = 20;
-const LONGEST_COMMAND: usize = 200;
+pub(crate) const MOST_WORDS: usize = 20;
+pub(crate) const LONGEST_COMMAND: usize = 200;
 
 /// How many programs a target can name. Somebody reads all of them when they install it.
 const MOST_PROGRAMS: usize = 5;
@@ -227,7 +227,7 @@ fn is_program(word: &str) -> bool {
 }
 
 /// Whether a word is one in every shell. A list of what is fine holds more back than one of what is not.
-fn is_word(word: &str) -> bool {
+pub(crate) fn is_word(word: &str) -> bool {
     !word.is_empty()
         && word.chars().all(|letter| letter.is_ascii_alphanumeric() || "-_./:=@,+".contains(letter))
 }

@@ -1664,6 +1664,60 @@ fn a_plugin_is_installed_and_replaced_only_after_a_yes() {
     assert!(folder.run(&["target", "list"]).1.starts_with("desk  Desk 1.3\n"));
 }
 
+/// Keela runs these commands itself, so nobody may miss one, also not in the next version of a plugin.
+#[cfg(target_os = "linux")]
+#[test]
+fn everybody_sees_what_keela_can_run_for_a_plugin() {
+    let with = |restart: &str| {
+        let takes = format!(
+            r#""options":[],"programs":["desk"],"takes":{{"program":"desk","file":"desk.json","steps":[
+{{"does":"look","commands":[[{{"text":"status"}}],[{{"text":"doctor"}}]]}},{{"does":"check","commands":[[{{"text":"check"}},"file"]]}},
+{{"does":"show","commands":[[{{"text":"show"}},"new"]]}},{{"does":"take","commands":[[{{"text":"take"}},"file"]]}}{restart}],"variables":["DESK_HOME"]}},"#
+        );
+
+        let place = r#""places":[{"scope":"project","path":"desk.json"},"#;
+
+        DESK.replace("\"options\":[],", &takes).replace("\"places\":[", place)
+    };
+
+    let folder = Folder::new(
+        "runs-for-a-plugin",
+        &[
+            ("old.sh", &with("")),
+            ("new.sh", &with(r#",{"does":"restart","commands":[[{"text":"restart"}]]}"#)),
+        ],
+    );
+
+    let (_, added, said) = folder.run(&["target", "add", "old.sh", "--allow"]);
+
+    let shown = "
+  lets Keela run `desk status` and `desk doctor` to see what is there
+  lets Keela run `desk check FILE` to check the file
+  lets Keela run `desk show NEW` to read its settings
+  lets Keela run `desk take FILE` to give it the file
+  gives its program the variable `DESK_HOME` from your environment
+";
+
+    assert!(added.contains(shown), "{added}{said}");
+    assert!(folder.run(&["target", "list"]).1.contains(shown));
+
+    let (_, listed, _) = folder.run(&["target", "list", "--json"]);
+
+    assert!(
+        listed.contains(
+            r#""runs":["desk status","desk doctor","desk check FILE","desk show NEW","desk take FILE"]"#
+        ),
+        "{listed}"
+    );
+
+    let no = in_terminal(&folder, &["target", "add", "new.sh"], "y\nn\n");
+
+    assert!(
+        no.contains("It lets Keela run `desk restart` to start it again.\nReplace it?"),
+        "{no}"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn a_setup_without_a_home_hears_why_there_are_no_plugins() {

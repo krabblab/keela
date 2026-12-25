@@ -170,6 +170,7 @@ impl Description {
         }
 
         found.extend(self.mistake_in_programs());
+        found.extend(self.mistakes_in_takes());
 
         found.truncate(MOST_TOLD);
         found
