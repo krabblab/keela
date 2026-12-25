@@ -117,6 +117,11 @@ pub fn check(program: &Path, strange: &[PathBuf]) -> Result<(), String> {
 pub fn is_safe_folder(folder: &Path, strange: &[PathBuf]) -> bool {
     let Ok(real) = folder.canonicalize() else { return false };
 
+    // There, others can only add files. That is enough when nobody looks at them.
+    if is_sticky(&real) {
+        return false;
+    }
+
     way_to(folder)
         .iter()
         .all(|step| is_closed(step) && !strange.iter().any(|folder| step.path.starts_with(folder)))
@@ -171,13 +176,25 @@ fn way_to(path: &Path) -> Vec<Step> {
     way
 }
 
+/// Whether files in a folder can only be moved by whoever has them, as in the one for temporary files.
+#[cfg(unix)]
+fn is_sticky(folder: &Path) -> bool {
+    const STICKY: u32 = 0o1000;
+
+    folder.metadata().is_ok_and(|found| {
+        found.is_dir() && std::os::unix::fs::MetadataExt::mode(&found) & STICKY != 0
+    })
+}
+
+#[cfg(not(unix))]
+fn is_sticky(_folder: &Path) -> bool {
+    false
+}
+
 /// Whether nobody else can write to a place.
 #[cfg(unix)]
 fn is_closed(step: &Step) -> bool {
     use std::os::unix::fs::MetadataExt;
-
-    /// Files in such a folder can only be moved by whoever has them.
-    const STICKY: u32 = 0o1000;
 
     /// Below this, a group belongs to the system, and only an administrator puts somebody into it.
     const FIRST_GROUP: u32 = if cfg!(target_os = "macos") { 500 } else { 1000 };
@@ -201,11 +218,10 @@ fn is_closed(step: &Step) -> bool {
         return is_mine;
     }
 
-    let is_sticky = found.is_dir() && mode & STICKY != 0;
     let is_shared = group == EVERYBODY || (group != my_group && group >= FIRST_GROUP);
     let is_open = mode & 0o002 != 0 || (mode & 0o020 != 0 && is_shared);
 
-    is_mine && (is_sticky || !is_open)
+    is_mine && (!is_open || is_sticky(&step.path))
 }
 
 /// On Windows, a folder says this in a way that Keela does not read.
@@ -265,9 +281,12 @@ mod tests {
 
         // Everybody has a folder for temporary files, and in it only their own.
 
+        assert!(is_safe_folder(&bin, &[]));
+
         mode(&bin, 0o1777);
 
         assert_eq!(check(&desk, &[]), Ok(()));
+        assert!(!is_safe_folder(&bin, &[]), "others can put more programs there");
     }
 
     #[test]
