@@ -4,6 +4,7 @@ use std::io::{self, IsTerminal, Write};
 use std::path::{Component, Path};
 
 use keela_host::{Asked, Cache, Permissions, printable, working_folder};
+use keela_target::Description;
 
 /// What everybody should know who lets a program run commands.
 pub const COMMANDS: &str =
@@ -109,7 +110,51 @@ fn is_yes(name: &str, lines: &[String], warning: Option<&str>) -> io::Result<boo
         writeln!(out, "{warning}")?;
     }
 
-    write!(out, "Allow this? [y/N] ")?;
+    is_agreed(&mut out, "Allow this?")
+}
+
+/// Makes sure that the user trusts a program that nothing holds back.
+pub fn trust(file: &Path, sha256: &str) -> Result<(), String> {
+    let name = printable(&file.display().to_string());
+
+    if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
+        return Err(format!(
+            "{name} would run with your rights. Nobody is here to agree, so add `--allow` if you trust it"
+        ));
+    }
+
+    let mut out = anstream::stderr();
+
+    let asked = writeln!(out, "{name} is a program that can do everything that you can.")
+        .and_then(|()| writeln!(out, "Keela runs it for setups, and does not lock it in."))
+        .and_then(|()| writeln!(out, "  sha256 {sha256}"))
+        .and_then(|()| is_agreed(&mut out, "Trust and install it?"));
+
+    match asked {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(format!("{name} is not installed, because you did not agree")),
+        Err(error) => Err(format!("cannot ask about {name}: {error}")),
+    }
+}
+
+/// Whether another plugin may take the place of one for the same target.
+pub fn replace(new: &Description, old: &Description) -> bool {
+    let Description { name, title, version, .. } = old;
+    let mut out = anstream::stderr();
+
+    writeln!(
+        out,
+        "It is {} {}, and it replaces {title} {version} for `{name}`.",
+        new.title, new.version
+    )
+    .and_then(|()| is_agreed(&mut out, "Replace it?"))
+    .unwrap_or(false)
+}
+
+/// Asks one question. Everything but a clear yes is a no.
+fn is_agreed(out: &mut impl Write, question: &str) -> io::Result<bool> {
+    write!(out, "{question} [y/N] ")?;
+
     out.flush()?;
 
     let mut answer = String::new();

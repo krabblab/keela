@@ -40,7 +40,7 @@ impl Folder {
             .env_remove("NO_COLOR");
 
         // The cache of whoever runs the tests stays as it is.
-        for name in ["XDG_CACHE_HOME", "HOME", "LOCALAPPDATA"] {
+        for name in ["XDG_CACHE_HOME", "XDG_DATA_HOME", "HOME", "LOCALAPPDATA"] {
             command.env(name, self.0.join(".cache"));
         }
 
@@ -1437,4 +1437,193 @@ fn target_test_says_what_a_plugin_is_missing() {
     let (_, result, _) = folder.run(&["--json", "target", "test", "./plugin.sh"]);
 
     assert!(result.contains(r#""met":false,"failure":"it speaks"#), "{result}");
+}
+
+/// A plugin for a target that knows only the instructions and the hooks of an agent.
+#[cfg(unix)]
+const DESK: &str = r#"#!/bin/sh
+cat > /dev/null
+echo '{"protocol":1,"answer":{"description":{"name":"desk","title":"Desk","version":"1.2",
+"features":[{"of":"agent","field":"instructions"}],"options":[],
+"places":[{"scope":"home","path":".desk/"}]}}}'
+"#;
+
+#[cfg(unix)]
+#[test]
+fn a_setup_is_checked_for_the_targets_that_are_installed() {
+    let main = r#"pub agent reviewer {
+    targets = [desk]
+    instructions = "Look for bugs."
+}
+
+pub agent guest {
+    instructions = "Say hello."
+    description = optional("Is kind")
+    model = "large"
+}
+"#;
+
+    let folder = Folder::new("installed", &[("main.keela", main), ("desk.sh", DESK)]);
+    let (code, result, _) = folder.run(&["check"]);
+
+    assert_eq!(code, 1);
+    assert!(result.contains("there is no target `desk`"), "{result}");
+    assert!(result.contains("which `keela target add PROGRAM` installs"), "{result}");
+
+    // Nobody can agree here, so nothing of it runs.
+    let (code, _, said) = folder.run(&["target", "add", "desk.sh"]);
+
+    assert_eq!(code, 3);
+    assert!(said.contains("so add `--allow` if you trust it"), "{said}");
+
+    let wrong = "0".repeat(64);
+    let (code, _, said) = folder.run(&["target", "add", "desk.sh", "--allow", "--sha256", &wrong]);
+
+    assert_eq!(code, 3);
+    assert!(said.contains("is another file than the one you want"), "{said}");
+
+    let (code, result, _) = folder.run(&["target", "add", "desk.sh", "--allow"]);
+
+    assert_eq!(code, 0);
+    assert!(result.starts_with("desk  Desk 1.2\n  sha256 "), "{result}");
+    assert!(result.ends_with("A setup names it as in `targets = [desk]`.\n"), "{result}");
+
+    // The file that it came from is not needed any more.
+    fs::remove_file(folder.0.join("desk.sh")).unwrap();
+
+    assert_eq!(folder.run(&["check"]).0, 0);
+    assert_eq!(folder.run(&["run"]).1, folder.run(&["run"]).1);
+
+    // The guest is for nobody yet, so only now it shows what the desk has nothing for.
+    let (code, result, _) = folder.run(&["check", "--target", "desk"]);
+
+    assert_eq!(code, 1);
+    assert!(result.contains("Desk has nothing like `model`"), "{result}");
+
+    assert!(result.contains("`desk` leaves out `description` of the agent `guest`."), "{result}");
+
+    let (_, result, _) = folder.run(&["check", "--target", "desk", "--json"]);
+
+    assert!(
+        result.contains(r#""omitted":[{"target":"desk","what":"`description` of the agent"#),
+        "{result}"
+    );
+
+    let (code, _, said) = folder.run(&["check", "--target", "phone"]);
+
+    assert_eq!(code, 3);
+    assert!(said.contains("no plugin for the target `phone` is installed"), "{said}");
+
+    let (_, result, _) = folder.run(&["target", "list", "--json"]);
+
+    assert!(
+        result.contains(r#""targets":[{"name":"desk","title":"Desk","version":"1.2""#),
+        "{result}"
+    );
+
+    assert_eq!(folder.run(&["target", "remove", "desk"]).1, "Desk is removed.\n");
+    assert_eq!(folder.run(&["target", "remove", "desk"]).0, 3);
+
+    let (code, result, _) = folder.run(&["target", "list"]);
+
+    assert_eq!(code, 0);
+    assert!(result.starts_with("No plugin is installed."), "{result}");
+}
+
+#[cfg(unix)]
+const OPTION: &str =
+    r#""options":[{"of":"agent","name":"color","takes":"text","note":"Its color"}]"#;
+
+#[cfg(unix)]
+#[test]
+fn a_damaged_plugin_stops_only_who_needs_it() {
+    let main = "fn main() { print(\"hi\") }\n";
+    let setup = "pub agent a { targets = [desk], instructions = \"b\" }\n";
+    let desk = &DESK.replace(r#""options":[]"#, OPTION);
+    let own = "pub agent a { desk { color = \"b\" } }\n";
+
+    let files =
+        [("main.keela", main), ("setup.keela", setup), ("own.keela", own), ("desk.sh", desk)];
+
+    let folder = Folder::new("damaged-plugin", &files);
+
+    assert_eq!(folder.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
+    let listed = folder.run(&["target", "list"]);
+    let record = find(&folder.0, "desk.json").unwrap();
+
+    fs::write(&record, "{").unwrap();
+
+    assert_eq!(folder.run(&["run"]), (0, "hi\n".to_owned(), String::new()));
+    assert_eq!(folder.run(&["check"]).0, 0);
+
+    // One of them has a field that only this plugin knows, and never names it in `targets`.
+    for arguments in
+        [&["check", "setup.keela"][..], &["check", "own.keela"], &["check", "--target", "desk"]]
+    {
+        let (code, _, said) = folder.run(arguments);
+
+        assert_eq!(code, 3);
+        assert!(said.contains("is damaged. Run `keela target remove desk`"), "{said}");
+    }
+
+    assert_eq!(folder.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
+    assert_eq!(folder.run(&["target", "list"]), listed);
+    assert_eq!(folder.run(&["check", "own.keela"]).0, 0);
+}
+
+/// A file somewhere in a folder, because each system has another place for data.
+#[cfg(unix)]
+fn find(folder: &Path, name: &str) -> Option<PathBuf> {
+    fs::read_dir(folder).unwrap().flatten().find_map(|entry| match entry.path() {
+        path if path.is_dir() => find(&path, name),
+        path => (entry.file_name() == name).then_some(path),
+    })
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_plugin_is_installed_and_replaced_only_after_a_yes() {
+    let newer = DESK.replace("1.2", "1.3");
+
+    let folder = Folder::new("asks-to-trust", &[("old.sh", DESK), ("new.sh", &newer)]);
+
+    let no = in_terminal(&folder, &["target", "add", "old.sh"], "\n");
+
+    assert!(no.contains("old.sh is a program that can do everything that you can."), "{no}");
+    assert!(no.contains("is not installed, because you did not agree"), "{no}");
+    assert!(folder.run(&["target", "list"]).1.starts_with("No plugin"));
+
+    let yes = in_terminal(&folder, &["target", "add", "old.sh"], "y\n");
+
+    assert!(yes.contains("It is installed."), "{yes}");
+
+    // To trust a program is not to let it take the place of another one.
+    let no = in_terminal(&folder, &["target", "add", "new.sh"], "y\nn\n");
+
+    assert!(no.contains("It is Desk 1.3, and it replaces Desk 1.2 for `desk`."), "{no}");
+    assert!(folder.run(&["target", "list"]).1.starts_with("desk  Desk 1.2\n"));
+
+    let (_, replaced, _) = folder.run(&["target", "add", "new.sh", "--allow", "--json"]);
+
+    assert!(replaced.contains(r#""replaced":{"name":"desk","title":"Desk","version":"1.2""#));
+    assert!(folder.run(&["target", "list"]).1.starts_with("desk  Desk 1.3\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_setup_without_a_home_hears_why_there_are_no_plugins() {
+    let setup = "pub agent a { targets = [desk], instructions = \"b\" }\n";
+    let folder = Folder::new("homeless-plugins", &[("main.keela", setup)]);
+
+    for arguments in [&["check"][..], &["check", "--target", "desk"]] {
+        let mut command = folder.command(arguments);
+
+        let output = command.env_remove("HOME").env_remove("XDG_DATA_HOME").output().unwrap();
+        let said = String::from_utf8(output.stderr).unwrap();
+
+        assert_eq!(output.status.code(), Some(3), "{said}");
+        assert!(said.contains("HOME"), "{said}");
+    }
 }

@@ -276,7 +276,7 @@ the program that has the same name comes first. In a `match` they are patterns.
 | `finish` | `Event` | The agent is done with its answer |
 | `end` | `Event` | Nobody works with the agent any more |
 
-A target is an agent, or a platform for them, that Keela can write files for. It has the name that its plugin gives it.
+A target is an agent, or a platform for them, that Keela can write files for. It has the name that its plugin gives it. [Install the plugin](../plugins.md#install-a-plugin) first.
 
 ```keela
 const careful: List<Tool> = [read, search]
@@ -378,7 +378,7 @@ pub agent reviewer { desk { color = "pink" } }
 ## What A Target Lacks
 
 A field that a target has nothing for is a mistake, so nobody relies on something that is not there. `optional(...)`
-says that the setup is fine without it. `keela plan` still shows what was left out.
+says that the setup is fine without it. `keela check` still tells what is left out, and so will `keela plan`.
 
 Without a limit more would be possible, and not less. So `confirm` and `deny` cannot be optional, and neither can all
 of `tools`. For `tools`, `optional(...)` leaves out only the tools that a target does not have.

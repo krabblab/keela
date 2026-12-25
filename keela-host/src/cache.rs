@@ -12,6 +12,7 @@ use std::time::SystemTime;
 
 use sha2::{Digest, Sha256};
 
+use crate::folders;
 use crate::program::{Options, ProgramError, Usage, run};
 
 /// How many programs are kept. The one that was not used for the longest time goes first.
@@ -33,21 +34,14 @@ pub struct Cache {
 impl Cache {
     /// Opens the cache of this user, if there can be one.
     pub fn open() -> Option<Self> {
-        Self::in_folder(&folder()?)
+        Self::in_folder(&folders::caches()?.join("programs"))
     }
 
     /// Opens a cache in a folder, which is made when it is not there.
     pub fn in_folder(folder: &Path) -> Option<Self> {
-        let mut builder = fs::DirBuilder::new();
+        folders::make_private(folder).ok()?;
 
-        builder.recursive(true);
-
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-
-        builder.create(folder).ok()?;
-
-        is_private(folder).then(|| Self { folder: folder.to_owned() })
+        folders::is_private(folder).then(|| Self { folder: folder.to_owned() })
     }
 
     /// Runs the program that was made from these bytes, if it is here.
@@ -137,38 +131,6 @@ impl Cache {
 }
 
 type Outcome = Result<Usage, ProgramError>;
-
-/// Whether nobody else can put something into a folder.
-#[cfg(unix)]
-fn is_private(folder: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-
-    // An administrator could also open the closed folder of somebody else.
-    let mine = rustix::process::geteuid().as_raw();
-
-    fs::metadata(folder)
-        .is_ok_and(|found| found.uid() == mine && found.mode().trailing_zeros() >= 6)
-}
-
-/// The folder for data of programs belongs to its user on Windows.
-#[cfg(not(unix))]
-fn is_private(_folder: &Path) -> bool {
-    true
-}
-
-fn folder() -> Option<PathBuf> {
-    let from = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
-
-    let caches = if cfg!(windows) {
-        from("LOCALAPPDATA")
-    } else if cfg!(target_os = "macos") {
-        from("HOME").map(|home| home.join("Library/Caches"))
-    } else {
-        from("XDG_CACHE_HOME").or_else(|| from("HOME").map(|home| home.join(".cache")))
-    };
-
-    caches.map(|caches| caches.join("keela").join("programs"))
-}
 
 #[cfg(test)]
 mod tests {

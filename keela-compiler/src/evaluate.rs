@@ -8,7 +8,7 @@ use std::io;
 
 use keela_host::{Options, ProgramError};
 use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Span};
-use keela_target::{Block, Description, Omission, Place, Value, verify};
+use keela_target::{Block, Description, Omission, Place, Value, Verified, verify, verify_for};
 use keela_types::{Checked, Id, Problem, Type};
 use wasmtime::{Engine, Module, OptLevel};
 
@@ -33,8 +33,15 @@ pub struct Setup {
 impl Setup {
     /// Compares it with what its targets have, and gives every mistake in the order of the source.
     pub fn verify(&self, targets: &[Description]) -> (Vec<Problem>, Vec<Omission>) {
-        let found = verify(&self.blocks, targets);
+        self.in_order(verify(&self.blocks, targets))
+    }
 
+    /// Compares all of it with one target, also what names other ones.
+    pub fn verify_for(&self, target: &Description) -> (Vec<Problem>, Vec<Omission>) {
+        self.in_order(verify_for(&self.blocks, target, None))
+    }
+
+    fn in_order(&self, found: Verified) -> (Vec<Problem>, Vec<Omission>) {
         let mistakes = found.mistakes.into_iter().filter_map(|mistake| {
             let (file, span) = self.place(mistake.place)?;
             let diagnostic = Diagnostic::new(Code::Setup, span, mistake.message);

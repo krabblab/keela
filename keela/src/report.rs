@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anstyle::{AnsiColor, Style};
-use keela_host::{Requirement, printable};
+use keela_host::{Installed, Requirement, printable};
 use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
-use keela_target::PROTOCOL;
+use keela_target::{Description, Omission, PROTOCOL};
 use serde::Serialize;
 
 use crate::explain::Explained;
@@ -30,6 +30,8 @@ pub struct Report {
     failures: Vec<Failure>,
     /// Why a program ended that did nothing wrong itself, such as when its output has no place.
     stopped: Option<String>,
+    /// What is wrong with an installed plugin, which only matters to who needs it.
+    pub doubt: Option<String>,
     /// Whether a program ran, and could print something.
     pub has_run: bool,
     /// The executable that was made.
@@ -38,6 +40,12 @@ pub struct Report {
     pub explained: Option<Explained>,
     /// What a plugin has to do, and whether it does.
     pub requirements: Vec<Requirement>,
+    /// What a target has nothing for, and may leave out.
+    pub omitted: Vec<Omission>,
+    /// The plugins that are installed, or were just now.
+    pub targets: Option<Vec<Installed>>,
+    /// The plugin that one of them took the place of.
+    pub replaced: Option<Installed>,
     /// The files that were changed, or would be.
     pub changed: Vec<PathBuf>,
     pub unformatted: bool,
@@ -96,6 +104,12 @@ struct Json<'a> {
     explained: Option<&'a Explained>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     requirements: Vec<JsonRequirement<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    omitted: Vec<JsonOmission<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    targets: Option<Vec<JsonTarget<'a>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replaced: Option<JsonTarget<'a>>,
 }
 
 #[derive(Serialize)]
@@ -115,6 +129,30 @@ struct JsonRequirement<'a> {
     met: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     failure: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct JsonOmission<'a> {
+    target: &'a str,
+    what: &'a str,
+}
+
+#[derive(Serialize)]
+struct JsonTarget<'a> {
+    name: &'a str,
+    title: &'a str,
+    version: &'a str,
+    sha256: &'a str,
+    from: &'a str,
+}
+
+impl<'a> From<&'a Installed> for JsonTarget<'a> {
+    fn from(installed: &'a Installed) -> Self {
+        let Installed { description, sha256, from, .. } = installed;
+        let Description { name, title, version, .. } = description;
+
+        Self { name, title, version, sha256, from }
+    }
 }
 
 #[derive(Serialize)]
@@ -148,10 +186,14 @@ impl Report {
             mistakes: Vec::new(),
             failures: Vec::new(),
             stopped: None,
+            doubt: None,
             has_run: false,
             built: None,
             explained: None,
             requirements: Vec::new(),
+            omitted: Vec::new(),
+            targets: None,
+            replaced: None,
             changed: Vec::new(),
             unformatted: false,
             is_cut: false,
@@ -221,6 +263,18 @@ impl Report {
 
         if !self.requirements.is_empty() {
             text.push('\n');
+        }
+
+        for Omission { target, what, .. } in &self.omitted {
+            let _ = writeln!(text, "`{target}` leaves out {}.", printable(what));
+        }
+
+        for Installed { description, sha256, from, .. } in self.targets.iter().flatten() {
+            let Description { name, title, version, .. } = description;
+
+            let _ = writeln!(text, "{BOLD}{name}{BOLD:#}  {title} {version}");
+            let _ = writeln!(text, "  {DIM}sha256 {sha256}{DIM:#}");
+            let _ = writeln!(text, "  {DIM}from {}{DIM:#}", printable(from));
         }
 
         for file in &self.changed {
@@ -294,6 +348,11 @@ impl Report {
 
         let requirements = requirements.collect();
 
+        let omitted =
+            self.omitted.iter().map(|left| JsonOmission { target: &left.target, what: &left.what });
+
+        let targets = self.targets.as_ref();
+
         // Each of them changes on its own.
         let is_version = self.command == "version";
 
@@ -311,6 +370,9 @@ impl Report {
             built: self.built.as_ref(),
             explained: self.explained.as_ref(),
             requirements,
+            omitted: omitted.collect(),
+            targets: targets.map(|targets| targets.iter().map(JsonTarget::from).collect()),
+            replaced: self.replaced.as_ref().map(JsonTarget::from),
         };
 
         serde_json::to_string(&json).expect("a report has only text and numbers")

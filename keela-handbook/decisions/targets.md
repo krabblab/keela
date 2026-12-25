@@ -26,6 +26,11 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
   of the plugin says, and nobody would see it.
 - **The environment is not passed on.** It holds keys of other programs, which end in logs when a plugin fails.
 
+- **Keela keeps a copy with its checksum.** What runs later is what the user agreed to, also when the first file changes. What
+  the plugin says about itself is kept too, so checking a setup runs nothing.
+- **Keela downloads no plugin.** Where one comes from, and whether to trust it, is for the user to decide. A setup that could
+  bring its own would run code of a stranger.
+
 This keeps mistakes away and not attacks. A plugin has the rights of its user, so only the user installs one.
 
 ## Alternatives
