@@ -104,6 +104,31 @@ get.
           { "does": "restart", "commands": [[{ "text": "restart" }]] }
         ],
         "variables": ["PAPER_HOME"]
+      },
+      "install": {
+        "program": "paper",
+        "version": ["--version"],
+        "oldest": "1.2.0",
+        "hosts": ["releases.paper.example"],
+        "latest": { "at": "https://releases.paper.example/latest", "read": "text" },
+        "checksums": "https://releases.paper.example/{version}/SHA256SUMS",
+        "builds": [
+          {
+            "system": "linux",
+            "processor": "x86_64",
+            "at": "https://releases.paper.example/{version}/paper-linux-x64.tar.gz",
+            "sha256": "listed",
+            "packed": { "as": "tar_gz", "folder": "paper-{version}" }
+          },
+          {
+            "system": "windows",
+            "processor": "x86_64",
+            "at": "https://releases.paper.example/{version}/paper-windows-x64.zip",
+            "sha256": "listed",
+            "packed": { "as": "zip" }
+          }
+        ],
+        "commands": [{ "name": "paper", "file": "bin/paper" }]
       }
     }
   }
@@ -122,6 +147,7 @@ get.
 | `hiding` | The files that the agent reads instead of one that a setup writes: the `path` of each, the file that it `hides`, and `why`. See [Files That Hide Others](#files-that-hide-others) |
 | `programs` | The programs whose commands the plugin can [leave to a person](#what-is-left-to-a-person), at most 5, by their plain names. `keela target add` and `keela target list` show them |
 | `takes` | How a program [takes a file](#a-program-that-takes-a-file) that a setup wrote, when it keeps its settings itself |
+| `install` | [Where the program comes from](#where-the-program-comes-from), so that Keela can install it |
 
 Each list has at most 200 entries, and each title, version, word, note, and reason is one line of at most 200 characters.
 
@@ -356,6 +382,45 @@ After each step, Keela asks what it means:
   "answer": { "took": { "settings": [{ "name": "servers", "value": { "tickets": {} } }] } }
 }
 ```
+
+### Where The Program Comes From
+
+> Keela checks and shows this. Installing a program with it comes next, in [#171](https://github.com/krabblab/keela/issues/171).
+
+With `install` in the description, Keela can put the program of a target on a machine. The plugin only describes where it is. Keela alone downloads it, checks it, and unpacks
+it. Name the official source of the program, and nothing that repeats it.
+
+| Field | Holds |
+| --- | --- |
+| `program` | The one of the `commands` that says its version |
+| `version` | The words after it that make it do so, such as `["--version"]`. Keela takes the first version in what it says |
+| `oldest` | The oldest version that understands what the plugin writes. Leave it out when each one does |
+| `hosts` | The names of 1 to 5 hosts. Keela asks no other one, also when an address leads to another place, so name those as well. `keela target add` and `keela target list` show them |
+| `latest` | Where the number of the newest version stands: the address `at`, how to `read` it, and the text that it comes `after`, such as `v` |
+| `checksums` | The address of the file with the checksums of a version |
+| `builds` | What each kind of computer gets, at most 8 |
+| `commands` | What people can call afterwards, 1 to 5: the `name`, and the `file` in what is unpacked. Neither has `.exe`, which Keela adds on Windows |
+
+An address begins with `https://` and one of the `hosts`. `{version}` stands for the version there, and in the names of files and folders. `checksums` and each build need it, so that a
+version is never another one. `latest` cannot have it. A version is three numbers, as in `1.4.0`, and can have more after a hyphen, as in `1.4.0-rc.1`.
+
+| `read` | The Newest Version Is |
+| --- | --- |
+| `"text"` | The whole answer |
+| `{ "json": ["tag_name"] }` | At the end of these names, from the outside in |
+| `"redirect"` | The last part of the address that the answer leads to, as `releases/latest` on GitHub does |
+
+| A Build Has | It Holds |
+| --- | --- |
+| `system` | `linux`, `linux_musl`, `macos`, or `windows`. A program that runs on both kinds of Linux is there twice |
+| `processor` | `x86_64` or `aarch64` |
+| `at` | The address of the file |
+| `sha256` | Where its checksum is in `checksums`: `"listed"` before the name of the file, as `sha256sum` writes it, or `{ "json": ["linux-x64", "checksum"] }` |
+| `packed` | What the file is `as`, `tar_gz` or `zip`, and the `folder` in it where everything is. Without `packed`, the file is the program, and there is one command, whose `file` is its `name` |
+
+- **There is always a checksum.** A source without one is none that Keela can use.
+- **No script runs.** A program that only its own script can install is left to a person.
+- **A setup only chooses the version,** so nobody else's setup can name another source. The word `version` belongs to Keela then, and no option of a `setup` can have that name.
 
 ## Export
 

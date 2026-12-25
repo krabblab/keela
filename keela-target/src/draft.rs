@@ -184,6 +184,7 @@ mod tests {
             hiding: Vec::new(),
             programs: Vec::new(),
             takes: None,
+            install: None,
         };
 
         Draft::new(target, &[PLAIN])

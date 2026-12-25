@@ -45,6 +45,7 @@ pub fn description() -> Description {
         hiding: Vec::new(),
         programs: Vec::new(),
         takes: None,
+        install: None,
     }
 }
 
