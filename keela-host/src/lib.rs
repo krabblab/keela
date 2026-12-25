@@ -5,12 +5,14 @@
 
 mod amounts;
 mod apply;
+mod archives;
 mod beside;
 mod cache;
 mod collections;
 mod commands;
 mod conformance;
 mod decimal;
+mod downloads;
 mod drift;
 mod executable;
 mod existing;
@@ -55,9 +57,11 @@ mod trust;
 mod value;
 
 pub use amounts::Measure;
+pub use archives::{ArchiveError, open_into};
 pub use beside::beside;
 pub use cache::Cache;
 pub use conformance::{Requirement, examine};
+pub use downloads::{DownloadError, Downloads, build_for};
 pub use drift::{Diff, DiffLine, Drift, count_blanks};
 pub use executable::{ExecutableError, MAX_PROGRAM_BYTES, pack, unpack};
 pub use existing::{Gathered, gather};
@@ -82,6 +86,7 @@ pub use plan::{
 pub use plugins::{Plugin, PluginError};
 pub use program::{MEMORY, Options, ProgramError, Usage, config, execute, run, run_module};
 pub use rendered::{Rendered, render};
+pub use requests::{Answer, Reach, Web};
 pub use shared::print_text;
 pub use stop::{Stop, Why, printable};
 pub use system::{RUNTIME_MARK, SYSTEMS, System, runtime_of};
