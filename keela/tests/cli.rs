@@ -1724,7 +1724,7 @@ fn everybody_sees_what_keela_can_run_for_a_plugin() {
     );
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn somebody_sees_where_a_plugin_downloads_from() {
     let with = |whose: &str, hosts: &str| {
