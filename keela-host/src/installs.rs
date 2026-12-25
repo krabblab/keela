@@ -82,6 +82,8 @@ pub struct InstalledProgram {
     aside: BTreeMap<PathBuf, Vec<PathBuf>>,
     /// The setups that want it, by their whole paths. It stays until none does.
     pub setups: BTreeSet<String>,
+    /// The folders that setups named for its settings. It can run once for each.
+    pub homes: BTreeSet<PathBuf>,
 }
 
 /// What becomes of the programs that moved aside, once the one of Keela is gone.
@@ -137,6 +139,8 @@ pub struct Installing {
     pub moved: Vec<PathBuf>,
     /// The other setups that have the program from Keela, too.
     pub others: BTreeSet<String>,
+    /// Whether a newer one could have been here, which nobody can ask any more.
+    pub may_go_back: bool,
     /// Whether people can call it without its folder.
     pub is_on_path: bool,
     install: Install,
@@ -284,11 +288,8 @@ impl Installs {
         // It cannot do anything itself when it is broken. Going back is still up to a person.
         let is_broken = |found: &Found| {
             found.is_ours
-                && match &found.version {
-                    Some(here) => !self.is_there(name, install) && !compare(here, &wanted).is_gt(),
-
-                    None => true,
-                }
+                && !self.is_there(name, install)
+                && found.version.as_ref().is_some_and(|here| !compare(here, &wanted).is_gt())
         };
 
         let itself = before.as_ref().filter(|_| !install.updates.is_empty());
@@ -322,6 +323,11 @@ impl Installs {
 
         let moved = install.commands.iter().flat_map(|command| self.strangers(name, &command.name));
 
+        // Only the program knows how far it went by itself.
+        let may_go_back = !install.updates.is_empty()
+            && before.is_none()
+            && self.notes.programs.contains_key(name);
+
         let others = self.notes.programs.get(name).map(|program| program.setups.clone());
         let mut others = others.unwrap_or_default();
 
@@ -339,6 +345,7 @@ impl Installs {
             before,
             moved: moved.collect(),
             others,
+            may_go_back,
             is_on_path,
             build: build.clone(),
             install: install.clone(),
@@ -456,6 +463,7 @@ impl Installs {
         let before = self.notes.programs.get(target).cloned();
 
         let (mut aside, mut setups) = (BTreeMap::new(), BTreeSet::new());
+        let homes = before.as_ref().map(|before| before.homes.clone()).unwrap_or_default();
 
         if let Some(before) = &before {
             aside.clone_from(&before.aside);
@@ -495,6 +503,7 @@ impl Installs {
             commands: commands.collect(),
             aside,
             setups,
+            homes,
         };
 
         let gone = before.iter().flat_map(|before| before.commands.keys());
@@ -537,6 +546,21 @@ impl Installs {
         let program = self.notes.programs.get_mut(target);
 
         if program.is_some_and(|program| program.setups.insert(source.to_owned())) {
+            self.write()?;
+        }
+
+        Ok(())
+    }
+
+    /// Notes the folder that a setup names for the settings of a program, whatever becomes of its file.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the note cannot be written.
+    pub fn lives_in(&mut self, target: &str, home: &Path) -> Result<(), String> {
+        let program = self.notes.programs.get_mut(target);
+
+        if program.is_some_and(|program| program.homes.insert(home.to_owned())) {
             self.write()?;
         }
 

@@ -815,6 +815,10 @@ fn a_program_with_a_folder_of_its_own_does_not_go_away_while_it_runs() {
     let place = Place::till("install-runs-elsewhere", &["1.4.0"]);
     let own = place.path("own");
 
+    // Keela gives it nothing then, and still has to know where it is.
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("settings"), "a=7\n").unwrap();
+
     let setup = TILL.replace(
         "till { version = \"1.4.0\" }",
         &format!("till {{\n    version = \"1.4.0\"\n    home = {:?}\n  }}", own.to_str().unwrap()),
@@ -825,7 +829,6 @@ fn a_program_with_a_folder_of_its_own_does_not_go_away_while_it_runs() {
     let (code, _, errors) = place.apply(&["--allow"]);
 
     assert_eq!(code, 0, "{errors}");
-    assert!(own.join("settings").exists());
 
     fs::write(own.join("running"), "").unwrap();
 
@@ -846,7 +849,10 @@ fn a_program_that_updates_itself_comes_back_when_a_part_of_it_is_gone() {
 
     place.break_program("till");
 
-    assert_eq!(place.run(&["plan", "--home", "--check"]).0, 4);
+    let (code, plan, _) = place.run(&["plan", "--home", "--check"]);
+
+    assert_eq!(code, 4);
+    assert!(plan.contains("If it was newer than 1.4.0, write that version"), "{plan}");
 
     let (code, said, errors) = place.apply(&["--allow"]);
 
@@ -858,6 +864,16 @@ fn a_program_that_updates_itself_comes_back_when_a_part_of_it_is_gone() {
     let (code, plan, _) = place.run(&["plan", "--home", "--check"]);
 
     assert_eq!((code, &*plan), (0, "Nothing to change.\n"));
+
+    // What somebody changed there since then is no reason to be silent.
+    place.tell("settings", "a=9\nb=2\n");
+    place.break_program("till");
+
+    let (code, said, errors) = place.apply(&["--allow"]);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(said.contains("it found settings from before in"), "{said}");
+    assert_eq!(place.0.read(".cache/till/settings"), "a=9\nb=2\n");
 
     // Nobody can ask a broken one whether it runs, and it still has to be possible to remove it.
     place.break_program("till");

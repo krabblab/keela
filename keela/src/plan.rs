@@ -470,6 +470,19 @@ impl Worked {
         self.saved.programs = self.programs.iter().map(Program::saved).collect();
     }
 
+    /// Remembers where the programs of Keela have their settings, so that it finds each one that runs.
+    pub fn note_homes(&mut self) -> Result<(), String> {
+        let Some(installs) = &mut self.place.installs else { return Ok(()) };
+
+        for program in &self.programs {
+            if let Some(home) = program.folder() {
+                installs.lives_in(&program.target, home)?;
+            }
+        }
+
+        Ok(())
+    }
+
     /// Looks at the programs once more, and keeps copies of what they have.
     pub fn prepare(&mut self) -> Result<Vec<Option<Copied>>, String> {
         let mut programs = std::mem::take(&mut self.programs);
@@ -479,7 +492,9 @@ impl Worked {
             .map(|program| {
                 let text = self.text_for(&program.target, &program.file);
 
-                program.prepare(text.as_deref())
+                let beside = self.beside(&program.target, &program.file, text.as_deref());
+
+                program.prepare(self.want(text.as_deref(), &beside))
             })
             .collect();
 

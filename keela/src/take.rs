@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use anstyle::Style;
 
 use keela_host::{
-    Copied, Installed, Installing, Installs, Taken, TakenNote, Taker, Targets, folders_of,
-    is_still, printable, shells, whole_folder,
+    Copied, Installed, Installing, Installs, Taken, TakenNote, Taker, Targets, is_still, printable,
+    shells, whole_folder,
 };
 
 use keela_target::{Ability, Description, Does, Setting, Stands, Takes};
@@ -423,6 +423,13 @@ impl Program {
         self.is_act() && self.act != Act::Restart && !is_known
     }
 
+    /// The folder that the setup names for its settings.
+    pub fn folder(&self) -> Option<&Path> {
+        let coming = self.coming.as_ref().and_then(|coming| coming.folder.as_deref());
+
+        self.here.as_ref().ok().and_then(Taker::folder).or(coming)
+    }
+
     /// Where the program is, once it was found.
     pub fn path(&self) -> Option<&Path> {
         let coming = self.coming.as_ref().map(|coming| &*coming.at);
@@ -654,7 +661,7 @@ impl Program {
 
     /// Looks for the first time at a program that was just installed. What it had already, nobody has seen, so it only
     /// takes the file when it has nothing.
-    fn arrive(&mut self, coming: Coming, text: &str) -> Result<(), String> {
+    fn arrive(&mut self, coming: Coming, want: Want<'_>) -> Result<(), String> {
         let Coming { at, takes, folder, strange, .. } = coming;
 
         let program = Taker::arrived(&takes, &at)?;
@@ -663,43 +670,41 @@ impl Program {
 
         self.look()?;
 
-        let (Ok(taker), Some(stands)) = (&self.here, &self.stands) else { return Ok(()) };
+        let Some(stands) = &self.stands else { return Ok(()) };
 
-        let has_it =
-            stands.is_set_up && self.taken.as_ref().is_some_and(|taken| taken.is_same(text));
+        let (home, is_running) = (stands.home.clone(), stands.is_running);
 
-        if has_it {
-            // Only its program was gone.
-            self.act = Act::Nothing;
-        } else if let Some(why) = &stands.cannot {
-            self.act = Act::Leave(why.clone());
-        } else if stands.is_set_up {
-            self.act = Act::Leave(format!(
-                "it found settings from before in {}, which this plan did not show. `keela plan` does it now",
-                stands.home
-            ));
-        } else if stands.is_running {
-            self.act = Act::Leave(
+        self.decide(want);
+
+        self.act = match std::mem::replace(&mut self.act, Act::Nothing) {
+            Act::Stop(why) => return Err(why),
+            Act::Leave(why) => Act::Leave(why),
+            Act::Take if !is_running => Act::Take,
+            Act::Nothing if self.edits.is_empty() => Act::Nothing,
+
+            Act::Take => Act::Leave(
                 "it runs already, which this plan did not show. `keela plan` shows it now"
                     .to_owned(),
-            );
-        } else {
-            taker.check(text).map_err(|why| self.refused(&why))?;
-        }
+            ),
+
+            _ => Act::Leave(format!(
+                "it found settings from before in {home}, which this plan did not show. `keela plan` does it now"
+            )),
+        };
 
         self.is_late = self.is_left();
 
         Ok(())
     }
 
-    /// Looks once more right before the change, and keeps a copy of what is there. `text` is what the program gets.
-    pub fn prepare(&mut self, text: Option<&str>) -> Result<Option<Copied>, String> {
+    /// Looks once more right before the change, and keeps a copy of what is there.
+    pub fn prepare(&mut self, want: Want<'_>) -> Result<Option<Copied>, String> {
         if !self.is_act() {
             return Ok(None);
         }
 
         if let Some(coming) = self.coming.take() {
-            return self.arrive(coming, text.unwrap_or_default()).map(|()| None);
+            return self.arrive(coming, want).map(|()| None);
         }
 
         let before = self.saved();
@@ -769,7 +774,7 @@ impl Program {
 
         if is_taken {
             is_still(&file, text)?;
-            taken.begin(source, text, &taker.settings_in(text)?, taker.folder(), copied)?;
+            taken.begin(source, text, &taker.settings_in(text)?, copied)?;
 
             taker.take(&file, is_replaced).map_err(|why| {
                 format!(
@@ -850,24 +855,34 @@ fn plugin_of(target: &str) -> Result<Installed, String> {
 /// Whether the program that Keela installed for a target runs now, with its usual folder or with one that a setup named.
 ///
 /// Fails when nobody can say it.
-pub fn runs(target: &str, installs: &Installs, strange: &[PathBuf]) -> Result<bool, String> {
+pub fn runs(
+    target: &str,
+    homes: &BTreeSet<PathBuf>,
+    installs: &Installs,
+    strange: &[PathBuf],
+) -> Result<bool, String> {
     let Some(takes) = plugin_of(target)?.description.takes else { return Ok(false) };
 
     let program = installs
         .program_of(target, &takes.program)
         .ok_or_else(|| format!("`{}` is gone", takes.program))?;
 
-    for folder in std::iter::once(None).chain(folders_of(target).into_iter().map(Some)) {
+    let looked = std::iter::once(None).chain(homes.iter().cloned().map(Some)).map(|folder| {
         let installed = plugin_of(target)?;
 
         let taker = Taker::new(installed, takes.clone(), program.clone(), folder, strange)?;
 
-        if taker.look()?.is_running {
-            return Ok(true);
-        }
-    }
+        Ok(taker.look()?.is_running)
+    });
 
-    Ok(false)
+    let looked: Vec<Result<bool, String>> = looked.collect();
+
+    // One that runs counts more than another one that cannot say it.
+    if looked.contains(&Ok(true)) {
+        Ok(true)
+    } else {
+        looked.into_iter().collect::<Result<Vec<_>, _>>().map(|_| false)
+    }
 }
 
 /// How somebody gets back what was there, as the end of a sentence: from before Keela, and from right before this.

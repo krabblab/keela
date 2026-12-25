@@ -140,7 +140,7 @@ pub fn gone(place: &Placed, targets: &[&Description], wish: &Wish) -> Result<Vec
         .filter(|(target, _)| is_gone(target))
         .map(|(target, program)| match program.setups.len() {
             1 => {
-                let unsure = match take::runs(target, installs, &strange) {
+                let unsure = match take::runs(target, &program.homes, installs, &strange) {
                     Ok(true) => return Err(it_runs(program)),
                     Ok(false) => None,
                     Err(why) => Some(why),
@@ -171,10 +171,21 @@ pub fn check_that_none_runs(place: &Placed, steps: &[Step]) -> Result<(), String
     let Some(installs) = &place.installs else { return Ok(()) };
 
     for step in steps {
-        if let Step::Remove { target, program, .. } = step
-            && take::runs(target, installs, &strange_folders(place)) == Ok(true)
-        {
-            return Err(it_runs(program));
+        let Step::Remove { target, program, unsure, .. } = step else { continue };
+
+        match take::runs(target, &program.homes, installs, &strange_folders(place)) {
+            Ok(false) => {}
+            Ok(true) => return Err(it_runs(program)),
+
+            // Whoever agreed has read that already.
+            Err(_) if unsure.is_some() => {}
+
+            Err(why) => {
+                return Err(format!(
+                    "Keela cannot see any more whether {} runs, so nothing was changed: {why}",
+                    printable(&program.title)
+                ));
+            }
         }
     }
 
@@ -361,6 +372,14 @@ fn write_more(text: &mut String, installing: &Installing) {
     );
 
     let mut warnings = Vec::new();
+
+    if installing.may_go_back {
+        warnings.push(format!(
+            "{title} changes its version itself, and the one that was here is gone. If it was newer than {}, write that \
+             version, because an older one can fail with what a newer one wrote.",
+            installing.version
+        ));
+    }
 
     for path in moved {
         warnings.push(format!(

@@ -435,8 +435,6 @@ pub struct TakenNote {
     pub title: String,
     /// Where the program keeps its settings.
     home: String,
-    /// The folder that the setup named for that.
-    folder: Option<PathBuf>,
     /// The last file that it was seen to have. Without one, nothing in the program is Keela's.
     pub had: Option<Had>,
     /// A file that it was about to take after that. Nobody saw how that ended.
@@ -666,7 +664,6 @@ impl Taken {
         source: &str,
         text: &str,
         wanted: &[Setting],
-        folder: Option<&Path>,
         copied: Option<Copied>,
     ) -> Result<(), String> {
         let mut note = self.note.clone().unwrap_or_else(|| TakenNote {
@@ -674,14 +671,11 @@ impl Taken {
             target: self.target.clone(),
             title: self.title.clone(),
             home: self.home.clone(),
-            folder: None,
             had: None,
             began: None,
             first: None,
             last: None,
         });
-
-        note.folder = folder.map(Path::to_owned);
 
         // Once it had something from Keela, nothing is from before that any more.
         if note.first.is_none() && note.had.is_none() {
@@ -767,25 +761,6 @@ impl Taken {
 
 /// What programs have from a setup. One that cannot be read is left out, because this is only for people.
 pub fn notes_of(source: &str) -> Vec<TakenNote> {
-    let mut notes = all_notes();
-
-    notes.retain(|note| {
-        let had = note.had.as_ref().map(|had| &had.source);
-
-        had.or(note.began.as_ref().map(|began| &began.source)).is_some_and(|of| of == source)
-    });
-
-    notes
-}
-
-/// The folders that setups named for the settings of the program of a target.
-pub fn folders_of(target: &str) -> BTreeSet<PathBuf> {
-    let notes = all_notes().into_iter().filter(|note| note.target == target);
-
-    notes.filter_map(|note| note.folder).collect()
-}
-
-fn all_notes() -> Vec<TakenNote> {
     let folder = Ownership::usual().map(|state| state.join("taken"));
 
     let files = folder.and_then(|folder| fs::read_dir(folder).ok());
@@ -798,6 +773,11 @@ fn all_notes() -> Vec<TakenNote> {
         .filter(|path| path.extension().is_some_and(|ending| ending == "json"))
         .filter_map(|path| read_up_to(&path, MOST_BYTES).ok().flatten())
         .filter_map(|text| serde_json::from_slice::<TakenNote>(&text).ok())
+        .filter(|note| {
+            let had = note.had.as_ref().map(|had| &had.source);
+
+            had.or(note.began.as_ref().map(|began| &began.source)).is_some_and(|of| of == source)
+        })
         .collect()
 }
 

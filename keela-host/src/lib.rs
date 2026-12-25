@@ -97,7 +97,7 @@ pub use requests::{Answer, Reach, Web};
 pub use shared::print_text;
 pub use stop::{Stop, Why, printable};
 pub use system::{RUNTIME_MARK, SYSTEMS, System, runtime_of};
-pub use taking::{Copied, Taken, TakenNote, Taker, folders_of, is_still, notes_of, whole_folder};
+pub use taking::{Copied, Taken, TakenNote, Taker, is_still, notes_of, whole_folder};
 
 pub use targets::{
     Candidate, Installed, Targets, TargetsError, checksum, is_checksum, read_up_to, write_whole,
