@@ -1,0 +1,443 @@
+//! The programs that a setup wants with `version`: what a plan says about them, and how they come and go.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::io::{self, IsTerminal, Write as _};
+use std::path::{Path, PathBuf};
+
+use keela_host::{Action, InstalledProgram, Installing, Installs, Reach, Web, printable};
+use keela_target::Description;
+use serde::{Deserialize, Serialize};
+
+use crate::plan::{DIM, Placed, WARN, Wish, mark, strange_folders};
+use crate::report::count;
+
+/// Something that happens with the program of a target.
+pub enum Step {
+    Install(Box<Installing>),
+    /// No setup wants it any more.
+    Remove {
+        target: String,
+        program: InstalledProgram,
+        /// What was there before, and comes back.
+        returns: Vec<PathBuf>,
+    },
+    /// It is there as the setup wants it, or another setup still does. Only the note about it changes.
+    Join(String),
+    Leave(String),
+}
+
+/// A step in a saved plan, by everything that somebody saw of it.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedInstall {
+    pub target: String,
+    /// The version that comes, or nothing when it goes away.
+    pub version: Option<String>,
+    sha256: Option<String>,
+    /// Where the program was before, and its version.
+    before: Option<(String, Option<String>)>,
+    moved: Vec<String>,
+}
+
+/// Finds out which programs have to come and which have to go. `versions` has the targets of the setup, with the version
+/// that each has to have.
+pub fn work_out(
+    place: &Placed,
+    targets: &[&Description],
+    versions: &BTreeMap<String, String>,
+    wish: &Wish,
+) -> Result<Vec<Step>, String> {
+    let Some(installs) = &place.installs else {
+        return match targets.iter().find(|target| versions.contains_key(&target.name)) {
+            None => Ok(Vec::new()),
+
+            Some(Description { title, .. }) => Err(format!(
+                "`version` installs {title} for all of your projects, so it only works with `--home`. Add that, or take \
+                 `version` out of the setup"
+            )),
+        };
+    };
+
+    let mut steps = Vec::new();
+
+    if !wish.is_files_only {
+        let strange = strange_folders(place);
+        let reach = reach();
+
+        for target in targets {
+            let Some(version) = versions.get(&target.name) else { continue };
+
+            let fixed = wish.versions.get(&target.name).map(String::as_str);
+
+            let installing =
+                installs.plan(target, version, fixed, &place.source, &strange, &*reach)?;
+
+            steps.push(match installing {
+                Some(installing) => Step::Install(Box::new(installing)),
+                None => Step::Join(target.name.clone()),
+            });
+        }
+    }
+
+    steps.extend(gone(place, targets, wish));
+
+    Ok(steps)
+}
+
+/// The programs that a setup has from Keela for targets that it does not name any more.
+pub fn gone(place: &Placed, targets: &[&Description], wish: &Wish) -> Vec<Step> {
+    let programs = place.installs.iter().flat_map(|installs| installs.of(&place.source));
+
+    let is_gone = |target: &str| {
+        wish.target.as_deref().is_none_or(|only| only == target)
+            && targets.iter().all(|one| one.name != target)
+    };
+
+    programs
+        .filter(|(target, _)| is_gone(target))
+        .map(|(target, program)| match program.setups.len() {
+            1 => Step::Remove {
+                target: target.to_owned(),
+                returns: program.returns().map(Path::to_owned).collect(),
+                program: program.clone(),
+            },
+
+            _ => Step::Leave(target.to_owned()),
+        })
+        .collect()
+}
+
+impl Step {
+    pub fn is_change(&self) -> bool {
+        matches!(self, Self::Install(_) | Self::Remove { .. })
+    }
+
+    pub fn installing(&self) -> Option<&Installing> {
+        match self {
+            Self::Install(installing) => Some(installing),
+            _ => None,
+        }
+    }
+
+    pub fn saved(&self) -> Option<SavedInstall> {
+        match self {
+            Self::Install(installing) => {
+                let Installing { target, version, sha256, before, moved, .. } = &**installing;
+
+                Some(SavedInstall {
+                    target: target.clone(),
+                    version: Some(version.clone()),
+                    sha256: Some(sha256.clone()),
+
+                    before: before
+                        .as_ref()
+                        .map(|found| (found.path.display().to_string(), found.version.clone())),
+
+                    moved: moved.iter().map(|path| path.display().to_string()).collect(),
+                })
+            }
+
+            Self::Remove { target, program, .. } => Some(SavedInstall {
+                target: target.clone(),
+                version: None,
+                sha256: None,
+                before: Some((String::new(), Some(program.version.clone()))),
+                moved: Vec::new(),
+            }),
+
+            Self::Join(_) | Self::Leave(_) => None,
+        }
+    }
+
+    /// What happens, in one line.
+    pub fn line(&self) -> Option<String> {
+        match self {
+            Self::Install(installing) => {
+                let Installing { title, version, is_latest, before, at, .. } = &**installing;
+
+                let latest = if *is_latest { ", the latest," } else { "" };
+
+                let before = match before.as_ref().map(|found| found.version.as_deref()) {
+                    None => String::new(),
+                    Some(None) => ", in the place of one that says no version".to_owned(),
+
+                    Some(Some(here)) if here == version => {
+                        " again, because one of its commands is gone".to_owned()
+                    }
+
+                    Some(Some(here)) => format!(", in the place of {here}"),
+                };
+
+                Some(format!(
+                    "install {} {version}{latest} as {}{before}",
+                    printable(title),
+                    printable(&at.display().to_string())
+                ))
+            }
+
+            Self::Remove { program, .. } => Some(format!(
+                "remove {} {}, which Keela installed",
+                printable(&program.title),
+                program.version
+            )),
+
+            Self::Join(_) | Self::Leave(_) => None,
+        }
+    }
+
+    fn action(&self) -> Action {
+        match self {
+            Self::Install(installing) if installing.before.is_some() => Action::Change,
+            Self::Remove { .. } => Action::Remove,
+            _ => Action::Add,
+        }
+    }
+
+    /// The same for people, with everything that they have to know before they agree.
+    pub fn text(&self) -> String {
+        let Some(line) = self.line() else { return String::new() };
+
+        let (mark, style) = mark(self.action());
+        let mut text = format!("  {style}{mark}{style:#} {line}\n");
+
+        match self {
+            Self::Install(installing) => write_more(&mut text, installing),
+
+            Self::Remove { returns, .. } => {
+                for path in returns {
+                    let path = printable(&path.display().to_string());
+                    let _ = writeln!(text, "      {path} comes back, as it was before.");
+                }
+            }
+
+            Self::Join(_) | Self::Leave(_) => {}
+        }
+
+        text
+    }
+}
+
+fn write_more(text: &mut String, installing: &Installing) {
+    let Installing { target, title, commands, host, before, moved, others, .. } = installing;
+    let commands: Vec<_> = commands.iter().map(|command| format!("`{command}`")).collect();
+
+    let _ = writeln!(
+        text,
+        "      {DIM}From {host}, with the SHA-256 that its release names. You call it with {}.{DIM:#}",
+        commands.join(" and ")
+    );
+
+    let mut warnings = Vec::new();
+
+    for path in moved {
+        warnings.push(format!(
+            "{} is there already, and Keela did not install it. It moves aside, and `keela remove` brings it back.",
+            printable(&path.display().to_string())
+        ));
+    }
+
+    let other = before.as_ref().filter(|found| !found.is_ours && !moved.contains(&found.path));
+
+    if let Some(found) = other {
+        warnings.push(format!(
+            "Keela did not install {}. That one stays, but {} comes first in `PATH`, so its name means the new one \
+             from then on.",
+            printable(&found.path.display().to_string()),
+            printable(&installing.at.parent().unwrap_or(&installing.at).display().to_string())
+        ));
+    }
+
+    if !others.is_empty() {
+        let others: Vec<_> = others.iter().map(|source| printable(source)).collect();
+
+        warnings.push(format!("{title} changes for {}, too.", others.join(" and ")));
+    }
+
+    for warning in warnings {
+        let _ = writeln!(text, "      {WARN}Warning{WARN:#}: {warning}");
+    }
+
+    if installing.takes_over() {
+        let _ = writeln!(text, "      {DIM}A script needs `--replace {target}` for that.{DIM:#}");
+    }
+}
+
+/// What somebody has to do so that a program can be called by its name.
+pub fn advice(steps: &[Step], installs: Option<&Installs>) -> Option<String> {
+    let is_missing =
+        steps.iter().filter_map(Step::installing).any(|installing| !installing.is_on_path);
+
+    let folder = installs.filter(|_| is_missing)?.commands();
+    let folder = printable(&folder.display().to_string());
+
+    Some(if cfg!(windows) {
+        format!(
+            "{folder} is not in `PATH`. Add it in the settings of Windows, and open a new terminal."
+        )
+    } else {
+        format!(
+            "{folder} is not in `PATH`, so your shell does not find what is in it. Add this line to the file that your \
+             shell reads: export PATH=\"$HOME/.local/bin:$PATH\""
+        )
+    })
+}
+
+/// How many programs come and go, or did.
+pub fn summary(steps: &[Step], is_done: bool) -> Option<String> {
+    let new = steps.iter().filter(|step| step.installing().is_some()).count();
+
+    let old = steps.iter().filter(|step| matches!(step, Step::Remove { .. })).count();
+
+    let part = |number: usize, to: &str, done: &str| {
+        (number > 0)
+            .then(|| format!("{} {}.", count(number, "program"), if is_done { done } else { to }))
+    };
+
+    let parts = [part(new, "to install", "installed"), part(old, "to remove", "removed")];
+    let parts: Vec<_> = parts.into_iter().flatten().collect();
+
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+/// Puts all programs in their places, or none when one of them does not arrive as it should.
+pub fn put(place: &mut Placed, steps: &[Step]) -> Result<(), String> {
+    let strange = strange_folders(place);
+    let Some(installs) = &mut place.installs else { return Ok(()) };
+
+    let reach = reach();
+    let mut ready = Vec::new();
+
+    for installing in steps.iter().filter_map(Step::installing) {
+        let mut progress = Progress::new(installing);
+
+        let one = installs.prepare(installing, &strange, &*reach, &mut |done, all| {
+            progress.show(done, all);
+        });
+
+        progress.end();
+
+        ready.push(one.map_err(|why| {
+            format!("{why}. Nothing was changed, no settings either. Run `keela apply` again")
+        })?);
+    }
+
+    for one in &ready {
+        installs.put(one, &place.source)?;
+    }
+
+    for step in steps {
+        if let Step::Join(target) = step {
+            installs.join(target, &place.source)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Takes the programs away that no setup wants any more.
+pub fn release(place: &mut Placed, steps: &[Step]) -> Result<(), String> {
+    let Some(installs) = &mut place.installs else { return Ok(()) };
+
+    for step in steps {
+        if let Step::Remove { target, .. } | Step::Leave(target) = step {
+            installs.release(target, &place.source)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Says how far a download is, because a large one takes minutes.
+struct Progress<'a> {
+    of: &'a Installing,
+    is_terminal: bool,
+    /// The last number of MB, so that not every piece writes a line.
+    shown: Option<u64>,
+}
+
+impl<'a> Progress<'a> {
+    fn new(of: &'a Installing) -> Self {
+        let is_terminal = io::stderr().is_terminal();
+
+        if !is_terminal {
+            let _ = writeln!(io::stderr(), "Downloading {} {}", printable(&of.title), of.version);
+        }
+
+        Self { of, is_terminal, shown: None }
+    }
+
+    fn show(&mut self, done: u64, all: Option<u64>) {
+        const MB: u64 = 1_000_000;
+
+        if !self.is_terminal || self.shown == Some(done / MB) {
+            return;
+        }
+
+        self.shown = Some(done / MB);
+
+        let Installing { title, version, .. } = self.of;
+        let all = all.map(|all| format!(" of {}", all.div_ceil(MB))).unwrap_or_default();
+
+        let _ = write!(
+            io::stderr(),
+            "\r\x1b[KDownloading {} {version}: {}{all} MB",
+            printable(title),
+            done / MB
+        );
+    }
+
+    /// Leaves the line to what comes next.
+    fn end(&self) {
+        if self.shown.is_some() {
+            let _ = write!(io::stderr(), "\r\x1b[K");
+        }
+    }
+}
+
+fn reach() -> Box<dyn Reach> {
+    #[cfg(debug_assertions)]
+    if let Some(folder) = std::env::var_os("KEELA_TEST_HOSTS") {
+        return Box::new(made_up::Hosts(folder.into()));
+    }
+
+    Box::new(Web)
+}
+
+/// Hosts that are folders, for the tests of the whole program. No Keela that people get has them.
+#[cfg(debug_assertions)]
+mod made_up {
+    use std::fs::File;
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    use keela_host::{Answer, Reach};
+
+    pub struct Hosts(pub PathBuf);
+
+    impl Reach for Hosts {
+        fn get(&self, address: &str, _most: Duration) -> Result<Answer, String> {
+            let path = address.strip_prefix("https://").ok_or("a made-up host is encrypted")?;
+
+            if !self.0.exists() {
+                return Err("nobody answers".to_owned());
+            }
+
+            Ok(match File::open(self.0.join(path)) {
+                Ok(file) => Answer {
+                    status: 200,
+                    leads_to: None,
+                    length: file.metadata().ok().map(|found| found.len()),
+                    body: Box::new(file),
+                },
+
+                Err(_) => Answer {
+                    status: 404,
+                    leads_to: None,
+                    length: None,
+                    body: Box::new(std::io::empty()),
+                },
+            })
+        }
+    }
+}

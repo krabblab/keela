@@ -91,7 +91,7 @@ prepare() {
     local folder plugin
 
     # Bash does not stop at a failure in here, because the caller looks at the result.
-    for plugin in keela-paper keela-desk keela-till; do
+    for plugin in keela-paper keela-desk keela-till keela-loom; do
         "$cargo_command" llvm-cov run --no-report --locked -p keela-host --bin "$plugin" \
             </dev/null >/dev/null || return 1
     done

@@ -72,6 +72,11 @@ impl<'a> Downloads<'a> {
         Self { install, reach }
     }
 
+    /// The host of a build.
+    pub fn host_of(build: &Build) -> &str {
+        host_of(&build.at)
+    }
+
     /// The number of the newest version.
     ///
     /// # Errors

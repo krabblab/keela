@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::describe::{Description, OptionType};
+use crate::install::OPTION;
 use crate::names::{LONGEST_NAME, Together, is_inside, is_name, is_variable};
 use crate::setup::{Block, Field, Place, Value};
 
@@ -314,6 +315,14 @@ impl<'b> Verifier<'b> {
             // A help text with all choices is long.
             if self.has_enough() {
                 return;
+            }
+
+            if option.name == OPTION.name
+                && let Some(field) = inner.field(&option.name)
+                && let Some((message, help)) =
+                    target.and_then(|target| target.mistake_in_version(field.value.as_text()?))
+            {
+                self.report(field.place, message, help);
             }
 
             let (Some(field), OptionType::Choice(choices)) =

@@ -196,13 +196,13 @@ pub(crate) fn program_folders() -> Vec<PathBuf> {
 }
 
 #[cfg(unix)]
-fn names_of(name: &str) -> impl Iterator<Item = String> {
+pub(crate) fn names_of(name: &str) -> impl Iterator<Item = String> {
     std::iter::once(name.to_owned())
 }
 
 /// A command has an ending on Windows, which people leave out.
 #[cfg(not(unix))]
-fn names_of(name: &str) -> impl Iterator<Item = String> {
+pub(crate) fn names_of(name: &str) -> impl Iterator<Item = String> {
     let endings: &[&str] = if Path::new(name).extension().is_some() {
         &["", ".exe", ".com", ".cmd", ".bat"]
     } else {

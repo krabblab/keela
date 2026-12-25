@@ -2,17 +2,19 @@
 
 use std::path::{Path, PathBuf};
 
-use keela_host::{Action, apply, printable, read_up_to, working_folder};
+use keela_host::{Action, Installing, apply, printable, read_up_to, working_folder};
 
+use crate::install::Step;
 use crate::plan::{self, Kept, Saved, Wish, Worked};
 use crate::report::{Report, count};
 use crate::take::Program;
-use crate::{agree, take};
+use crate::{agree, install, take};
 
 /// What somebody agreed to beforehand.
 pub struct Answers {
     pub yes: bool,
     pub allow: bool,
+    pub install: bool,
 }
 
 pub fn run(file: &Path, wish: Wish, saved: Option<&Path>, answers: &Answers) -> Report {
@@ -36,6 +38,13 @@ pub fn run(file: &Path, wish: Wish, saved: Option<&Path>, answers: &Answers) -> 
                 overwrite: saved.overwrite.clone(),
                 replace: saved.replace.clone(),
                 is_files_only: saved.files_only,
+
+                versions: saved
+                    .installs
+                    .iter()
+                    .filter_map(|one| Some((one.target.clone(), one.version.clone()?)))
+                    .collect(),
+
                 ..wish
             };
 
@@ -88,8 +97,13 @@ fn finish(
     if worked.is_done {
         let said = worked.programs.iter().flat_map(|program| &program.said).cloned();
 
-        report.summary =
-            std::iter::once(plan::summary_of(&worked)).chain(said).collect::<Vec<_>>().join("\n");
+        let advice = install::advice(&worked.installs, worked.place.installs.as_ref());
+
+        report.summary = std::iter::once(plan::summary_of(&worked))
+            .chain(said)
+            .chain(advice)
+            .collect::<Vec<_>>()
+            .join("\n");
     }
 
     report.planned = Some(worked);
@@ -116,10 +130,11 @@ fn change(
         choose(worked, wish)?;
     }
 
-    let is_known = |target: &String| worked.programs.iter().any(|one| one.target == *target);
-
-    if let Some(target) = wish.replace.iter().find(|target| !is_known(target)) {
-        return Err(format!("no program of `{}` takes a file of this setup", printable(target)));
+    if let Some(target) = wish.replace.iter().find(|target| !worked.is_about_program(target)) {
+        return Err(format!(
+            "this setup neither installs a program for `{}` nor gives it a file",
+            printable(target)
+        ));
     }
 
     // At a terminal, the question below is about it, too.
@@ -133,12 +148,34 @@ fn change(
                  `--replace {target}` if it is right that this one takes over"
             ));
         }
+
+        let is_silent = |one: &&Installing| one.takes_over() && !wish.replace.contains(&one.target);
+
+        let mut installing = worked.installs.iter().filter_map(Step::installing);
+
+        if let Some(Installing { target, title, .. }) = installing.find(is_silent) {
+            return Err(format!(
+                "{title} is here already, and Keela did not install it, so nothing was changed. Read `keela plan`, and \
+                 add `--replace {target}` if it is right that another version takes its name"
+            ));
+        }
     }
 
     if worked.has_change() {
         agree(worked, saved.is_some(), answers)?;
     }
 
+    let has_programs = worked.installs.iter().any(|step| step.installing().is_some());
+
+    install::put(&mut worked.place, &worked.installs)?;
+
+    write(worked).map_err(|why| {
+        if has_programs { format!("the programs are installed, but {why}") } else { why }
+    })
+}
+
+/// Changes the files, and has their programs take them.
+fn write(worked: &mut Worked) -> Result<(), String> {
     let copies = worked.programs.iter_mut().map(Program::prepare).collect::<Result<Vec<_>, _>>()?;
 
     // Also without a change, because the record can have to say something else.
@@ -146,7 +183,10 @@ fn change(
         .map_err(|error| error.to_string())?;
 
     worked.is_done = true;
-    worked.have_taken(copies)
+    worked.have_taken(copies)?;
+
+    install::release(&mut worked.place, &worked.installs)
+        .map_err(|why| format!("the files are changed, but Keela {why}"))
 }
 
 /// Asks about each edit of somebody else whether it goes. Everything but a clear yes keeps it, also when
@@ -200,6 +240,12 @@ fn agree(worked: &mut Worked, is_saved: bool, answers: &Answers) -> Result<(), S
         }
     }
 
+    agree_to_abilities(worked, answers)?;
+    agree_to_programs(worked, answers)
+}
+
+/// Asks about what can run because of the setup.
+fn agree_to_abilities(worked: &Worked, answers: &Answers) -> Result<(), String> {
     let able = plan::abilities_of(&worked.plan, |action| action != Action::Remove);
 
     if answers.allow || able.is_empty() {
@@ -221,6 +267,33 @@ fn agree(worked: &mut Worked, is_saved: bool, answers: &Answers) -> Result<(), S
                      changed. Read `keela plan`, and add `--allow` if it is right"
                 .to_owned())
         }
+    }
+}
+
+/// Asks about the programs alone, because an old script should never begin to install something.
+fn agree_to_programs(worked: &Worked, answers: &Answers) -> Result<(), String> {
+    let programs: Vec<_> = worked.installs.iter().filter_map(Step::installing).collect();
+
+    if answers.install || programs.is_empty() {
+        return Ok(());
+    }
+
+    let lines = programs
+        .iter()
+        .map(|one| format!("  {} {}, from {}\n", printable(&one.title), one.version, one.host));
+
+    let shown = format!(
+        "These come from the internet, and run with your rights:\n{}",
+        lines.collect::<String>()
+    );
+
+    match agree::change(&shown, &format!("Install {}?", count(programs.len(), "program"))) {
+        Some(true) => Ok(()),
+        Some(false) => Err("nothing was changed, because you did not agree to install".to_owned()),
+
+        None => Err("the setup installs programs, and nobody is here to agree. Nothing was changed. Read `keela \
+                     plan`, and add `--install` if it is right"
+            .to_owned()),
     }
 }
 
@@ -273,6 +346,8 @@ fn is_same(saved: &Saved, now: &Saved) -> Result<(), String> {
         "a secret has a value now, or has none any more".to_owned()
     } else if let Some(file) = file {
         format!("{} or a secret in it is different", printable(file))
+    } else if saved.installs != now.installs {
+        "a program to install or to remove is different".to_owned()
     } else if saved.programs != now.programs {
         "a program that takes a file is different".to_owned()
     } else {

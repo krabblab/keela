@@ -40,6 +40,13 @@ path = "examples/till.rs"
 test = false
 doc = false
 
+# One that Keela installs.
+[[bin]]
+name = "keela-loom"
+path = "examples/loom.rs"
+test = false
+doc = false
+
 [dependencies]
 cap-fs-ext.workspace = true
 cap-std.workspace = true

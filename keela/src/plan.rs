@@ -8,21 +8,22 @@ use anstyle::{AnsiColor, Style};
 use keela_compiler::Setup;
 
 use keela_host::{
-    AbilityChange, Action, Change, Copied, Drift, Elsewhere, Hidden, Left, Note, Ownership, Part,
-    Plan, PlanRequest, Wanted, beside, checksum, count_blanks, home, plan, print_text, printable,
-    read_up_to, real, recover, shells, working_folder, write_whole,
+    AbilityChange, Action, Change, Copied, Drift, Elsewhere, Hidden, Installs, Left, Note,
+    Ownership, Part, Plan, PlanRequest, Wanted, beside, checksum, count_blanks, home, plan,
+    print_text, printable, read_up_to, real, recover, shells, working_folder, write_whole,
 };
 
 use keela_target::{Ability, Command, Description, Output, Scope, abilities};
 use keela_types::{Project, Repository};
 use serde::{Deserialize, Serialize};
 
+use crate::install::{self, SavedInstall, Step};
 use crate::report::{Report, count};
 use crate::take::{Act, Program, SavedProgram, Want};
 use crate::{check, generate, import};
 
 /// The version of a saved plan. An `apply` that reads another one refuses it.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// More than any plan has.
 pub const MOST_BYTES: u64 = 16_000_000;
@@ -30,8 +31,8 @@ pub const MOST_BYTES: u64 = 16_000_000;
 /// More things in the way than somebody reads at once. The plan as JSON has all of them.
 const MOST_CONFLICTS: usize = 40;
 
-const DIM: Style = Style::new().dimmed();
-const WARN: Style = AnsiColor::Yellow.on_default();
+pub const DIM: Style = Style::new().dimmed();
+pub const WARN: Style = AnsiColor::Yellow.on_default();
 
 /// What to plan, and where to keep the plan.
 #[derive(Clone)]
@@ -42,6 +43,8 @@ pub struct Wish {
     pub overwrite: BTreeSet<String>,
     /// The targets whose programs get this setup in the place of another one.
     pub replace: BTreeSet<String>,
+    /// The version that somebody saw in a plan for each target that wants the newest one.
+    pub versions: BTreeMap<String, String>,
     /// Whether no program is asked or given anything.
     pub is_files_only: bool,
     pub output: Option<PathBuf>,
@@ -59,6 +62,8 @@ pub struct Worked {
     pub place: Placed,
     /// The programs that take a file of it.
     pub programs: Vec<Program>,
+    /// The programs that come and go.
+    pub installs: Vec<Step>,
     given: Given,
     pub saved: Saved,
     /// Where the plan is kept, when somebody asked for that.
@@ -79,6 +84,8 @@ struct Given {
     wanted: Vec<Wanted>,
     /// Where the program of a target is, when the setup says so.
     folders: BTreeMap<String, Result<Option<String>, String>>,
+    /// The version that a program has to have, when the setup says so.
+    versions: BTreeMap<String, String>,
     /// The repositories that a part of it comes from.
     imports: Vec<Repository>,
 }
@@ -110,6 +117,8 @@ pub struct Saved {
     pub files: BTreeMap<String, SavedFile>,
     /// How the programs were that take a file.
     pub programs: Vec<SavedProgram>,
+    /// The programs that come and go.
+    pub installs: Vec<SavedInstall>,
     /// The secrets that had no value.
     pub missing: BTreeSet<String>,
     /// The same lines that people see, so that the file can be read, too.
@@ -176,6 +185,7 @@ impl Worked {
         !self.plan.changes.is_empty()
             || !self.plan.abilities.is_empty()
             || self.programs.iter().any(Program::is_act)
+            || self.installs.iter().any(Step::is_change)
     }
 
     /// The commands that Keela leaves to a person, because it does not run them itself.
@@ -242,7 +252,9 @@ impl Worked {
 
     /// Whether what is there is not what the setup says.
     pub fn differs(&self) -> bool {
-        self.plan.differs(self.is_done) || self.programs.iter().any(Program::differs)
+        self.plan.differs(self.is_done)
+            || self.programs.iter().any(Program::differs)
+            || (!self.is_done && self.installs.iter().any(Step::is_change))
     }
 
     /// Plans again with another answer to what becomes of the edits.
@@ -252,6 +264,7 @@ impl Worked {
         (self.plan, self.saved) = compare(&self.place, &self.given, &wish)?;
 
         self.decide();
+        self.save_installs();
 
         Ok(())
     }
@@ -423,6 +436,26 @@ impl Worked {
             .collect()
     }
 
+    /// Whether the setup says something about the program of a target.
+    pub fn is_about_program(&self, target: &str) -> bool {
+        self.programs.iter().any(|program| program.target == target)
+            || self.given.versions.contains_key(target)
+    }
+
+    /// Finds out which programs come and go.
+    fn look_for_installs(&mut self, targets: &[&Description], wish: &Wish) -> Result<(), String> {
+        self.installs = install::work_out(&self.place, targets, &self.given.versions, wish)?;
+
+        self.save_installs();
+
+        Ok(())
+    }
+
+    fn save_installs(&mut self) {
+        self.saved.changes.extend(self.installs.iter().filter_map(Step::line));
+        self.saved.installs = self.installs.iter().filter_map(Step::saved).collect();
+    }
+
     fn save_programs(&mut self) {
         let lines = self.programs.iter().flat_map(|program| {
             program
@@ -478,10 +511,15 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
         let mut wanted = Vec::new();
         let mut plugins = BTreeMap::new();
         let mut folders = BTreeMap::new();
+        let mut versions = BTreeMap::new();
 
-        for target in targets {
+        for target in &targets {
             let blocks = generate::blocks_for(&setup, target, chosen.is_some());
             let scope = if wish.is_home { Scope::Home } else { Scope::Project };
+
+            if let Some(version) = target.version_for(&blocks)? {
+                versions.insert(target.name.clone(), version.to_owned());
+            }
 
             let (proposal, sha256) = generate::proposal_of(target, scope, &blocks)?;
 
@@ -501,11 +539,12 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
 
         let mut worked = worked_out(
             place,
-            Given { source: sum_of(&project), plugins, wanted, folders, imports },
+            Given { source: sum_of(&project), plugins, wanted, folders, versions, imports },
             wish,
         )?;
 
         worked.look_for_programs(project.targets(), wish);
+        worked.look_for_installs(&targets, wish)?;
 
         Ok(worked)
     });
@@ -523,10 +562,15 @@ pub fn work_out_removal(file: &Path, wish: &Wish, report: &mut Report) -> Result
             plugins: BTreeMap::new(),
             wanted: Vec::new(),
             folders: BTreeMap::new(),
+            versions: BTreeMap::new(),
             imports: Vec::new(),
         };
 
-        return worked_out(place, given, wish);
+        let mut worked = worked_out(place, given, wish)?;
+
+        worked.look_for_installs(&[], wish)?;
+
+        return Ok(worked);
     }
 
     let shown = printable(&file.display().to_string());
@@ -550,6 +594,8 @@ pub struct Placed {
     section: String,
     /// Nobody else can change anything as long as this is here.
     pub ownership: Ownership,
+    /// The same for the programs of a person. A folder of a project has none.
+    pub installs: Option<Installs>,
 }
 
 impl Placed {
@@ -561,7 +607,11 @@ impl Placed {
             let mut targets = owned.shared_with.iter().chain([&owned.target]);
 
             owned.source == self.source && targets.any(|target| is_of(target))
-        })
+        }) || self
+            .installs
+            .iter()
+            .flat_map(|installs| installs.of(&self.source))
+            .any(|(target, _)| is_of(target))
     }
 }
 
@@ -610,6 +660,7 @@ fn place_of(file: &Path, wish: &Wish, report: &mut Report) -> Result<Placed, Str
         setup: text(&whole)?,
         section: section.to_owned(),
         ownership,
+        installs: wish.is_home.then(Installs::open).transpose()?,
         root,
     })
 }
@@ -654,6 +705,7 @@ fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String
         plan,
         place,
         programs: Vec::new(),
+        installs: Vec::new(),
         given,
         saved,
         file: None,
@@ -665,7 +717,7 @@ fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String
 }
 
 fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), String> {
-    let Placed { root, source, setup, section, ownership } = place;
+    let Placed { root, source, setup, section, ownership, .. } = place;
 
     let Given { source: sum, plugins, wanted, imports, .. } = given;
 
@@ -713,6 +765,7 @@ fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), 
         files: files.collect(),
         // Nobody has looked at them yet.
         programs: Vec::new(),
+        installs: Vec::new(),
         changes: change_lines(&plan, imports),
         missing: plan.missing.clone(),
     };
@@ -730,7 +783,7 @@ fn change_lines(plan: &Plan, imports: &[Repository]) -> Vec<String> {
 
 /// The folders that came with a setup: the one that it is for, the one that it is in, and all repositories around them.
 /// The home of the user is none, because that has the user's own programs.
-fn strange_folders(place: &Placed) -> Vec<PathBuf> {
+pub fn strange_folders(place: &Placed) -> Vec<PathBuf> {
     let source = Path::new(&place.source).parent();
     let home = home().and_then(|home| home.canonicalize().ok());
     let mut found = BTreeSet::new();
@@ -801,14 +854,9 @@ impl Line {
 
     /// The mark and the word say the same as the color.
     fn colored(&self, most: usize) -> String {
-        let (mark, color) = match self.action {
-            Some(Action::Add) => ('+', AnsiColor::Green),
-            Some(Action::Change) => ('~', AnsiColor::Yellow),
-            Some(Action::Remove) => ('-', AnsiColor::Red),
-            None => ('!', AnsiColor::Magenta),
-        };
+        let (mark, style) =
+            self.action.map_or_else(|| ('!', AnsiColor::Magenta.on_default()), mark);
 
-        let style = color.on_default();
         let Self { what, more, .. } = self;
         let (what, more) = (brief(what, most), brief(more, most));
 
@@ -818,6 +866,17 @@ impl Line {
     fn word(&self) -> &'static str {
         self.action.map_or("drift", word)
     }
+}
+
+/// The mark and the color of a change.
+pub fn mark(action: Action) -> (char, Style) {
+    let (mark, color) = match action {
+        Action::Add => ('+', AnsiColor::Green),
+        Action::Change => ('~', AnsiColor::Yellow),
+        Action::Remove => ('-', AnsiColor::Red),
+    };
+
+    (mark, color.on_default())
 }
 
 /// The most letters of a part that a plan shows.
@@ -996,6 +1055,11 @@ pub fn text(worked: &Worked) -> String {
 
     text.push_str(&worked.origins());
 
+    if worked.installs.iter().any(Step::is_change) {
+        text.push_str("Programs, for all of your projects\n");
+        text.extend(worked.installs.iter().map(Step::text));
+    }
+
     let lines = lines(plan);
     let (parts, able) = lines.split_at(plan.changes.len());
 
@@ -1166,7 +1230,13 @@ fn not_yet(worked: &Worked, target: &str) -> String {
 
 /// The same with the programs that take a file.
 pub fn summary_of(worked: &Worked) -> String {
-    let summary = summary(&worked.plan, worked.is_done);
+    let mut summary = summary(&worked.plan, worked.is_done);
+
+    if let Some(installs) = install::summary(&worked.installs, worked.is_done) {
+        let rest = if summary == NOTHING { "No file to change." } else { &summary };
+
+        summary = format!("{installs} {rest}");
+    }
 
     let acts = worked.programs.iter().filter(|program| program.is_act());
     let titles: BTreeSet<_> = acts.map(|program| printable(&program.title)).collect();

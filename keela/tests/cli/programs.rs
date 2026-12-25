@@ -7,7 +7,7 @@ use std::process::Command;
 use super::Folder;
 
 /// A program that is built with the host. Without it, nothing here would be tested, and nobody would notice.
-fn built(name: &str) -> PathBuf {
+pub fn built(name: &str) -> PathBuf {
     let program = Path::new(env!("CARGO_BIN_EXE_keela")).with_file_name(program(name));
 
     assert!(
@@ -146,7 +146,7 @@ impl Place {
 }
 
 /// Windows writes its own separator between folders.
-fn slashes(text: &str) -> String {
+pub fn slashes(text: &str) -> String {
     if cfg!(windows) { text.replace('\\', "/") } else { text.to_owned() }
 }
 
