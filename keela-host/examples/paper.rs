@@ -48,6 +48,7 @@ impl Target for Paper {
             hiding: [Scope::Project, Scope::Home].map(hiding).into(),
             programs: vec!["paper".to_owned()],
             takes: Some(takes()),
+            install: None,
         }
     }
 

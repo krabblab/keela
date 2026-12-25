@@ -87,7 +87,7 @@ const RUNNERS: [&str; 63] = [
 ];
 
 /// How Windows ends the name of a program, which nobody has to write.
-const PROGRAM_ENDS: [&str; 6] = [".exe", ".cmd", ".bat", ".com", ".ps1", ".vbs"];
+pub(crate) const PROGRAM_ENDS: [&str; 6] = [".exe", ".cmd", ".bat", ".com", ".ps1", ".vbs"];
 
 impl Command {
     /// The command as somebody can copy it into any shell.
@@ -201,7 +201,7 @@ pub(crate) fn looks_secret(text: &str) -> bool {
 
 /// Whether this is the name of a program, and nothing that sets a variable, runs a file of a project, or runs
 /// something else.
-fn is_program(word: &str) -> bool {
+pub(crate) fn is_program(word: &str) -> bool {
     let is_plain = |letter: char| letter.is_ascii_alphanumeric() || "-_.".contains(letter);
 
     let name = word.to_ascii_lowercase();

@@ -8,6 +8,7 @@ mod commands;
 mod describe;
 mod draft;
 pub mod frontmatter;
+mod install;
 mod names;
 pub mod options;
 mod outputs;
@@ -30,6 +31,12 @@ pub use describe::{Description, Feature, OptionField, OptionType};
 pub use draft::Draft;
 
 pub use answers::{DEEPEST, FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};
+
+pub use install::{
+    Archive, Build, Install, Latest, Packed, Processor, Program, Reading, Sum, System, VERSION,
+    is_version,
+};
+
 pub use names::{is_hidden, is_inside, is_variable};
 
 pub use names::is_name;

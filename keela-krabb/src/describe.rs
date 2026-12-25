@@ -37,6 +37,7 @@ pub fn description() -> Description {
         hiding: places::hiding(),
         programs: vec![commands::PROGRAM.to_owned()],
         takes: Some(takes::takes()),
+        install: None,
     }
 }
 
