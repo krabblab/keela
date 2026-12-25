@@ -483,7 +483,10 @@ impl Installs {
             link(&at, to).map_err(|error| failed(&at, &error))?;
         }
 
-        remove_others(&around, &folder);
+        // It can still run, and starts its helpers from there.
+        let older = before.map(|before| before.folder);
+
+        remove_others(&around, &[Some(folder), older]);
 
         Ok(())
     }
@@ -776,12 +779,12 @@ fn free(folder: &Path, name: &str) -> io::Result<PathBuf> {
         .ok_or_else(|| io::ErrorKind::AlreadyExists.into())
 }
 
-/// Removes the older versions. One that still runs can stay on Windows, and goes the next time.
-fn remove_others(around: &Path, folder: &Path) {
+/// Removes every other version. One that still runs can stay on Windows, and goes the next time.
+fn remove_others(around: &Path, keep: &[Option<PathBuf>]) {
     for other in fs::read_dir(around).into_iter().flatten().flatten() {
         let path = other.path();
 
-        if path != folder {
+        if keep.iter().flatten().all(|keep| path != *keep) {
             let _ = fs::remove_dir_all(path);
         }
     }
