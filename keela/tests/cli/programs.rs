@@ -223,7 +223,10 @@ fn a_program_of_somebody_is_taken_over_only_with_a_word_about_it() {
     let (code, _, errors) = place.run(&["apply", "--yes", "--replace", "till"]);
 
     assert_eq!(code, 3);
-    assert!(errors.contains("no program of `till` takes a file of this setup"), "{errors}");
+    assert!(
+        errors.contains("this setup neither installs a program for `till` nor gives it a file"),
+        "{errors}"
+    );
 
     place.log();
 
