@@ -719,7 +719,7 @@ fn change_lines(plan: &Plan, imports: &[Repository]) -> Vec<String> {
     from.chain(changes.map(|line| line.plain())).collect()
 }
 
-/// The folders that came with a setup: the one that it is for, the one that it is in, and the repositories around them.
+/// The folders that came with a setup: the one that it is for, the one that it is in, and all repositories around them.
 /// The home of the user is none, because that has the user's own programs.
 fn strange_folders(place: &Placed) -> Vec<PathBuf> {
     let source = Path::new(&place.source).parent();
@@ -729,9 +729,10 @@ fn strange_folders(place: &Placed) -> Vec<PathBuf> {
     for folder in [Some(&*place.root), source].into_iter().flatten() {
         let Ok(folder) = folder.canonicalize() else { continue };
 
-        let repository = folder.ancestors().find(|folder| folder.join(".git").exists());
+        // One can be in another one, as a submodule is.
+        let repositories = folder.ancestors().filter(|folder| folder.join(".git").exists());
 
-        found.extend(repository.map(Path::to_owned));
+        found.extend(repositories.map(Path::to_owned));
         found.insert(folder);
     }
 

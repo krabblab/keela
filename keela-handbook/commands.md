@@ -288,9 +288,10 @@ What Krabb 0.2.0 does then, with its settings in /home/ada/.krabb
   until the program was seen to have them from Keela.
 - **It gets what the setup says, and nothing else.** When its file has more, such as an entry of your own, the plan names that, and nothing changes until it is
   in the setup or out of the file.
-- **Keela only runs a program that nobody else could have put there.** It refuses one from the folder of the setup or the repository around it, such as
-  `node_modules/.bin`, and one in a place that other people of this computer can write to. On Windows, it cannot see the latter. A saved plan is only for the
-  program with this path and this content.
+- **Keela only runs a program that nobody else could have put there.** It refuses one from the folder of the setup or a repository around it, such as
+  `node_modules/.bin`, and one that is, or is linked, in a place that other people of this computer can write to. On Windows, it cannot see the latter. The
+  program finds others only in such folders of `PATH`, too. A saved plan is only for the program with this path and this content.
+- **Without a repository, Keela only knows the folder of the setup.** So keep `PATH` free of folders that came in an archive with it.
 - **When the program fails, the files stay.** The exit code is 3, and the next `keela apply` goes on from there. When it only did not start again, that is all
   that the next one does. A program is only of this setup once Keela saw all of it there. When it lacks something then, Keela names that, and the exit code is 3, too.
 - **To bring back what was there,** run a command that `keela apply` shows: one for what was there before Keela, which stays the same for good, and one for what was

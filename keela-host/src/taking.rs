@@ -110,6 +110,8 @@ pub struct Taker {
     stamp: Stamp,
     /// The variable and the folder that a setup names.
     folder: Option<(String, PathBuf)>,
+    /// Where it finds other programs.
+    programs: Option<OsString>,
 }
 
 impl Taker {
@@ -134,7 +136,9 @@ impl Taker {
 
         let folder = variable.zip(folder);
 
-        Ok(Self { installed, takes, program, sha256, stamp, folder })
+        let programs = folders_of_programs(strange);
+
+        Ok(Self { installed, takes, program, sha256, stamp, folder, programs })
     }
 
     /// Where the program is.
@@ -408,7 +412,7 @@ impl Taker {
             None => command.current_dir(std::env::temp_dir()),
         };
 
-        match folders_of_programs() {
+        match &self.programs {
             Some(folders) => command.env("PATH", folders),
             None => command.env_remove("PATH"),
         };
@@ -862,10 +866,15 @@ pub fn is_still(path: &Path, text: &str) -> Result<(), String> {
     if now == text.as_bytes() { Ok(()) } else { Err(format!("somebody changed {shown} just now")) }
 }
 
-/// The folders in which the program finds others. One without a whole path would be in the folder where it runs.
-fn folders_of_programs() -> Option<OsString> {
+/// The folders in which the program finds others: only those where Keela would run one itself. One without a whole path
+/// would be in the folder where it runs.
+fn folders_of_programs(strange: &[PathBuf]) -> Option<OsString> {
     std::env::var_os("PATH")?;
-    std::env::join_paths(program_folders()).ok()
+
+    let folders = program_folders();
+
+    std::env::join_paths(folders.iter().filter(|folder| trust::is_safe_folder(folder, strange)))
+        .ok()
 }
 
 /// A variable as the program gets it. One with a path has the form that every program can use.
@@ -898,7 +907,7 @@ mod tests {
     /// Another program would run in each folder where somebody calls Keela.
     #[test]
     fn a_program_finds_others_only_in_whole_folders() {
-        let folders = folders_of_programs().unwrap();
+        let folders = folders_of_programs(&[]).unwrap();
 
         assert!(std::env::split_paths(&folders).all(|folder| folder.is_absolute()));
     }

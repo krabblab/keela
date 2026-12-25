@@ -2,7 +2,7 @@
 
 use std::fs::{File, Metadata};
 use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
 use sha2::{Digest, Sha256};
@@ -89,8 +89,9 @@ pub fn check(program: &Path, strange: &[PathBuf]) -> Result<(), String> {
         program.canonicalize().map_err(|error| format!("cannot use {shown}: {}", cause(&error)))?;
 
     let above = program.parent().and_then(|folder| folder.canonicalize().ok());
+    let way = way_to(program);
 
-    for path in above.iter().chain([&real]) {
+    for path in above.iter().chain([&real]).chain(way.iter().map(|step| &step.path)) {
         if let Some(folder) = strange.iter().find(|folder| path.starts_with(folder)) {
             return Err(format!(
                 "the first `{}` in the folders of `PATH` is {shown}, which came with the folder {}. Keela runs no program \
@@ -101,23 +102,78 @@ pub fn check(program: &Path, strange: &[PathBuf]) -> Result<(), String> {
         }
     }
 
-    // A link in between can be in another folder than its target.
-    for path in [program, &real] {
-        if let Some(open) = open_place(path) {
-            return Err(format!(
-                "others can put another program in the place of {shown}, because {} does not belong only to you or an \
-                 administrator",
-                open.display()
-            ));
-        }
+    if let Some(open) = way.iter().find(|step| !is_closed(step)) {
+        return Err(format!(
+            "others can put another program in the place of {shown}, because {} does not belong only to you or an \
+             administrator",
+            open.path.display()
+        ));
     }
 
     Ok(())
 }
 
-/// The first place on the way to a file that somebody else can write to.
+/// Whether a program that runs may find others in a folder: the same as for that program itself.
+pub fn is_safe_folder(folder: &Path, strange: &[PathBuf]) -> bool {
+    let Ok(real) = folder.canonicalize() else { return false };
+
+    way_to(folder)
+        .iter()
+        .all(|step| is_closed(step) && !strange.iter().any(|folder| step.path.starts_with(folder)))
+        && !strange.iter().any(|folder| real.starts_with(folder))
+}
+
+/// A place that decides where a path leads.
+struct Step {
+    path: PathBuf,
+    is_link: bool,
+}
+
+/// Every folder, link, and file that a path passes. Each link can be in another folder than its target, and whoever
+/// can write there can change where the path leads.
+fn way_to(path: &Path) -> Vec<Step> {
+    /// As many as the system follows.
+    const MOST_LINKS: usize = 40;
+
+    let parts = |path: &Path| -> Vec<PathBuf> {
+        path.components().rev().map(|part| PathBuf::from(part.as_os_str())).collect()
+    };
+
+    let mut left = parts(path);
+    let mut here = PathBuf::new();
+    let mut way = Vec::new();
+    let mut links = 0;
+
+    while let Some(part) = left.pop() {
+        if part.components().next() == Some(Component::ParentDir) {
+            here.pop();
+
+            continue;
+        }
+
+        // A root takes the place of everything before it.
+        let next = here.join(&part);
+
+        match next.read_link() {
+            Ok(target) if links < MOST_LINKS => {
+                links += 1;
+                left.extend(parts(&target));
+                way.push(Step { path: next, is_link: true });
+            }
+
+            _ => {
+                here.clone_from(&next);
+                way.push(Step { path: next, is_link: false });
+            }
+        }
+    }
+
+    way
+}
+
+/// Whether nobody else can write to a place.
 #[cfg(unix)]
-fn open_place(path: &Path) -> Option<PathBuf> {
+fn is_closed(step: &Step) -> bool {
     use std::os::unix::fs::MetadataExt;
 
     /// Files in such a folder can only be moved by whoever has them.
@@ -126,34 +182,36 @@ fn open_place(path: &Path) -> Option<PathBuf> {
     /// Below this, a group belongs to the system, and only an administrator puts somebody into it.
     const FIRST_GROUP: u32 = if cfg!(target_os = "macos") { 500 } else { 1000 };
 
+    /// The one that has everybody: `staff` on macOS, and `users` elsewhere.
+    const EVERYBODY: u32 = if cfg!(target_os = "macos") { 20 } else { 100 };
+
     let me = rustix::process::geteuid().as_raw();
     let my_group = rustix::process::getegid().as_raw();
 
     // In a container, the administrator can have another number.
-    let root = Path::new("/").metadata().ok()?.uid();
+    let root = Path::new("/").metadata().map_or(0, |found| found.uid());
 
-    let is_closed = |path: &Path| {
-        path.metadata().is_ok_and(|found| {
-            let (mode, group) = (found.mode(), found.gid());
-            let is_sticky = found.is_dir() && mode & STICKY != 0;
-            let is_mine = [me, 0, root].contains(&found.uid());
+    let Ok(found) = step.path.symlink_metadata() else { return false };
 
-            let is_for_all = mode & 0o002 != 0 && !is_sticky;
+    let (mode, group) = (found.mode(), found.gid());
+    let is_mine = [me, 0, root].contains(&found.uid());
 
-            let is_for_others =
-                mode & 0o020 != 0 && group != my_group && group >= FIRST_GROUP && !is_sticky;
+    // Nobody can write to a link, whatever its mode says.
+    if step.is_link {
+        return is_mine;
+    }
 
-            is_mine && !is_for_all && !is_for_others
-        })
-    };
+    let is_sticky = found.is_dir() && mode & STICKY != 0;
+    let is_shared = group == EVERYBODY || (group != my_group && group >= FIRST_GROUP);
+    let is_open = mode & 0o002 != 0 || (mode & 0o020 != 0 && is_shared);
 
-    path.ancestors().find(|path| !is_closed(path)).map(Path::to_owned)
+    is_mine && (is_sticky || !is_open)
 }
 
 /// On Windows, a folder says this in a way that Keela does not read.
 #[cfg(not(unix))]
-fn open_place(_path: &Path) -> Option<PathBuf> {
-    None
+fn is_closed(_step: &Step) -> bool {
+    true
 }
 
 #[cfg(all(test, unix))]
@@ -210,6 +268,42 @@ mod tests {
         mode(&bin, 0o1777);
 
         assert_eq!(check(&desk, &[]), Ok(()));
+    }
+
+    #[test]
+    fn every_link_on_the_way_counts() {
+        let folder = Temporary::new("links").unwrap();
+        let home = folder.path().canonicalize().unwrap();
+
+        let [bin, shared, lib, shop] = ["bin", "shared", "lib", "shop"].map(|name| {
+            let folder = home.join(name);
+
+            fs::create_dir(&folder).unwrap();
+            mode(&folder, 0o755);
+
+            folder
+        });
+
+        fs::write(lib.join("desk"), "#!/bin/sh\n").unwrap();
+        mode(&lib.join("desk"), 0o755);
+        symlink("../lib/desk", shared.join("desk")).unwrap();
+        symlink(shared.join("desk"), bin.join("desk")).unwrap();
+        symlink(&shared, home.join("other")).unwrap();
+
+        let desk = bin.join("desk");
+
+        assert_eq!(check(&desk, std::slice::from_ref(&shop)), Ok(()));
+        assert!(check(&desk, std::slice::from_ref(&shared)).unwrap_err().contains("came with"));
+        assert!(is_safe_folder(&bin, std::slice::from_ref(&shop)));
+
+        // Others could have the link in the middle lead somewhere else.
+        mode(&shared, 0o777);
+
+        assert!(check(&desk, &[]).unwrap_err().contains("shared does not belong only to you"));
+        assert!(is_safe_folder(&bin, &[]));
+        assert!(!is_safe_folder(&home.join("other"), &[]));
+        assert!(!is_safe_folder(&home.join("none"), &[]));
+        assert!(!is_safe_folder(&shop, std::slice::from_ref(&shop)));
     }
 
     #[test]

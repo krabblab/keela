@@ -813,6 +813,30 @@ fn a_program_of_the_project_never_runs() {
     // The files are still there to have.
 
     assert_eq!(run(&["apply", "--yes", "--files-only"], true).0, 0);
+
+    // Neither does one of a repository around another one, as with a submodule.
+
+    let part = shop.join("parts/desk");
+
+    for folder in [shop.join(".git"), part.join(".git")] {
+        fs::create_dir_all(folder).unwrap();
+    }
+
+    fs::copy(shop.join("main.keela"), part.join("main.keela")).unwrap();
+
+    let folders = [planted.clone(), "/usr/bin".into(), "/bin".into()];
+
+    let output = place
+        .command(&["plan"])
+        .env("PATH", std::env::join_paths(folders).unwrap())
+        .current_dir(&part)
+        .output()
+        .unwrap();
+
+    let errors = String::from_utf8(output.stderr).unwrap();
+
+    assert!(errors.contains("which came with the folder"), "{errors}");
+    assert!(!place.has(".cache/PWNED"));
 }
 
 #[test]

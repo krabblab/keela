@@ -646,8 +646,11 @@ impl Program {
             let missing = missing(&wanted, &now);
 
             if !missing.is_empty() {
+                let runs =
+                    if restarts || waits { ". It still runs with what it had before" } else { "" };
+
                 return Err(format!(
-                    "{title} did not take all of {}: it has no {}, or something else there{}",
+                    "{title} did not take all of {}: it has no {}, or something else there{runs}{}",
                     self.file,
                     names(&missing),
                     back(taker, taken.note.as_ref())
