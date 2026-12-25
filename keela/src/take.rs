@@ -5,11 +5,15 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
 use anstyle::Style;
-use keela_host::{Taken, TakenNote, Taker, Targets, is_still, printable, whole_folder};
-use keela_target::{Description, Does, Setting, Stands};
-use serde::{Deserialize, Serialize};
 
-use crate::plan::quoted;
+use keela_host::{
+    Copied, Taken, TakenNote, Taker, Targets, is_still, printable, shells, whole_folder,
+};
+
+use keela_target::{Ability, Description, Does, Setting, Stands};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
 use crate::report::count;
 
 /// How many names of settings one line has. The plan as JSON has all of them.
@@ -51,6 +55,8 @@ pub struct Want<'w> {
     pub source: &'w str,
     /// What the program gets. Nothing when the file is not what the setup says.
     pub text: Option<&'w str>,
+    /// What is in the file, and not in the setup.
+    pub beside: &'w [String],
     pub overwrite: &'w BTreeSet<String>,
 }
 
@@ -75,6 +81,8 @@ pub struct Program {
     pub different: Vec<String>,
     /// The settings that the file does not name.
     pub others: Vec<String>,
+    /// The checksum of the text that it gets.
+    gets: Option<String>,
     /// What people hear when it is done.
     pub said: Vec<String>,
     is_finished: bool,
@@ -86,11 +94,15 @@ pub struct Program {
 pub struct SavedProgram {
     pub target: String,
     does: String,
+    /// The program itself, by its path and its checksum.
+    program: Option<(String, String)>,
     version: Option<String>,
     home: Option<String>,
     running: bool,
     /// A salted checksum of all of its settings.
     settings: Option<String>,
+    /// The same of the file that it gets.
+    gets: Option<String>,
 }
 
 impl Program {
@@ -98,6 +110,7 @@ impl Program {
     pub fn find(
         target: &Description,
         folder: Result<Option<String>, String>,
+        strange: &[PathBuf],
         want: Want<'_>,
     ) -> Option<Self> {
         let takes = target.takes.clone()?;
@@ -118,11 +131,21 @@ impl Program {
             Err(why) => (None, Some(why)),
         };
 
+        // Without it, the file is all that somebody gets. One that somebody else chose stops everything.
+        let found = Taker::search(&takes);
+        let is_here = found.is_ok();
+
+        let here = installed.and_then(|installed| {
+            found.and_then(|found| Taker::new(installed, takes, found, folder, strange))
+        });
+
+        let wrong = wrong.or_else(|| here.as_ref().err().filter(|_| is_here).cloned());
+
         let mut program = Self {
             target: name.clone(),
             title: title.clone(),
             file,
-            here: installed.and_then(|installed| Taker::find(installed, takes, folder)),
+            here,
             wrong,
             stands: None,
             taken: None,
@@ -132,6 +155,7 @@ impl Program {
             takes_over: None,
             different: Vec::new(),
             others: Vec::new(),
+            gets: None,
             said: Vec::new(),
             is_finished: false,
         };
@@ -175,12 +199,24 @@ impl Program {
         self.takes_over = None;
         self.different = Vec::new();
         self.others = Vec::new();
+        self.gets = want.text.and_then(|text| Some(self.taken.as_ref()?.print(text)));
 
         self.act = match want.text {
             // The plan has said why.
             None => Act::Nothing,
             Some(text) => self.decided(want, text).unwrap_or_else(Act::Stop),
         };
+
+        // It would take all of the file, and nobody has seen this.
+        if self.is_act() && self.act != Act::Restart && !want.beside.is_empty() {
+            self.act = Act::Stop(format!(
+                "{} has more than this setup says: {}. {} would take that, too. Take it out of the file, or write it into the \
+                 setup",
+                self.file,
+                names(want.beside),
+                self.title
+            ));
+        }
     }
 
     fn decided(&mut self, want: Want<'_>, text: &str) -> Result<Act, String> {
@@ -194,9 +230,13 @@ impl Program {
         };
 
         let note = taken.note.as_ref();
-        let is_ours = note.is_some_and(|note| note.source == want.source);
-        let has_it = is_ours && taken.is_same(text) && note.is_some_and(|note| note.is_taken);
-        let restarts = stands.is_running && note.is_some_and(|note| note.restarts);
+        let had = note.and_then(|note| note.had.as_ref());
+        let began = note.and_then(|note| note.began.as_ref());
+
+        // Only what somebody saw arrive makes it one of this setup.
+        let is_ours = had.is_some_and(|had| had.source == want.source);
+        let has_it = is_ours && began.is_none() && taken.is_same(text);
+        let restarts = stands.is_running && had.is_some_and(|had| had.restarts);
 
         if let Some(why) = &stands.cannot {
             let is_done = has_it && !restarts && stands.is_set_up;
@@ -212,7 +252,17 @@ impl Program {
             return Ok(Act::Take);
         };
 
-        if is_ours && note.is_some_and(|note| note.is_taken) {
+        let wanted = taker.settings_in(text)?;
+
+        // Something stopped Keela right after the program took it.
+        if began.is_some_and(|began| began.source == want.source)
+            && taken.is_same(text)
+            && missing(&wanted, now).is_empty()
+        {
+            return Ok(Act::Settle);
+        }
+
+        if is_ours {
             let edit = |setting: String| {
                 let name = format!("{}:{setting}", self.target);
 
@@ -231,8 +281,6 @@ impl Program {
             }
         }
 
-        let wanted = taker.settings_in(text)?;
-
         let value = |all: &[Setting], name: &str| {
             all.iter().find(|one| one.name == name).map(|one| one.value.clone())
         };
@@ -243,11 +291,6 @@ impl Program {
             .map(|one| one.name.clone())
             .collect();
 
-        // Something stopped Keela right after the program took it.
-        if is_ours && taken.is_same(text) && !has_it && different.is_empty() {
-            return Ok(Act::Settle);
-        }
-
         if !taker.has(Does::Replace) {
             return Ok(Act::Leave(
                 "it is set up already, and Keela can only fill an empty one".to_owned(),
@@ -256,7 +299,7 @@ impl Program {
 
         taker.check(text).map_err(|why| self.refused(&why))?;
 
-        self.takes_over = (!is_ours).then(|| note.map(|note| note.source.clone()));
+        self.takes_over = (!is_ours).then(|| had.map(|had| had.source.clone()));
         self.different = different;
 
         self.others = now
@@ -301,16 +344,28 @@ impl Program {
             && self.stands.as_ref().is_some_and(|stands| stands.is_running)
     }
 
-    /// Whether a copy comes first. Later ones would only have what Keela put there.
+    /// Whether the program makes a copy of its own, too. It can keep only a few, so one of what Keela put there itself
+    /// would only push out another.
     fn saves(&self) -> bool {
-        let has_copy =
-            self.note().is_some_and(|note| note.before.is_some() && self.takes_over.is_none());
+        let (Some(taken), Some((shown, now))) = (&self.taken, &self.now) else { return false };
 
-        self.act == Act::Replace && !has_copy
+        self.act == Act::Replace
+            && taken.copy_of(shown).is_none()
+            && (taken.is_different(now) || self.takes_over.is_some())
     }
 
-    fn note(&self) -> Option<&TakenNote> {
-        self.taken.as_ref()?.note.as_ref()
+    /// Whether something that the program can do then is new to it, whoever wrote the file.
+    pub fn is_new(&self, ability: &Ability) -> bool {
+        let is_known = self.act == Act::Replace
+            && self.takes_over.is_none()
+            && self.taken.as_ref().is_some_and(|taken| taken.is_allowed(ability));
+
+        self.is_act() && self.act != Act::Restart && !is_known
+    }
+
+    /// Where the program is, once it was found.
+    pub fn path(&self) -> Option<&Path> {
+        self.here.as_ref().ok().map(Taker::program)
     }
 
     pub fn does(&self) -> &'static str {
@@ -332,10 +387,18 @@ impl Program {
         SavedProgram {
             target: self.target.clone(),
             does: self.does().to_owned(),
+
+            program: self
+                .here
+                .as_ref()
+                .ok()
+                .map(|taker| (taker.program().display().to_string(), taker.sha256().to_owned())),
+
             version: stands.map(|stands| stands.version.clone()),
             home: stands.map(|stands| stands.home.clone()),
             running: stands.is_some_and(|stands| stands.is_running),
             settings: settings.map(|(taken, (_, now))| taken.sum(now)),
+            gets: self.gets.clone(),
         }
     }
 
@@ -407,7 +470,7 @@ impl Program {
             Act::Nothing | Act::Leave(_) | Act::Stop(_) => return lines,
         }
 
-        if self.saves() {
+        if self.act == Act::Replace {
             lines.push("Keela keeps a copy of its settings first".to_owned());
         }
 
@@ -455,6 +518,14 @@ impl Program {
                 printable(&stands.home)
             );
 
+            if let Some(program) = self.path() {
+                let _ = writeln!(
+                    text,
+                    "  The program is {}",
+                    printable(&program.display().to_string())
+                );
+            }
+
             for line in lines {
                 let _ = writeln!(text, "  {}", printable(&line));
             }
@@ -477,7 +548,7 @@ impl Program {
                     text,
                     "Somebody changed `{setting}` in {title}, and it stays. Until then, {title} takes nothing from \
                      this setup. To write what the setup has, add `--overwrite {}`.",
-                    quoted(name)
+                    shells::word(name)
                 );
             }
         }
@@ -486,49 +557,64 @@ impl Program {
     }
 
     /// Looks once more right before the change, and keeps a copy of what is there.
-    pub fn prepare(&mut self) -> Result<Copies, String> {
+    pub fn prepare(&mut self) -> Result<Option<Copied>, String> {
         if !self.is_act() {
-            return Ok(Copies::default());
+            return Ok(None);
         }
 
         let before = self.saved();
+        let is_same_program = self.here.as_ref().is_ok_and(Taker::is_same_program);
 
         self.look()?;
 
-        if self.saved() != before {
+        if !is_same_program || self.saved() != before {
             return Err(format!(
                 "{} is different since the plan was made, so nothing was changed. Try again",
                 self.title
             ));
         }
 
-        if !self.saves() {
-            return Ok(Copies::default());
+        if self.act != Act::Replace {
+            return Ok(None);
         }
+
+        let is_saved = self.saves();
 
         let (Ok(taker), Some(taken), Some((shown, _))) = (&self.here, &self.taken, &self.now)
         else {
-            return Ok(Copies::default());
+            return Ok(None);
         };
 
         let cannot = |why: String| {
             format!("cannot keep a copy of {} first, so nothing was changed: {why}", self.title)
         };
 
-        let own = taken.keep(shown).map_err(&cannot)?;
-        let place = taken.place("saved").map_err(&cannot)?;
-        let saved = taker.save(&place).map_err(cannot)?;
+        // The same as before the last try, so nothing is new since then.
+        if let Some(copied) = taken.copy_of(shown) {
+            return Ok(Some(copied.clone()));
+        }
 
-        Ok(Copies { own: Some(own), saved })
+        let own = taken.keep(shown).map_err(&cannot)?;
+
+        let saved = if is_saved && taker.has(Does::Save) {
+            let place = taken.place("saved").map_err(&cannot)?;
+
+            taker.save(&place).map_err(cannot)?
+        } else {
+            None
+        };
+
+        Ok(Some(Copied { own, saved }))
     }
 
     /// Has the program take the file that was just written.
     pub fn finish(
         &mut self,
-        copies: Copies,
+        copied: Option<Copied>,
         source: &str,
         root: &Path,
         text: &str,
+        able: &[Ability],
     ) -> Result<(), String> {
         let (restarts, waits) = (self.restarts(), self.waits());
         let is_taken = matches!(self.act, Act::Take | Act::Replace);
@@ -543,7 +629,7 @@ impl Program {
 
         if is_taken {
             is_still(&file, text)?;
-            taken.begin(source, text, copies.own, copies.saved, restarts)?;
+            taken.begin(source, text, &taker.settings_in(text)?, copied)?;
 
             taker.take(&file, is_replaced).map_err(|why| {
                 format!(
@@ -556,9 +642,28 @@ impl Program {
 
         if is_taken || self.act == Act::Settle {
             let (_, now) = taker.show()?;
+            let wanted = taker.settings_in(text)?;
+            let missing = missing(&wanted, &now);
 
-            taken.end(&taker.settings_in(text)?, &now)?;
+            if !missing.is_empty() {
+                return Err(format!(
+                    "{title} did not take all of {}: it has no {}, or something else there{}",
+                    self.file,
+                    names(&missing),
+                    back(taker, taken.note.as_ref())
+                ));
+            }
+
+            taken.end(source, text, &wanted, &now, able, restarts || waits)?;
             self.said.push(format!("{title} has {} now.", self.file));
+
+            let before = self.now.iter().flat_map(|(_, before)| before).filter(|_| is_replaced);
+            let is_gone = |one: &&Setting| now.iter().all(|now| now.name != one.name);
+            let gone: Vec<_> = before.filter(is_gone).map(|one| one.name.clone()).collect();
+
+            if !gone.is_empty() {
+                self.said.push(format!("{title} no longer has {}.", names(&gone)));
+            }
         }
 
         if restarts {
@@ -576,7 +681,7 @@ impl Program {
         }
 
         // One that does not run begins with what it has.
-        if taken.note.as_ref().is_some_and(|note| note.restarts) {
+        if taken.note.as_ref().and_then(|note| note.had.as_ref()).is_some_and(|had| had.restarts) {
             taken.restarted()?;
         }
 
@@ -591,26 +696,45 @@ impl Program {
     }
 }
 
-/// The copies of what a program had.
-#[derive(Default)]
-pub struct Copies {
-    own: Option<PathBuf>,
-    saved: Option<String>,
-}
-
-/// How somebody gets back what was there before Keela, as the end of a sentence.
+/// How somebody gets back what was there, as the end of a sentence: from before Keela, and from right before this.
 fn back(taker: &Taker, note: Option<&TakenNote>) -> String {
-    let Some(before) = note.and_then(|note| note.before.as_deref()) else {
-        return String::new();
+    let copy = |what: &str, Copied { own, saved }: &Copied| {
+        let lines = taker.lines(Does::Replace, own);
+        let lines: Vec<_> = lines.iter().map(|line| format!("`{line}`")).collect();
+        let saved = saved.as_ref().map(|at| format!(", and its own copy is in {at}"));
+
+        format!(
+            ". To bring back the settings from {what}, run {}{}",
+            lines.join(" and "),
+            saved.unwrap_or_default()
+        )
     };
 
-    let lines = taker.lines(Does::Replace, before);
-    let lines: Vec<_> = lines.iter().map(|line| format!("`{line}`")).collect();
+    let first = note.and_then(|note| note.first.as_ref());
+    let last = note.and_then(|note| note.last.as_ref()).filter(|last| Some(*last) != first);
 
-    let saved = note.and_then(|note| note.saved.as_ref());
-    let saved = saved.map(|at| format!(", and its own copy is in {at}")).unwrap_or_default();
+    let all = [("before Keela", first), ("right before this", last)];
 
-    format!(". To bring back the settings from before Keela, run {}{saved}", lines.join(" and "))
+    all.into_iter().filter_map(|(what, one)| one.map(|one| copy(what, one))).collect()
+}
+
+/// The settings that a program does not have as a file says it. It can have more inside of one.
+fn missing(wanted: &[Setting], now: &[Setting]) -> Vec<String> {
+    let has = |wanted: &Setting| {
+        now.iter().any(|now| now.name == wanted.name && contains(&now.value, &wanted.value))
+    };
+
+    wanted.iter().filter(|wanted| !has(wanted)).map(|wanted| wanted.name.clone()).collect()
+}
+
+fn contains(now: &Value, wanted: &Value) -> bool {
+    match (now, wanted) {
+        (Value::Object(now), Value::Object(wanted)) => wanted
+            .iter()
+            .all(|(name, wanted)| now.get(name).is_some_and(|now| contains(now, wanted))),
+
+        _ => now == wanted,
+    }
 }
 
 fn names(all: &[String]) -> String {
@@ -633,10 +757,10 @@ pub fn stays(source: &str, target: Option<&str>) -> Vec<String> {
         .into_iter()
         .filter(|note| target.is_none_or(|target| target == note.target))
         .map(|note| {
-            let before = note.before.map(|before| {
+            let before = note.first.map(|before| {
                 format!(
                     " What it had before Keela is in {}.",
-                    printable(&before.display().to_string())
+                    printable(&before.own.display().to_string())
                 )
             });
 

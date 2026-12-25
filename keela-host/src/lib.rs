@@ -5,6 +5,7 @@
 
 mod amounts;
 mod apply;
+mod beside;
 mod cache;
 mod collections;
 mod commands;
@@ -40,6 +41,7 @@ mod requests;
 mod rounds;
 mod setups;
 pub mod shared;
+pub mod shells;
 mod state;
 mod stop;
 mod system;
@@ -49,9 +51,11 @@ mod texts;
 mod toml;
 mod tree;
 mod trial;
+mod trust;
 mod value;
 
 pub use amounts::Measure;
+pub use beside::beside;
 pub use cache::Cache;
 pub use conformance::{Requirement, examine};
 pub use drift::{Diff, DiffLine, Drift, count_blanks};
@@ -81,7 +85,7 @@ pub use rendered::{Rendered, render};
 pub use shared::print_text;
 pub use stop::{Stop, Why, printable};
 pub use system::{RUNTIME_MARK, SYSTEMS, System, runtime_of};
-pub use taking::{Taken, TakenNote, Taker, is_still, notes_of, whole_folder};
+pub use taking::{Copied, Taken, TakenNote, Taker, is_still, notes_of, whole_folder};
 
 pub use targets::{
     Candidate, Installed, Targets, TargetsError, checksum, is_checksum, read_up_to, write_whole,

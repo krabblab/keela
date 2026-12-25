@@ -287,6 +287,9 @@ struct JsonProgram<'a> {
     why: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     program: Option<&'a Stands>,
+    /// Where the program is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
     /// Whether it was set up already, and not by this setup.
     takes_over: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -371,6 +374,7 @@ impl<'a> JsonProgram<'a> {
             does: program.does(),
             why,
             program: program.stands.as_ref(),
+            path: program.path().map(|path| path.display().to_string()),
             takes_over: program.takes_over.is_some(),
             from: program.takes_over.as_ref().and_then(Option::as_deref),
             different: &program.different,

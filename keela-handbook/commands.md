@@ -269,23 +269,33 @@ Keela does that, too. The plan shows everything that will happen, and one yes is
 
 ```text
 What Krabb 0.2.0 does then, with its settings in /home/ada/.krabb
+  The program is /home/ada/.local/bin/krabb
   It is set up already, and not by Keela. This takes over: Krabbfile takes the place of all its settings
   Another value for `channels.telegram.owner` and `model`
   Not in the file, so Krabb decides what becomes of `name` and `update`
   Keela keeps a copy of its settings first
   It starts again, which ends what it does at that moment
   This is your own Krabb, so the change holds outside of /home/ada/shop as well
-  Keela runs: krabb backup create --json
-  Keela runs: krabb import --path /home/ada/shop/Krabbfile --yes --force --json
-  Keela runs: krabb service restart
+  Keela runs: /home/ada/.local/bin/krabb backup create --json
+  Keela runs: /home/ada/.local/bin/krabb import --path /home/ada/shop/Krabbfile --yes --force --json
+  Keela runs: /home/ada/.local/bin/krabb service restart
 ```
 
 - **A plan runs only what looks:** the commands that say how the program is, what it has, and whether it would take the file. `keela target add` showed you each.
 - **Only names show, and no value.** What Keela remembers about each setting is a salted checksum.
 - **It looks once more right before the change.** When anything is different by then, nothing is changed.
+- **Whatever it takes is new to it,** also when the file was there before Keela. So hooks, servers, permissions, and options show, and a script needs `--allow`,
+  until the program was seen to have them from Keela.
+- **It gets what the setup says, and nothing else.** When its file has more, such as an entry of your own, the plan names that, and nothing changes until it is
+  in the setup or out of the file.
+- **Keela only runs a program that nobody else could have put there.** It refuses one from the folder of the setup or the repository around it, such as
+  `node_modules/.bin`, and one in a place that other people of this computer can write to. On Windows, it cannot see the latter. A saved plan is only for the
+  program with this path and this content.
 - **When the program fails, the files stay.** The exit code is 3, and the next `keela apply` goes on from there. When it only did not start again, that is all
-  that the next one does.
-- **To bring back what was there before Keela,** run the command that `keela apply` shows. Keela keeps that copy, and never writes over it.
+  that the next one does. A program is only of this setup once Keela saw all of it there. When it lacks something then, Keela names that, and the exit code is 3, too.
+- **To bring back what was there,** run a command that `keela apply` shows: one for what was there before Keela, which stays the same for good, and one for what was
+  there right before the last change. Keela keeps a copy before each replacement, and never writes over one. The commands are for the usual shell of your system, which is
+  PowerShell on Windows.
 - **A program that is not here, or that Keela must not change,** such as a version that would lose something, does not hold up the files. The plan says why, and
   shows the commands that are left to you.
 - **`--files-only`** neither asks nor changes a program. The commands are left to you then.
@@ -419,7 +429,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `keela`, `language`, `protocol`, `state` | Only for `version`: the version of Keela, and the numbers of the language, of the [protocol for plugins](plugins.md), and of the [record of what Keela owns](decisions/ownership.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
-| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, whether something `differs` from [what the setup says](#in-a-script), the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, the `secrets` that each gets, and `deleted` when somebody deleted what is added again, what is `hidden` with its `target`, its `path`, the file that it is hidden `by`, `why`, and the `setup` that Keela wrote that file for, the `commands` [left to you](#what-is-left-to-you) with their `target`, `words`, `why`, `when`, the files that are `shared` with others, and whether they are `due` (one with the value of a secret has only its `target`), the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, the `programs` that [take a file](#programs-that-take-a-file), and the `file` that keeps the plan. Each program has its `target`, what Keela `does` with it (`take`, `replace`, `settle` when only its note is missing, `restart`, `nothing`, `leave`, or `stop`), the reason `why` for the last two, how the `program` is, whether it `takes_over` and `from` which setup, the settings that become `different`, the `others` that the file does not name, the `edits` with the `name` that `--overwrite` takes, and the commands that it `runs` |
+| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, whether something `differs` from [what the setup says](#in-a-script), the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, the `secrets` that each gets, and `deleted` when somebody deleted what is added again, what is `hidden` with its `target`, its `path`, the file that it is hidden `by`, `why`, and the `setup` that Keela wrote that file for, the `commands` [left to you](#what-is-left-to-you) with their `target`, `words`, `why`, `when`, the files that are `shared` with others, and whether they are `due` (one with the value of a secret has only its `target`), the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, the `programs` that [take a file](#programs-that-take-a-file), and the `file` that keeps the plan. Each program has its `target`, what Keela `does` with it (`take`, `replace`, `settle` when only its note is missing, `restart`, `nothing`, `leave`, or `stop`), the reason `why` for the last two, how the `program` is, the `path` of the program itself, whether it `takes_over` and `from` which setup, the settings that become `different`, the `others` that the file does not name, the `edits` with the `name` that `--overwrite` takes, and the commands that it `runs` |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
 | `imported` | Only for `import`: each repository with its `name`, its address as `git`, its `revision`, and its `sha256`, the `reference` that somebody asked for, the commit `before`, whether it was `fetched` just now, its `files`, and what is `left` out. When nothing was fetched, `left` is not there |
 | `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |

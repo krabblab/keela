@@ -8,17 +8,17 @@ use anstyle::{AnsiColor, Style};
 use keela_compiler::Setup;
 
 use keela_host::{
-    AbilityChange, Action, Change, Drift, Elsewhere, Hidden, Left, Note, Ownership, Part, Plan,
-    PlanRequest, Wanted, checksum, count_blanks, home, plan, print_text, printable, read_up_to,
-    real, recover, working_folder, write_whole,
+    AbilityChange, Action, Change, Copied, Drift, Elsewhere, Hidden, Left, Note, Ownership, Part,
+    Plan, PlanRequest, Wanted, beside, checksum, count_blanks, home, plan, print_text, printable,
+    read_up_to, real, recover, shells, working_folder, write_whole,
 };
 
-use keela_target::{Command, Description, Output, Scope, abilities};
+use keela_target::{Ability, Command, Description, Output, Scope, abilities};
 use keela_types::{Project, Repository};
 use serde::{Deserialize, Serialize};
 
 use crate::report::{Report, count};
-use crate::take::{Act, Copies, Program, SavedProgram, Want};
+use crate::take::{Act, Program, SavedProgram, Want};
 use crate::{check, generate, import};
 
 /// The version of a saved plan. An `apply` that reads another one refuses it.
@@ -302,19 +302,68 @@ impl Worked {
             return;
         }
 
+        let strange = strange_folders(&self.place);
+
         for target in targets {
             let Some(takes) = &target.takes else { continue };
 
             if self.outputs_of(&target.name).any(|output| output.path() == takes.file) {
                 let text = self.text_for(&target.name, &takes.file);
+                let beside = self.beside(&target.name, &takes.file, text.as_deref());
                 let folder = self.given.folders.get(&target.name).cloned().unwrap_or(Ok(None));
-                let found = Program::find(target, folder, self.want(text.as_deref()));
+
+                let found =
+                    Program::find(target, folder, &strange, self.want(text.as_deref(), &beside));
 
                 self.programs.extend(found);
             }
         }
 
+        self.count_as_new();
         self.save_programs();
+    }
+
+    /// Whatever a program takes is new to it until it had that from Keela, also when the file was there already.
+    fn count_as_new(&mut self) {
+        for program in &self.programs {
+            let able = self.given.wanted.iter().filter(|one| one.target == program.target);
+
+            for ability in able.flat_map(|one| &one.abilities) {
+                let is_shown = self.plan.abilities.iter().any(|change| {
+                    change.action != Action::Remove
+                        && change.target == program.target
+                        && change.ability == *ability
+                });
+
+                if !is_shown && program.is_new(ability) {
+                    self.plan.abilities.push(AbilityChange {
+                        action: Action::Add,
+                        target: program.target.clone(),
+                        ability: ability.clone(),
+                        before: None,
+                        is_unsure: false,
+                    });
+                }
+            }
+        }
+
+        // Somebody who reads a saved plan sees the same.
+        self.saved.changes = change_lines(&self.plan, &self.given.imports);
+    }
+
+    fn abilities_for(&self, target: &str) -> impl Iterator<Item = &Ability> {
+        let wanted = self.given.wanted.iter().filter(move |one| one.target == target);
+
+        wanted.flat_map(|one| &one.abilities)
+    }
+
+    /// What is in a file that no part of the setup has.
+    fn beside(&self, target: &str, file: &str, text: Option<&str>) -> Vec<String> {
+        let outputs: Vec<_> =
+            self.outputs_of(target).filter(|output| output.path() == file).collect();
+
+        text.map(|text| beside(text, &self.place.section, &outputs).unwrap_or_else(|why| vec![why]))
+            .unwrap_or_default()
     }
 
     /// What a program gets, or nothing as long as that is not what the setup says.
@@ -333,8 +382,8 @@ impl Worked {
         }
     }
 
-    fn want<'w>(&'w self, text: Option<&'w str>) -> Want<'w> {
-        Want { source: &self.place.source, text, overwrite: &self.saved.overwrite }
+    fn want<'w>(&'w self, text: Option<&'w str>, beside: &'w [String]) -> Want<'w> {
+        Want { source: &self.place.source, text, beside, overwrite: &self.saved.overwrite }
     }
 
     /// Decides again what the programs do, without asking them.
@@ -344,10 +393,13 @@ impl Worked {
         for program in &mut programs {
             let text = self.text_for(&program.target, &program.file);
 
-            program.decide(self.want(text.as_deref()));
+            let beside = self.beside(&program.target, &program.file, text.as_deref());
+
+            program.decide(self.want(text.as_deref(), &beside));
         }
 
         self.programs = programs;
+        self.count_as_new();
         self.save_programs();
     }
 
@@ -376,7 +428,7 @@ impl Worked {
 
     /// Has the programs take the files that were just written. The first that fails ends it, and the next
     /// `keela apply` goes on from there.
-    pub fn have_taken(&mut self, copies: Vec<Copies>) -> Result<(), String> {
+    pub fn have_taken(&mut self, copies: Vec<Option<Copied>>) -> Result<(), String> {
         let mut programs = std::mem::take(&mut self.programs);
 
         let done =
@@ -386,7 +438,9 @@ impl Worked {
                         .text_for(&program.target, &program.file)
                         .ok_or_else(|| format!("{} is not there any more", program.file))?;
 
-                    program.finish(copies, &self.place.source, &self.place.root, &text)
+                    let able: Vec<_> = self.abilities_for(&program.target).cloned().collect();
+
+                    program.finish(copies, &self.place.source, &self.place.root, &text, &able)
                 },
             );
 
@@ -634,9 +688,6 @@ fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), 
         (file.path.clone(), saved)
     });
 
-    let from = imports.iter().map(|import| format!("uses {}", import::origin(import)));
-    let changes = lines(&plan).into_iter().chain(drift_lines(&plan));
-
     let saved = Saved {
         plan: VERSION,
         keela: env!("CARGO_PKG_VERSION").to_owned(),
@@ -653,11 +704,39 @@ fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), 
         files: files.collect(),
         // Nobody has looked at them yet.
         programs: Vec::new(),
-        changes: from.chain(changes.map(|line| line.plain())).collect(),
+        changes: change_lines(&plan, imports),
         missing: plan.missing.clone(),
     };
 
     Ok((plan, saved))
+}
+
+/// What people read about a plan, without the programs.
+fn change_lines(plan: &Plan, imports: &[Repository]) -> Vec<String> {
+    let from = imports.iter().map(|import| format!("uses {}", import::origin(import)));
+    let changes = lines(plan).into_iter().chain(drift_lines(plan));
+
+    from.chain(changes.map(|line| line.plain())).collect()
+}
+
+/// The folders that came with a setup: the one that it is for, the one that it is in, and the repositories around them.
+/// The home of the user is none, because that has the user's own programs.
+fn strange_folders(place: &Placed) -> Vec<PathBuf> {
+    let source = Path::new(&place.source).parent();
+    let home = home().and_then(|home| home.canonicalize().ok());
+    let mut found = BTreeSet::new();
+
+    for folder in [Some(&*place.root), source].into_iter().flatten() {
+        let Ok(folder) = folder.canonicalize() else { continue };
+
+        let repository = folder.ancestors().find(|folder| folder.join(".git").exists());
+
+        found.extend(repository.map(Path::to_owned));
+        found.insert(folder);
+    }
+
+    found.retain(|folder| home.as_ref().is_none_or(|home| !home.starts_with(folder)));
+    found.into_iter().collect()
 }
 
 /// The checksum of every file of a project, with their names.
@@ -843,18 +922,7 @@ fn advice(drift: &Drift, is_done: bool) -> String {
         Action::Remove => "It is yours then. To remove it",
     };
 
-    format!("{what}, add `--overwrite {}`.", quoted(&drift.part.name()))
-}
-
-/// A name as a shell takes it. It can come from the setup of a stranger.
-pub fn quoted(name: &str) -> String {
-    let is_plain = |letter: char| letter.is_ascii_alphanumeric() || "-_./:".contains(letter);
-
-    if name.chars().all(is_plain) {
-        name.to_owned()
-    } else {
-        format!("'{}'", printable(name).replace('\'', "'\\''"))
-    }
+    format!("{what}, add `--overwrite {}`.", shells::word(&drift.part.name()))
 }
 
 /// An edit that stays, unless somebody chooses otherwise.

@@ -273,6 +273,8 @@ fn is_same(saved: &Saved, now: &Saved) -> Result<(), String> {
         "a secret has a value now, or has none any more".to_owned()
     } else if let Some(file) = file {
         format!("{} or a secret in it is different", printable(file))
+    } else if saved.programs != now.programs {
+        "a program that takes a file is different".to_owned()
     } else {
         "something is different".to_owned()
     };

@@ -1,7 +1,7 @@
 //! Has a program take the file of a setup. Its plugin names the commands and reads what they say, and everything that
 //! runs, waits, and is remembered is here.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use keela_target::{Does, Ended, Ran, Setting, Stands, Takes, Took, Word};
+use keela_target::{Ability, Does, Ended, Ran, Setting, Stands, Takes, Took, Word};
 use serde::{Deserialize, Serialize};
 
 use crate::commands::ended_by;
@@ -21,7 +21,10 @@ use crate::permissions::{program_folders, search};
 use crate::plugins::PluginError;
 use crate::process::{Limits, Running, Unended};
 use crate::shared::print_text;
+use crate::shells;
+use crate::stop::printable;
 use crate::targets::{Installed, Targets, checksum, read_up_to, write_whole};
+use crate::trust::{self, Stamp};
 
 /// The version of the note about what a program took.
 const NOTE: u32 = 1;
@@ -102,30 +105,62 @@ pub struct Taker {
     installed: Installed,
     takes: Takes,
     program: PathBuf,
+    /// The checksum of the program, and how its file was then.
+    sha256: String,
+    stamp: Stamp,
     /// The variable and the folder that a setup names.
     folder: Option<(String, PathBuf)>,
 }
 
 impl Taker {
-    /// Looks for the program of a plugin. Nothing runs.
+    /// Takes the program of a plugin that [`Taker::search`] found. Nothing runs.
     ///
     /// # Errors
     ///
-    /// Fails when the program is not here.
-    pub fn find(
+    /// Fails when somebody else could choose what runs there: whoever wrote one of the folders in `strange`, or other
+    /// people of this computer.
+    pub fn new(
         installed: Installed,
         takes: Takes,
+        program: PathBuf,
         folder: Option<PathBuf>,
+        strange: &[PathBuf],
     ) -> Result<Self, String> {
-        let program = search(&takes.program).map_err(|_| {
-            format!("there is no program `{}` in the folders of `PATH`", takes.program)
-        })?;
+        trust::check(&program, strange)?;
+
+        let (sha256, stamp) = trust::stamp(&program)?;
 
         let variable = takes.folder.as_ref().map(|folder| folder.variable.clone());
 
         let folder = variable.zip(folder);
 
-        Ok(Self { installed, takes, program, folder })
+        Ok(Self { installed, takes, program, sha256, stamp, folder })
+    }
+
+    /// Where the program is.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it is not here.
+    pub fn search(takes: &Takes) -> Result<PathBuf, String> {
+        search(&takes.program).map_err(|_| {
+            format!("there is no program `{}` in the folders of `PATH`", takes.program)
+        })
+    }
+
+    pub fn program(&self) -> &Path {
+        &self.program
+    }
+
+    /// The checksum of the program.
+    pub fn sha256(&self) -> &str {
+        &self.sha256
+    }
+
+    /// Whether the name still means the same program, by its place and all of its content.
+    pub fn is_same_program(&self) -> bool {
+        Self::search(&self.takes).is_ok_and(|now| now == self.program)
+            && trust::stamp(&self.program).is_ok_and(|(sha256, _)| sha256 == self.sha256)
     }
 
     /// The folder that the setup names.
@@ -134,32 +169,36 @@ impl Taker {
     }
 
     /// Whether this is the one program that its user has without saying where. Only that one can be the one of a
-    /// service.
+    /// service, and each variable can move a part of it.
     pub fn is_usual(&self) -> bool {
-        let variable = self.takes.folder.as_ref().map(|folder| &folder.variable);
-
-        self.folder.is_none() && variable.is_none_or(|name| std::env::var_os(name).is_none())
+        self.folder.is_none()
+            && self.takes.variables.iter().all(|name| std::env::var_os(name).is_none())
     }
 
     pub fn has(&self, does: Does) -> bool {
         self.takes.step(does).is_some()
     }
 
-    /// The commands of a step, as they run with a file.
+    /// The commands of a step, as somebody can copy them into the shell of this system.
     pub fn lines(&self, does: Does, file: &Path) -> Vec<String> {
-        let lines = self.takes.step(does).map(|step| step.lines(&self.takes.program));
         let file = plain_form(file).display().to_string();
 
-        let place = self
-            .folder
-            .as_ref()
-            .map(|(name, folder)| format!("{name}={} ", folder.display()))
-            .unwrap_or_default();
+        let place = self.folder.as_ref().map(|(name, folder)| (&**name, &**folder));
+        let commands = self.takes.step(does).map(|step| &step.commands[..]).unwrap_or_default();
 
-        lines
-            .into_iter()
-            .flatten()
-            .map(|line| format!("{place}{}", line.replace(" FILE", &format!(" {file}"))))
+        let word = |word: &Word| match word {
+            Word::Text(text) => shells::word(text),
+            Word::File => shells::word(&file),
+            Word::New => "NEW".to_owned(),
+        };
+
+        commands
+            .iter()
+            .map(|words| {
+                let words: Vec<_> = words.iter().map(word).collect();
+
+                shells::line(place, &self.program, &words)
+            })
             .collect()
     }
 
@@ -341,6 +380,11 @@ impl Taker {
             format!("cannot run `{}`: {}", self.program.display(), cause(&error))
         };
 
+        // Somebody could have put another one there since the last look at all of it.
+        if !self.stamp.is_of(&self.program) {
+            return Err(format!("somebody changed {} just now", self.program.display()));
+        }
+
         let mut command = Command::new(&self.program);
 
         // Another one of them could lead back to the usual place.
@@ -414,8 +458,14 @@ impl Taker {
 ///
 /// # Errors
 ///
-/// Fails when it has none.
+/// Fails when it has none, and when it has a character that cannot be seen, because people read it in a command.
 pub fn whole_folder(folder: &str) -> Result<PathBuf, String> {
+    if printable(folder) != folder {
+        return Err(format!(
+            "the folder {folder:?} in the setup has a character that cannot be seen. Take it out"
+        ));
+    }
+
     let path = match folder.strip_prefix("~/") {
         Some(rest) => folders::home().map(|home| home.join(rest)),
         None => Some(PathBuf::from(folder)),
@@ -453,19 +503,48 @@ pub struct TakenNote {
     pub title: String,
     /// Where the program keeps its settings.
     home: String,
+    /// The last file that it was seen to have. Without one, nothing in the program is Keela's.
+    pub had: Option<Had>,
+    /// A file that it was about to take after that. Nobody saw how that ended.
+    pub began: Option<Began>,
+    /// What it had before the first file, for good.
+    pub first: Option<Copied>,
+    /// What it had right before the last one.
+    pub last: Option<Copied>,
+}
+
+/// A file that a program has. Everything about its content is a salted checksum.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Had {
     /// The setup of the file, by its whole path.
     pub source: String,
-    /// The salted checksum of the file.
     print: String,
-    /// Whether the program has it. Otherwise something stopped Keela in the middle.
-    pub is_taken: bool,
+    /// Each setting that the file names, as the program says it.
+    settings: BTreeMap<String, String>,
+    /// All settings of the program right after that, as one.
+    all: String,
+    /// What somebody allowed with it.
+    able: BTreeSet<String>,
     /// Whether the program still has to begin again.
     pub restarts: bool,
-    /// The salted checksum of each setting that the file names, as the program says it.
+}
+
+/// A file that a program was about to take.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Began {
+    pub source: String,
+    print: String,
+    /// Each setting in it. A part of them can have arrived.
     settings: BTreeMap<String, String>,
-    /// The settings from before Keela, as the program wrote them.
-    pub before: Option<PathBuf>,
-    /// Where the program has its own copy.
+}
+
+/// The copies of what a program had: the one of Keela, and what the program says about its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Copied {
+    pub own: PathBuf,
     pub saved: Option<String>,
 }
 
@@ -542,20 +621,55 @@ impl Taken {
         })
     }
 
-    /// Whether the file is the one that the program took last.
+    /// Whether the program was seen to have this file, or was about to take it.
     pub fn is_same(&self, text: &str) -> bool {
-        self.note.as_ref().is_some_and(|note| note.print == print_text(text, &self.salt))
+        let print = print_text(text, &self.salt);
+        let note = self.note.as_ref();
+
+        note.and_then(|note| note.had.as_ref()).is_some_and(|had| had.print == print)
+            || note.and_then(|note| note.began.as_ref()).is_some_and(|began| began.print == print)
     }
 
-    /// The settings that somebody changed since Keela gave them to the program.
+    /// The settings that somebody changed since the program had them from Keela. After a file that nobody saw arrive, a
+    /// setting can also be as that one has it, or be gone with it.
     pub fn changed(&self, now: &[Setting]) -> Vec<String> {
         let now = self.prints(now.iter());
-        let known = self.note.iter().flat_map(|note| &note.settings);
+        let had = self.note.iter().filter_map(|note| note.had.as_ref());
+        let began = self.note.as_ref().and_then(|note| note.began.as_ref());
 
-        known
-            .filter(|(name, print)| now.get(*name) != Some(*print))
+        had.flat_map(|had| &had.settings)
+            .filter(|(name, print)| {
+                let is_as = |other: Option<&String>| now.get(*name) == other;
+
+                !is_as(Some(*print)) && !began.is_some_and(|began| is_as(began.settings.get(*name)))
+            })
             .map(|(name, _)| name.clone())
             .collect()
+    }
+
+    /// Whether the program has something that Keela did not see there last.
+    pub fn is_different(&self, now: &[Setting]) -> bool {
+        let had = self.note.as_ref().and_then(|note| note.had.as_ref());
+
+        had.is_none_or(|had| had.all != self.sum(now))
+    }
+
+    /// Whether somebody allowed this when the program took its last file.
+    pub fn is_allowed(&self, ability: &Ability) -> bool {
+        let had = self.note.as_ref().and_then(|note| note.had.as_ref());
+
+        had.is_some_and(|had| had.able.contains(&self.print_able(ability)))
+    }
+
+    fn print_able(&self, ability: &Ability) -> String {
+        let Ability { kind, name, does, .. } = ability;
+
+        print_text(&format!("{} {name:?} {does}", kind.text()), &self.salt)
+    }
+
+    /// A salted checksum of a file.
+    pub fn print(&self, text: &str) -> String {
+        print_text(text, &self.salt)
     }
 
     fn prints<'s>(&self, settings: impl Iterator<Item = &'s Setting>) -> BTreeMap<String, String> {
@@ -571,6 +685,14 @@ impl Taken {
             prints.iter().map(|(name, print)| format!("{name:?} {print}\n")).collect();
 
         checksum(lines.as_bytes())
+    }
+
+    /// The newest copy, when a program has exactly that now.
+    pub fn copy_of(&self, text: &str) -> Option<&Copied> {
+        let last = self.note.as_ref()?.last.as_ref()?;
+        let kept = read_up_to(&last.own, MOST_BYTES).ok().flatten()?;
+
+        (kept == text.as_bytes()).then_some(last)
     }
 
     /// Keeps what a program had, and says where. A copy never takes the place of another one.
@@ -599,7 +721,8 @@ impl Taken {
             .ok_or_else(|| format!("too many copies are beside {}", self.path.display()))
     }
 
-    /// Notes that a program is about to take a file.
+    /// Notes that a program is about to take a file, with the copy of what it has. What it was seen to have before stays
+    /// known.
     ///
     /// # Errors
     ///
@@ -608,41 +731,67 @@ impl Taken {
         &mut self,
         source: &str,
         text: &str,
-        before: Option<PathBuf>,
-        saved: Option<String>,
-        is_running: bool,
+        wanted: &[Setting],
+        copied: Option<Copied>,
     ) -> Result<(), String> {
-        let old = self.note.take();
-
-        let (old_before, old_saved) = old.map_or((None, None), |note| (note.before, note.saved));
-
-        self.write(TakenNote {
+        let mut note = self.note.clone().unwrap_or_else(|| TakenNote {
             version: NOTE,
             target: self.target.clone(),
             title: self.title.clone(),
             home: self.home.clone(),
+            had: None,
+            began: None,
+            first: None,
+            last: None,
+        });
+
+        // Once it had something from Keela, nothing is from before that any more.
+        if note.first.is_none() && note.had.is_none() {
+            note.first.clone_from(&copied);
+        }
+
+        note.last = copied.or(note.last);
+
+        note.began = Some(Began {
             source: source.to_owned(),
             print: print_text(text, &self.salt),
-            is_taken: false,
-            restarts: is_running,
-            settings: BTreeMap::new(),
-            before: before.or(old_before),
-            saved: saved.or(old_saved),
-        })
+            settings: self.prints(wanted.iter()),
+        });
+
+        self.write(note)
     }
 
-    /// Notes that it has the file, and what it says about each setting in it.
+    /// Notes that the program has the file, once somebody saw that all of it is there.
     ///
     /// # Errors
     ///
     /// Fails when it cannot be written.
-    pub fn end(&mut self, wanted: &[Setting], now: &[Setting]) -> Result<(), String> {
+    pub fn end(
+        &mut self,
+        source: &str,
+        text: &str,
+        wanted: &[Setting],
+        now: &[Setting],
+        able: &[Ability],
+        restarts: bool,
+    ) -> Result<(), String> {
         let is_named = |one: &&Setting| wanted.iter().any(|wanted| wanted.name == one.name);
         let settings = self.prints(now.iter().filter(is_named));
+        let able = able.iter().map(|ability| self.print_able(ability)).collect();
+        let all = self.sum(now);
+
+        let had = Had {
+            source: source.to_owned(),
+            print: self.print(text),
+            settings,
+            all,
+            able,
+            restarts,
+        };
 
         self.change(|note| {
-            note.settings = settings;
-            note.is_taken = true;
+            note.had = Some(had);
+            note.began = None;
         })
     }
 
@@ -652,7 +801,11 @@ impl Taken {
     ///
     /// Fails when it cannot be written.
     pub fn restarted(&mut self) -> Result<(), String> {
-        self.change(|note| note.restarts = false)
+        self.change(|note| {
+            if let Some(had) = &mut note.had {
+                had.restarts = false;
+            }
+        })
     }
 
     fn change(&mut self, how: impl FnOnce(&mut TakenNote)) -> Result<(), String> {
@@ -688,7 +841,11 @@ pub fn notes_of(source: &str) -> Vec<TakenNote> {
         .filter(|path| path.extension().is_some_and(|ending| ending == "json"))
         .filter_map(|path| read_up_to(&path, MOST_BYTES).ok().flatten())
         .filter_map(|text| serde_json::from_slice::<TakenNote>(&text).ok())
-        .filter(|note| note.source == source)
+        .filter(|note| {
+            let had = note.had.as_ref().map(|had| &had.source);
+
+            had.or(note.began.as_ref().map(|began| &began.source)).is_some_and(|of| of == source)
+        })
         .collect()
 }
 

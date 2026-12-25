@@ -54,9 +54,10 @@ They find mistakes, show what would change, and change it. With `--home`, `expor
 - **One Krabb is enough on a computer.** A setup in the folder of a project also changes your usual one, for every other place as well, and the plan says so.
 - **A new plugin still needs its secrets,** such as `krabb telegram setup`. Keela gives it none.
 - **Even a look leaves something:** every command of Krabb can write into its `logs`.
+- **Krabb gets only what the setup says.** When the `Krabbfile` has more, the plan names it, and nothing changes.
 - **What you change in Krabb stays,** as [every edit](../commands.md#an-edit-outside-keela), with a name such as `--overwrite krabb:channels.telegram.owner`.
 - **When you have another Krabb,** name its folder in a `setup`: `krabb { home = "~/krabb-shop" }`. Keela makes none by itself. It does not start that one again, because
-  `krabb service restart` is for the one of the service. The same goes for `KRABB_HOME` in your environment, which Keela follows like Krabb does.
+  `krabb service restart` is for the one of the service. The same goes for `KRABB_HOME`, `KRABB_CONFIG_DIR`, and the others in your environment, which Keela follows like Krabb does.
 
 [Programs That Take A File](../commands.md#programs-that-take-a-file) says what a plan shows. To take the file away again:
 

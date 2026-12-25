@@ -286,7 +286,7 @@ Keela cannot do it. [Programs That Take A File](commands.md#programs-that-take-a
 | `file` | The one file of the `places` that it takes |
 | `steps` | What Keela can do. Each `does` is there at most once, and has 1 to 3 `commands`, which run one after the other. A command that fails ends the step |
 | `variables` | The names of the variables of the environment that say where its settings are, at most 10, in capital letters. None that makes a program load or run something else, such as `LD_PRELOAD`, `NODE_OPTIONS`, or `PATH`, and none of Keela itself |
-| `folder` | How a setup names another place than the usual one, for people who have the program more than once: the `option` of a `setup`, which takes a text, and the one of the `variables` in which the program gets it. It gets none of the others then, and Keela does not start it again, because a service can be the one of the usual program. Leave it out when there is no such thing |
+| `folder` | How a setup names another place than the usual one, for people who have the program more than once: the `option` of a `setup`, which takes a text, and the one of the `variables` in which the program gets it. It gets none of the others then. Keela does not start it again then, or when one of the variables has a value, because a service can be the one of the usual program. Leave it out when there is no such thing |
 
 | Step | Does | Is Needed |
 | --- | --- | --- |
@@ -337,7 +337,8 @@ After each step, Keela asks what it means:
 - **After `look`, the answer is `stands`:** the `version`, the `home` where the settings are, and whether it `is_set_up` and `is_running`. When you are not sure whether it is
   set up, say that it is. `cannot` is the reason why Keela must run nothing more, such as a version that would lose something. The commands in `write` are left to a person then.
 - **After `show`, it is `settings`:** a list with a `name`, such as `channels.telegram.owner`, and the `value` of each. The text of the new file is in `file` of the question. Keela also asks this with the file of a setup and
-  without any `ended`, and compares both. It shows only names, and keeps a checksum in the place of a value.
+  without any `ended`, and compares both. After `take` and `replace`, a setting of the file that the program does not have, or has with another value, counts as one that did not arrive. So give the same
+  setting the same name and value each time, however the program writes it. More fields inside of a value are fine. Keela shows only names, and keeps a checksum in the place of a value.
 - **After every other step, it is `done`** with `at`, the place of a copy that the program chose itself after `save`, or `null`.
 - **A step that failed has no such answer.** Say `failed` with the reason of the program. A command that ends with 0 can have failed, too, when its output says so. Only after `look`
   can another `status` than 0 mean something, such as a program that was never started.

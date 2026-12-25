@@ -38,6 +38,8 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
   can ever run, and no text of a setup becomes one. What comes of them needs the plugin, because each program says it in its own way. Commands that depend on a setup stay with a person.
   One yes is for the whole plan, also for a restart, as people know it from Terraform. An edit in the program holds back the whole file, because Keela would otherwise have to write
   something into the file of a setup that the setup does not say.
+- **A program is only of a setup once Keela saw that it has all of it.** An exit code is a claim, and after a failure nobody knows who changed what. So what somebody did in between is
+  theirs, and what the file brings counts as new until then, whoever wrote it.
 - **What is unknown is refused.** An older Keela that ignored a new field would do less than the plan
   of the plugin says, and nobody would see it.
 - **The environment is not passed on.** It holds keys of other programs, which end in logs when a plugin fails.

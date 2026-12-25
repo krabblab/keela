@@ -15,6 +15,7 @@ use sha2::{Digest, Sha256};
 
 use crate::folders;
 use crate::plugins::{Plugin, PluginError};
+use crate::shells;
 
 /// The version of the records. It changes when an older Keela would misread them.
 const VERSION: u32 = 2;
@@ -395,7 +396,9 @@ fn stem(path: &Path) -> String {
 
 fn how_to_close(folder: &Path) -> String {
     if cfg!(unix) {
-        format!("It has to be yours. Then run `chmod 700 '{}'`", folder.display())
+        let folder = shells::word(&folder.display().to_string());
+
+        format!("It has to be yours. Then run `chmod 700 {folder}`")
     } else {
         "It has to be yours alone".to_owned()
     }

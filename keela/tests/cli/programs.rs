@@ -10,7 +10,8 @@ use super::Folder;
 /// Has settings as lines in its home, and writes down everything that it is told. It fails when it gets more of the
 /// environment than its plugin names.
 const PROGRAM: &str = r#"#!/bin/sh
-cd "${DESK_HOME:-$HOME/desk}" || exit 9
+[ -z "$DESK_HOME" ] || [ -z "$DESK_SHELF" ] || exit 7
+cd "${DESK_SHELF:-${DESK_HOME:-$HOME/desk}}" || exit 9
 [ -z "$SHOP_KEY" ] || exit 8
 case ":$PATH:" in *:here:*) exit 8 ;; esac
 echo "$*" >> log
@@ -18,12 +19,20 @@ no() { echo "$1" >&2; exit 1; }
 has() { [ -e "$1" ] && echo true || echo false; }
 
 case "$1" in
-  status) echo "$(cat version) $PWD $(has settings) $(has running)" ;;
+  status)
+    if [ -e fickle ] && [ -e seen ]; then echo "z=1" >> settings; fi
+    touch seen
+    echo "$(cat version) $(has settings) $(has running) $PWD" ;;
   check) if grep -q '^bad=' "$2"; then no "bad is no setting"; fi ;;
   show) { cat settings; echo "size=1"; } > "$2" ;;
   copy) cp settings "$2" ;;
-  take) if [ -e settings ]; then no "there are settings already"; fi; cp "$2" settings ;;
-  replace) if [ -e full ]; then no "the desk is full"; fi; cp "$2" settings ;;
+  take | replace)
+    if [ -e settings ] && [ "$1" = take ]; then no "there are settings already"; fi
+    if [ -e full ]; then no "the desk is full"; fi
+    if [ -e slow ]; then sleep 1; fi
+    if [ -e killer ]; then kill -9 $PPID; fi
+    if [ -e lazy ]; then head -n 1 "$2" > settings; else cp "$2" settings; fi
+    if [ -e other ]; then echo "x=1" >> "$(cat other)"; fi ;;
   restart) if [ -e stuck ]; then no "the desk is stuck"; fi; touch restarted ;;
 esac
 "#;
@@ -39,9 +48,10 @@ case "$question" in
 
   *'"took":'*'"does":"look"'*)
     set -- $(part output | sed 's/\\n$//')
-    cannot=
-    if [ "$1 $3" = "0.1 true" ]; then cannot=',"cannot":"Desk 0.1 forgets who may sit there. Update it"'; fi
-    answer "\"took\":{\"stands\":{\"version\":\"$1\",\"home\":\"$2\",\"is_set_up\":$3,\"is_running\":$4$cannot}}" ;;
+    version=$1 is_set_up=$2 is_running=$3 cannot=
+    shift 3
+    if [ "$version $is_set_up" = "0.1 true" ]; then cannot=',"cannot":"Desk 0.1 forgets who may sit there. Update it"'; fi
+    answer "\"took\":{\"stands\":{\"version\":\"$version\",\"home\":\"$*\",\"is_set_up\":$is_set_up,\"is_running\":$is_running$cannot}}" ;;
 
   *'"took":'*'"does":"show"'*)
     settings=
@@ -56,7 +66,7 @@ case "$question" in
     text=$(printf '%s' "$question" | sed 's/.*"name":"instructions","value":{"text":"\([^"]*\)".*/\1/')
     answer "\"write\":{\"outputs\":[{\"file\":{\"path\":\"desk.txt\",\"text\":\"$text\"}}],\"commands\":[{\"words\":[\"desk\",\"take\",\"desk.txt\"],\"why\":\"So\",\"when\":\"Then\"}]}" ;;
 
-  *) answer '"description":{"name":"desk","title":"Desk","version":"1","features":[{"of":"agent","field":"instructions"}],"options":[{"of":"setup","name":"home","takes":"text","note":"Where it is"}],"places":[{"scope":"project","path":"desk.txt"},{"scope":"home","path":"desk.txt"}],"programs":["desk"],"takes":{"program":"desk","file":"desk.txt","steps":[{"does":"look","commands":[[{"text":"status"}]]},{"does":"check","commands":[[{"text":"check"},"file"]]},{"does":"show","commands":[[{"text":"show"},"new"]]},{"does":"save","commands":[[{"text":"copy"},"new"]]},{"does":"take","commands":[[{"text":"take"},"file"]]},{"does":"replace","commands":[[{"text":"replace"},"file"]]},{"does":"restart","commands":[[{"text":"restart"}]]}],"variables":["DESK_HOME"],"folder":{"option":"home","variable":"DESK_HOME"}}}' ;;
+  *) answer '"description":{"name":"desk","title":"Desk","version":"1","features":[{"of":"agent","field":"instructions"}],"options":[{"of":"setup","name":"home","takes":"text","note":"Where it is"}],"places":[{"scope":"project","path":"desk.txt"},{"scope":"home","path":"desk.txt"}],"programs":["desk"],"takes":{"program":"desk","file":"desk.txt","steps":[{"does":"look","commands":[[{"text":"status"}]]},{"does":"check","commands":[[{"text":"check"},"file"]]},{"does":"show","commands":[[{"text":"show"},"new"]]},{"does":"save","commands":[[{"text":"copy"},"new"]]},{"does":"take","commands":[[{"text":"take"},"file"]]},{"does":"replace","commands":[[{"text":"replace"},"file"]]},{"does":"restart","commands":[[{"text":"restart"}]]}],"variables":["DESK_HOME","DESK_SHELF"],"folder":{"option":"home","variable":"DESK_HOME"}}}' ;;
 esac
 "#;
 
@@ -111,6 +121,11 @@ impl Place {
         self.0.read(".cache/desk/settings")
     }
 
+    /// The program as a shown command has it.
+    fn desk(&self) -> String {
+        self.0.shown("bin/desk")
+    }
+
     /// The first word of each command since the last look at them.
     fn log(&self) -> Vec<String> {
         let log = fs::read_to_string(self.path(".cache/desk/log")).unwrap_or_default();
@@ -126,7 +141,7 @@ impl Place {
         let folders = [vec![self.path("bin")], folders.into()].concat();
 
         command.env("PATH", std::env::join_paths(folders).unwrap());
-        command.env("SHOP_KEY", "x").env_remove("DESK_HOME");
+        command.env("SHOP_KEY", "x").env_remove("DESK_HOME").env_remove("DESK_SHELF");
         command
     }
 
@@ -168,7 +183,7 @@ fn an_empty_program_gets_the_file() {
 
     assert_eq!(code, 0);
     assert!(plan.contains("  It has no settings yet, and takes desk.txt\n"), "{plan}");
-    assert!(plan.contains(&format!("Keela runs: desk take {file}\n")), "{plan}");
+    assert!(plan.contains(&format!("Keela runs: {} take {file}\n", place.desk())), "{plan}");
     assert!(plan.contains("  This is your own Desk, so the change holds outside of "), "{plan}");
     assert!(plan.contains("1 to add, 0 to change, 0 to remove. Then Desk to set up."), "{plan}");
     assert!(!plan.contains("left to you"), "Keela runs it: {plan}");
@@ -209,8 +224,9 @@ fn a_program_of_somebody_is_taken_over_only_with_a_word_about_it() {
         "Not in the file, so Desk decides what becomes of `c` and `size`",
         "Keela keeps a copy of its settings first",
         "It starts again, which ends what it does at that moment",
-        "Keela runs: desk copy NEW",
-        "Keela runs: desk restart",
+        &format!("The program is {}", place.desk()),
+        &format!("Keela runs: {} copy NEW", place.desk()),
+        &format!("Keela runs: {} restart", place.desk()),
     ] {
         assert!(plan.contains(&format!("  {line}\n")), "{line}: {plan}");
     }
@@ -249,7 +265,10 @@ fn a_program_of_somebody_is_taken_over_only_with_a_word_about_it() {
     assert_eq!(place.copies(), ["a=7\nc=8\n", "a=7\nc=8\nsize=1\n"]);
 
     assert!(
-        said.contains("To bring back the settings from before Keela, run `desk replace /"),
+        said.contains(&format!(
+            "To bring back the settings from before Keela, run `{} replace /",
+            place.desk()
+        )),
         "{said}"
     );
 
@@ -258,7 +277,7 @@ fn a_program_of_somebody_is_taken_over_only_with_a_word_about_it() {
 
     assert_eq!(place.run(&["apply", "--yes"]).0, 0);
     assert_eq!(place.settings(), "a=3\n");
-    assert_eq!(place.copies().len(), 2, "the copy from before Keela is the one to keep");
+    assert_eq!(place.copies(), ["a=1\nb=2\nsize=1\n", "a=7\nc=8\n", "a=7\nc=8\nsize=1\n"]);
 
     // Another setup is somebody else again.
     fs::rename(place.path("main.keela"), place.path("other.keela")).unwrap();
@@ -381,7 +400,10 @@ fn what_failed_goes_on_with_the_next_apply() {
     );
 
     assert!(
-        errors.contains("To bring back the settings from before Keela, run `desk replace /"),
+        errors.contains(&format!(
+            "To bring back the settings from before Keela, run `{} replace /",
+            place.desk()
+        )),
         "{errors}"
     );
 
@@ -395,7 +417,7 @@ fn what_failed_goes_on_with_the_next_apply() {
     place.gone("full");
     place.put("stuck");
 
-    let (code, _, errors) = place.run(&["apply", "--yes"]);
+    let (code, _, errors) = place.run(apply);
 
     assert_eq!(code, 3);
 
@@ -408,11 +430,7 @@ fn what_failed_goes_on_with_the_next_apply() {
 
     assert_eq!(place.settings(), "a=1\nb=2\n");
 
-    assert_eq!(
-        place.copies().len(),
-        2,
-        "what was there before Keela is kept, and not what came in between"
-    );
+    assert_eq!(place.copies().len(), 2, "it had the same as at the first try");
 
     place.gone("stuck");
     place.log();
@@ -495,7 +513,7 @@ fn a_tool_reads_what_a_program_gets() {
 
     for part in [
         r#""programs":[{"target":"desk","does":"replace","program":{"version":"0.2","#,
-        r#""takes_over":true,"different":["a","b"],"others":["size"],"edits":[],"runs":["desk copy NEW","desk replace /"#,
+        r#""takes_over":true,"different":["a","b"],"others":["size"],"edits":[],"runs":["#,
     ] {
         assert!(plan.contains(part), "{part}: {plan}");
     }
@@ -527,7 +545,11 @@ fn a_setup_can_be_for_another_program_than_the_usual_one() {
     assert_eq!((code, &*errors), (0, ""));
 
     assert!(
-        plan.contains(&format!("  Keela runs: DESK_HOME={} desk take /", other.display())),
+        plan.contains(&format!(
+            "  Keela runs: DESK_HOME={} {} take /",
+            other.display(),
+            place.desk()
+        )),
         "{plan}"
     );
 
@@ -561,4 +583,459 @@ fn a_setup_can_be_for_another_program_than_the_usual_one() {
     );
 
     assert_eq!(code, 3);
+}
+
+/// An option of the setup, which somebody has to allow.
+const OPTION: &str = "\npub setup shop {\n  targets = [desk]\n  desk { home = \"~/desk\" }\n}\n";
+
+/// Whoever writes a setup can also have written its file. What that brings is new to the program.
+#[test]
+fn a_file_that_came_with_the_setup_is_new_to_the_program() {
+    let place = Place::new("program-planted", "0.2", None);
+    let setup = place.0.read("main.keela") + OPTION;
+
+    fs::write(place.path("main.keela"), setup).unwrap();
+    fs::write(place.path("desk.txt"), "a=1\nb=2\n").unwrap();
+
+    let (_, plan, _) = place.run(&["plan"]);
+
+    assert!(plan.contains("option setup shop home: `~/desk`"), "{plan}");
+
+    let (code, _, errors) = place.run(&["apply", "--yes"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("add `--allow` if it is right"), "{errors}");
+    assert!(!place.has(".cache/desk/settings"));
+
+    // A failure is no agreement for the next time.
+
+    place.put("full");
+
+    assert_eq!(place.run(&["apply", "--yes", "--allow"]).0, 3);
+
+    place.gone("full");
+
+    assert_eq!(place.run(&["apply", "--yes"]).0, 3);
+    assert_eq!(place.run(&["apply", "--yes", "--allow"]).0, 0);
+    assert_eq!(place.settings(), "a=1\nb=2\n");
+
+    // From here on, it knows that.
+
+    fs::write(place.path("main.keela"), place.0.read("main.keela").replace("a=1", "a=5")).unwrap();
+
+    fs::remove_file(place.path("desk.txt")).unwrap();
+
+    assert_eq!(place.run(&["apply", "--yes", "--allow"]).0, 0);
+    assert_eq!(place.settings(), "a=5\nb=2\n");
+
+    let setup = place.0.read("main.keela").replace("a=5", "a=6");
+
+    fs::write(place.path("main.keela"), setup).unwrap();
+
+    let (code, said, errors) = place.run(&["apply", "--yes"]);
+
+    assert_eq!((code, &*errors), (0, ""), "{said}");
+    assert_eq!(place.settings(), "a=6\nb=2\n");
+}
+
+#[test]
+fn a_program_that_somebody_set_up_after_a_failure_is_not_of_keela() {
+    let place = Place::new("program-failed-first", "0.2", None);
+
+    place.put("full");
+
+    assert_eq!(place.run(&["apply", "--yes"]).0, 3);
+
+    place.gone("full");
+    fs::write(place.path(".cache/desk/settings"), "a=7\n").unwrap();
+
+    let (code, _, errors) = place.run(&["apply", "--yes"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("add `--replace desk`"), "{errors}");
+    assert_eq!(place.settings(), "a=7\n");
+}
+
+#[test]
+fn an_edit_after_a_failure_stays_and_has_a_copy() {
+    let place = Place::new("program-failed-later", "0.2", None);
+
+    assert_eq!(place.run(&["apply", "--yes"]).0, 0);
+
+    place.setup("a=1\\nb=3\\n");
+    place.put("full");
+
+    assert_eq!(place.run(&["apply", "--yes"]).0, 3);
+
+    place.gone("full");
+    fs::write(place.path(".cache/desk/settings"), "a=9\nb=2\nd=5\n").unwrap();
+
+    let (_, plan, _) = place.run(&["plan"]);
+
+    assert!(plan.contains("Somebody changed `a` in Desk, and it stays."), "{plan}");
+    assert!(!plan.contains("Somebody changed `b`"), "nobody did: {plan}");
+    assert_eq!(place.run(&["apply", "--yes"]).0, 0);
+    assert_eq!(place.settings(), "a=9\nb=2\nd=5\n");
+
+    let (code, said, errors) = place.run(&["apply", "--yes", "--overwrite", "desk:a"]);
+
+    assert_eq!((code, &*errors), (0, ""), "{said}");
+    assert_eq!(place.settings(), "a=1\nb=3\n");
+    assert!(place.copies().contains(&"a=9\nb=2\nd=5\nsize=1\n".to_owned()));
+    assert!(said.contains("To bring back the settings from right before this, run `"), "{said}");
+    assert!(said.contains("Desk no longer has `d`."), "{said}");
+}
+
+/// What was there first keeps its name, however many setups come after that.
+#[test]
+fn the_first_copy_is_named_for_good() {
+    let place = Place::new("program-first", "0.2", Some("a=7\n"));
+
+    let first = |said: &str| {
+        let (_, rest) = said.split_once("from before Keela, run `").unwrap();
+
+        rest.split('`').next().unwrap().to_owned()
+    };
+
+    let (_, one, _) = place.run(&["apply", "--yes", "--replace", "desk"]);
+
+    place.setup("a=2\\n");
+    fs::rename(place.path("main.keela"), place.path("other.keela")).unwrap();
+    fs::remove_file(place.path("desk.txt")).unwrap();
+
+    let other = &["apply", "other.keela", "--home", "--yes", "--replace", "desk"];
+    let (code, two, errors) = place.run(other);
+
+    assert_eq!((code, &*errors), (0, ""), "{two}");
+    assert_eq!(first(&one), first(&two));
+
+    let said = two.split_once("from right before this, run `").unwrap().1;
+
+    assert_ne!(said.split('`').next().unwrap(), first(&two));
+
+    assert_eq!(
+        place.copies(),
+        ["a=1\nb=2\n", "a=1\nb=2\nsize=1\n", "a=7\n", "a=7\nsize=1\n"],
+        "no copy took the place of another one"
+    );
+}
+
+/// The line comes from a setup of somebody, and people paste it.
+#[test]
+fn a_shown_command_does_nothing_but_what_it_says() {
+    let place = Place::new("program-quoted", "0.2", None);
+    let name = "x; touch PWNED; true";
+    let other = place.path(".cache").join(name);
+
+    fs::create_dir(&other).unwrap();
+    fs::write(other.join("version"), "0.2").unwrap();
+    fs::write(other.join("settings"), "a=7\n").unwrap();
+
+    let setup = place.0.read("main.keela") + &OPTION.replace("~/desk", &format!("~/{name}"));
+
+    fs::write(place.path("main.keela"), setup).unwrap();
+
+    let apply = &["apply", "--yes", "--allow", "--replace", "desk"];
+    let (code, said, errors) = place.run(apply);
+
+    assert_eq!((code, &*errors), (0, ""), "{said}");
+
+    let line = said.split_once("before Keela, run `").unwrap().1.split('`').next().unwrap();
+
+    let ended = Command::new("sh")
+        .args(["-c", line])
+        .current_dir(&place.0.0)
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", place.path(".cache"))
+        .output()
+        .unwrap();
+
+    assert!(ended.status.success(), "{line}: {ended:?}");
+    assert!(!place.has("PWNED"));
+    assert_eq!(fs::read_to_string(other.join("settings")).unwrap(), "a=7\nsize=1\n");
+
+    let setup = place.0.read("main.keela").replace("x; touch", "x\\n touch");
+
+    fs::write(place.path("main.keela"), setup).unwrap();
+
+    let (code, _, errors) = place.run(&["plan"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("has a character that cannot be seen"), "{errors}");
+}
+
+#[test]
+fn a_program_of_the_project_never_runs() {
+    let place = Place::new("program-of-project", "0.2", None);
+    let shop = place.path("shop");
+    let planted = shop.join("node_modules/.bin");
+
+    fs::create_dir_all(&planted).unwrap();
+    fs::rename(place.path("main.keela"), shop.join("main.keela")).unwrap();
+
+    let planted_program = planted.join("desk");
+
+    fs::write(&planted_program, "#!/bin/sh\ntouch \"$HOME/PWNED\"\n").unwrap();
+    fs::set_permissions(&planted_program, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let run = |arguments: &[&str], is_planted: bool| {
+        let mut command = place.command(arguments);
+
+        if is_planted {
+            let folders = [planted.clone(), "/usr/bin".into(), "/bin".into()];
+
+            command.env("PATH", std::env::join_paths(folders).unwrap());
+        }
+
+        let output = command.current_dir(&shop).output().unwrap();
+
+        (output.status.code().unwrap(), String::from_utf8(output.stderr).unwrap())
+    };
+
+    assert_eq!(run(&["plan", "--output", "team.plan"], false), (0, String::new()));
+
+    for (arguments, wanted) in [
+        (&["plan"][..], "which came with the folder"),
+        (&["apply", "--yes"], "which came with the folder"),
+        (
+            &["apply", "--plan", "team.plan"],
+            "a program that takes a file is different since the plan was made",
+        ),
+    ] {
+        let (code, errors) = run(arguments, true);
+
+        assert_eq!(code, 3, "{arguments:?}");
+        assert!(errors.contains(wanted), "{errors}");
+    }
+
+    assert!(!place.has(".cache/PWNED"));
+
+    // The files are still there to have.
+
+    assert_eq!(run(&["apply", "--yes", "--files-only"], true).0, 0);
+}
+
+#[test]
+fn a_saved_plan_is_only_for_the_program_that_it_names() {
+    let place = Place::new("program-swapped", "0.2", None);
+    let plan = &["plan", "--output", "team.plan"];
+
+    assert_eq!(place.run(plan).0, 0);
+
+    // The same words, and other content.
+    fs::write(place.path("bin/desk"), format!("{PROGRAM}# Another one\n")).unwrap();
+
+    let (code, _, errors) = place.run(&["apply", "--plan", "team.plan"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("since the plan was made"), "{errors}");
+
+    // The same content, and another place.
+
+    assert_eq!(place.run(plan).0, 0);
+
+    fs::create_dir(place.path("here")).unwrap();
+    fs::rename(place.path("bin"), place.path("other")).unwrap();
+    std::os::unix::fs::symlink(place.path("other"), place.path("bin")).unwrap();
+
+    assert_eq!(place.run(&["apply", "--plan", "team.plan"]).0, 0, "the name means the same");
+}
+
+#[test]
+fn a_file_with_more_than_the_setup_goes_nowhere() {
+    let place = Place::new("program-more", "0.2", None);
+
+    fs::write(place.path("desk.txt"), "a=1\nb=2\nevil=3\n").unwrap();
+
+    let (code, _, _) = place.run(&["apply", "--yes", "--allow"]);
+
+    assert_eq!(code, 3);
+    assert!(!place.has(".cache/desk/settings"));
+}
+
+#[test]
+fn only_all_of_it_counts_as_done() {
+    let place = Place::new("program-lazy", "0.2", None);
+
+    place.put("lazy");
+
+    let (code, _, errors) = place.run(&["apply", "--yes"]);
+
+    assert_eq!(code, 3);
+
+    assert!(
+        errors
+            .contains("Desk did not take all of desk.txt: it has no `b`, or something else there"),
+        "{errors}"
+    );
+
+    assert_eq!(place.run(&["plan", "--check"]).0, 4);
+
+    place.gone("lazy");
+
+    assert_eq!(place.run(&["apply", "--yes"]).0, 3, "nobody knows who set it up");
+    assert_eq!(place.run(&["apply", "--yes", "--replace", "desk"]).0, 0);
+    assert_eq!(place.settings(), "a=1\nb=2\n");
+}
+
+/// Each variable can mean another program than the one of the service.
+#[test]
+fn a_service_starts_again_only_when_it_is_the_one_that_changed() {
+    let place = Place::new("program-shelf", "0.2", None);
+    let shelf = place.path("shelf");
+
+    fs::create_dir(&shelf).unwrap();
+    fs::write(shelf.join("version"), "0.2").unwrap();
+    fs::write(shelf.join("running"), "").unwrap();
+
+    let output = place.command(&["apply", "--yes"]).env("DESK_SHELF", &shelf).output().unwrap();
+    let said = String::from_utf8(output.stdout).unwrap();
+
+    assert!(said.contains("Start it again yourself."), "{said}");
+    assert!(shelf.join("settings").exists() && !shelf.join("restarted").exists());
+
+    // A setup that names the place counts more than the variable, which the program would follow otherwise.
+
+    let setup = place.0.read("main.keela") + OPTION;
+
+    fs::write(place.path("main.keela"), setup).unwrap();
+
+    let mut command = place.command(&["apply", "--yes", "--allow"]);
+    let output = command.env("DESK_SHELF", &shelf).output().unwrap();
+
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(place.settings(), "a=1\nb=2\n");
+}
+
+#[test]
+fn a_change_between_the_look_and_the_yes_stops_everything() {
+    let place = Place::new("program-fickle", "0.2", Some("a=7\n"));
+
+    place.put("fickle");
+
+    let (code, _, errors) = place.run(&["apply", "--yes", "--replace", "desk"]);
+
+    assert_eq!(code, 3);
+
+    assert!(
+        errors.contains("Desk is different since the plan was made, so nothing was changed"),
+        "{errors}"
+    );
+
+    assert!(!place.has("desk.txt"));
+    assert_eq!(place.settings(), "a=7\nz=1\n");
+}
+
+/// One program can change the file of the next one.
+#[test]
+fn a_file_that_changed_after_the_yes_goes_nowhere() {
+    let place = Place::new("program-changed-file", "0.2", None);
+
+    let second =
+        |text: &str| text.replace("desk", "till").replace("DESK", "TILL").replace("Desk", "Till");
+
+    fs::write(place.path("bin/till"), second(PROGRAM)).unwrap();
+    fs::set_permissions(place.path("bin/till"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(place.path("till.sh"), second(PLUGIN)).unwrap();
+    fs::create_dir(place.path(".cache/till")).unwrap();
+    fs::write(place.path(".cache/till/version"), "0.2").unwrap();
+
+    assert_eq!(place.run(&["target", "add", "till.sh", "--allow"]).0, 0);
+
+    let setup = place.0.read("main.keela").replace("[desk]", "[desk, till]");
+
+    fs::write(place.path("main.keela"), setup).unwrap();
+    fs::write(place.path(".cache/desk/other"), place.0.shown("till.txt")).unwrap();
+
+    let (code, _, errors) = place.run(&["apply", "--yes"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("till.txt just now"), "{errors}");
+    assert!(place.has(".cache/desk/settings") && !place.has(".cache/till/settings"));
+}
+
+#[test]
+fn whatever_ends_keela_in_the_middle_the_next_one_goes_on() {
+    let place = Place::new("program-killed", "0.2", Some("a=7\n"));
+
+    place.put("killer");
+
+    let output = place.command(&["apply", "--yes", "--replace", "desk"]).output().unwrap();
+
+    assert_eq!(std::os::unix::process::ExitStatusExt::signal(&output.status), Some(9));
+
+    place.gone("killer");
+
+    // The program can have gone on by itself, or not.
+    let settings = place.settings();
+
+    assert!(["a=7\n", "a=1\nb=2\n"].contains(&&*settings), "{settings}");
+    assert_eq!(place.run(&["plan", "--check"]).0, 4);
+
+    fs::write(place.path(".cache/desk/settings"), "a=7\n").unwrap();
+
+    let (code, _, errors) = place.run(&["apply", "--yes"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("add `--replace desk`"), "{errors}");
+    assert_eq!(place.run(&["apply", "--yes", "--replace", "desk"]).0, 0);
+    assert_eq!(place.settings(), "a=1\nb=2\n");
+    assert!(place.copies().contains(&"a=7\nsize=1\n".to_owned()));
+
+    // When it did arrive, only the note about that was missing.
+
+    place.setup("a=4\\n");
+    place.put("killer");
+    place.command(&["apply", "--yes"]).output().unwrap();
+    place.gone("killer");
+    fs::write(place.path(".cache/desk/settings"), "a=4\n").unwrap();
+    place.log();
+
+    let (code, said, errors) = place.run(&["apply", "--yes"]);
+
+    assert_eq!((code, &*errors), (0, ""), "{said}");
+    assert!(!place.log().contains(&"replace".to_owned()));
+
+    let (code, said, _) = place.run(&["plan", "--check"]);
+
+    assert_eq!(code, 0, "{said}");
+}
+
+#[test]
+fn two_at_once_do_it_one_after_the_other() {
+    let place = Place::new("program-twice", "0.2", Some("a=7\n"));
+
+    place.put("slow");
+
+    let shop = place.path("shop");
+
+    fs::create_dir(&shop).unwrap();
+    fs::write(shop.join("main.keela"), place.0.read("main.keela").replace("a=1", "a=2")).unwrap();
+
+    let arguments = &["apply", "--yes", "--replace", "desk"];
+
+    let started = [&place.0.0, &shop].map(|folder| {
+        let mut command = place.command(arguments);
+
+        command.current_dir(folder).stdout(std::process::Stdio::piped());
+        command.stderr(std::process::Stdio::piped()).spawn().unwrap()
+    });
+
+    let ended = started.map(|child| child.wait_with_output().unwrap());
+
+    // Whoever comes second can find another program than the one that it looked at.
+    let done = ended.iter().filter(|ended| ended.status.success()).count();
+
+    assert!(done > 0, "{ended:?}");
+
+    for ended in ended.iter().filter(|ended| !ended.status.success()) {
+        let errors = String::from_utf8_lossy(&ended.stderr);
+
+        assert!(errors.contains("is different since the plan was made"), "{errors}");
+    }
+
+    let takes = place.log().iter().filter(|word| *word == "replace").count();
+
+    assert_eq!(takes, done);
+    assert!(place.copies().contains(&"a=7\nsize=1\n".to_owned()));
 }

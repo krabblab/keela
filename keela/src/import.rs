@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use anstyle::Style;
 
-use keela_host::{Commit, Fetching, Imports, Kept, LOCK_FILE, Pins, Take, printable};
+use keela_host::{Commit, Fetching, Imports, Kept, LOCK_FILE, Pins, Take, printable, shells};
 
 use keela_syntax::tree::{Item, ItemKind};
 use keela_syntax::{MAX_SOURCE_BYTES, Source, parse};
@@ -22,7 +22,6 @@ use keela_types::{
 
 use crate::agree::Origin;
 use crate::fmt::replace;
-use crate::plan::quoted;
 use crate::report::{Imported, Mistake, Report, count};
 
 /// What counts of a repository: no more than a project can use.
@@ -667,7 +666,7 @@ fn file_part(file: &Path) -> String {
     if file == Path::new("main.keela") {
         String::new()
     } else {
-        format!(" {}", quoted(&file.display().to_string()))
+        format!(" {}", shells::word(&file.display().to_string()))
     }
 }
 
