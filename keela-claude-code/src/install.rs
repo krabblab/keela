@@ -38,7 +38,8 @@ pub fn install() -> Install {
     Install {
         program: PROGRAM.to_owned(),
         version: vec!["--version".to_owned()],
-        oldest: None,
+        // Before it, nothing stops all of its own updates: <https://code.claude.com/docs/en/changelog>.
+        oldest: Some("2.1.118".to_owned()),
         hosts: vec![HOST.to_owned()],
         latest: Latest {
             at: format!("{RELEASES}/latest"),

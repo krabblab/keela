@@ -76,7 +76,7 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<Setting>, String> {
         .map(entries)
         .is_some_and(|all| all.iter().any(|(name, _)| name == NO_UPDATES));
 
-    if option(setup, "version").is_some() && !has_own {
+    if scope == Scope::Home && option(setup, "version").is_some() && !has_own {
         found.push(Setting::Entry(key(&["env", NO_UPDATES]), text("1")));
     }
 

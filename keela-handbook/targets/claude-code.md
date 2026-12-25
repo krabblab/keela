@@ -33,6 +33,9 @@ pub setup machine {
   [`DISABLE_UPDATES`](https://code.claude.com/docs/en/setup#disable-auto-updates) into the `env` of your settings, and `keela plan` shows it. `claude update` then says
   that updates are disabled by your administrator, and means this. Change the
   version in the setup, or apply again with `"latest"`.
+- **This also holds for a Claude Code that you installed yourself.** When it has the right version, Keela leaves it as it is, and it stays at this version. For
+  the next one, `keela plan` offers the one of Keela, and a script needs `--replace claude_code`.
+- **With two setups that name a `version`,** the first one has the variable. When you remove that one, apply the other one again.
 - **To keep its own updates,** write no `version`, and install Claude Code yourself. Or write `environment = { "DISABLE_UPDATES" = "0" }`, which Keela leaves as it is, and expect a warning after each update.
 
 ## Begin With What You Have

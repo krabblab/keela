@@ -726,4 +726,8 @@ fn claude_code_stays_at_the_version_that_a_setup_installs() {
         at_home(json!([variables("0")])),
         "somebody can decide otherwise"
     );
+
+    let project = ClaudeCode.write(Scope::Project, &[setup(json!([own(json!([version]))]))]);
+
+    assert_eq!(project.unwrap().outputs, [], "a team shares these settings");
 }
