@@ -196,18 +196,27 @@ pub fn run_by_keela(description: &Description) -> Vec<String> {
 
 /// Where its program comes from, for people.
 fn installing(description: &Description) -> impl Iterator<Item = String> {
-    let quoted = |names: Vec<&str>| {
-        names.iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ")
-    };
+    fn quoted<'n>(names: impl IntoIterator<Item = &'n str>) -> String {
+        names.into_iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ")
+    }
 
-    description.install.iter().flat_map(move |install| {
-        let hosts = quoted(install.hosts.iter().map(String::as_str).collect());
-        let commands = quoted(install.commands.iter().map(|command| &*command.name).collect());
+    description.install.iter().flat_map(|install| {
+        let commands = quoted(install.commands.iter().map(|command| &*command.name));
+        let others = quoted(install.others());
+
+        let on = if others.is_empty() {
+            String::new()
+        } else {
+            format!(", also when that leads to {others}")
+        };
 
         [
-            format!("lets Keela download {commands} from {hosts}, when a setup asks for a version"),
             format!(
-                "lets Keela run `{} {}` to see which version is there",
+                "lets Keela download {commands} from {}{on}, for a setup that names a version",
+                quoted(install.sources())
+            ),
+            format!(
+                "lets Keela run `{} {}` to ask for its version",
                 install.program,
                 install.version.join(" ")
             ),

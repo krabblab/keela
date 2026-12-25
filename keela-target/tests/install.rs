@@ -1,13 +1,13 @@
 //! Where a program comes from, and what Keela refuses to download.
 
-use keela_target::{Answer, Answered, Description, is_version};
+use keela_target::{Answer, Answered, Description, Install, is_version};
 use serde_json::{Value, from_str, from_value, json, to_value};
 
 const PAGE: &str = include_str!("../../keela-handbook/plugins.md");
 const KEY: &str = "sk-abc123def456ghi789jkl012";
 
 const HOSTS: &str = "its program needs 1 to 5 hosts to come from, each once, by a plain name such as `releases.paper.example`";
-const COMMANDS: &str = "it needs 1 to 5 commands, each once, with a plain name that is no shell and has no `.exe`, and the path of a file inside of what is unpacked";
+const COMMANDS: &str = "it needs 1 to 5 commands, each once, with a plain name that is no shell and not of Keela, and the path of a file inside of what is unpacked, both without an ending such as `.exe`";
 
 /// The description that the handbook shows.
 fn whole() -> Value {
@@ -113,13 +113,6 @@ fn an_address_is_one_of_a_named_host() {
         "https://releases.paper.example@other.example/{version}/a",
         "https://releases.paper.example:8443/{version}/a",
         "https://{version}.paper.example/a",
-        "https://releases.paper.example/{version}/../a",
-        "https://releases.paper.example/{version}/%2e%2e/a",
-        "https://releases.paper.example/{version}//a",
-        "https://releases.paper.example/{version}/a?key=b",
-        "https://releases.paper.example/{version}/a#b",
-        "https://releases.paper.example/{version}/a b",
-        "https://releases.paper.example/{version}/{system}",
         "file:///{version}/a",
         "releases.paper.example/{version}/a",
     ] {
@@ -128,6 +121,18 @@ fn an_address_is_one_of_a_named_host() {
 
         assert_eq!(sums, [checksums], "{address}");
         assert_eq!(file, [build], "{address}");
+    }
+
+    let path = "each address has at most 300 characters, and in each part of its path only letters, digits, and `-_.+`, without a dot at the beginning and without something like a secret";
+
+    for rest in
+        ["../a", "%2e%2e/a", "/a", "a?key=b", "a#b", "a b", "{system}", KEY, &"a".repeat(300)]
+    {
+        let address = json!(format!("https://releases.paper.example/{{version}}/{rest}"));
+        let sums = mistakes_with(|install| install["checksums"] = address.clone());
+        let file = mistakes_with(|install| install["builds"][0]["at"] = address);
+
+        assert_eq!((sums, file), (vec![path.to_owned()], vec![path.to_owned()]), "{rest}");
     }
 
     // Another version could stand behind an address without one.
@@ -141,6 +146,29 @@ fn an_address_is_one_of_a_named_host() {
     });
 
     assert_eq!(found, [latest]);
+}
+
+#[test]
+fn people_see_whose_files_they_get() {
+    let mut install: Install = from_value(whole()["install"].clone()).unwrap();
+
+    assert_eq!(Vec::from_iter(install.sources()), ["https://releases.paper.example/"]);
+    assert_eq!(install.others().count(), 0);
+
+    install.hosts = vec!["code.example".to_owned(), "files.code.example".to_owned()];
+    install.latest.at = "https://code.example/ada/paper/releases/latest".to_owned();
+    install.checksums = "https://code.example/ada/paper/releases/get/v{version}/sums".to_owned();
+
+    for build in &mut install.builds {
+        build.at = "https://code.example/eve/paper-{version}/paper".to_owned();
+    }
+
+    assert_eq!(
+        Vec::from_iter(install.sources()),
+        ["https://code.example/ada/paper/releases/", "https://code.example/eve/"]
+    );
+
+    assert_eq!(Vec::from_iter(install.others()), ["files.code.example"]);
 }
 
 #[test]
@@ -164,6 +192,19 @@ fn a_build_stays_in_its_folder_and_is_there_once() {
     assert_eq!(
         mistakes_with(|install| install["builds"] = json!([])),
         ["its program has 0 builds, and it needs 1 to 8"]
+    );
+
+    let same = mistakes_with(|install| {
+        install["builds"][0]["at"] = json!("https://releases.paper.example/{version}/linux/paper");
+        install["builds"][1]["at"] =
+            json!("https://releases.paper.example/{version}/windows/paper");
+    });
+
+    assert_eq!(
+        same,
+        [
+            "the build for Windows on x86-64 has the same name as another file, so nobody can say which checksum is its own"
+        ]
     );
 
     let single = mistakes_with(|install| {
@@ -208,6 +249,11 @@ fn a_command_is_a_plain_program_that_is_unpacked() {
         json!({ "name": "../paper", "file": "bin/paper" }),
         json!({ "name": "Paper", "file": "bin/paper" }),
         json!({ "name": "scissors.exe", "file": "bin/scissors" }),
+        json!({ "name": "scissors.cmd", "file": "bin/scissors" }),
+        json!({ "name": "scissors", "file": "bin/scissors.exe" }),
+        json!({ "name": "nul", "file": "bin/scissors" }),
+        json!({ "name": "keela", "file": "bin/scissors" }),
+        json!({ "name": "Keela-runtime", "file": "bin/scissors" }),
         json!({ "name": "scissors", "file": "../scissors" }),
         json!({ "name": "scissors", "file": "/bin/scissors" }),
         json!({ "name": "scissors", "file": "" }),
@@ -225,10 +271,20 @@ fn a_command_is_a_plain_program_that_is_unpacked() {
         ["the program that it installs is none of its commands"]
     );
 
-    for words in [json!([]), json!(["a;b"]), json!(["a b"]), json!([KEY]), json!(vec!["a"; 21])] {
+    for words in [
+        json!([]),
+        json!(["a;b"]),
+        json!(["a b"]),
+        json!([KEY]),
+        json!(["--token"]),
+        json!(vec!["a"; 20]),
+        json!(["a".repeat(200)]),
+    ] {
         assert_eq!(
             mistakes_with(|install| install["version"] = words.clone()),
-            ["it needs 1 to 20 plain words that make its program say its version"],
+            [
+                "it needs 1 to 19 plain words that make its program say its version, with at most 200 characters"
+            ],
             "{words}"
         );
     }

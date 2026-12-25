@@ -3,14 +3,19 @@
 //! A plugin only describes this. Keela alone downloads, checks, and unpacks, and only from the hosts that somebody saw
 //! when they installed the plugin.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::answers::is_line;
-use crate::commands::{MOST_WORDS, is_program, is_word, looks_secret};
+
+use crate::commands::{
+    LONGEST_COMMAND, MOST_WORDS, PROGRAM_ENDS, is_program, is_word, looks_secret,
+};
+
 use crate::describe::Description;
 use crate::names::is_inside;
+use crate::secrets::asked_value;
 
 /// Stands for the version in an address and in names.
 pub const VERSION: &str = "{version}";
@@ -165,8 +170,8 @@ impl Description {
         );
 
         wrong(
-            !are_questions(&install.version),
-            "it needs 1 to 20 plain words that make its program say its version",
+            !are_questions(&install.program, &install.version),
+            "it needs 1 to 19 plain words that make its program say its version, with at most 200 characters",
         );
 
         wrong(
@@ -202,6 +207,12 @@ impl Description {
             "the checksums need an address that begins with `https://` and one of the hosts, with `{version}` in it",
         );
 
+        wrong(
+            install.addresses().any(|address| !is_readable(address)),
+            "each address has at most 300 characters, and in each part of its path only letters, digits, and `-_.+`, without a dot \
+             at the beginning and without something like a secret",
+        );
+
         found.extend(install.mistakes_in_builds());
         found.extend(install.mistake_in_commands());
         found
@@ -220,6 +231,7 @@ impl Install {
 
         let mut found = Vec::new();
         let mut seen = HashSet::new();
+        let mut listed = HashMap::new();
 
         for build in &self.builds {
             let Build { system, processor, at, sha256, packed } = build;
@@ -232,6 +244,14 @@ impl Install {
             if !self.is_address_of_version(at) {
                 found.push(format!(
                     "{what} needs an address that begins with `https://` and one of the hosts, with `{VERSION}` in it"
+                ));
+            }
+
+            let name = at.rsplit('/').next().unwrap_or_default();
+
+            if *sha256 == Sum::Listed && *listed.entry(name).or_insert(at) != at {
+                found.push(format!(
+                    "{what} has the same name as another file, so nobody can say which checksum is its own"
                 ));
             }
 
@@ -264,25 +284,52 @@ impl Install {
         let are_sound = (1..=MOST_COMMANDS).contains(&names.len())
             && !has_twice(&names)
             && self.commands.iter().all(|Program { name, file }| {
-                is_program(name) && !ends_as_program(name) && is_file(file)
+                is_command(name) && is_file(file) && !ends_as_program(file)
             });
 
         // A name can be anything, so it is not repeated.
         (!are_sound).then(|| {
-            "it needs 1 to 5 commands, each once, with a plain name that is no shell and has no `.exe`, and the path of a \
-             file inside of what is unpacked"
+            "it needs 1 to 5 commands, each once, with a plain name that is no shell and not of Keela, \
+             and the path of a file inside of what is unpacked, both without an ending such as `.exe`"
                 .to_owned()
         })
     }
 
     /// Whether Keela would ask one of the hosts, and nobody can read the address in another way.
     fn is_address(&self, address: &str) -> bool {
-        let rest = address.strip_prefix("https://").and_then(|rest| rest.split_once('/'));
+        host_in(address).is_some_and(|host| self.hosts.iter().any(|one| one == host))
+    }
 
-        address.len() <= LONGEST_ADDRESS
-            && rest.is_some_and(|(host, path)| {
-                self.hosts.iter().any(|one| one == host) && is_path(path)
-            })
+    fn addresses(&self) -> impl Iterator<Item = &str> {
+        let builds = self.builds.iter().map(|build| build.at.as_str());
+
+        [self.latest.at.as_str(), self.checksums.as_str()].into_iter().chain(builds)
+    }
+
+    /// Where everything comes from, for people: the folders above the version. A host alone says little, because many
+    /// people can have files on it.
+    pub fn sources(&self) -> BTreeSet<&str> {
+        let above = |address: &'_ str| {
+            let end = address.find(VERSION).unwrap_or(address.len());
+
+            address[..end].rfind('/').map_or(end, |slash| slash + 1)
+        };
+
+        let all: BTreeSet<_> = self.addresses().map(|address| &address[..above(address)]).collect();
+
+        // One that is inside of another one says nothing new.
+        let is_outer = |one: &&str| !all.iter().any(|other| other != one && one.starts_with(other));
+
+        all.iter().copied().filter(is_outer).collect()
+    }
+
+    /// The hosts that only an answer of another one can lead to.
+    pub fn others(&self) -> impl Iterator<Item = &str> {
+        let is_named = |host: &str| {
+            self.addresses().any(|address| host_in(address).is_some_and(|named| named == host))
+        };
+
+        self.hosts.iter().map(String::as_str).filter(move |host| !is_named(host))
     }
 
     fn is_address_of_version(&self, address: &str) -> bool {
@@ -348,11 +395,23 @@ fn is_host(host: &str) -> bool {
         && last.starts_with(|first: char| first.is_ascii_lowercase())
 }
 
+/// The host of an encrypted address, with a path behind it.
+fn host_in(address: &str) -> Option<&str> {
+    address.strip_prefix("https://")?.split_once('/').map(|(host, _)| host)
+}
+
 /// Whether each part of the path of an address is itself, and leads no way back.
-fn is_path(path: &str) -> bool {
+fn is_readable(address: &str) -> bool {
     let is_part = |part: &str| !part.is_empty() && !part.starts_with('.') && is_plain(part);
 
-    path.split('/').all(|part| is_part(&part.replace(VERSION, "0"))) && !looks_secret(path)
+    // Without a host, there is another mistake.
+    let Some(host) = host_in(address) else { return true };
+
+    let path = &address["https://".len() + host.len() + 1..];
+
+    address.len() <= LONGEST_ADDRESS
+        && path.split('/').all(|part| is_part(&part.replace(VERSION, "0")))
+        && !looks_secret(path)
 }
 
 fn is_plain(text: &str) -> bool {
@@ -364,7 +423,7 @@ fn is_plain(text: &str) -> bool {
 fn is_file(path: &str) -> bool {
     let path = path.replace(VERSION, "0");
 
-    path.len() <= LONGEST_ADDRESS && is_inside(&path) && !path.starts_with('/')
+    path.len() <= LONGEST_ADDRESS && is_inside(&path)
 }
 
 /// Whether names can lead through JSON.
@@ -373,16 +432,32 @@ fn is_way(names: &[String]) -> bool {
         && names.iter().all(|name| is_line(name) && !looks_secret(name))
 }
 
-/// Whether words only ask a program something, and hold nothing that a shell would change.
-fn are_questions(words: &[String]) -> bool {
-    (1..=MOST_WORDS).contains(&words.len())
-        && words
-            .iter()
-            .all(|word| is_word(word) && word.len() <= LONGEST_ADDRESS && !looks_secret(word))
+/// Whether words only ask a program something. They follow the same rules as every command that Keela runs.
+fn are_questions(program: &str, words: &[String]) -> bool {
+    let line = std::iter::once(program).chain(words.iter().map(String::as_str));
+    let line = line.collect::<Vec<_>>().join(" ");
+
+    (1..MOST_WORDS).contains(&words.len())
+        && line.chars().count() <= LONGEST_COMMAND
+        && words.iter().all(|word| is_word(word) && asked_value(word).is_none())
+        && !looks_secret(&line)
 }
 
+/// Whether it can be the name of a command that a setup brings. Nothing of Keela is replaced by one.
+fn is_command(name: &str) -> bool {
+    let small = name.to_ascii_lowercase();
+
+    is_program(name)
+        && is_inside(name)
+        && !ends_as_program(name)
+        && small.split(['-', '.', '_']).next() != Some("keela")
+}
+
+/// Whether it ends as a program on Windows, where Keela adds that itself.
 fn ends_as_program(name: &str) -> bool {
-    name.to_ascii_lowercase().ends_with(".exe")
+    let small = name.to_ascii_lowercase();
+
+    PROGRAM_ENDS.iter().any(|end| small.ends_with(end))
 }
 
 fn has_twice(names: &[String]) -> bool {
