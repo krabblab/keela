@@ -1270,7 +1270,14 @@ pub fn summary_of(worked: &Worked) -> String {
     let titles: BTreeSet<_> = acts.map(|program| printable(&program.title)).collect();
 
     if titles.is_empty() {
-        return summary;
+        let is_behind = worked.installs.iter().any(Step::is_behind);
+
+        // The warning above it says what a person does.
+        return if is_behind && summary == NOTHING {
+            "Nothing that Keela can change.".to_owned()
+        } else {
+            summary
+        };
     }
 
     let titles = titles.into_iter().collect::<Vec<_>>().join(" and ");

@@ -735,6 +735,7 @@ fn a_program_that_updates_itself_is_only_installed_where_none_is() {
     assert!(plan.contains("Till 1.4.0 is at "), "{plan}");
     assert!(plan.contains("and this setup wants 1.5.0."), "{plan}");
     assert!(plan.contains("Run `till renew`, or write the version that is here."), "{plan}");
+    assert!(plan.ends_with("Nothing that Keela can change.\n"), "{plan}");
 
     let (code, _, errors) = place.apply(&["--allow"]);
 
