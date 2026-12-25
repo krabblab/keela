@@ -23,14 +23,21 @@ struct Place(Folder);
 impl Place {
     /// A computer without the program, whose vendor has these versions. The last one is the newest.
     fn new(name: &str, versions: &[&str]) -> Self {
-        let place = Self(Folder::new(name, &[("main.keela", SETUP)]));
+        Self::with("loom", SETUP, name, versions)
+    }
+
+    /// The same for another program.
+    fn with(program: &str, setup: &str, name: &str, versions: &[&str]) -> Self {
+        let place = Self(Folder::new(name, &[("main.keela", setup)]));
 
         for version in versions {
-            place.publish(version, version);
+            place.publish_of(program, version, version);
         }
 
+        let plugin = built(&format!("keela-{program}"));
+
         let (code, said, errors) =
-            place.run(&["target", "add", built("keela-loom").to_str().unwrap(), "--allow"]);
+            place.run(&["target", "add", plugin.to_str().unwrap(), "--allow"]);
 
         assert_eq!(code, 0, "{said}{errors}");
 
@@ -39,38 +46,45 @@ impl Place {
 
     /// Puts a version on the host. Its program says `says`.
     fn publish(&self, version: &str, says: &str) {
+        self.publish_of("loom", version, says);
+    }
+
+    fn publish_of(&self, name: &str, version: &str, says: &str) {
         let mut whole = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
+
+        let of = name;
 
         let mut add = |name: &str, text: &[u8]| {
             let mut header = tar::Header::new_ustar();
 
             header.set_size(text.len() as u64);
             header.set_mode(0o755);
-            whole.append_data(&mut header, format!("loom-{version}/{name}"), text).unwrap();
+            whole.append_data(&mut header, format!("{of}-{version}/{name}"), text).unwrap();
         };
 
-        let program = fs::read(built("keela-loom")).unwrap();
+        let program = fs::read(built(&format!("keela-{of}"))).unwrap();
 
-        add(&format!("bin/loom{}", std::env::consts::EXE_SUFFIX), &program);
-        add(&format!("bin/loomd{}", std::env::consts::EXE_SUFFIX), b"nobody starts it here");
+        add(&format!("bin/{of}{}", std::env::consts::EXE_SUFFIX), &program);
+        add(&format!("bin/{of}d{}", std::env::consts::EXE_SUFFIX), b"nobody starts it here");
         add("version", says.as_bytes());
 
         let whole = whole.into_inner().unwrap().finish().unwrap();
-        let folder = self.path("hosts/loom.example").join(version);
+        let host = self.path(&format!("hosts/{of}.example"));
+        let folder = host.join(version);
 
         fs::create_dir_all(&folder).unwrap();
 
         let mut sums = String::new();
 
         for system in ["linux", "musl", "macos", "windows"] {
-            let name = format!("loom-{system}-{}.tar.gz", std::env::consts::ARCH);
+            let name = format!("{of}-{system}-{}.tar.gz", std::env::consts::ARCH);
 
             fs::write(folder.join(&name), &whole).unwrap();
             sums += &format!("{}  {name}\n", checksum(&whole));
         }
 
         fs::write(folder.join("SHA256SUMS"), sums).unwrap();
-        fs::write(self.path("hosts/loom.example/latest"), format!("{version}\n")).unwrap();
+        fs::write(host.join("latest"), format!("{version}\n")).unwrap();
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -614,4 +628,154 @@ fn a_target_that_the_setup_no_longer_names_loses_its_program() {
     assert_eq!(code, 0, "{errors}");
     assert!(said.contains("1 program removed."), "{said}");
     assert!(!place.at("loom").exists());
+}
+
+/// It keeps its settings itself, and goes to another version only by itself.
+const TILL: &str = "pub agent clerk {
+  targets = [till]
+  instructions = \"a=1\\nb=2\\n\"
+}
+
+pub setup shop {
+  targets = [till]
+  till { version = \"1.4.0\" }
+}
+";
+
+impl Place {
+    fn till(name: &str, versions: &[&str]) -> Self {
+        Self::with("till", TILL, name, versions)
+    }
+
+    /// Writes a file into the home of the program.
+    fn tell(&self, name: &str, text: &str) {
+        fs::create_dir_all(self.path(".cache/till")).unwrap();
+        fs::write(self.path(".cache/till").join(name), text).unwrap();
+    }
+}
+
+#[test]
+fn a_program_takes_its_file_right_after_it_came() {
+    let place = Place::till("install-takes", &["1.4.0"]);
+    let (code, plan, errors) = place.run(&["plan", "--home"]);
+
+    assert_eq!(code, 0, "{errors}");
+
+    for line in [
+        "What Till 1.4.0 does then, once it is installed\n",
+        "  It takes till.txt, unless it finds settings from before\n",
+        " take ",
+    ] {
+        assert!(plan.contains(line), "{line}: {plan}");
+    }
+
+    assert!(!place.path(".cache/till").exists(), "nobody asked it anything");
+
+    // The folder of the commands is not in `PATH`, and Keela still finds what it just put there.
+    let mut command = place.command(&["apply", "--home", "--yes", "--allow", "--install"]);
+
+    command.env("PATH", std::env::join_paths([place.path("bin")]).unwrap());
+
+    let (code, text, errors) = said(command);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(text.contains("Till has till.txt now."), "{text}");
+    assert_eq!(place.0.read(".cache/till/settings"), "a=1\nb=2\n");
+
+    let (code, plan, _) = place.run(&["plan", "--home", "--check"]);
+
+    assert_eq!((code, &*plan), (0, "Nothing to change.\n"));
+}
+
+#[test]
+fn a_program_that_comes_back_to_its_settings_keeps_them() {
+    let place = Place::till("install-settings", &["1.4.0"]);
+
+    place.tell("settings", "a=7\n");
+
+    let (code, said, errors) = place.apply(&["--allow"]);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(said.contains("it found settings from before"), "{said}");
+    assert_eq!(place.0.read(".cache/till/settings"), "a=7\n");
+
+    // Now it can say what it has, and the plan shows it.
+    let (_, plan, _) = place.run(&["plan", "--home"]);
+
+    assert!(
+        plan.contains("This takes over: till.txt takes the place of all its settings"),
+        "{plan}"
+    );
+}
+
+#[test]
+fn a_file_that_the_new_program_refuses_is_not_written() {
+    let place = Place::till("install-refused", &["1.4.0"]);
+
+    fs::write(place.path("main.keela"), TILL.replace("a=1", "bad=1")).unwrap();
+
+    let (code, _, errors) = place.apply(&["--allow"]);
+
+    assert_ne!(code, 0);
+    assert!(errors.contains("the programs are installed, but Till refuses till.txt"), "{errors}");
+    assert!(!place.path(".cache/till.txt").exists());
+}
+
+#[test]
+fn a_program_that_updates_itself_is_only_installed_where_none_is() {
+    let place = Place::till("install-itself", &["1.4.0", "1.5.0"]);
+
+    assert_eq!(place.apply(&["--allow"]).0, 0);
+
+    fs::write(place.path("main.keela"), TILL.replace("1.4.0", "1.5.0")).unwrap();
+
+    let (code, plan, _) = place.run(&["plan", "--home", "--check"]);
+
+    assert_eq!(code, 4, "somebody has to do something");
+    assert!(plan.contains("Till 1.4.0 is at "), "{plan}");
+    assert!(plan.contains("and this setup wants 1.5.0."), "{plan}");
+    assert!(plan.contains("Run `till renew`, or write the version that is here."), "{plan}");
+
+    let (code, _, errors) = place.apply(&["--allow"]);
+
+    assert_eq!(code, 0, "{errors}");
+
+    // It did what it says, in its own folder.
+    let folders = [".cache/keela", ".cache/Library/Application Support/keela"];
+
+    let version = folders
+        .map(|folder| place.path(folder).join("programs/till/1.4.0/version"))
+        .into_iter()
+        .find(|path| path.exists())
+        .expect("it was not touched");
+
+    fs::write(version, "1.5.0").unwrap();
+
+    let (code, plan, _) = place.run(&["plan", "--home", "--check"]);
+
+    assert_eq!((code, &*plan), (0, "Nothing to change.\n"));
+}
+
+#[test]
+fn a_program_that_runs_does_not_go_away() {
+    let place = Place::till("install-runs", &["1.4.0"]);
+
+    assert_eq!(place.apply(&["--allow"]).0, 0);
+
+    place.tell("running", "");
+
+    let (code, _, errors) = place.run(&["remove", "--home", "--yes"]);
+
+    assert_ne!(code, 0);
+    assert!(errors.contains("Till runs, and its program would go away. Stop it first"), "{errors}");
+    assert!(place.at("till").exists() && place.path(".cache/till.txt").exists());
+
+    fs::remove_file(place.path(".cache/till/running")).unwrap();
+
+    let (code, said, errors) = place.run(&["remove", "--home", "--yes"]);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(said.contains("remove Till 1.4.0, which Keela installed"), "{said}");
+    assert!(!place.at("till").exists());
+    assert!(place.path(".cache/till/settings").exists(), "its settings are its own");
 }

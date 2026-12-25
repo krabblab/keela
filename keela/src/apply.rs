@@ -176,7 +176,7 @@ fn change(
 
 /// Changes the files, and has their programs take them.
 fn write(worked: &mut Worked) -> Result<(), String> {
-    let copies = worked.programs.iter_mut().map(Program::prepare).collect::<Result<Vec<_>, _>>()?;
+    let copies = worked.prepare()?;
 
     // Also without a change, because the record can have to say something else.
     apply(&worked.place.root, &worked.plan, &mut worked.place.ownership)

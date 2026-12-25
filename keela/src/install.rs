@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::plan::{DIM, Placed, WARN, Wish, mark, strange_folders};
 use crate::report::count;
+use crate::take;
 
 /// Something that happens with the program of a target.
 pub enum Step {
@@ -30,6 +31,15 @@ pub enum Step {
         target: String,
         title: String,
         found: Found,
+    },
+    /// It has another version than the setup wants, and goes to that one only by itself.
+    Behind {
+        target: String,
+        title: String,
+        found: Found,
+        wanted: String,
+        /// The command that somebody can run.
+        command: String,
     },
     /// Another setup still wants it. Only the note about it changes.
     Leave(String),
@@ -87,20 +97,36 @@ pub fn work_out(
                 Planned::Right(found) => {
                     Step::Join { target: target.name.clone(), title: target.title.clone(), found }
                 }
+
+                Planned::Moves { found, wanted, words } => {
+                    let program = target.install.iter().map(|install| &*install.program);
+                    let words = program.chain(words.iter().map(String::as_str));
+
+                    Step::Behind {
+                        target: target.name.clone(),
+                        title: target.title.clone(),
+                        found,
+                        wanted,
+                        command: words.collect::<Vec<_>>().join(" "),
+                    }
+                }
             });
         }
     }
 
     if !wish.is_files_only {
-        steps.extend(gone(place, targets, wish));
+        steps.extend(gone(place, targets, wish)?);
     }
 
     Ok(steps)
 }
 
-/// The programs that a setup has from Keela for targets that it does not name any more.
-pub fn gone(place: &Placed, targets: &[&Description], wish: &Wish) -> Vec<Step> {
-    let Some(installs) = &place.installs else { return Vec::new() };
+/// The programs that a setup has from Keela for targets that it does not name any more. It fails when one of them runs,
+/// because that one would go on without its files, and never start again.
+pub fn gone(place: &Placed, targets: &[&Description], wish: &Wish) -> Result<Vec<Step>, String> {
+    let Some(installs) = &place.installs else { return Ok(Vec::new()) };
+
+    let strange = strange_folders(place);
 
     let is_gone = |target: &str| {
         wish.target.as_deref().is_none_or(|only| only == target)
@@ -111,13 +137,18 @@ pub fn gone(place: &Placed, targets: &[&Description], wish: &Wish) -> Vec<Step> 
         .of(&place.source)
         .filter(|(target, _)| is_gone(target))
         .map(|(target, program)| match program.setups.len() {
-            1 => Step::Remove {
+            1 if take::runs(target, installs, &strange) => Err(format!(
+                "{} runs, and its program would go away. Stop it first, as the page about it in the handbook says",
+                printable(&program.title)
+            )),
+
+            1 => Ok(Step::Remove {
                 target: target.to_owned(),
                 returning: installs.returning(target, program),
                 program: program.clone(),
-            },
+            }),
 
-            _ => Step::Leave(target.to_owned()),
+            _ => Ok(Step::Leave(target.to_owned())),
         })
         .collect()
 }
@@ -125,6 +156,11 @@ pub fn gone(place: &Placed, targets: &[&Description], wish: &Wish) -> Vec<Step> 
 impl Step {
     pub fn is_change(&self) -> bool {
         matches!(self, Self::Install(_) | Self::Remove { .. })
+    }
+
+    /// Whether somebody has to do something so that the version is right.
+    pub fn is_behind(&self) -> bool {
+        matches!(self, Self::Behind { .. })
     }
 
     pub fn installing(&self) -> Option<&Installing> {
@@ -160,7 +196,7 @@ impl Step {
                 moved: Vec::new(),
             }),
 
-            Self::Join { .. } | Self::Leave(_) => None,
+            Self::Join { .. } | Self::Behind { .. } | Self::Leave(_) => None,
         }
     }
 
@@ -196,7 +232,7 @@ impl Step {
                 program.version
             )),
 
-            Self::Join { .. } | Self::Leave(_) => None,
+            Self::Join { .. } | Self::Behind { .. } | Self::Leave(_) => None,
         }
     }
 
@@ -216,6 +252,17 @@ impl Step {
         {
             return format!(
                 "  {} at {} has the version that this setup wants. Keela did not install it, so it stays as it is.\n",
+                printable(title),
+                printable(&found.path.display().to_string())
+            );
+        }
+
+        if let Self::Behind { title, found, wanted, command, .. } = self {
+            let here = found.version.as_deref().unwrap_or("without a version");
+
+            return format!(
+                "  {WARN}Warning{WARN:#}: {0} {here} is at {1}, and this setup wants {wanted}. {0} changes its version itself, so \
+                 Keela leaves it. Run `{command}`, or write the version that is here.\n",
                 printable(title),
                 printable(&found.path.display().to_string())
             );
@@ -245,7 +292,7 @@ impl Step {
                 }
             }
 
-            Self::Join { .. } | Self::Leave(_) => {}
+            Self::Join { .. } | Self::Behind { .. } | Self::Leave(_) => {}
         }
 
         text
@@ -361,7 +408,7 @@ pub fn put(place: &mut Placed, steps: &[Step]) -> Result<(), String> {
     }
 
     for step in steps {
-        if let Step::Join { target, .. } = step {
+        if let Step::Join { target, .. } | Step::Behind { target, .. } = step {
             installs.join(target, &place.source)?;
         }
     }

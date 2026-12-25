@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 use anstyle::Style;
 
 use keela_host::{
-    Copied, Taken, TakenNote, Taker, Targets, is_still, printable, shells, whole_folder,
+    Copied, Installed, Installing, Installs, Taken, TakenNote, Taker, Targets, is_still, printable,
+    shells, whole_folder,
 };
 
-use keela_target::{Ability, Description, Does, Setting, Stands};
+use keela_target::{Ability, Description, Does, Setting, Stands, Takes};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -60,6 +61,15 @@ pub struct Want<'w> {
     pub overwrite: &'w BTreeSet<String>,
 }
 
+/// A program that this plan installs first, so nobody can ask it yet.
+struct Coming {
+    version: String,
+    at: PathBuf,
+    takes: Takes,
+    folder: Option<PathBuf>,
+    strange: Vec<PathBuf>,
+}
+
 /// One program that takes a file.
 pub struct Program {
     pub target: String,
@@ -67,6 +77,7 @@ pub struct Program {
     /// Its file, below the root.
     pub file: String,
     here: Result<Taker, String>,
+    coming: Option<Coming>,
     /// Why the setup itself is wrong, which no other program makes good.
     wrong: Option<String>,
     pub stands: Option<Stands>,
@@ -112,17 +123,13 @@ impl Program {
         folder: Result<Option<String>, String>,
         strange: &[PathBuf],
         want: Want<'_>,
+        installing: Option<&Installing>,
     ) -> Option<Self> {
         let takes = target.takes.clone()?;
         let file = takes.file.clone();
         let Description { name, title, .. } = target;
 
-        let installed = Targets::open().map_err(|error| error.to_string()).and_then(|targets| {
-            let mut all = targets.usable().0.into_iter();
-
-            all.find(|one| one.description.name == *name)
-                .ok_or_else(|| "its plugin was just removed".to_owned())
-        });
+        let installed = plugin_of(name);
 
         let folder = folder.and_then(|folder| folder.as_deref().map(whole_folder).transpose());
 
@@ -133,6 +140,7 @@ impl Program {
 
         // Without it, the file is all that somebody gets. One that somebody else chose stops everything.
         let found = Taker::search(&takes);
+        let (coming_takes, coming_folder) = (takes.clone(), folder.clone());
         let is_here = found.is_ok();
 
         let here = installed.and_then(|installed| {
@@ -141,11 +149,20 @@ impl Program {
 
         let wrong = wrong.or_else(|| here.as_ref().err().filter(|_| is_here).cloned());
 
+        let coming = installing.filter(|_| !is_here).map(|one| Coming {
+            version: one.version.clone(),
+            at: one.at.clone(),
+            takes: coming_takes,
+            folder: coming_folder,
+            strange: strange.to_vec(),
+        });
+
         let mut program = Self {
             target: name.clone(),
             title: title.clone(),
             file,
             here,
+            coming,
             wrong,
             stands: None,
             taken: None,
@@ -230,6 +247,7 @@ impl Program {
     fn decided(&mut self, want: Want<'_>, text: &str) -> Result<Act, String> {
         let taker = match &self.here {
             Ok(taker) => taker,
+            Err(_) if self.coming.is_some() => return Ok(Act::Take),
             Err(why) => return Ok(Act::Leave(why.clone())),
         };
 
@@ -382,7 +400,9 @@ impl Program {
 
     /// Where the program is, once it was found.
     pub fn path(&self) -> Option<&Path> {
-        self.here.as_ref().ok().map(Taker::program)
+        let coming = self.coming.as_ref().map(|coming| &*coming.at);
+
+        self.here.as_ref().ok().map(Taker::program).or(coming)
     }
 
     pub fn does(&self) -> &'static str {
@@ -411,7 +431,10 @@ impl Program {
                 .ok()
                 .map(|taker| (taker.program().display().to_string(), taker.sha256().to_owned())),
 
-            version: stands.map(|stands| stands.version.clone()),
+            version: stands
+                .map(|stands| stands.version.clone())
+                .or_else(|| self.coming.as_ref().map(|coming| coming.version.clone())),
+
             home: stands.map(|stands| stands.home.clone()),
             running: stands.is_some_and(|stands| stands.is_running),
             settings: settings.map(|(taken, (_, now))| taken.sum(now)),
@@ -421,6 +444,12 @@ impl Program {
 
     /// The commands that Keela runs, in their order.
     pub fn runs(&self, root: &Path) -> Vec<String> {
+        if let Some(Coming { at, takes, folder, .. }) = &self.coming {
+            let file = root.join(&self.file);
+
+            return Taker::lines_of(takes, at, folder.as_deref(), Does::Take, &file);
+        }
+
         let Ok(taker) = &self.here else { return Vec::new() };
 
         let mut steps = Vec::new();
@@ -451,6 +480,10 @@ impl Program {
         let mut lines = Vec::new();
 
         match &self.act {
+            Act::Take if self.coming.is_some() => {
+                lines.push(format!("It takes {}, unless it finds settings from before", self.file))
+            }
+
             Act::Take => lines.push(format!("It has no settings yet, and takes {}", self.file)),
 
             Act::Replace => {
@@ -499,7 +532,10 @@ impl Program {
             lines.push(format!("It runs, and Keela does not start it again. Do that yourself, so that {title} reads the file"));
         }
 
-        let is_own = self.here.as_ref().is_ok_and(|taker| taker.folder().is_none());
+        let is_own = match &self.coming {
+            Some(coming) => coming.folder.is_none(),
+            None => self.here.as_ref().is_ok_and(|taker| taker.folder().is_none()),
+        };
 
         if !is_home && is_own && matches!(self.act, Act::Take | Act::Replace) {
             lines.push(format!(
@@ -527,13 +563,22 @@ impl Program {
 
         let lines = self.lines(root, is_home);
 
-        if let (Some(stands), false) = (&self.stands, lines.is_empty() || is_done) {
-            let _ = writeln!(
-                text,
-                "What {title} {} does then, with its settings in {}",
+        let head = match (&self.stands, &self.coming) {
+            (Some(stands), _) => Some(format!(
+                "{} does then, with its settings in {}",
                 printable(&stands.version),
                 printable(&stands.home)
-            );
+            )),
+
+            (None, Some(coming)) => {
+                Some(format!("{} does then, once it is installed", coming.version))
+            }
+
+            (None, None) => None,
+        };
+
+        if let (Some(head), false) = (head, lines.is_empty() || is_done) {
+            let _ = writeln!(text, "What {title} {head}");
 
             if let Some(program) = self.path() {
                 let _ = writeln!(
@@ -575,10 +620,41 @@ impl Program {
         text
     }
 
-    /// Looks once more right before the change, and keeps a copy of what is there.
-    pub fn prepare(&mut self) -> Result<Option<Copied>, String> {
+    /// Looks for the first time at a program that was just installed. What it had already, nobody has seen, so it only
+    /// takes the file when it has nothing.
+    fn arrive(&mut self, coming: Coming, text: &str) -> Result<(), String> {
+        let Coming { takes, folder, strange, .. } = coming;
+
+        let program = Taker::search(&takes)?;
+
+        self.here = Ok(Taker::new(plugin_of(&self.target)?, takes, program, folder, &strange)?);
+
+        self.look()?;
+
+        let (Ok(taker), Some(stands)) = (&self.here, &self.stands) else { return Ok(()) };
+
+        if let Some(why) = &stands.cannot {
+            self.act = Act::Leave(why.clone());
+        } else if stands.is_set_up {
+            self.act = Act::Leave(format!(
+                "it found settings from before in {}, which this plan did not show. `keela plan` does it now",
+                stands.home
+            ));
+        } else {
+            taker.check(text).map_err(|why| self.refused(&why))?;
+        }
+
+        Ok(())
+    }
+
+    /// Looks once more right before the change, and keeps a copy of what is there. `text` is what the program gets.
+    pub fn prepare(&mut self, text: Option<&str>) -> Result<Option<Copied>, String> {
         if !self.is_act() {
             return Ok(None);
+        }
+
+        if let Some(coming) = self.coming.take() {
+            return self.arrive(coming, text.unwrap_or_default()).map(|()| None);
         }
 
         let before = self.saved();
@@ -716,6 +792,28 @@ impl Program {
 
         Ok(())
     }
+}
+
+fn plugin_of(target: &str) -> Result<Installed, String> {
+    let targets = Targets::open().map_err(|error| error.to_string())?;
+    let mut all = targets.usable().0.into_iter();
+
+    all.find(|one| one.description.name == target)
+        .ok_or_else(|| "its plugin was just removed".to_owned())
+}
+
+/// Whether the program that Keela installed for a target runs now. One that does not say it can go.
+pub fn runs(target: &str, installs: &Installs, strange: &[PathBuf]) -> bool {
+    let stands = || {
+        let installed = plugin_of(target).ok()?;
+
+        let takes = installed.description.takes.clone()?;
+        let program = Taker::search(&takes).ok().filter(|at| installs.is_of(target, at))?;
+
+        Taker::new(installed, takes, program, None, strange).ok()?.look().ok()
+    };
+
+    stands().is_some_and(|stands| stands.is_running)
 }
 
 /// How somebody gets back what was there, as the end of a sentence: from before Keela, and from right before this.

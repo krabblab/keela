@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::calls::{Call, folders_of_programs};
 use crate::files::cause;
 use crate::folders::{self, Temporary};
+use crate::installs::{command_of, leads_to};
 use crate::ownership::{Ownership, salt_for};
 use crate::paths::plain_form;
 use crate::permissions::search;
@@ -83,7 +84,12 @@ impl Taker {
     ///
     /// Fails when it is not here.
     pub fn search(takes: &Takes) -> Result<PathBuf, String> {
-        search(&takes.program).map_err(|_| {
+        let found = search(&takes.program).ok().or_else(|| command_of(&takes.program));
+
+        // The script in the place of a link cannot take every word. What it starts can.
+        let program = |found: PathBuf| leads_to(&found).filter(|_| cfg!(windows)).unwrap_or(found);
+
+        found.map(program).ok_or_else(|| {
             format!("there is no program `{}` in the folders of `PATH`", takes.program)
         })
     }
@@ -121,10 +127,23 @@ impl Taker {
 
     /// The commands of a step, as somebody can copy them into the shell of this system.
     pub fn lines(&self, does: Does, file: &Path) -> Vec<String> {
+        let folder = self.folder.as_ref().map(|(_, folder)| &**folder);
+
+        Self::lines_of(&self.takes, &self.program, folder, does, file)
+    }
+
+    /// The same for a program that is not here yet.
+    pub fn lines_of(
+        takes: &Takes,
+        program: &Path,
+        folder: Option<&Path>,
+        does: Does,
+        file: &Path,
+    ) -> Vec<String> {
         let file = plain_form(file).display().to_string();
 
-        let place = self.folder.as_ref().map(|(name, folder)| (&**name, &**folder));
-        let commands = self.takes.step(does).map(|step| &step.commands[..]).unwrap_or_default();
+        let place = takes.folder.as_ref().map(|folder| &*folder.variable).zip(folder);
+        let commands = takes.step(does).map(|step| &step.commands[..]).unwrap_or_default();
 
         let word = |word: &Word| match word {
             Word::Text(text) => shells::word(text),
@@ -137,7 +156,7 @@ impl Taker {
             .map(|words| {
                 let words: Vec<_> = words.iter().map(word).collect();
 
-                shells::line(place, &self.program, &words)
+                shells::line(place, program, &words)
             })
             .collect()
     }

@@ -109,6 +109,7 @@ get.
         "program": "paper",
         "version": ["--version"],
         "oldest": "1.2.0",
+        "updates": ["update"],
         "hosts": ["releases.paper.example"],
         "latest": { "at": "https://releases.paper.example/latest", "read": "text" },
         "checksums": "https://releases.paper.example/{version}/SHA256SUMS",
@@ -393,6 +394,7 @@ it. Name the official source of the program, and nothing that repeats it.
 | `program` | The one of the `commands` that says its version |
 | `version` | The words after it that make it do so, such as `["--version"]`. Keela takes the first version in what it says |
 | `oldest` | The oldest version that understands what the plugin writes. Leave it out when each one does |
+| `updates` | The words after it with which it goes to another version by itself, such as `["update"]`. Keela then installs the program only where there is none, and shows people this command for everything else. A target with `takes` needs it, because Keela asks the program about its settings before anything changes |
 | `hosts` | The names of 1 to 5 hosts. Keela asks no other one, also when an address leads to another place, so name those as well |
 | `latest` | Where the number of the newest version stands: the address `at`, how to `read` it, and the text that it comes `after`, such as `v` |
 | `checksums` | The address of the file with the checksums of a version |
@@ -415,7 +417,7 @@ version is never another one. `latest` cannot have it. An address has at most 30
 | `processor` | `x86_64` or `aarch64` |
 | `at` | The address of the file |
 | `sha256` | Where its checksum is in `checksums`: `"listed"` before the name of the file, as `sha256sum` writes it, which no other build has then, or `{ "json": ["linux-x64", "checksum"] }` |
-| `packed` | What the file is `as`, `tar_gz` or `zip`, and the `folder` in it where everything is. Without `packed`, the file is the program, and there is one command, whose `file` is its `name` |
+| `packed` | What the file is `as`, `tar_gz` or `zip`, and the `folder` in it where everything is, or `*` for the only one at the top, whatever its name is. Without `packed`, the file is the program, and there is one command, whose `file` is its `name` |
 
 - **People see where it comes from.** `keela target add` and `keela target list` show the addresses as far as the version, because many people can have files on one host. When another version of the plugin
   names another place, they hear of it before they agree.

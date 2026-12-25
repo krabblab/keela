@@ -11,9 +11,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use keela_target::{
-    Block, Command, Description, Does, Existing, Export, Feature, Folder, Location, OptionField,
-    OptionType, Output, Proposal, Ran, Scope, Setting, Stands, Step, Takes, Target, Took, Word,
-    serve,
+    Archive, Block, Build, Command, Description, Does, Existing, Export, Feature, Folder, Install,
+    Latest, Location, ONLY, OptionField, OptionType, Output, Packed, Processor, Program, Proposal,
+    Ran, Reading, Scope, Setting, Stands, Step, Sum, System, Takes, Target, Took, Word, serve,
 };
 
 /// Only the program gets words. A plugin reads its question.
@@ -70,8 +70,22 @@ fn home(name: &str, prefix: &str) -> Result<PathBuf, String> {
         .ok_or_else(|| "there is no home".to_owned())
 }
 
+/// What came with it says which version it is.
+fn own_version() -> Option<String> {
+    let program = env::current_exe().ok()?.canonicalize().ok()?;
+
+    fs::read_to_string(program.ancestors().nth(2)?.join("version")).ok()
+}
+
 fn run(name: &str, prefix: &str, words: &[String]) -> Result<(), String> {
+    if words[0] == "--version" {
+        println!("{name} {}", own_version().ok_or("nobody knows the version")?);
+        return Ok(());
+    }
+
     let home = home(name, prefix)?;
+
+    fs::create_dir_all(&home).map_err(|error| error.to_string())?;
 
     let at = |name: &str| home.join(name);
     let has = |name: &str| at(name).exists();
@@ -95,7 +109,8 @@ fn run(name: &str, prefix: &str, words: &[String]) -> Result<(), String> {
 
             fs::write(at("seen"), "").map_err(wrong)?;
 
-            let version = fs::read_to_string(at("version")).map_err(wrong)?;
+            let version = own_version().map_or_else(|| fs::read_to_string(at("version")), Ok);
+            let version = version.map_err(wrong)?;
             let (settings, running) = (has("settings"), has("running"));
 
             println!("{version}\n{settings}\n{running}\n{}", home.display());
@@ -204,6 +219,50 @@ impl Plugin {
         }
     }
 
+    /// Only one of them can come from somewhere. The folder in its archive has a name that no version is in.
+    fn install(&self) -> Option<Install> {
+        let host = format!("{}.example", self.name);
+
+        let at = |path: &str| format!("https://{host}/{path}");
+
+        let systems = [
+            (System::Linux, "linux"),
+            (System::LinuxMusl, "musl"),
+            (System::Macos, "macos"),
+            (System::Windows, "windows"),
+        ];
+
+        let build = |(system, of): (System, &str), processor, with| Build {
+            system,
+            processor,
+            at: at(&format!("{{version}}/{}-{of}-{with}.tar.gz", self.name)),
+            sha256: Sum::Listed,
+            packed: Some(Packed { r#as: Archive::TarGz, folder: Some(ONLY.to_owned()) }),
+        };
+
+        let builds = systems.into_iter().flat_map(|system| {
+            [
+                build(system, Processor::X86_64, "x86_64"),
+                build(system, Processor::Aarch64, "aarch64"),
+            ]
+        });
+
+        (self.name == "till").then(|| Install {
+            program: self.name.to_owned(),
+            version: vec!["--version".to_owned()],
+            oldest: None,
+            updates: vec!["renew".to_owned()],
+            hosts: vec![host.clone()],
+            latest: Latest { at: at("latest"), read: Reading::Text, after: String::new() },
+            checksums: at("{version}/SHA256SUMS"),
+            builds: builds.collect(),
+            commands: vec![Program {
+                name: self.name.to_owned(),
+                file: format!("bin/{}", self.name),
+            }],
+        })
+    }
+
     fn stands(&self, said: &str) -> Result<Stands, String> {
         let [version, is_set_up, is_running, home] = said.lines().collect::<Vec<_>>()[..] else {
             return Err(format!("{} said something else: {said}", self.title));
@@ -249,7 +308,7 @@ impl Target for Plugin {
             hiding: Vec::new(),
             programs: vec![self.name.to_owned()],
             takes: Some(self.takes()),
-            install: None,
+            install: self.install(),
         }
     }
 

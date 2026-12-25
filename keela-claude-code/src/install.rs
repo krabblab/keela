@@ -40,6 +40,8 @@ pub fn install() -> Install {
         version: vec!["--version".to_owned()],
         // Before it, nothing stops all of its own updates: <https://code.claude.com/docs/en/changelog>.
         oldest: Some("2.1.118".to_owned()),
+        // It would only refuse, because of `DISABLE_UPDATES`.
+        updates: Vec::new(),
         hosts: vec![HOST.to_owned()],
         latest: Latest {
             at: format!("{RELEASES}/latest"),

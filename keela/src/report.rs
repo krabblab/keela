@@ -374,6 +374,10 @@ impl<'a> JsonStep<'a> {
                 Some(Self { action: "remove", target, version: &program.version, install: None })
             }
 
+            Step::Behind { target, wanted, .. } => {
+                Some(Self { action: "leave", target, version: wanted, install: None })
+            }
+
             Step::Join { .. } | Step::Leave(_) => None,
         }
     }

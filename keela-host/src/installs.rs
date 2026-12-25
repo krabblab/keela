@@ -108,6 +108,12 @@ pub enum Planned {
     /// This one is right, whoever installed it.
     Right(Found),
     Comes(Box<Installing>),
+    /// This one is here, and goes to the version that is wanted only by itself, with the words after its name.
+    Moves {
+        found: Found,
+        wanted: String,
+        words: Vec<String>,
+    },
 }
 
 /// A program that has to come.
@@ -257,7 +263,8 @@ impl Installs {
         let before = self.look(name, install, strange)?;
 
         let is_right = |found: &Found| {
-            let is_whole = !found.is_ours || self.is_whole(name, install);
+            let is_whole =
+                !found.is_ours || !install.updates.is_empty() || self.is_whole(name, install);
 
             is_whole
                 && found.version.as_deref().is_some_and(|here| {
@@ -267,6 +274,14 @@ impl Installs {
 
         if let Some(found) = before.as_ref().filter(|found| is_right(found)) {
             return Ok(Planned::Right(found.clone()));
+        }
+
+        if let Some(found) = before.as_ref().filter(|_| !install.updates.is_empty()) {
+            return Ok(Planned::Moves {
+                found: found.clone(),
+                wanted,
+                words: install.updates.clone(),
+            });
         }
 
         let is_on_path = self.is_first(before.as_ref()).map_err(|other| {
@@ -626,6 +641,11 @@ impl Installs {
         self.is_below(target, &self.at(command))
     }
 
+    /// Whether a program that somebody found is the one that Keela installed for a target.
+    pub fn is_of(&self, target: &str, program: &Path) -> bool {
+        self.is_below(target, program) || program.starts_with(self.folder.join(target))
+    }
+
     fn is_below(&self, target: &str, at: &Path) -> bool {
         leads_to(at).is_some_and(|to| {
             to.starts_with(self.folder.join(target))
@@ -669,11 +689,7 @@ impl Installs {
     }
 
     fn at(&self, command: &str) -> PathBuf {
-        self.commands.join(if cfg!(windows) {
-            format!("{command}.cmd")
-        } else {
-            command.to_owned()
-        })
+        self.commands.join(file_of(command))
     }
 
     fn unlink(&self, target: &str, command: &str) -> io::Result<()> {
@@ -825,9 +841,22 @@ fn link(at: &Path, to: &Path) -> io::Result<()> {
     fs::rename(new, at)
 }
 
+/// The file that somebody calls by the name of a command.
+fn file_of(command: &str) -> String {
+    if cfg!(windows) { format!("{command}.cmd") } else { command.to_owned() }
+}
+
+/// A command that Keela put there, also when its folder is not in `PATH`.
+pub(crate) fn command_of(name: &str) -> Option<PathBuf> {
+    let at = folders::home()?.join(".local").join("bin").join(file_of(name));
+    let programs = folders::data()?.join("programs");
+
+    leads_to(&at).is_some_and(|to| to.starts_with(programs) && to.is_file()).then_some(at)
+}
+
 /// The program that a command of Keela runs.
 #[cfg(unix)]
-fn leads_to(at: &Path) -> Option<PathBuf> {
+pub(crate) fn leads_to(at: &Path) -> Option<PathBuf> {
     at.read_link().ok()
 }
 
@@ -842,7 +871,7 @@ fn link(at: &Path, to: &Path) -> io::Result<()> {
 const DATA: &str = "LOCALAPPDATA";
 
 #[cfg(not(unix))]
-fn leads_to(at: &Path) -> Option<PathBuf> {
+pub(crate) fn leads_to(at: &Path) -> Option<PathBuf> {
     let text = fs::read_to_string(at).ok()?;
     let program = text.strip_prefix("@\"")?.strip_suffix("\" %*\r\n")?;
 

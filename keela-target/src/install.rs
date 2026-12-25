@@ -26,6 +26,9 @@ use crate::values::option;
 /// Stands for the version in an address and in names.
 pub const VERSION: &str = "{version}";
 
+/// Stands for the one folder at the top of an archive, whatever its name is.
+pub const ONLY: &str = "*";
+
 /// What a setup writes to get the newest version.
 pub const LATEST: &str = "latest";
 
@@ -64,6 +67,11 @@ pub struct Install {
     /// The oldest version that understands what the plugin writes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest: Option<String>,
+
+    /// The words after it with which it goes to another version by itself. With them, Keela installs the program only
+    /// where none is, and leaves its version to a person from then on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub updates: Vec<String>,
 
     /// Everything comes from these, also after a redirect.
     pub hosts: Vec<String>,
@@ -145,7 +153,7 @@ pub enum Sum {
 pub struct Packed {
     pub r#as: Archive,
 
-    /// The folder in it where everything is. Without it, everything is at the top.
+    /// The folder in it where everything is, or [`ONLY`]. Without it, everything is at the top.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
 }
@@ -247,6 +255,17 @@ impl Description {
         );
 
         wrong(
+            !install.updates.is_empty() && !are_questions(&install.program, &install.updates),
+            "it needs 1 to 19 plain words that make its program go to another version, with at most 200 characters",
+        );
+
+        // Its settings are asked for before anything changes, and another version could have others.
+        wrong(
+            self.takes.is_some() && install.updates.is_empty(),
+            "a program that takes a file has to change its version itself, so it needs `updates`",
+        );
+
+        wrong(
             install.oldest.as_deref().is_some_and(|oldest| !is_version(oldest)),
             "the oldest version of its program needs three numbers, as in `1.4.0`",
         );
@@ -333,7 +352,7 @@ impl Install {
 
             let folder = packed.as_ref().and_then(|packed| packed.folder.as_deref());
 
-            if folder.is_some_and(|folder| !is_file(folder)) {
+            if folder.is_some_and(|folder| folder != ONLY && !is_file(folder)) {
                 found.push(format!("{what} has a folder that is no path inside of its archive"));
             }
 

@@ -8,6 +8,7 @@ mod agents;
 mod commands;
 mod describe;
 mod export;
+mod install;
 mod options;
 mod places;
 mod plugins;
