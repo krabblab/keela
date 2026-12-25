@@ -874,3 +874,22 @@ fn the_file_that_codex_prefers_hides_the_instructions() {
         ]
     );
 }
+
+#[test]
+fn codex_can_come_with_its_settings() {
+    let target = description();
+
+    assert_eq!(target.mistakes(), Vec::<String>::new());
+
+    let block = |own: Value| setup(json!([own]));
+    let with = block(own(json!([text("web_search", "cached"), text("version", "latest")])));
+    let without = block(own(json!([text("web_search", "cached")])));
+
+    assert_eq!(target.version_for(std::slice::from_ref(&with)), Ok(Some("latest")));
+
+    assert_eq!(
+        Codex.write(Scope::Home, &[with]).unwrap(),
+        Codex.write(Scope::Home, &[without]).unwrap(),
+        "Keela installs it, and no file of Codex says so"
+    );
+}

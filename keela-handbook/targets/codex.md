@@ -12,6 +12,27 @@ cargo build --release --package keela-codex
 keela target add target/release/keela-codex
 ```
 
+## Install Codex
+
+With a `version`, and with `--home`, the setup also [brings Codex](../commands.md#programs-that-a-setup-installs):
+
+```keela
+pub setup machine {
+  targets = [codex]
+
+  codex {
+    version = "latest"
+    sandbox_mode = "workspace-write"
+  }
+}
+```
+
+- **It is the package of OpenAI,** from `releases.openai.com`, for Linux, macOS, and Windows, each on x86-64 and ARM. It takes about 500 MB of your disk.
+- **You call it with `codex`.** `codex-code-mode-host` comes with it. Codex starts that one itself.
+- **You sign in yourself,** with `codex login`. Keela never sees your account.
+- **Change the version in the setup, and not in Codex.** An update that Codex or its own script makes is a Codex of somebody else for Keela: when it is another version than
+  the setup wants, `keela plan` warns, and nothing changes without a yes.
+
 ## Begin With What You Have
 
 ```bash

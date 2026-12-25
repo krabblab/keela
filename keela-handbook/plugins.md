@@ -411,7 +411,7 @@ version is never another one. `latest` cannot have it. An address has at most 30
 
 | A Build Has | It Holds |
 | --- | --- |
-| `system` | `linux`, `linux_musl`, `macos`, or `windows`. A program that runs on both kinds of Linux is there twice |
+| `system` | `linux`, `linux_musl`, `macos`, or `windows`. A program for `linux_musl` needs no library of the system, so it is also for the other Linux when there is none for `linux` |
 | `processor` | `x86_64` or `aarch64` |
 | `at` | The address of the file |
 | `sha256` | Where its checksum is in `checksums`: `"listed"` before the name of the file, as `sha256sum` writes it, which no other build has then, or `{ "json": ["linux-x64", "checksum"] }` |

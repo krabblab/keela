@@ -106,7 +106,10 @@ fn the_examples_in_the_handbook_can_be_written() {
         .skip(1)
         .map(|rest| compiled(rest.split_once("```").unwrap().0.to_owned(), &description));
 
-    let [shop, profile] = <[_; 2]>::try_from(examples.collect::<Vec<_>>()).unwrap();
+    let [machine, shop, profile] = <[_; 3]>::try_from(examples.collect::<Vec<_>>()).unwrap();
+
+    assert_eq!(description.version_for(&machine), Ok(Some("latest")));
+    assert_eq!(plugin.write(&description, Scope::Home, &machine).unwrap().outputs.len(), 1);
 
     for scope in [Scope::Project, Scope::Home] {
         assert_eq!(plugin.write(&description, scope, &shop).unwrap().outputs.len(), 9);
