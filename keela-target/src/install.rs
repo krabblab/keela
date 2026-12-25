@@ -3,7 +3,9 @@
 //! A plugin only describes this. Keela alone downloads, checks, and unpacks, and only from the hosts that somebody saw
 //! when they installed the plugin.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
@@ -13,12 +15,28 @@ use crate::commands::{
     LONGEST_COMMAND, MOST_WORDS, PROGRAM_ENDS, is_program, is_word, looks_secret,
 };
 
-use crate::describe::Description;
+use crate::describe::{Description, OptionField, OptionType};
 use crate::names::is_inside;
+use crate::protocol::Scope;
 use crate::secrets::asked_value;
+use crate::setup::Block;
+use crate::takes::SETUP;
+use crate::values::option;
 
 /// Stands for the version in an address and in names.
 pub const VERSION: &str = "{version}";
+
+/// What a setup writes to get the newest version.
+pub const LATEST: &str = "latest";
+
+/// How a setup says which version it wants. It means the same for every target, so no plugin has to describe it.
+pub(crate) static OPTION: LazyLock<OptionField> = LazyLock::new(|| OptionField {
+    of: SETUP.to_owned(),
+    name: "version".to_owned(),
+    takes: OptionType::Text,
+    note: "Has Keela install this version of it, as in `1.4.0`, or always the `latest`".to_owned(),
+    scope: Some(Scope::Home),
+});
 
 /// How many hosts and commands a program can have. Somebody reads all of them.
 const MOST_HOSTS: usize = 5;
@@ -150,6 +168,60 @@ pub struct Program {
 }
 
 impl Description {
+    /// The version that some setups want, with the place of the first one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when two of them want different ones. There is only one program.
+    pub fn version_for<'b>(&self, blocks: &'b [Block]) -> Result<Option<&'b str>, String> {
+        let setups = blocks.iter().filter(|block| block.kind == SETUP);
+
+        let mut wanted =
+            setups.filter_map(|block| option(block, &self.name, &OPTION.name)?.as_text());
+
+        let first = wanted.next();
+
+        match wanted.find(|other| Some(*other) != first) {
+            None => Ok(first),
+
+            Some(other) => Err(format!(
+                "one setup wants {} {}, and another one {other}. There is only one on a computer, so write the same version",
+                self.title,
+                first.unwrap_or_default()
+            )),
+        }
+    }
+
+    /// Whether a field for this target alone is the version of its program.
+    pub(crate) fn is_version(&self, of: &str, field: &str) -> bool {
+        self.install.is_some() && of == SETUP && field == OPTION.name
+    }
+
+    /// Why a setup cannot want this version.
+    pub(crate) fn mistake_in_version(&self, version: &str) -> Option<(String, String)> {
+        let install = self.install.as_ref()?;
+
+        if version == LATEST {
+            return None;
+        }
+
+        if !is_version(version) {
+            return Some((
+                format!("`version` cannot be {version:?}"),
+                format!("Write all three numbers, as in \"1.4.0\", or \"{LATEST}\""),
+            ));
+        }
+
+        let oldest = install.oldest.as_deref()?;
+
+        (compare(version, oldest) == Ordering::Less).then(|| {
+            (
+                format!("the plugin for {} does not know {version} any more", self.title),
+                format!("Write \"{oldest}\" or a newer one"),
+            )
+        })
+    }
+
     /// What is wrong with where its program comes from.
     pub(crate) fn mistakes_in_install(&self) -> Vec<String> {
         let Some(install) = &self.install else {
@@ -180,7 +252,7 @@ impl Description {
         );
 
         wrong(
-            self.options_of("setup").any(|option| option.name == "version"),
+            self.options.iter().any(|option| option.of == SETUP && option.name == OPTION.name),
             "a setup says with `version` which one of its program it wants, so no option can have that name",
         );
 
@@ -374,6 +446,26 @@ pub fn is_version(text: &str) -> bool {
     numbers.split('.').count() == 3
         && numbers.split('.').all(is_number)
         && rest.is_none_or(|rest| rest.split('.').count() <= 5 && rest.split('.').all(is_word))
+}
+
+/// Which of two versions is newer. One with a word behind its numbers comes before the finished one, and two such
+/// words say nothing about their order.
+pub fn compare(one: &str, other: &str) -> Ordering {
+    let parts = |version: &str| {
+        let (numbers, word) = version.split_once('-').map_or((version, ""), |parts| parts);
+        let numbers: Vec<u64> = numbers.split('.').filter_map(|part| part.parse().ok()).collect();
+
+        (numbers, word.is_empty())
+    };
+
+    parts(one).cmp(&parts(other))
+}
+
+/// The version in what a program says about itself, such as `desk 1.4.0 (stable)`.
+pub fn version_in(said: &str) -> Option<&str> {
+    let words = said.split(|letter: char| letter.is_whitespace() || "(),;".contains(letter));
+
+    words.map(|word| word.strip_prefix('v').unwrap_or(word)).find(|word| is_version(word))
 }
 
 /// Whether it is the name of a host on the internet. A number is none, since nobody knows whose it is.

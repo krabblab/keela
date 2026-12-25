@@ -1,6 +1,7 @@
 //! Setups that use everything a target says it has, to try a plugin with.
 
 use crate::describe::{Description, Feature, OptionType};
+use crate::install::OPTION;
 use crate::setup::{Block, Field, Part, Place, Value};
 use crate::verify::{PERMISSIONS, is_needed};
 
@@ -17,7 +18,7 @@ pub fn samples(target: &Description) -> [Vec<Block>; 2] {
     let has = |kind: &str| {
         let is_of = |feature: &Feature| feature.of.split('.').next() == Some(kind);
 
-        target.features.iter().any(is_of) || target.options_of(kind).next().is_some()
+        target.features.iter().any(is_of) || target.options.iter().any(|one| one.of == kind)
     };
 
     // Only these name their targets. Everything else gets there inside of them.
@@ -150,7 +151,10 @@ fn sample(target: &Description, kind: &str, name: &str) -> Block {
 
     let options: Vec<_> = target
         .options_of(kind)
-        .map(|option| field(&option.name, option_value(&option.takes)))
+        .map(|option| match option.name == OPTION.name && target.install.is_some() {
+            true => field(&option.name, text("1.4.0")),
+            false => field(&option.name, option_value(&option.takes)),
+        })
         .collect();
 
     if !options.is_empty() {

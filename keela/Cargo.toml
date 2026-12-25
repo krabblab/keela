@@ -25,5 +25,9 @@ serde.workspace = true
 serde_json.workspace = true
 unicode-width.workspace = true
 
+[dev-dependencies]
+flate2.workspace = true
+tar.workspace = true
+
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 rustix = { workspace = true, features = ["pty"] }

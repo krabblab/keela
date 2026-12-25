@@ -15,6 +15,7 @@ use crate::agree;
 use crate::explain::Explained;
 use crate::export;
 use crate::import;
+use crate::install::Step;
 use crate::plan::{self, Worked};
 use crate::snippet;
 use crate::take::{Act, Program};
@@ -224,6 +225,9 @@ struct JsonPlan<'a> {
     /// The programs that take a file.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     programs: Vec<JsonProgram<'a>>,
+    /// The programs that come and go.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    installs: Vec<JsonStep<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     file: Option<String>,
 }
@@ -299,6 +303,80 @@ struct JsonProgram<'a> {
     others: &'a [String],
     edits: Vec<JsonEdit<'a>>,
     runs: Vec<String>,
+}
+
+/// A program that comes or goes.
+#[derive(Serialize)]
+struct JsonStep<'a> {
+    action: &'a str,
+    target: &'a str,
+    version: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    install: Option<JsonInstalling<'a>>,
+}
+
+#[derive(Serialize)]
+struct JsonInstalling<'a> {
+    /// Whether the setup wants the newest one.
+    latest: bool,
+    sha256: &'a str,
+    /// The host that it comes from.
+    from: &'a str,
+    /// Where it will be called.
+    path: String,
+    commands: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    before: Option<JsonFound<'a>>,
+    /// What moves aside for it.
+    moves: Vec<String>,
+    /// The other setups that have it, too.
+    shared: &'a BTreeSet<String>,
+    /// Whether its folder is in `PATH`.
+    found: bool,
+}
+
+#[derive(Serialize)]
+struct JsonFound<'a> {
+    path: String,
+    version: Option<&'a str>,
+    /// Whether Keela installed it.
+    keela: bool,
+}
+
+impl<'a> JsonStep<'a> {
+    fn new(step: &'a Step) -> Option<Self> {
+        match step {
+            Step::Install(one) => Some(Self {
+                action: "install",
+                target: &one.target,
+                version: &one.version,
+
+                install: Some(JsonInstalling {
+                    latest: one.is_latest,
+                    sha256: &one.sha256,
+                    from: &one.host,
+                    path: one.at.display().to_string(),
+                    commands: &one.commands,
+
+                    before: one.before.as_ref().map(|found| JsonFound {
+                        path: found.path.display().to_string(),
+                        version: found.version.as_deref(),
+                        keela: found.is_ours,
+                    }),
+
+                    moves: one.moved.iter().map(|path| path.display().to_string()).collect(),
+                    shared: &one.others,
+                    found: one.is_on_path,
+                }),
+            }),
+
+            Step::Remove { target, program, .. } => {
+                Some(Self { action: "remove", target, version: &program.version, install: None })
+            }
+
+            Step::Join(_) | Step::Leave(_) => None,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -463,6 +541,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
                 .iter()
                 .map(|one| JsonProgram::new(one, &place.root))
                 .collect(),
+            installs: worked.installs.iter().filter_map(JsonStep::new).collect(),
             file: file.as_ref().map(|file| file.display().to_string()),
         }
     }

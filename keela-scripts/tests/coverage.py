@@ -127,8 +127,8 @@ class Coverage(unittest.TestCase):
         plugins = [calls[index].rsplit(' ', 1)[-1] for index in built]
 
         self.assertEqual(
-            plugins, ['keela-paper', 'keela-desk', 'keela-till', 'keela-claude-code', 'keela-codex',
-             'keela-krabb'])
+            plugins, ['keela-paper', 'keela-desk', 'keela-till', 'keela-loom', 'keela-claude-code',
+             'keela-codex', 'keela-krabb'])
 
         # After the cleanup, which would take them away, and before the tests.
         self.assertIn('llvm-cov clean', calls[built[0] - 1])
