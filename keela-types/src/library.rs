@@ -49,6 +49,14 @@ pub(crate) fn functions_of(group: &str) -> Option<Vec<&'static str>> {
     (!names.is_empty()).then_some(names)
 }
 
+/// Whether a name means something in every file already, so that a declaration with it would hide that.
+pub fn is_taken(name: &str) -> bool {
+    name == "print"
+        || crate::check::items::MAKERS.contains(&name)
+        || crate::setups::WORDS.iter().any(|(_, word, _)| *word == name)
+        || functions_of(name).is_some()
+}
+
 /// How a function is called in the source, and what it takes and gives.
 pub fn function_of(group: &str, name: &str) -> Option<(&'static str, Signature)> {
     let (whole, needed, takes, gives) =

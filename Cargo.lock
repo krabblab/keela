@@ -978,6 +978,7 @@ dependencies = [
  "keela-syntax",
  "keela-target",
  "keela-types",
+ "serde_json",
  "target-lexicon",
  "thiserror",
  "wasm-encoder 0.264.0",

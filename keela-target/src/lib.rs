@@ -8,14 +8,18 @@ mod names;
 mod protocol;
 mod reduce;
 mod sample;
+mod secrets;
 mod serve;
 mod setup;
+mod source;
 mod verify;
 
 pub use describe::{Description, Feature, OptionField, OptionType};
 
 pub use answers::{FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};
 pub use names::{is_hidden, is_inside};
+
+pub use names::is_name;
 
 pub use protocol::{
     Answer, Answered, Asked, Envelope, Existing, Export, Format, Left, Location, MAX_MESSAGE_BYTES,
@@ -24,6 +28,8 @@ pub use protocol::{
 
 pub use reduce::only_for;
 pub use sample::{differences, samples};
+pub use secrets::{Hidden, Suspect, cover, hide, is_suspect, suspects};
 pub use serve::{Target, serve};
 pub use setup::{Block, Field, Part, Place, Value};
+pub use source::{is_faithful, source};
 pub use verify::{Finding, Omission, PERMISSIONS, Verified, targets_of, verify, verify_for};

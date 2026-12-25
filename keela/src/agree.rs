@@ -4,7 +4,9 @@ use std::io::{self, IsTerminal, Write};
 use std::path::{Component, Path};
 
 use keela_host::{Asked, Cache, Permissions, printable, working_folder};
-use keela_target::Description;
+use keela_target::{Description, Suspect};
+
+use crate::export;
 
 /// What everybody should know who lets a program run commands.
 pub const COMMANDS: &str =
@@ -149,6 +151,24 @@ pub fn replace(new: &Description, old: &Description) -> bool {
     )
     .and_then(|()| is_agreed(&mut out, "Replace it?"))
     .unwrap_or(false)
+}
+
+/// Whether somebody looked at what could be secret, and wants to go on. `None` means
+/// that nobody could be asked.
+pub fn review(suspects: &[Suspect]) -> Option<bool> {
+    if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
+        return None;
+    }
+
+    let mut out = anstream::stderr();
+
+    let agreed = writeln!(out, "Some text looks like a secret:")
+        .and_then(|()| {
+            export::lines(suspects).iter().try_for_each(|line| writeln!(out, "  {line}"))
+        })
+        .and_then(|()| is_agreed(&mut out, "Write it anyway?"));
+
+    Some(agreed.unwrap_or(false))
 }
 
 /// Asks one question. Everything but a clear yes is a no.

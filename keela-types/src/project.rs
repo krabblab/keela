@@ -278,7 +278,8 @@ impl Project {
     /// Fails like [`load`](Self::load).
     pub fn open(entry: &Path) -> Result<Self, ProjectError> {
         let shown = entry.display().to_string();
-        let stem = entry.file_stem().and_then(|stem| stem.to_str()).filter(|stem| is_name(stem));
+        let stem =
+            entry.file_stem().and_then(|stem| stem.to_str()).filter(|stem| is_file_name(stem));
 
         let Some(stem) = stem.filter(|_| entry.extension().is_some_and(|end| end == "keela"))
         else {
@@ -403,7 +404,8 @@ pub(crate) fn all<'a>(names: impl ExactSizeIterator<Item = &'a str>) -> String {
     if shown.is_empty() { last } else { format!("{} and {last}", shown.join(", ")) }
 }
 
-fn is_name(text: &str) -> bool {
+/// Whether a file can have this name, without its ending.
+pub fn is_file_name(text: &str) -> bool {
     text.starts_with(|c: char| c.is_ascii_lowercase())
         && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }

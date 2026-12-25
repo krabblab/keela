@@ -9,7 +9,7 @@ mod bodies;
 mod calls;
 mod expressions;
 mod failures;
-mod items;
+pub(crate) mod items;
 mod mentions;
 mod messages;
 mod operators;

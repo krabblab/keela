@@ -7,10 +7,11 @@ use std::process::ExitCode;
 use anstyle::{AnsiColor, Style};
 use keela_host::{Installed, Requirement, printable};
 use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
-use keela_target::{Description, Omission, PROTOCOL};
+use keela_target::{Description, Left, Omission, PROTOCOL, Suspect};
 use serde::Serialize;
 
 use crate::explain::Explained;
+use crate::export;
 use crate::snippet;
 
 const RED: Style = AnsiColor::Red.on_default().bold();
@@ -38,6 +39,8 @@ pub struct Report {
     pub built: Option<Built>,
     /// The files that were made for targets.
     pub files: Option<Files>,
+    /// The setup that was written as source, or would be.
+    pub exported: Option<Exported>,
     /// What was asked about, for editors.
     pub explained: Option<Explained>,
     /// What a plugin has to do, and whether it does.
@@ -94,6 +97,20 @@ pub struct NeededSecret {
     pub path: String,
 }
 
+/// A setup as source.
+pub struct Exported {
+    pub file: String,
+    /// Whether something of the setup is missing.
+    pub partial: bool,
+    pub left: Vec<Left>,
+    /// The names of the secrets that whoever uses it has to know.
+    pub secrets: Vec<String>,
+    /// What looks like a secret, and is in the text.
+    pub review: Vec<Suspect>,
+    /// Whether somebody was asked about that, and has seen it.
+    pub is_seen: bool,
+}
+
 /// A mistake with its place, and how that place looks.
 pub struct Mistake {
     file: String,
@@ -131,6 +148,8 @@ struct Json<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     generated: Option<&'a Files>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    exported: Option<JsonExported<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     explained: Option<&'a Explained>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     requirements: Vec<JsonRequirement<'a>>,
@@ -140,6 +159,29 @@ struct Json<'a> {
     targets: Option<Vec<JsonTarget<'a>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     replaced: Option<JsonTarget<'a>>,
+}
+
+#[derive(Serialize)]
+struct JsonExported<'a> {
+    file: &'a str,
+    partial: bool,
+    left: &'a [Left],
+    secrets: &'a [String],
+    review: Vec<JsonSuspect<'a>>,
+}
+
+#[derive(Serialize)]
+struct JsonSuspect<'a> {
+    place: &'a str,
+    why: &'a str,
+}
+
+impl<'a> From<&'a Exported> for JsonExported<'a> {
+    fn from(Exported { file, partial, left, secrets, review, .. }: &'a Exported) -> Self {
+        let review = review.iter().map(|Suspect { place, why }| JsonSuspect { place, why });
+
+        Self { file, partial: *partial, left, secrets, review: review.collect() }
+    }
 }
 
 #[derive(Serialize)]
@@ -220,6 +262,7 @@ impl Report {
             has_run: false,
             built: None,
             files: None,
+            exported: None,
             explained: None,
             requirements: Vec::new(),
             omitted: Vec::new(),
@@ -306,6 +349,18 @@ impl Report {
             let _ = writeln!(text, "{BOLD}{name}{BOLD:#}  {title} {version}");
             let _ = writeln!(text, "  {DIM}sha256 {sha256}{DIM:#}");
             let _ = writeln!(text, "  {DIM}from {}{DIM:#}", printable(from));
+        }
+
+        if let Some(Exported { left, review, is_seen, .. }) = &self.exported {
+            for Left { what, why } in left {
+                let _ = writeln!(text, "Left out {}: {}", printable(what), printable(why));
+            }
+
+            if self.stopped.is_some() && !is_seen {
+                for line in export::lines(review) {
+                    let _ = writeln!(text, "{RED}Look at{RED:#} {line}");
+                }
+            }
         }
 
         for GeneratedFile { path, shared, .. } in self.files.iter().flat_map(|made| &made.files) {
@@ -406,6 +461,7 @@ impl Report {
             protocol: is_version.then_some(PROTOCOL),
             built: self.built.as_ref(),
             generated: self.files.as_ref(),
+            exported: self.exported.as_ref().map(JsonExported::from),
             explained: self.explained.as_ref(),
             requirements,
             omitted: omitted.collect(),

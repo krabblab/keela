@@ -45,7 +45,7 @@ const HOLDERS: [&str; 4] = ["List", "Map", "Option", "Result"];
 
 /// Functions that make a result or an option. A match looks for the same words, so nothing else
 /// can have them.
-pub(super) const MAKERS: [&str; 3] = ["some", "ok", "failed"];
+pub(crate) const MAKERS: [&str; 3] = ["some", "ok", "failed"];
 
 impl<'p> Checker<'p> {
     /// Learns what a file declares, before anything in it is checked.
