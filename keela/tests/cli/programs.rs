@@ -357,6 +357,17 @@ fn an_edit_shows_also_where_keela_can_change_nothing() {
 
     fs::write(place.path(".cache/desk/settings"), "a=9\nb=2\n").unwrap();
 
+    // It says so also when nobody can see the edit.
+
+    place.put("mute");
+
+    let (code, plan, _) = place.run(&["plan"]);
+
+    assert_eq!(code, 0);
+    assert!(plan.contains("Desk 0.1 forgets who may sit there. Update it.\n"), "{plan}");
+
+    place.gone("mute");
+
     let (code, plan, _) = place.run(&["plan"]);
 
     assert_eq!(code, 0);
@@ -866,8 +877,18 @@ fn a_saved_plan_is_only_for_the_program_that_it_names() {
 
     assert_eq!(place.run(plan).0, 0);
 
-    // The same words, and other content.
-    put_program("keela-till", &place.path("bin").join(program("desk")));
+    // The same words, and other content. It still runs, so only its checksum tells.
+    let desk = place.path("bin").join(program("desk"));
+    let mut changed = fs::read(&desk).unwrap();
+
+    changed.extend(b"changed");
+
+    // Not in place, because the file can be a link to the one of every test.
+    fs::remove_file(&desk).unwrap();
+    fs::copy(built("keela-desk"), &desk).unwrap();
+    fs::write(&desk, changed).unwrap();
+
+    assert_eq!(place.run(&["plan"]).0, 0);
 
     let (code, _, errors) = place.run(&["apply", "--plan", "team.plan"]);
 
