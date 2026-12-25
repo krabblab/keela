@@ -884,6 +884,26 @@ fn a_program_that_updates_itself_comes_back_when_a_part_of_it_is_gone() {
     assert!(said.contains("Keela cannot see whether Till runs: `till` is gone."), "{said}");
 }
 
+/// On Windows the script of the command is still there, and does nothing but fail.
+#[test]
+fn a_setup_that_installs_nothing_gets_its_file_also_when_the_program_is_gone() {
+    let place = Place::till("install-gone", &["1.4.0"]);
+
+    assert_eq!(place.apply(&["--allow"]).0, 0);
+
+    place.break_program("till");
+
+    let setup = TILL.replace("\n  till { version = \"1.4.0\" }", "").replace("a=1", "a=5");
+
+    fs::write(place.path("main.keela"), setup).unwrap();
+
+    let (code, said, errors) = place.run(&["apply", "--home", "--yes", "--allow"]);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(said.contains("there is no program `till`"), "{said}");
+    assert_eq!(place.0.read(".cache/till.txt"), "a=5\nb=2\n");
+}
+
 /// A daemon from before can still run, and nobody has seen that it would begin again.
 #[test]
 fn a_program_that_runs_already_when_it_comes_gets_nothing() {

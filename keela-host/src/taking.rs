@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::calls::{Call, folders_of_programs};
 use crate::files::cause;
 use crate::folders::{self, Temporary};
-use crate::installs::{command_of, is_same, runnable};
+use crate::installs::{command_of, is_left_over, is_same, runnable};
 use crate::ownership::{Ownership, salt_for};
 use crate::paths::plain_form;
 use crate::permissions::search;
@@ -86,9 +86,13 @@ impl Taker {
     pub fn search(takes: &Takes) -> Result<PathBuf, String> {
         let own = command_of(&takes.program);
 
-        let found = search(&takes.program).ok().or_else(|| own.clone()).ok_or_else(|| {
-            format!("there is no program `{}` in the folders of `PATH`", takes.program)
-        })?;
+        let found = search(&takes.program)
+            .ok()
+            .filter(|found| !is_left_over(found))
+            .or_else(|| own.clone())
+            .ok_or_else(|| {
+                format!("there is no program `{}` in the folders of `PATH`", takes.program)
+            })?;
 
         // A script of somebody else can lead anywhere, so only one of Keela is followed.
         let is_own = own.is_some_and(|own| is_same(&found, &own));

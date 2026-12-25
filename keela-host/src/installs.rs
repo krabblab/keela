@@ -904,6 +904,16 @@ pub(crate) fn command_of(name: &str) -> Option<PathBuf> {
     leads_to(&at).is_some_and(|to| is_inside_of(&to, &programs) && to.is_file()).then_some(at)
 }
 
+/// Whether a command that Keela put there has lost its program. On Windows the script is still a file then, and hides
+/// every program of that name behind it.
+pub(crate) fn is_left_over(at: &Path) -> bool {
+    let programs = folders::data().map(|data| data.join("programs"));
+
+    leads_to(at)
+        .zip(programs)
+        .is_some_and(|(to, programs)| is_inside_of(&to, &programs) && !to.is_file())
+}
+
 fn is_inside_of(path: &Path, folder: &Path) -> bool {
     path.starts_with(folder) && path.components().all(|part| part != Component::ParentDir)
 }
