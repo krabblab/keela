@@ -700,3 +700,30 @@ fn a_model_on_two_lines_stays_one_value() {
     assert_eq!(written.len(), 1);
     assert_eq!(written[0]["value"], json!({ "text": "one\ntwo = 3" }));
 }
+
+/// What the settings of a person get when a setup says these things about Claude Code.
+fn at_home(fields: serde_json::Value) -> Vec<Output> {
+    ClaudeCode.write(Scope::Home, &[setup(json!([own(fields)]))]).unwrap().outputs
+}
+
+#[test]
+fn claude_code_stays_at_the_version_that_a_setup_installs() {
+    let version = json!({ "name": "version", "value": { "text": "2.1.358" } });
+
+    let variables = |value: &str| {
+        let map = json!([["DISABLE_UPDATES", { "text": value }]]);
+
+        json!({ "name": "environment", "value": { "map": map } })
+    };
+
+    assert_eq!(description().mistakes(), Vec::<String>::new());
+    assert_eq!(at_home(json!([])), []);
+    assert_eq!(at_home(json!([version])), at_home(json!([variables("1")])));
+    assert_eq!(at_home(json!([version])).len(), 1);
+
+    assert_eq!(
+        at_home(json!([version, variables("0")])),
+        at_home(json!([variables("0")])),
+        "somebody can decide otherwise"
+    );
+}
