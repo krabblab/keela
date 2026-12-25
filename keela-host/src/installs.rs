@@ -653,10 +653,17 @@ impl Installs {
             Err(_) => return Ok(None),
         };
 
+        let is_ours = is_same(&path, &at) && self.is_ours(target, &install.program);
+
+        // A script is still a file when its program is gone, and a link is not.
+        if is_ours && self.program_of(target, &install.program).is_none() {
+            return Ok(None);
+        }
+
         trust::check(&path, strange)?;
 
         Ok(Some(Found {
-            is_ours: is_same(&path, &at) && self.is_ours(target, &install.program),
+            is_ours,
             // One that does not start is no reason to stop. It is what somebody wants to replace.
             version: ask(&path, install, strange).unwrap_or_default(),
             path,
