@@ -18,7 +18,7 @@ pub fn samples(target: &Description) -> [Vec<Block>; 2] {
     let has = |kind: &str| {
         let is_of = |feature: &Feature| feature.of.split('.').next() == Some(kind);
 
-        target.features.iter().any(is_of) || target.options_of(kind).next().is_some()
+        target.features.iter().any(is_of) || target.options.iter().any(|one| one.of == kind)
     };
 
     // Only these name their targets. Everything else gets there inside of them.
