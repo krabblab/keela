@@ -30,7 +30,8 @@ pub setup machine {
 - **It is the program of Anthropic,** from `downloads.claude.ai`, for Linux, macOS, and Windows, each on x86-64 and ARM. It takes about 350 MB of your disk.
 - **You call it with `claude`,** and sign in yourself when it starts. Keela never sees your account.
 - **It no longer updates itself.** Otherwise it would put another version in the place of the one that your setup names. For that, Keela writes
-  [`DISABLE_UPDATES`](https://code.claude.com/docs/en/setup#disable-auto-updates) into the `env` of your settings, and `keela plan` shows it. `claude update` does nothing then. Change the
+  [`DISABLE_UPDATES`](https://code.claude.com/docs/en/setup#disable-auto-updates) into the `env` of your settings, and `keela plan` shows it. `claude update` then says
+  that updates are disabled by your administrator, and means this. Change the
   version in the setup, or apply again with `"latest"`.
 - **To keep its own updates,** write no `version`, and install Claude Code yourself. Or write `environment = { "DISABLE_UPDATES" = "0" }`, which Keela leaves as it is, and expect a warning after each update.
 
