@@ -174,10 +174,16 @@ impl Call<'_> {
 pub(crate) fn folders_of_programs(strange: &[PathBuf]) -> Option<OsString> {
     std::env::var_os("PATH")?;
 
-    let folders = program_folders();
+    safe_ones(&program_folders(), strange)
+}
 
-    std::env::join_paths(folders.iter().filter(|folder| trust::is_safe_folder(folder, strange)))
-        .ok()
+/// The safe ones of these folders, as a `PATH`. There is none when no folder is left, because an empty one means the
+/// folder where the program runs.
+fn safe_ones(folders: &[PathBuf], strange: &[PathBuf]) -> Option<OsString> {
+    let safe: Vec<_> =
+        folders.iter().filter(|folder| trust::is_safe_folder(folder, strange)).collect();
+
+    if safe.is_empty() { None } else { std::env::join_paths(safe).ok() }
 }
 
 /// A variable as the program gets it. One with a path has the form that every program can use.
@@ -195,5 +201,13 @@ mod tests {
         let folders = folders_of_programs(&[]).unwrap();
 
         assert!(std::env::split_paths(&folders).all(|folder| folder.is_absolute()));
+    }
+
+    #[test]
+    fn a_program_gets_no_empty_path_when_no_folder_is_safe() {
+        let nowhere = folders::home().unwrap().join("there-is-no-such-folder");
+
+        assert_eq!(safe_ones(&[nowhere], &[]), None);
+        assert_eq!(safe_ones(&[], &[]), None);
     }
 }
