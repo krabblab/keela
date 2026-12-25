@@ -259,7 +259,7 @@ fn a_program_of_somebody_is_taken_over_only_with_a_word_about_it() {
     fs::remove_file(place.path("desk.txt")).unwrap();
 
     let (_, plan, _) = place.run(&["plan", "other.keela", "--home"]);
-    let source = place.0.shown("main.keela");
+    let source = slashes(&place.0.shown("main.keela"));
 
     assert!(
         plan.contains(&format!("It is set up already, for {source}. This takes over")),
