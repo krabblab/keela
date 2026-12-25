@@ -163,7 +163,7 @@ Each list has at most 200 entries, and each title, version, word, and note is on
 
 - A `file` belongs to the setup alone. It can have `"is_executable": true`.
 - A `section` is a part of a Markdown file that other things share. It has a `path` and a `text`, and Keela marks where it
-  begins and ends.
+  begins and ends, as in `<!-- keela begin NAME -->`.
 - An `entry` is one place in a `json` or `toml` file that other things share. Its `key` has the names that lead to it.
 - An `item` has the same fields as an `entry`, but its `key` leads to a list, and the value is one item of it. Use it
   where people have items of their own, as with hooks.

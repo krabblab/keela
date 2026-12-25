@@ -16,7 +16,7 @@ mod verify;
 
 pub use describe::{Description, Feature, OptionField, OptionType};
 
-pub use answers::{FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};
+pub use answers::{DEEPEST, FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};
 pub use names::{is_hidden, is_inside};
 
 pub use names::is_name;

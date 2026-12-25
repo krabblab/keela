@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anstyle::{AnsiColor, Style};
-use keela_host::{Installed, Requirement, printable};
+use keela_host::{Installed, Requirement, STATE, printable};
 use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
 use keela_target::{Description, Left, Omission, PROTOCOL, Suspect};
 use serde::Serialize;
@@ -143,6 +143,8 @@ struct Json<'a> {
     language: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     protocol: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    state: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     built: Option<&'a Built>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -459,6 +461,7 @@ impl Report {
             keela: is_version.then_some(env!("CARGO_PKG_VERSION")),
             language: is_version.then_some(EDITION),
             protocol: is_version.then_some(PROTOCOL),
+            state: is_version.then_some(STATE),
             built: self.built.as_ref(),
             generated: self.files.as_ref(),
             exported: self.exported.as_ref().map(JsonExported::from),
