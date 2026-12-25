@@ -151,9 +151,12 @@ fn sample(target: &Description, kind: &str, name: &str) -> Block {
 
     let options: Vec<_> = target
         .options_of(kind)
-        .map(|option| match option.name == OPTION.name && target.install.is_some() {
-            true => field(&option.name, text("1.4.0")),
-            false => field(&option.name, option_value(&option.takes)),
+        .map(|option| match &target.install {
+            Some(install) if option.name == OPTION.name => {
+                field(&option.name, text(install.oldest.as_deref().unwrap_or("1.4.0")))
+            }
+
+            _ => field(&option.name, option_value(&option.takes)),
         })
         .collect();
 

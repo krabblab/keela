@@ -2,7 +2,7 @@
 
 use keela_target::{Description, Feature, OptionField, OptionType};
 
-use crate::{options, places};
+use crate::{install, options, places};
 
 /// What a setup calls this target.
 pub const NAME: &str = "claude_code";
@@ -45,7 +45,7 @@ pub fn description() -> Description {
         hiding: Vec::new(),
         programs: Vec::new(),
         takes: None,
-        install: None,
+        install: Some(install::install()),
     }
 }
 

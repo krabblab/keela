@@ -6,7 +6,8 @@ use std::io::{self, IsTerminal, Write as _};
 use std::path::Path;
 
 use keela_host::{
-    Action, InstalledProgram, Installing, Installs, Reach, Returning, Web, printable,
+    Action, Found, InstalledProgram, Installing, Installs, Planned, Reach, Returning, Web,
+    printable,
 };
 
 use keela_target::Description;
@@ -24,8 +25,13 @@ pub enum Step {
         program: InstalledProgram,
         returning: Returning,
     },
-    /// It is there as the setup wants it, or another setup still does. Only the note about it changes.
-    Join(String),
+    /// It is there as the setup wants it. Only the note about it changes, when Keela installed it.
+    Join {
+        target: String,
+        title: String,
+        found: Found,
+    },
+    /// Another setup still wants it. Only the note about it changes.
     Leave(String),
 }
 
@@ -72,12 +78,15 @@ pub fn work_out(
 
             let fixed = wish.versions.get(&target.name).map(String::as_str);
 
-            let installing =
+            let planned =
                 installs.plan(target, version, fixed, &place.source, &strange, &*reach)?;
 
-            steps.push(match installing {
-                Some(installing) => Step::Install(Box::new(installing)),
-                None => Step::Join(target.name.clone()),
+            steps.push(match planned {
+                Planned::Comes(installing) => Step::Install(installing),
+
+                Planned::Right(found) => {
+                    Step::Join { target: target.name.clone(), title: target.title.clone(), found }
+                }
             });
         }
     }
@@ -151,7 +160,7 @@ impl Step {
                 moved: Vec::new(),
             }),
 
-            Self::Join(_) | Self::Leave(_) => None,
+            Self::Join { .. } | Self::Leave(_) => None,
         }
     }
 
@@ -187,7 +196,7 @@ impl Step {
                 program.version
             )),
 
-            Self::Join(_) | Self::Leave(_) => None,
+            Self::Join { .. } | Self::Leave(_) => None,
         }
     }
 
@@ -201,6 +210,17 @@ impl Step {
 
     /// The same for people, with everything that they have to know before they agree.
     pub fn text(&self) -> String {
+        // It can be another one tomorrow, and only whoever installed it knows how.
+        if let Self::Join { title, found, .. } = self
+            && !found.is_ours
+        {
+            return format!(
+                "  {} at {} has the version that this setup wants. Keela did not install it, so it stays as it is.\n",
+                printable(title),
+                printable(&found.path.display().to_string())
+            );
+        }
+
         let Some(line) = self.line() else { return String::new() };
 
         let (mark, style) = mark(self.action());
@@ -225,7 +245,7 @@ impl Step {
                 }
             }
 
-            Self::Join(_) | Self::Leave(_) => {}
+            Self::Join { .. } | Self::Leave(_) => {}
         }
 
         text
@@ -341,7 +361,7 @@ pub fn put(place: &mut Placed, steps: &[Step]) -> Result<(), String> {
     }
 
     for step in steps {
-        if let Step::Join(target) = step {
+        if let Step::Join { target, .. } = step {
             installs.join(target, &place.source)?;
         }
     }

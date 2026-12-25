@@ -89,16 +89,22 @@ fn a_file_of_keela_says_what_was_exported() {
     }
 }
 
-/// The page about this target has a setup that works.
+/// The page about this target has setups that work.
 #[test]
-fn the_example_in_the_handbook_can_be_written() {
+fn the_examples_in_the_handbook_can_be_written() {
     let page = include_str!("../../keela-handbook/targets/claude-code.md");
-    let (_, example) = page.split_once("```keela\n").unwrap();
-    let (example, _) = example.split_once("```").unwrap();
-
     let plugin = plugin();
     let description = plugin.describe().unwrap();
-    let blocks = compiled(example.to_owned(), &description);
+
+    let examples = page
+        .split("```keela\n")
+        .skip(1)
+        .map(|rest| compiled(rest.split_once("```").unwrap().0.to_owned(), &description));
+
+    let [machine, blocks] = <[_; 2]>::try_from(examples.collect::<Vec<_>>()).unwrap();
+
+    assert_eq!(description.version_for(&machine), Ok(Some("latest")));
+    assert_eq!(plugin.write(&description, Scope::Home, &machine).unwrap().outputs.len(), 2);
 
     for scope in [Scope::Project, Scope::Home] {
         let outputs = plugin.write(&description, scope, &blocks).unwrap().outputs;

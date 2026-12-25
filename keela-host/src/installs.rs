@@ -103,6 +103,13 @@ pub struct Found {
     pub is_ours: bool,
 }
 
+/// What a setup that wants a version of a program needs.
+pub enum Planned {
+    /// This one is right, whoever installed it.
+    Right(Found),
+    Comes(Box<Installing>),
+}
+
 /// A program that has to come.
 #[derive(Debug, Clone)]
 pub struct Installing {
@@ -212,8 +219,8 @@ impl Installs {
             .map(|(target, program)| (&**target, program))
     }
 
-    /// What has to be done so that a target has the version that a setup wants, or nothing when it has. `fixed` is the
-    /// number that somebody has seen already for the newest one.
+    /// What has to be done so that a target has the version that a setup wants. `fixed` is the number that somebody has
+    /// seen already for the newest one.
     ///
     /// Only an exact version that is here already needs no network.
     ///
@@ -228,7 +235,7 @@ impl Installs {
         source: &str,
         strange: &[PathBuf],
         reach: &dyn Reach,
-    ) -> Result<Option<Installing>, String> {
+    ) -> Result<Planned, String> {
         let Description { name, title, install, .. } = target;
 
         let install =
@@ -249,17 +256,17 @@ impl Installs {
 
         let before = self.look(name, install, strange)?;
 
-        let is_right = before.as_ref().is_some_and(|found| {
+        let is_right = |found: &Found| {
             let is_whole = !found.is_ours || self.is_whole(name, install);
 
             is_whole
                 && found.version.as_deref().is_some_and(|here| {
                     here == wanted || (is_latest && compare(here, &wanted).is_gt())
                 })
-        });
+        };
 
-        if is_right {
-            return Ok(None);
+        if let Some(found) = before.as_ref().filter(|found| is_right(found)) {
+            return Ok(Planned::Right(found.clone()));
         }
 
         let is_on_path = self.is_first(before.as_ref()).map_err(|other| {
@@ -290,7 +297,7 @@ impl Installs {
 
         others.remove(source);
 
-        Ok(Some(Installing {
+        Ok(Planned::Comes(Box::new(Installing {
             target: name.clone(),
             title: title.clone(),
             commands: install.commands.iter().map(|command| command.name.clone()).collect(),
@@ -305,7 +312,7 @@ impl Installs {
             is_on_path,
             build: build.clone(),
             install: install.clone(),
-        }))
+        })))
     }
 
     /// Downloads a program, checks and opens it, and asks it for its version. Nothing that is in use changes.

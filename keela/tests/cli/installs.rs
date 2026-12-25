@@ -389,6 +389,10 @@ fn a_program_elsewhere_stays_and_the_first_one_counts() {
     // The right version is good enough, whoever installed it.
     put(&place.path("bin/loom"), "1.4.0");
 
+    let (_, plan, _) = place.run(&["plan", "--home"]);
+
+    assert!(plan.contains("Keela did not install it, so it stays as it is."), "{plan}");
+
     assert_eq!(place.apply(&[]).0, 0);
     assert!(!place.at("loom").exists());
 
