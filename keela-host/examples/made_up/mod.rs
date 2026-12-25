@@ -134,6 +134,8 @@ fn run(name: &str, prefix: &str, words: &[String]) -> Result<(), String> {
             }
         }
 
+        "show" if has("mute") => return Err(format!("the {name} says nothing")),
+
         "show" => {
             let settings = fs::read_to_string(at("settings")).map_err(wrong)?;
 

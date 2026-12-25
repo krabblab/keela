@@ -303,7 +303,10 @@ impl Program {
             let edits =
                 self.now.as_ref().filter(|_| is_ours).map_or_else(Vec::new, |(_, now)| edits(now));
 
-            let is_done = has_it && !restarts && stands.is_set_up && edits.is_empty();
+            // Without its settings, nobody knows whether somebody changed them.
+            let is_seen = self.now.is_some();
+
+            let is_done = has_it && !restarts && stands.is_set_up && is_seen && edits.is_empty();
 
             let act = if is_done { Act::Nothing } else { Act::Leave(why.clone()) };
 
