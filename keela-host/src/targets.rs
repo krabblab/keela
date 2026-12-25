@@ -4,11 +4,10 @@
 //! itself. So nothing changes when the first file does, and checking a setup runs no plugin.
 
 use std::fmt::Write;
-use std::fs::{self, File, TryLockError};
+use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use keela_target::Description;
 use serde::{Deserialize, Serialize};
@@ -334,23 +333,7 @@ impl Targets {
         let path = self.folder.join(LOCK);
         let failed = |error| TargetsError::File { path: path.clone(), error };
 
-        let mut options = File::options();
-        let file = options.write(true).create(true).truncate(false).open(&path).map_err(failed)?;
-
-        let until = Instant::now() + MOST_WAITING;
-
-        loop {
-            match file.try_lock() {
-                Ok(()) => return Ok(file),
-                Err(TryLockError::Error(error)) => return Err(failed(error)),
-
-                Err(TryLockError::WouldBlock) if Instant::now() > until => {
-                    return Err(TargetsError::Busy);
-                }
-
-                Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(50)),
-            }
-        }
+        folders::lock(&path, MOST_WAITING).map_err(failed)?.ok_or(TargetsError::Busy)
     }
 
     fn record(&self, name: &str) -> PathBuf {
@@ -474,7 +457,7 @@ fn is_same(program: &Path, sha256: &str) -> bool {
         .is_ok_and(|found| found.is_some_and(|found| checksum(&found) == sha256))
 }
 
-fn checksum(bytes: &[u8]) -> String {
+pub fn checksum(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().fold(String::new(), |mut text, byte| {
         let _ = write!(text, "{byte:02x}");
 

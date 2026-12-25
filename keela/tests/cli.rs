@@ -1627,3 +1627,108 @@ fn a_setup_without_a_home_hears_why_there_are_no_plugins() {
         assert!(said.contains("HOME"), "{said}");
     }
 }
+
+const TEAM: &str = r#"mcp tickets { run = ["tickets"], environment = { "TOKEN" = secret("TICKETS_TOKEN") } }
+
+hook tidy { on = finish, run = "cargo fmt" }
+
+pub agent reviewer {
+  targets = [paper]
+  instructions = "Look for bugs first."
+  mcp = [tickets]
+  hooks = optional([tidy])
+}
+
+pub agent writer { instructions = "Write." }
+"#;
+
+/// The example of a plugin is built with the host, beside Keela.
+fn paper() -> Option<PathBuf> {
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_keela"));
+    let paper = program.with_file_name(format!("keela-paper{}", std::env::consts::EXE_SUFFIX));
+
+    paper.exists().then_some(paper)
+}
+
+#[test]
+fn a_setup_is_built_into_files() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new("builds-a-setup", &[("main.keela", TEAM)]);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let (code, result, errors) = folder.run(&["build"]);
+
+    assert_eq!((code, errors.as_str()), (0, ""), "{result}");
+    assert!(result.contains("`paper` leaves out `hooks` of the agent `reviewer`."), "{result}");
+    assert!(result.contains("  paper/.paper/settings.json  (shared)\n"), "{result}");
+    assert!(result.contains("needs the value of `TICKETS_TOKEN`"), "{result}");
+    assert!(result.contains("these go nowhere: agent `writer`."), "{result}");
+    assert_eq!(folder.read("build/paper/.paper/reviewer.md"), "\n\nLook for bugs first.\n");
+    assert!(folder.read("build/paper/.paper/settings.json").contains("\"${TICKETS_TOKEN}\""));
+
+    let record = folder.read("build/keela-build.json");
+
+    assert_eq!(folder.run(&["build"]).0, 0);
+    assert_eq!(folder.read("build/keela-build.json"), record);
+
+    // A target that is chosen gets everything.
+    let (_, json, _) =
+        folder.run(&["build", "--target", "paper", "--home", "--output", "mine", "--json"]);
+
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let made = &json["generated"];
+
+    assert_eq!(made["files"].as_array().unwrap().len(), 3);
+    assert_eq!(made["files"][0]["path"], "paper/.paper/reviewer.md");
+    assert_eq!(made["left"], serde_json::json!([]));
+
+    let (code, _, errors) = folder.run(&["build", "--output", ".paper"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("is where a target reads its files"), "{errors}");
+    assert!(!folder.0.join(".paper").exists());
+
+    // What goes along with an agent is not left behind.
+    let shared = "pub mcp m { run = [\"m\"] }\n\npub agent a { targets = [paper], mcp = [m] }\n";
+
+    fs::write(folder.0.join("main.keela"), shared).unwrap();
+
+    let (_, result, _) = folder.run(&["build"]);
+
+    assert!(!result.contains("go nowhere"), "{result}");
+
+    fs::write(folder.0.join("main.keela"), "pub mcp m { run = [\"m\"] }\n").unwrap();
+
+    let (_, result, _) = folder.run(&["build", "--target", "paper"]);
+
+    assert!(result.contains("Paper needs no files for this."), "{result}");
+}
+
+#[test]
+fn a_build_says_what_a_setup_is_missing() {
+    let nowhere = "pub agent a { instructions = \"b\" }\n";
+    let closed = "agent a { instructions = \"b\" }\n";
+    let files = [("nowhere.keela", nowhere), ("closed.keela", closed)];
+    let folder = Folder::new("builds-nothing", &files);
+
+    let (code, _, errors) = folder.run(&["build", "nowhere.keela"]);
+
+    assert_eq!(code, 3);
+
+    assert!(
+        errors.starts_with("nothing in nowhere.keela says which target it is for."),
+        "{errors}"
+    );
+
+    let (code, _, errors) = folder.run(&["build", "closed.keela", "--home"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("Write `pub` before an agent"), "{errors}");
+
+    // Without a setup, it can only be meant as a program.
+
+    assert_eq!(folder.run(&["build", "closed.keela"]).0, 1);
+    assert_eq!(folder.run(&["build", "--home", "--system", "linux-x86_64"]).0, 2);
+}

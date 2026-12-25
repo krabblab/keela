@@ -3,18 +3,101 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::{env, process};
 
+use keela_compiler::is_program;
 use keela_host::{ExecutableError, SYSTEMS, System, pack, printable, real, runtime_of, unpack};
 use keela_syntax::Code;
+use keela_target::Scope;
+use keela_types::Project;
 
+use crate::generate::Request;
 use crate::report::{Built, Report};
-use crate::{agree, check, run};
+use crate::{agree, check, generate, run};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Packs a program and the runtime of a system into one executable.
-pub fn run(file: &Path, output: Option<PathBuf>, system: Option<&str>) -> Report {
+/// What to build, and where to put it.
+pub struct Wanted {
+    pub output: Option<PathBuf>,
+    pub system: Option<String>,
+    pub target: Option<String>,
+    pub is_home: bool,
+}
+
+/// Builds a program into an executable, and a setup into the files of its targets.
+pub fn run(file: &Path, wanted: Wanted) -> Report {
     let mut report = Report::new("build");
 
+    let Some(project) = check::open(file, &mut report) else {
+        return report;
+    };
+
+    let Some(checked) = check::looked_at(file, &project, &mut report) else {
+        return report;
+    };
+
+    let is_setup = wanted.target.is_some() || wanted.is_home;
+
+    if is_program(&checked) && !is_setup {
+        return executable(file, &project, wanted.output, wanted.system.as_deref(), report);
+    }
+
+    let chosen = match check::chosen(wanted.target.as_deref(), &project, &mut report) {
+        Ok(chosen) => chosen,
+        Err(()) => return report,
+    };
+
+    let Some((setup, omitted)) = check::setup_of(file, &project, &checked, chosen, &mut report)
+    else {
+        return report;
+    };
+
+    if !is_setup && setup.blocks.is_empty() || wanted.system.is_some() {
+        return executable(file, &project, wanted.output, wanted.system.as_deref(), report);
+    }
+
+    let targets = match chosen {
+        Some(chosen) => vec![chosen],
+        None => generate::named(&setup, project.targets()),
+    };
+
+    let shown = printable(&file.display().to_string());
+
+    if setup.blocks.is_empty() {
+        report.stop(format!("{shown} offers no part of a setup. Write `pub` before an agent"));
+    } else if targets.is_empty() {
+        report.stop(format!(
+            "nothing in {shown} says which target it is for. Write `targets = [...]`, or choose one \
+             with `--target`"
+        ));
+    } else {
+        let scope = if wanted.is_home { Scope::Home } else { Scope::Project };
+
+        let request = Request {
+            setup: &setup,
+            file,
+            installed: project.targets(),
+            targets: &targets,
+            is_chosen: chosen.is_some(),
+            scope,
+            output: wanted.output,
+        };
+
+        generate::run(&request, &mut report);
+
+        report.omitted = omitted;
+    }
+
+    report
+}
+
+/// Packs a program and the runtime of a system into one executable.
+fn executable(
+    file: &Path,
+    project: &Project,
+    output: Option<PathBuf>,
+    system: Option<&str>,
+    mut report: Report,
+) -> Report {
     let system = match system {
         Some(name) => SYSTEMS.iter().find(|system| system.name == name),
         None => System::here(),
@@ -26,11 +109,7 @@ pub fn run(file: &Path, output: Option<PathBuf>, system: Option<&str>) -> Report
         return report;
     };
 
-    let Some(project) = check::open(file, &mut report) else {
-        return report;
-    };
-
-    let Some(compiled) = run::compiled(file, &project, &mut report) else {
+    let Some(compiled) = run::compiled(file, project, &mut report) else {
         return report;
     };
 

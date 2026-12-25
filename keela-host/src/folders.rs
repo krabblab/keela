@@ -1,7 +1,10 @@
 //! Where Keela keeps things for its user, closed to everybody else.
 
-use std::fs;
+use std::fs::{self, File, TryLockError};
+use std::io;
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
 
 /// The folder for what can be made again.
 pub fn caches() -> Option<PathBuf> {
@@ -29,12 +32,17 @@ pub fn data() -> Option<PathBuf> {
     data.map(|data| data.join("keela"))
 }
 
+/// The folder of the user.
+pub fn home() -> Option<PathBuf> {
+    from(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+}
+
 fn from(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute())
 }
 
 /// Makes a folder that only this user can open.
-pub fn make_private(folder: &Path) -> std::io::Result<()> {
+pub fn make_private(folder: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
 
     builder.recursive(true);
@@ -61,4 +69,22 @@ pub fn is_private(folder: &Path) -> bool {
 #[cfg(not(unix))]
 pub fn is_private(_folder: &Path) -> bool {
     true
+}
+
+/// Holds a file for this process until the result is dropped. Nothing comes back when somebody else
+/// holds it all the time.
+pub fn lock(path: &Path, most: Duration) -> io::Result<Option<File>> {
+    let mut options = File::options();
+
+    let file = options.write(true).create(true).truncate(false).open(path)?;
+    let until = Instant::now() + most;
+
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(Some(file)),
+            Err(TryLockError::Error(error)) => return Err(error),
+            Err(TryLockError::WouldBlock) if Instant::now() > until => return Ok(None),
+            Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(50)),
+        }
+    }
 }

@@ -3,8 +3,8 @@ use std::path::Path;
 use keela_compiler::{Setup, setup};
 use keela_host::Targets;
 use keela_syntax::{Code, MAX_ERRORS};
-use keela_target::Description;
-use keela_types::{Problem, Project, checked};
+use keela_target::{Description, Omission};
+use keela_types::{Checked, Problem, Project, checked};
 
 use crate::report::{Mistake, Report, count};
 
@@ -18,59 +18,90 @@ pub fn run(file: &Path, target: Option<&str>) -> Report {
         return report;
     };
 
-    let target = match target.map(|name| named(name, &project)).transpose() {
-        Ok(target) => target,
-
-        Err(why) => {
-            // The damaged one is not always the one that is asked for.
-            let why = match report.doubt.take() {
-                Some(doubt) => {
-                    format!("{why}. One of the installed plugins cannot be used: {doubt}")
-                }
-
-                None => why,
-            };
-
-            report.stop(why);
-
-            return report;
-        }
+    let Ok(target) = chosen(target, &project, &mut report) else {
+        return report;
     };
 
-    let compare = |setup: &Setup| match target {
-        Some(target) => setup.verify_for(target),
-        None => setup.verify(project.targets()),
+    let Some(checked) = looked_at(file, &project, &mut report) else {
+        return report;
     };
 
-    let mut omitted = Vec::new();
-
-    let problems = match checked(&project).map(|checked| setup(&checked)) {
-        Ok(Ok(Ok(setup))) => {
-            let (problems, found) = compare(&setup);
-
-            omitted = found;
-            problems
-        }
-
-        Ok(Ok(Err(problem))) => vec![problem],
-        Err(problems) => problems,
-
-        Ok(Err(error)) => {
-            report.stop(error.to_string());
-
-            return report;
-        }
-    };
-
-    add(&mut report, file, &project, problems);
-
-    if report.mistakes.is_empty() {
+    if let Some((_, omitted)) = setup_of(file, &project, &checked, target, &mut report) {
         report.summary = format!("No mistakes in {}.", count(project.files(), "file"));
+        report.omitted = omitted;
     }
 
-    report.omitted = omitted;
-
     report
+}
+
+/// Finds the target with a name. The report says it when there is none.
+pub fn chosen<'p>(
+    name: Option<&str>,
+    project: &'p Project,
+    report: &mut Report,
+) -> Result<Option<&'p Description>, ()> {
+    name.map(|name| named(name, project)).transpose().map_err(|why| {
+        // The damaged one is not always the one that is asked for.
+        let why = match report.doubt.take() {
+            Some(doubt) => {
+                format!("{why}. One of the installed plugins cannot be used: {doubt}")
+            }
+
+            None => why,
+        };
+
+        report.stop(why);
+    })
+}
+
+/// Checks the types of a project. The report has its mistakes when there are any.
+pub fn looked_at<'p>(
+    file: &Path,
+    project: &'p Project,
+    report: &mut Report,
+) -> Option<Checked<'p>> {
+    checked(project).map_err(|problems| add(report, file, project, problems)).ok()
+}
+
+/// Works out what a project declares, and compares it with one target or with all that it names.
+pub fn setup_of(
+    file: &Path,
+    project: &Project,
+    checked: &Checked<'_>,
+    target: Option<&Description>,
+    report: &mut Report,
+) -> Option<(Setup, Vec<Omission>)> {
+    let (setup, problems, omitted) = match setup(checked) {
+        Ok(Ok(setup)) => {
+            let (problems, omitted) = match target {
+                Some(target) => setup.verify_for(target),
+                None => setup.verify(project.targets()),
+            };
+
+            (setup, problems, omitted)
+        }
+
+        Ok(Err(problem)) => (Setup::default(), vec![problem], Vec::new()),
+
+        Err(error) => {
+            report.stop(error.to_string());
+
+            return None;
+        }
+    };
+
+    let is_good = problems.is_empty();
+
+    add(report, file, project, problems);
+
+    // What a target leaves out is worth knowing beside the mistakes, too.
+    if is_good {
+        Some((setup, omitted))
+    } else {
+        report.omitted = omitted;
+
+        None
+    }
 }
 
 fn named<'p>(name: &str, project: &'p Project) -> Result<&'p Description, String> {

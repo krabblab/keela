@@ -489,11 +489,17 @@ fn is_plain(value: &Value, deeper: usize) -> bool {
     }
 }
 
+/// More than any number in Keela has.
+const MOST_DIGITS: usize = 30;
+
 /// Whether every format takes these digits, as in `-0.5`.
 fn is_decimal(digits: &str) -> bool {
     let digits = digits.strip_prefix('-').unwrap_or(digits);
     let (whole, part) = digits.split_once('.').unwrap_or((digits, "0"));
-    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+
+    let is_number = |text: &str| {
+        (1..=MOST_DIGITS).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit())
+    };
 
     is_number(whole) && is_number(part) && (whole == "0" || !whole.starts_with('0'))
 }

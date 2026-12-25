@@ -413,10 +413,21 @@ impl<'b> Verifier<'b> {
             _ => Vec::new(),
         };
 
-        for word in words {
-            if !known.iter().any(|known| known == word) {
-                self.miss(block, field, target, &format!("`{word}` in `{named}`"));
-            }
+        let is_known = |word: &str| known.iter().any(|known| known == word);
+
+        for word in words.iter().filter(|word| !is_known(word)) {
+            self.miss(block, field, target, &format!("`{word}` in `{named}`"));
+        }
+
+        let is_without_tools = block.kind == "hook"
+            && field.name == "tools"
+            && !words.is_empty()
+            && !words.iter().any(|word| is_known(word));
+
+        if is_without_tools && field.is_optional {
+            let what = format!("the hook `{}`, which has no tool left to run for", block.name);
+
+            self.leave_out(field.place, target, what);
         }
 
         true
@@ -435,6 +446,14 @@ impl<'b> Verifier<'b> {
         );
     }
 
+    fn leave_out(&mut self, place: Place, target: &Description, what: String) {
+        let omission = Omission { place, target: target.name.clone(), what };
+
+        if self.left_out.insert(omission.clone()) {
+            self.found.omitted.push(omission);
+        }
+    }
+
     fn miss(&mut self, block: &Block, field: &Field, target: &Description, what: &str) {
         let Block { kind, name, .. } = block;
 
@@ -449,15 +468,7 @@ impl<'b> Verifier<'b> {
         }
 
         if field.is_optional {
-            let omission = Omission {
-                place: field.place,
-                target: target.name.clone(),
-                what: format!("{what} of the {kind} `{name}`"),
-            };
-
-            if self.left_out.insert(omission.clone()) {
-                self.found.omitted.push(omission);
-            }
+            self.leave_out(field.place, target, format!("{what} of the {kind} `{name}`"));
 
             return;
         }
@@ -473,7 +484,7 @@ impl<'b> Verifier<'b> {
     }
 }
 
-fn is_permission(kind: &str) -> bool {
+pub(crate) fn is_permission(kind: &str) -> bool {
     PERMISSIONS.iter().any(|(name, _)| *name == kind)
 }
 

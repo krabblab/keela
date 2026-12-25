@@ -5,7 +5,7 @@ this agent keeps its files. It can be written in any language. Keela itself know
 
 A plugin runs with the rights of the user who installs it. Keela checks what it proposes, but does not lock it in.
 
-Today a plugin can be installed, tried, and used to check a setup. `keela plan` and `keela apply` come next.
+Today a plugin can be installed, tried, and used to check a setup and to [build its files](commands.md#files-of-a-setup). `keela plan` and `keela apply` come next.
 
 ## Install A Plugin
 
@@ -177,7 +177,9 @@ Each list has at most 200 entries, and each title, version, word, and note is on
 - A path uses `/`, plain letters, digits, `-`, `_`, `.`, and spaces, and stays in the places of the target.
 - For the same setup, the answer is always the same. For one without blocks it is empty.
 
-Keela has checked the blocks against the description before, so a plugin does not have to look for what is missing.
+Keela has checked the blocks against the description before, and left out what the target does not have, so a plugin does not
+have to look for it. An agent with an empty list of `tools` gets no tools. A hook that was only for tools that the target does
+not have is left out as a whole.
 
 ## Export
 
