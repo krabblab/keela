@@ -255,7 +255,10 @@ impl Worked {
     pub fn differs(&self) -> bool {
         self.plan.differs(self.is_done)
             || self.programs.iter().any(Program::differs)
-            || (!self.is_done && self.installs.iter().any(Step::is_change))
+            || self
+                .installs
+                .iter()
+                .any(|step| step.is_behind() || (!self.is_done && step.is_change()))
     }
 
     /// Plans again with another answer to what becomes of the edits.
@@ -335,8 +338,14 @@ impl Worked {
                 let beside = self.beside(&target.name, &takes.file, text.as_deref());
                 let folder = self.given.folders.get(&target.name).cloned().unwrap_or(Ok(None));
 
-                let found =
-                    Program::find(target, folder, &strange, self.want(text.as_deref(), &beside));
+                let installing = self
+                    .installs
+                    .iter()
+                    .filter_map(Step::installing)
+                    .find(|installing| installing.target == target.name);
+
+                let want = self.want(text.as_deref(), &beside);
+                let found = Program::find(target, folder, &strange, want, installing);
 
                 self.programs.extend(found);
             }
@@ -443,17 +452,9 @@ impl Worked {
             || self.given.versions.contains_key(target)
     }
 
-    /// Finds out which programs come and go.
-    fn look_for_installs(&mut self, targets: &[&Description], wish: &Wish) -> Result<(), String> {
-        self.installs = install::work_out(&self.place, targets, &self.given.versions, wish)?;
-
-        self.save_installs();
-
-        Ok(())
-    }
-
     fn save_installs(&mut self) {
         self.saved.changes.extend(self.installs.iter().filter_map(Step::line));
+
         self.saved.installs = self.installs.iter().filter_map(Step::saved).collect();
     }
 
@@ -467,6 +468,39 @@ impl Worked {
 
         self.saved.changes.extend(lines);
         self.saved.programs = self.programs.iter().map(Program::saved).collect();
+    }
+
+    /// Remembers where the programs of Keela have their settings, so that it finds each one that runs.
+    pub fn note_homes(&mut self) -> Result<(), String> {
+        let Some(installs) = &mut self.place.installs else { return Ok(()) };
+
+        for program in &self.programs {
+            if let Some(home) = program.folder() {
+                installs.lives_in(&program.target, home)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Looks at the programs once more, and keeps copies of what they have.
+    pub fn prepare(&mut self) -> Result<Vec<Option<Copied>>, String> {
+        let mut programs = std::mem::take(&mut self.programs);
+
+        let copies = programs
+            .iter_mut()
+            .map(|program| {
+                let text = self.text_for(&program.target, &program.file);
+
+                let beside = self.beside(&program.target, &program.file, text.as_deref());
+
+                program.prepare(self.want(text.as_deref(), &beside))
+            })
+            .collect();
+
+        self.programs = programs;
+
+        copies
     }
 
     /// Has the programs take the files that were just written. The first that fails ends it, and the next
@@ -544,8 +578,11 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
             wish,
         )?;
 
+        worked.installs = install::work_out(&worked.place, &targets, &worked.given.versions, wish)?;
+
+        // One of them can come with this plan.
         worked.look_for_programs(project.targets(), wish);
-        worked.look_for_installs(&targets, wish)?;
+        worked.save_installs();
 
         Ok(worked)
     });
@@ -569,7 +606,7 @@ pub fn work_out_removal(file: &Path, wish: &Wish, report: &mut Report) -> Result
 
         let mut worked = worked_out(place, given, wish)?;
 
-        worked.installs = install::gone(&worked.place, &[], wish);
+        worked.installs = install::gone(&worked.place, &[], wish)?;
         worked.save_installs();
 
         return Ok(worked);
@@ -1052,6 +1089,11 @@ pub fn text(worked: &Worked) -> String {
     let mut text = String::new();
 
     if worked.is_shown {
+        // Nobody has read this yet.
+        for program in worked.programs.iter().filter(|program| program.is_late) {
+            text.push_str(&program.text(&place.root, worked.is_home, worked.is_done));
+        }
+
         return text;
     }
 
@@ -1059,7 +1101,9 @@ pub fn text(worked: &Worked) -> String {
 
     let installs: String = worked.installs.iter().map(Step::text).collect();
 
-    if !installs.is_empty() && worked.has_change() {
+    let is_behind = worked.installs.iter().any(Step::is_behind);
+
+    if !installs.is_empty() && (is_behind || worked.has_change()) {
         text.push_str("Programs, for all of your projects\n");
         text.push_str(&installs);
     }
@@ -1246,7 +1290,14 @@ pub fn summary_of(worked: &Worked) -> String {
     let titles: BTreeSet<_> = acts.map(|program| printable(&program.title)).collect();
 
     if titles.is_empty() {
-        return summary;
+        let is_behind = worked.installs.iter().any(Step::is_behind);
+
+        // The warning above it says what a person does.
+        return if is_behind && summary == NOTHING {
+            "Nothing that Keela can change.".to_owned()
+        } else {
+            summary
+        };
     }
 
     let titles = titles.into_iter().collect::<Vec<_>>().join(" and ");

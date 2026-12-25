@@ -19,6 +19,29 @@ keela target add target/release/keela-krabb
 
 Keela then says that it shows you commands of `krabb`, and it can show none of another program. It also lists each command that Keela can run itself.
 
+## Install Krabb
+
+With a `version`, and with `--home`, the setup also [brings Krabb](../commands.md#programs-that-a-setup-installs), and gives it the file right away:
+
+```keela
+pub setup machine {
+  targets = [krabb]
+  model = "gpt-5"
+
+  krabb {
+    version = "latest"
+    provider = "openai"
+    preset = "standard"
+  }
+}
+```
+
+- **It is the archive of the official release,** from `github.com/krabblab/krabb`, for Linux with glibc (so not for Alpine), macOS, and Windows, each on x86-64 and ARM. You call it with `krabb`, and it starts `krabb-daemon` itself.
+- **Keys and logins stay yours.** Run `krabb plugin setup` with the name of your provider for its key, and `krabb service install` when it should always run.
+- **Another version comes with `krabb update`,** because Krabb keeps a way back then. Keela only installs it where there is none. When yours is older than your setup says, the plan names the command. Krabb does not go back to an older version.
+- **A Krabb that is there stays,** also when somebody else installed it. When it finds settings from before, it keeps them, and `keela plan` shows what would change.
+- **`keela remove` takes only a Krabb away that Keela installed,** and not while it runs. Run `krabb service uninstall` first, or stop the `krabb-daemon` that you started yourself. Your settings, keys, and conversations stay.
+
 ## Begin With What You Have
 
 Let Krabb write what it has now, into an empty folder, and turn that into a setup:
@@ -45,7 +68,7 @@ They find mistakes, show what would change, and change it. With `--home`, `expor
 
 | Your Krabb | What Keela Does |
 | --- | --- |
-| Is not installed | Writes the file, and says so. Install Krabb, and run `keela apply` again |
+| Is not installed | Installs it with a [`version`](#install-krabb). Without one, it writes the file, and says so. Install Krabb, and run `keela apply` again |
 | Is empty, from 0.1.4 on | Has it import the file. Krabb itself refuses when a configuration appeared meanwhile |
 | Is set up, and older than 0.2 | Writes the file, and changes nothing in Krabb. Update it with `krabb update`, or [import it yourself](#import-it-yourself) |
 | Is set up, from 0.2 on | Keeps a copy, has it import the file, and starts it again when it runs. When Keela did not set it up, the plan says that it takes over, and a script needs `--replace krabb` |

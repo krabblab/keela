@@ -313,6 +313,9 @@ struct JsonStep<'a> {
     version: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     install: Option<JsonInstalling<'a>>,
+    /// Why nobody knows whether it runs, when it goes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unsure: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -331,6 +334,8 @@ struct JsonInstalling<'a> {
     moves: Vec<String>,
     /// The other setups that have it, too.
     shared: &'a BTreeSet<String>,
+    /// Whether a newer one could have been here before.
+    may_go_back: bool,
     /// Whether its folder is in `PATH`.
     found: bool,
 }
@@ -366,12 +371,23 @@ impl<'a> JsonStep<'a> {
 
                     moves: one.moved.iter().map(|path| path.display().to_string()).collect(),
                     shared: &one.others,
+                    may_go_back: one.may_go_back,
                     found: one.is_on_path,
                 }),
+
+                unsure: None,
             }),
 
-            Step::Remove { target, program, .. } => {
-                Some(Self { action: "remove", target, version: &program.version, install: None })
+            Step::Remove { target, program, unsure, .. } => Some(Self {
+                action: "remove",
+                target,
+                version: &program.version,
+                install: None,
+                unsure: unsure.as_deref(),
+            }),
+
+            Step::Behind { target, wanted, .. } => {
+                Some(Self { action: "leave", target, version: wanted, install: None, unsure: None })
             }
 
             Step::Join { .. } | Step::Leave(_) => None,

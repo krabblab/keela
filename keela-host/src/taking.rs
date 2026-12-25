@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::calls::{Call, folders_of_programs};
 use crate::files::cause;
 use crate::folders::{self, Temporary};
+use crate::installs::{command_of, is_left_over, is_same, runnable};
 use crate::ownership::{Ownership, salt_for};
 use crate::paths::plain_form;
 use crate::permissions::search;
@@ -83,9 +84,42 @@ impl Taker {
     ///
     /// Fails when it is not here.
     pub fn search(takes: &Takes) -> Result<PathBuf, String> {
-        search(&takes.program).map_err(|_| {
-            format!("there is no program `{}` in the folders of `PATH`", takes.program)
-        })
+        let own = command_of(&takes.program);
+
+        let found = search(&takes.program)
+            .ok()
+            .filter(|found| !is_left_over(found))
+            .or_else(|| own.clone())
+            .ok_or_else(|| {
+                format!("there is no program `{}` in the folders of `PATH`", takes.program)
+            })?;
+
+        // A script of somebody else can lead anywhere, so only one of Keela is followed.
+        let is_own = own.is_some_and(|own| is_same(&found, &own));
+
+        Ok(if is_own { runnable(found) } else { found })
+    }
+
+    /// The program that Keela just put there.
+    ///
+    /// # Errors
+    ///
+    /// Fails when its name means another one, which nobody agreed to.
+    pub fn arrived(takes: &Takes, at: &Path) -> Result<PathBuf, String> {
+        let program = runnable(at.to_owned());
+        let found = Self::search(takes)?;
+
+        if !is_same(&found, &program) {
+            return Err(format!(
+                "`{}` is {} now, which this plan did not show. Remove that one, or put {} before it in `PATH`, and try \
+                 again",
+                takes.program,
+                found.display(),
+                at.parent().unwrap_or(at).display()
+            ));
+        }
+
+        Ok(program)
     }
 
     pub fn program(&self) -> &Path {
@@ -121,10 +155,23 @@ impl Taker {
 
     /// The commands of a step, as somebody can copy them into the shell of this system.
     pub fn lines(&self, does: Does, file: &Path) -> Vec<String> {
+        let folder = self.folder.as_ref().map(|(_, folder)| &**folder);
+
+        Self::lines_of(&self.takes, &self.program, folder, does, file)
+    }
+
+    /// The same for a program that is not here yet.
+    pub fn lines_of(
+        takes: &Takes,
+        program: &Path,
+        folder: Option<&Path>,
+        does: Does,
+        file: &Path,
+    ) -> Vec<String> {
         let file = plain_form(file).display().to_string();
 
-        let place = self.folder.as_ref().map(|(name, folder)| (&**name, &**folder));
-        let commands = self.takes.step(does).map(|step| &step.commands[..]).unwrap_or_default();
+        let place = takes.folder.as_ref().map(|folder| &*folder.variable).zip(folder);
+        let commands = takes.step(does).map(|step| &step.commands[..]).unwrap_or_default();
 
         let word = |word: &Word| match word {
             Word::Text(text) => shells::word(text),
@@ -137,7 +184,7 @@ impl Taker {
             .map(|words| {
                 let words: Vec<_> = words.iter().map(word).collect();
 
-                shells::line(place, &self.program, &words)
+                shells::line(place, program, &words)
             })
             .collect()
     }

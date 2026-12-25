@@ -9,7 +9,7 @@ use std::io::{self, BufReader, Read};
 use std::path::Path;
 
 use flate2::read::GzDecoder;
-use keela_target::{Archive, is_inside};
+use keela_target::{Archive, ONLY, is_inside};
 use tar::EntryType;
 use zip::ZipArchive;
 
@@ -39,6 +39,10 @@ pub enum ArchiveError {
         "the archive has nothing in the folder `{0}`, as its plugin expects. A newer plugin can help"
     )]
     Empty(String),
+    #[error(
+        "the archive has not everything in one folder, as its plugin expects. A newer plugin can help"
+    )]
+    Several,
     #[error("cannot write what is in the archive: {0}")]
     Written(io::Error),
 }
@@ -54,7 +58,8 @@ pub fn open_into(
     inside: Option<&str>,
     folder: &Path,
 ) -> Result<(), ArchiveError> {
-    let mut opened = Opened { folder, inside, paths: BTreeSet::new(), entries: 0, bytes: 0 };
+    let mut opened =
+        Opened { folder, inside, paths: BTreeSet::new(), entries: 0, bytes: 0, top: None };
 
     match kind {
         Archive::TarGz => opened.tar(archive)?,
@@ -74,6 +79,8 @@ struct Opened<'a> {
     paths: BTreeSet<String>,
     entries: usize,
     bytes: u64,
+    /// The one folder at the top, once it was seen.
+    top: Option<String>,
 }
 
 impl Opened<'_> {
@@ -152,6 +159,19 @@ impl Opened<'_> {
 
         let below = match self.inside {
             None => path,
+
+            Some(ONLY) => {
+                let (top, below) = path.split_once('/').unwrap_or((path, ""));
+
+                // Whoever has two of them means something else.
+                if self.top.get_or_insert_with(|| top.to_owned()) != top
+                    || below.is_empty() && !is_folder
+                {
+                    return Err(ArchiveError::Several);
+                }
+
+                below
+            }
 
             Some(inside) => {
                 match path.strip_prefix(inside).and_then(|rest| rest.strip_prefix('/')) {
