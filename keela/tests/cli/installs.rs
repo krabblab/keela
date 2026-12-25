@@ -246,12 +246,13 @@ fn the_newest_version_comes_again_and_an_exact_one_goes_back() {
 
     assert_eq!(code, 0, "{errors}");
     assert_eq!(place.says(), "loom 1.6.0 (made up)");
-    assert_eq!(place.kept(), ["1.6.0"], "the older one is gone");
+    assert_eq!(place.kept(), ["1.5.0", "1.6.0"], "the one before can still run");
 
     place.wants("1.4.0");
 
     assert_eq!(place.apply(&[]).0, 0);
     assert_eq!(place.says(), "loom 1.4.0 (made up)");
+    assert_eq!(place.kept(), ["1.4.0", "1.6.0"]);
 }
 
 #[test]
