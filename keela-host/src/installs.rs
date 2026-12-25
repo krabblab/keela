@@ -184,8 +184,10 @@ impl Installs {
                 .ok_or_else(|| {
                     format!(
                         "{} is damaged or of another Keela, so nobody knows which programs this one installed. Move it \
-                         away, and Keela installs again what a setup wants",
-                        path.display()
+                         away, and Keela installs again what a setup wants. Programs that were there \
+                         before Keela are in {}",
+                        path.display(),
+                        commands.join(ASIDE).display()
                     )
                 })?,
         };
@@ -458,7 +460,14 @@ impl Installs {
             setups,
         };
 
-        // First, so that nobody takes something of Keela for theirs when this ends in the middle.
+        let gone = before.iter().flat_map(|before| before.commands.keys());
+
+        // Before the note forgets them, or they would stay for good when this ends in the middle.
+        for name in gone.filter(|name| !program.commands.contains_key(*name)) {
+            self.unlink(target, name).map_err(|error| failed(&self.at(name), &error))?;
+        }
+
+        // Before the links, so that nobody takes something of Keela for theirs when this ends in the middle.
         self.notes.programs.insert(target.clone(), program.clone());
         self.write()?;
 
@@ -472,12 +481,6 @@ impl Installs {
             let at = self.at(name);
 
             link(&at, to).map_err(|error| failed(&at, &error))?;
-        }
-
-        let gone = before.iter().flat_map(|before| &before.commands);
-
-        for (name, _) in gone.filter(|(name, _)| !program.commands.contains_key(*name)) {
-            self.unlink(target, name).map_err(|error| failed(&self.at(name), &error))?;
         }
 
         remove_others(&around, &folder);
