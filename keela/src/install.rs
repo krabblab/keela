@@ -10,7 +10,7 @@ use keela_host::{
     printable,
 };
 
-use keela_target::Description;
+use keela_target::{Description, compare};
 use serde::{Deserialize, Serialize};
 
 use crate::plan::{DIM, Placed, WARN, Wish, mark, strange_folders};
@@ -25,6 +25,8 @@ pub enum Step {
         target: String,
         program: InstalledProgram,
         returning: Returning,
+        /// Why nobody knows whether it runs.
+        unsure: Option<String>,
     },
     /// It is there as the setup wants it. Only the note about it changes, when Keela installed it.
     Join {
@@ -137,20 +139,46 @@ pub fn gone(place: &Placed, targets: &[&Description], wish: &Wish) -> Result<Vec
         .of(&place.source)
         .filter(|(target, _)| is_gone(target))
         .map(|(target, program)| match program.setups.len() {
-            1 if take::runs(target, installs, &strange) => Err(format!(
-                "{} runs, and its program would go away. Stop it first, as the page about it in the handbook says",
-                printable(&program.title)
-            )),
+            1 => {
+                let unsure = match take::runs(target, installs, &strange) {
+                    Ok(true) => return Err(it_runs(program)),
+                    Ok(false) => None,
+                    Err(why) => Some(why),
+                };
 
-            1 => Ok(Step::Remove {
-                target: target.to_owned(),
-                returning: installs.returning(target, program),
-                program: program.clone(),
-            }),
+                Ok(Step::Remove {
+                    target: target.to_owned(),
+                    returning: installs.returning(target, program),
+                    program: program.clone(),
+                    unsure,
+                })
+            }
 
             _ => Ok(Step::Leave(target.to_owned())),
         })
         .collect()
+}
+
+fn it_runs(program: &InstalledProgram) -> String {
+    format!(
+        "{} runs, and its program would go away. Stop it first, as the page about it in the handbook says",
+        printable(&program.title)
+    )
+}
+
+/// Looks once more right before the change, because somebody can have started one since the plan was made.
+pub fn check_that_none_runs(place: &Placed, steps: &[Step]) -> Result<(), String> {
+    let Some(installs) = &place.installs else { return Ok(()) };
+
+    for step in steps {
+        if let Step::Remove { target, program, .. } = step
+            && take::runs(target, installs, &strange_folders(place)) == Ok(true)
+        {
+            return Err(it_runs(program));
+        }
+    }
+
+    Ok(())
 }
 
 impl Step {
@@ -258,14 +286,28 @@ impl Step {
         }
 
         if let Self::Behind { title, found, wanted, command, .. } = self {
-            let here = found.version.as_deref().unwrap_or("without a version");
+            let title = printable(title);
+            let at = printable(&found.path.display().to_string());
+            let begin = format!("  {WARN}Warning{WARN:#}: {title}");
+            let itself = format!("{title} changes its version itself, so Keela leaves it");
 
-            return format!(
-                "  {WARN}Warning{WARN:#}: {0} {here} is at {1}, and this setup wants {wanted}. {0} changes its version itself, so \
-                 Keela leaves it. Run `{command}`, or write the version that is here.\n",
-                printable(title),
-                printable(&found.path.display().to_string())
-            );
+            return match &found.version {
+                None => format!(
+                    "{begin} is at {at}, and does not say its version. This setup wants {wanted}. {itself}. Find out what is \
+                     wrong with it.\n"
+                ),
+
+                // Most programs refuse to go back, because what they wrote is newer.
+                Some(here) if compare(here, wanted).is_gt() => format!(
+                    "{begin} {here} is at {at}, and this setup wants {wanted}, which is older. {itself}. Write the version that \
+                     is here.\n"
+                ),
+
+                Some(here) => format!(
+                    "{begin} {here} is at {at}, and this setup wants {wanted}. {itself}. Run `{command}`, or write the version \
+                     that is here.\n"
+                ),
+            };
         }
 
         let Some(line) = self.line() else { return String::new() };
@@ -276,8 +318,17 @@ impl Step {
         match self {
             Self::Install(installing) => write_more(&mut text, installing),
 
-            Self::Remove { returning, .. } => {
+            Self::Remove { returning, unsure, program, .. } => {
                 let shown = |path: &Path| printable(&path.display().to_string());
+
+                if let Some(why) = unsure {
+                    let _ = writeln!(
+                        text,
+                        "      Keela cannot see whether {} runs: {}. Stop it first if it does.",
+                        printable(&program.title),
+                        printable(why)
+                    );
+                }
 
                 for (path, _) in &returning.back {
                     let _ = writeln!(text, "      {} comes back, as it was before.", shown(path));

@@ -36,9 +36,9 @@ pub setup machine {
 }
 ```
 
-- **It is the archive of the official release,** from `github.com/krabblab/krabb`, for Linux, macOS, and Windows, each on x86-64 and ARM. You call it with `krabb`, and it starts `krabb-daemon` itself.
+- **It is the archive of the official release,** from `github.com/krabblab/krabb`, for Linux with glibc (so not for Alpine), macOS, and Windows, each on x86-64 and ARM. You call it with `krabb`, and it starts `krabb-daemon` itself.
 - **Keys and logins stay yours.** Run `krabb plugin setup` with the name of your provider for its key, and `krabb service install` when it should always run.
-- **Another version comes with `krabb update`,** because Krabb keeps a way back then. Keela only installs it where there is none. When yours is older than your setup says, the plan names the command.
+- **Another version comes with `krabb update`,** because Krabb keeps a way back then. Keela only installs it where there is none. When yours is older than your setup says, the plan names the command. Krabb does not go back to an older version.
 - **A Krabb that is there stays,** also when somebody else installed it. When it finds settings from before, it keeps them, and `keela plan` shows what would change.
 - **`keela remove` takes only a Krabb away that Keela installed,** and not while it runs. Run `krabb service uninstall` first, or stop the `krabb-daemon` that you started yourself. Your settings, keys, and conversations stay.
 

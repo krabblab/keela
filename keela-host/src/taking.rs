@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::calls::{Call, folders_of_programs};
 use crate::files::cause;
 use crate::folders::{self, Temporary};
-use crate::installs::{command_of, leads_to};
+use crate::installs::{command_of, is_same, runnable};
 use crate::ownership::{Ownership, salt_for};
 use crate::paths::plain_form;
 use crate::permissions::search;
@@ -84,14 +84,38 @@ impl Taker {
     ///
     /// Fails when it is not here.
     pub fn search(takes: &Takes) -> Result<PathBuf, String> {
-        let found = search(&takes.program).ok().or_else(|| command_of(&takes.program));
+        let own = command_of(&takes.program);
 
-        // The script in the place of a link cannot take every word. What it starts can.
-        let program = |found: PathBuf| leads_to(&found).filter(|_| cfg!(windows)).unwrap_or(found);
-
-        found.map(program).ok_or_else(|| {
+        let found = search(&takes.program).ok().or_else(|| own.clone()).ok_or_else(|| {
             format!("there is no program `{}` in the folders of `PATH`", takes.program)
-        })
+        })?;
+
+        // A script of somebody else can lead anywhere, so only one of Keela is followed.
+        let is_own = own.is_some_and(|own| is_same(&found, &own));
+
+        Ok(if is_own { runnable(found) } else { found })
+    }
+
+    /// The program that Keela just put there.
+    ///
+    /// # Errors
+    ///
+    /// Fails when its name means another one, which nobody agreed to.
+    pub fn arrived(takes: &Takes, at: &Path) -> Result<PathBuf, String> {
+        let program = runnable(at.to_owned());
+        let found = Self::search(takes)?;
+
+        if !is_same(&found, &program) {
+            return Err(format!(
+                "`{}` is {} now, which this plan did not show. Remove that one, or put {} before it in `PATH`, and try \
+                 again",
+                takes.program,
+                found.display(),
+                at.parent().unwrap_or(at).display()
+            ));
+        }
+
+        Ok(program)
     }
 
     pub fn program(&self) -> &Path {
@@ -411,6 +435,8 @@ pub struct TakenNote {
     pub title: String,
     /// Where the program keeps its settings.
     home: String,
+    /// The folder that the setup named for that.
+    folder: Option<PathBuf>,
     /// The last file that it was seen to have. Without one, nothing in the program is Keela's.
     pub had: Option<Had>,
     /// A file that it was about to take after that. Nobody saw how that ended.
@@ -640,6 +666,7 @@ impl Taken {
         source: &str,
         text: &str,
         wanted: &[Setting],
+        folder: Option<&Path>,
         copied: Option<Copied>,
     ) -> Result<(), String> {
         let mut note = self.note.clone().unwrap_or_else(|| TakenNote {
@@ -647,11 +674,14 @@ impl Taken {
             target: self.target.clone(),
             title: self.title.clone(),
             home: self.home.clone(),
+            folder: None,
             had: None,
             began: None,
             first: None,
             last: None,
         });
+
+        note.folder = folder.map(Path::to_owned);
 
         // Once it had something from Keela, nothing is from before that any more.
         if note.first.is_none() && note.had.is_none() {
@@ -737,6 +767,25 @@ impl Taken {
 
 /// What programs have from a setup. One that cannot be read is left out, because this is only for people.
 pub fn notes_of(source: &str) -> Vec<TakenNote> {
+    let mut notes = all_notes();
+
+    notes.retain(|note| {
+        let had = note.had.as_ref().map(|had| &had.source);
+
+        had.or(note.began.as_ref().map(|began| &began.source)).is_some_and(|of| of == source)
+    });
+
+    notes
+}
+
+/// The folders that setups named for the settings of the program of a target.
+pub fn folders_of(target: &str) -> BTreeSet<PathBuf> {
+    let notes = all_notes().into_iter().filter(|note| note.target == target);
+
+    notes.filter_map(|note| note.folder).collect()
+}
+
+fn all_notes() -> Vec<TakenNote> {
     let folder = Ownership::usual().map(|state| state.join("taken"));
 
     let files = folder.and_then(|folder| fs::read_dir(folder).ok());
@@ -749,11 +798,6 @@ pub fn notes_of(source: &str) -> Vec<TakenNote> {
         .filter(|path| path.extension().is_some_and(|ending| ending == "json"))
         .filter_map(|path| read_up_to(&path, MOST_BYTES).ok().flatten())
         .filter_map(|text| serde_json::from_slice::<TakenNote>(&text).ok())
-        .filter(|note| {
-            let had = note.had.as_ref().map(|had| &had.source);
-
-            had.or(note.began.as_ref().map(|began| &began.source)).is_some_and(|of| of == source)
-        })
         .collect()
 }
 

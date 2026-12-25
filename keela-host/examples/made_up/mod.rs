@@ -80,6 +80,16 @@ fn own_version() -> Option<String> {
 fn run(name: &str, prefix: &str, words: &[String]) -> Result<(), String> {
     if words[0] == "--version" {
         println!("{name} {}", own_version().ok_or("nobody knows the version")?);
+
+        // Somebody else puts one with this name there, right while Keela installs it.
+        if let Ok(rival) = home(name, prefix).and_then(|home| {
+            fs::read_to_string(home.join("rival")).map_err(|error| error.to_string())
+        }) {
+            let own = env::current_exe().map_err(|error| error.to_string())?;
+
+            fs::copy(own, rival).map_err(|error| error.to_string())?;
+        }
+
         return Ok(());
     }
 
@@ -251,7 +261,7 @@ impl Plugin {
             program: self.name.to_owned(),
             version: vec!["--version".to_owned()],
             oldest: None,
-            updates: vec!["renew".to_owned()],
+            updates: vec!["renew".to_owned(), "{version}".to_owned()],
             hosts: vec![host.clone()],
             latest: Latest { at: at("latest"), read: Reading::Text, after: String::new() },
             checksums: at("{version}/SHA256SUMS"),

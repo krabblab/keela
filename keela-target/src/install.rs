@@ -69,7 +69,7 @@ pub struct Install {
     pub oldest: Option<String>,
 
     /// The words after it with which it goes to another version by itself. With them, Keela installs the program only
-    /// where none is, and leaves its version to a person from then on.
+    /// where none is, and leaves its version to a person from then on. `{version}` stands for the version there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub updates: Vec<String>,
 
@@ -255,7 +255,15 @@ impl Description {
         );
 
         wrong(
-            !install.updates.is_empty() && !are_questions(&install.program, &install.updates),
+            !install.updates.is_empty()
+                && !are_questions(
+                    &install.program,
+                    &install
+                        .updates
+                        .iter()
+                        .map(|word| word.replace(VERSION, "1.2.3"))
+                        .collect::<Vec<_>>(),
+                ),
             "it needs 1 to 19 plain words that make its program go to another version, with at most 200 characters",
         );
 
@@ -263,6 +271,12 @@ impl Description {
         wrong(
             self.takes.is_some() && install.updates.is_empty(),
             "a program that takes a file has to change its version itself, so it needs `updates`",
+        );
+
+        wrong(
+            install.commands.iter().any(|command| command.name == install.program)
+                && self.takes.as_ref().is_some_and(|takes| takes.program != install.program),
+            "the program that it installs is another one than the one that takes its file",
         );
 
         wrong(

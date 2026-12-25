@@ -109,7 +109,7 @@ get.
         "program": "paper",
         "version": ["--version"],
         "oldest": "1.2.0",
-        "updates": ["update"],
+        "updates": ["update", "{version}"],
         "hosts": ["releases.paper.example"],
         "latest": { "at": "https://releases.paper.example/latest", "read": "text" },
         "checksums": "https://releases.paper.example/{version}/SHA256SUMS",
@@ -394,14 +394,14 @@ it. Name the official source of the program, and nothing that repeats it.
 | `program` | The one of the `commands` that says its version |
 | `version` | The words after it that make it do so, such as `["--version"]`. Keela takes the first version in what it says |
 | `oldest` | The oldest version that understands what the plugin writes. Leave it out when each one does |
-| `updates` | The words after it with which it goes to another version by itself, such as `["update"]`. Keela then installs the program only where there is none, and shows people this command for everything else. A target with `takes` needs it, because Keela asks the program about its settings before anything changes |
+| `updates` | The words after it with which it goes to another version by itself, such as `["update", "{version}"]`. Keela then installs the program only where there is none, and shows people this command for everything else. A target with `takes` needs it, and installs the program that takes its file, because Keela asks the program about its settings before anything changes |
 | `hosts` | The names of 1 to 5 hosts. Keela asks no other one, also when an address leads to another place, so name those as well |
 | `latest` | Where the number of the newest version stands: the address `at`, how to `read` it, and the text that it comes `after`, such as `v` |
 | `checksums` | The address of the file with the checksums of a version |
 | `builds` | What each kind of computer gets, at most 8 |
 | `commands` | What people can call [afterwards](commands.md#programs-that-a-setup-installs), 1 to 5: the `name`, and the `file` in what is unpacked. Neither has an ending such as `.exe`, which Keela adds on Windows. No command is a shell, or named like Keela |
 
-An address begins with `https://` and one of the `hosts`. `{version}` stands for the version there, and in the names of files and folders. `checksums` and each build need it, so that a
+An address begins with `https://` and one of the `hosts`. `{version}` stands for the version there, in `updates`, and in the names of files and folders. `checksums` and each build need it, so that a
 version is never another one. `latest` cannot have it. An address has at most 300 characters, and each part of its path only letters, digits, and
 `-_.+`, with no dot at the beginning. A version is three numbers, as in `1.4.0`, and can have more after a hyphen, as in `1.4.0-rc.1`.
 

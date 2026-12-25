@@ -176,6 +176,8 @@ fn change(
 
 /// Changes the files, and has their programs take them.
 fn write(worked: &mut Worked) -> Result<(), String> {
+    install::check_that_none_runs(&worked.place, &worked.installs)?;
+
     let copies = worked.prepare()?;
 
     // Also without a change, because the record can have to say something else.

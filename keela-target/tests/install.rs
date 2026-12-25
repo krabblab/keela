@@ -433,3 +433,16 @@ fn a_program_that_takes_a_file_updates_itself() {
     assert_eq!(any("*"), [""; 0]);
     assert_eq!(any("paper-*").len(), 1);
 }
+
+#[test]
+fn the_program_that_takes_the_file_is_the_one_that_is_installed() {
+    let other = mistakes_with(|install| {
+        install["program"] = json!("paperd");
+        install["commands"] = json!([{ "name": "paper", "file": "bin/paper" }, { "name": "paperd", "file": "bin/paperd" }]);
+    });
+
+    assert_eq!(
+        other,
+        ["the program that it installs is another one than the one that takes its file"]
+    );
+}

@@ -44,7 +44,7 @@ pub fn install() -> Install {
         program: PROGRAM.to_owned(),
         version: vec!["--version".to_owned()],
         oldest: Some("0.1.4".to_owned()),
-        updates: vec!["update".to_owned()],
+        updates: vec!["update".to_owned(), "{version}".to_owned()],
         hosts: HOSTS.map(str::to_owned).to_vec(),
         latest: Latest {
             at: format!("{RELEASES}/latest"),

@@ -8,7 +8,7 @@ use flate2::{Compression, write::GzEncoder};
 use keela_host::checksum;
 
 use super::Folder;
-use super::programs::{built, slashes};
+use super::programs::{built, program, slashes};
 
 const SETUP: &str = "pub setup machine {
   targets = [loom]
@@ -647,6 +647,21 @@ impl Place {
         Self::with("till", TILL, name, versions)
     }
 
+    /// Something below the folder where Keela has its programs.
+    fn installed(&self, path: &str) -> PathBuf {
+        let folders = [".cache/keela", ".cache/Library/Application Support/keela"];
+        let mut paths = folders.into_iter().map(|of| self.path(of).join("programs").join(path));
+
+        paths.find(|path| path.exists()).expect("Keela installed it")
+    }
+
+    /// Takes the program itself out of each of its folders.
+    fn break_program(&self, name: &str) {
+        for folder in fs::read_dir(self.installed(name)).unwrap() {
+            let _ = fs::remove_file(folder.unwrap().path().join("bin").join(program(name)));
+        }
+    }
+
     /// Writes a file into the home of the program.
     fn tell(&self, name: &str, text: &str) {
         fs::create_dir_all(self.path(".cache/till")).unwrap();
@@ -734,7 +749,7 @@ fn a_program_that_updates_itself_is_only_installed_where_none_is() {
     assert_eq!(code, 4, "somebody has to do something");
     assert!(plan.contains("Till 1.4.0 is at "), "{plan}");
     assert!(plan.contains("and this setup wants 1.5.0."), "{plan}");
-    assert!(plan.contains("Run `till renew`, or write the version that is here."), "{plan}");
+    assert!(plan.contains("Run `till renew 1.5.0`, or write the version that is here."), "{plan}");
     assert!(plan.ends_with("Nothing that Keela can change.\n"), "{plan}");
 
     let (code, _, errors) = place.apply(&["--allow"]);
@@ -742,15 +757,7 @@ fn a_program_that_updates_itself_is_only_installed_where_none_is() {
     assert_eq!(code, 0, "{errors}");
 
     // It did what it says, in its own folder.
-    let folders = [".cache/keela", ".cache/Library/Application Support/keela"];
-
-    let version = folders
-        .map(|folder| place.path(folder).join("programs/till/1.4.0/version"))
-        .into_iter()
-        .find(|path| path.exists())
-        .expect("it was not touched");
-
-    fs::write(version, "1.5.0").unwrap();
+    fs::write(place.installed("till/1.4.0/version"), "1.5.0").unwrap();
 
     let (code, plan, _) = place.run(&["plan", "--home", "--check"]);
 
@@ -779,4 +786,115 @@ fn a_program_that_runs_does_not_go_away() {
     assert!(said.contains("remove Till 1.4.0, which Keela installed"), "{said}");
     assert!(!place.at("till").exists());
     assert!(place.path(".cache/till/settings").exists(), "its settings are its own");
+}
+
+/// Whoever takes the name while the program comes was not in the plan.
+#[test]
+fn only_the_program_of_the_plan_gets_the_file() {
+    let place = Place::till("install-other", &["1.4.0"]);
+    let rival = place.path("bin").join(program("till"));
+
+    fs::create_dir_all(place.path("bin")).unwrap();
+    place.tell("rival", rival.to_str().unwrap());
+
+    let mut command = place.command(&["apply", "--home", "--yes", "--allow", "--install"]);
+    let folders = ["bin", ".cache/.local/bin"].map(|folder| place.path(folder));
+
+    command.env("PATH", std::env::join_paths(folders).unwrap());
+
+    let (code, _, errors) = said(command);
+
+    assert_ne!(code, 0);
+    assert!(rival.exists());
+    assert!(errors.contains("which this plan did not show. Remove that one, or put "), "{errors}");
+    assert!(!place.path(".cache/till/settings").exists());
+}
+
+#[test]
+fn a_program_with_a_folder_of_its_own_does_not_go_away_while_it_runs() {
+    let place = Place::till("install-runs-elsewhere", &["1.4.0"]);
+    let own = place.path("own");
+
+    let setup = TILL.replace(
+        "till { version = \"1.4.0\" }",
+        &format!("till {{\n    version = \"1.4.0\"\n    home = {:?}\n  }}", own.to_str().unwrap()),
+    );
+
+    fs::write(place.path("main.keela"), setup).unwrap();
+
+    let (code, _, errors) = place.apply(&["--allow"]);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(own.join("settings").exists());
+
+    fs::write(own.join("running"), "").unwrap();
+
+    let (code, _, errors) = place.run(&["remove", "--home", "--yes"]);
+
+    assert_ne!(code, 0);
+    assert!(errors.contains("Till runs, and its program would go away."), "{errors}");
+    assert!(place.at("till").exists());
+}
+
+#[test]
+fn a_program_that_updates_itself_comes_back_when_a_part_of_it_is_gone() {
+    let place = Place::till("install-parts", &["1.4.0"]);
+
+    assert_eq!(place.apply(&["--allow"]).0, 0);
+
+    let whole = place.0.read(".cache/till/settings");
+
+    place.break_program("till");
+
+    assert_eq!(place.run(&["plan", "--home", "--check"]).0, 4);
+
+    let (code, said, errors) = place.apply(&["--allow"]);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(said.contains("1 program installed."), "{said}");
+    assert!(!said.contains("settings from before in"), "{said}");
+    assert_eq!(place.0.read(".cache/till/settings"), whole);
+
+    let (code, plan, _) = place.run(&["plan", "--home", "--check"]);
+
+    assert_eq!((code, &*plan), (0, "Nothing to change.\n"));
+
+    // Nobody can ask a broken one whether it runs, and it still has to be possible to remove it.
+    place.break_program("till");
+
+    let (code, said, errors) = place.run(&["remove", "--home", "--yes"]);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(said.contains("Keela cannot see whether Till runs: `till` is gone."), "{said}");
+}
+
+/// A daemon from before can still run, and nobody has seen that it would begin again.
+#[test]
+fn a_program_that_runs_already_when_it_comes_gets_nothing() {
+    let place = Place::till("install-runs-already", &["1.4.0"]);
+
+    place.tell("running", "");
+
+    let (code, said, errors) = place.apply(&["--allow"]);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(said.contains("it runs already, which this plan did not show"), "{said}");
+
+    let home = |name: &str| place.path(".cache/till").join(name).exists();
+
+    assert!(!home("settings") && !home("restarted"));
+}
+
+/// Whoever agreed at the prompt has read the plan before, and not what came out of it.
+#[cfg(target_os = "linux")]
+#[test]
+fn somebody_at_a_terminal_hears_that_the_file_was_not_taken() {
+    let place = Place::till("install-late", &["1.4.0"]);
+
+    place.tell("settings", "a=7\n");
+
+    let said = super::command_in_terminal(place.command(&["apply", "--home"]), "y\ny\n");
+
+    assert!(said.contains("it found settings from before"), "{said}");
+    assert_eq!(place.0.read(".cache/till/settings"), "a=7\n");
 }

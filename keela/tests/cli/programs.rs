@@ -20,7 +20,7 @@ pub fn built(name: &str) -> PathBuf {
 }
 
 /// The name of a program as this system has it.
-fn program(name: &str) -> String {
+pub fn program(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }
 

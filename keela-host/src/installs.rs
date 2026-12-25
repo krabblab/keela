@@ -12,7 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use keela_target::{
-    Build, Description, Install, LATEST, Processor, System, compare, is_name, is_version,
+    Build, Description, Install, LATEST, Processor, System, VERSION, compare, is_name, is_version,
     version_in,
 };
 
@@ -263,8 +263,13 @@ impl Installs {
         let before = self.look(name, install, strange)?;
 
         let is_right = |found: &Found| {
-            let is_whole =
-                !found.is_ours || !install.updates.is_empty() || self.is_whole(name, install);
+            let is_whole = if install.updates.is_empty() {
+                self.is_whole(name, install)
+            } else {
+                self.is_there(name, install)
+            };
+
+            let is_whole = !found.is_ours || is_whole;
 
             is_whole
                 && found.version.as_deref().is_some_and(|here| {
@@ -276,12 +281,22 @@ impl Installs {
             return Ok(Planned::Right(found.clone()));
         }
 
-        if let Some(found) = before.as_ref().filter(|_| !install.updates.is_empty()) {
-            return Ok(Planned::Moves {
-                found: found.clone(),
-                wanted,
-                words: install.updates.clone(),
-            });
+        // It cannot do anything itself when it is broken. Going back is still up to a person.
+        let is_broken = |found: &Found| {
+            found.is_ours
+                && match &found.version {
+                    Some(here) => !self.is_there(name, install) && !compare(here, &wanted).is_gt(),
+
+                    None => true,
+                }
+        };
+
+        let itself = before.as_ref().filter(|_| !install.updates.is_empty());
+
+        if let Some(found) = itself.filter(|found| !is_broken(found)) {
+            let words = install.updates.iter().map(|word| word.replace(VERSION, &wanted));
+
+            return Ok(Planned::Moves { found: found.clone(), words: words.collect(), wanted });
         }
 
         let is_on_path = self.is_first(before.as_ref()).map_err(|other| {
@@ -641,16 +656,20 @@ impl Installs {
         self.is_below(target, &self.at(command))
     }
 
-    /// Whether a program that somebody found is the one that Keela installed for a target.
-    pub fn is_of(&self, target: &str, program: &Path) -> bool {
-        self.is_below(target, program) || program.starts_with(self.folder.join(target))
+    /// Whether each command still has a program of Keela. One that updates itself can have another than the note says.
+    fn is_there(&self, target: &str, install: &Install) -> bool {
+        install.commands.iter().all(|command| self.program_of(target, &command.name).is_some())
+    }
+
+    /// The program that Keela installed for a target, whatever else has its name.
+    pub fn program_of(&self, target: &str, command: &str) -> Option<PathBuf> {
+        let at = self.at(command);
+
+        (self.is_ours(target, command) && leads_to(&at)?.is_file()).then(|| runnable(at))
     }
 
     fn is_below(&self, target: &str, at: &Path) -> bool {
-        leads_to(at).is_some_and(|to| {
-            to.starts_with(self.folder.join(target))
-                && to.components().all(|part| part != Component::ParentDir)
-        })
+        leads_to(at).is_some_and(|to| is_inside_of(&to, &self.folder.join(target)))
     }
 
     /// Where the programs are that had the names of its commands before.
@@ -813,7 +832,7 @@ fn remove_others(around: &Path, keep: &[Option<PathBuf>]) {
     }
 }
 
-fn is_same(one: &Path, other: &Path) -> bool {
+pub(crate) fn is_same(one: &Path, other: &Path) -> bool {
     one.file_name() == other.file_name()
         && match (one.parent(), other.parent()) {
             (Some(one), Some(other)) => is_same_folder(one, other),
@@ -851,12 +870,21 @@ pub(crate) fn command_of(name: &str) -> Option<PathBuf> {
     let at = folders::home()?.join(".local").join("bin").join(file_of(name));
     let programs = folders::data()?.join("programs");
 
-    leads_to(&at).is_some_and(|to| to.starts_with(programs) && to.is_file()).then_some(at)
+    leads_to(&at).is_some_and(|to| is_inside_of(&to, &programs) && to.is_file()).then_some(at)
+}
+
+fn is_inside_of(path: &Path, folder: &Path) -> bool {
+    path.starts_with(folder) && path.components().all(|part| part != Component::ParentDir)
+}
+
+/// What Keela starts for one of its commands. The script in the place of a link cannot take every word.
+pub(crate) fn runnable(at: PathBuf) -> PathBuf {
+    leads_to(&at).filter(|_| cfg!(windows)).unwrap_or(at)
 }
 
 /// The program that a command of Keela runs.
 #[cfg(unix)]
-pub(crate) fn leads_to(at: &Path) -> Option<PathBuf> {
+fn leads_to(at: &Path) -> Option<PathBuf> {
     at.read_link().ok()
 }
 
@@ -871,7 +899,7 @@ fn link(at: &Path, to: &Path) -> io::Result<()> {
 const DATA: &str = "LOCALAPPDATA";
 
 #[cfg(not(unix))]
-pub(crate) fn leads_to(at: &Path) -> Option<PathBuf> {
+fn leads_to(at: &Path) -> Option<PathBuf> {
     let text = fs::read_to_string(at).ok()?;
     let program = text.strip_prefix("@\"")?.strip_suffix("\" %*\r\n")?;
 

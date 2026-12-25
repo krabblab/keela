@@ -299,7 +299,7 @@ Programs, for all of your projects
 - **What runs goes on.** After an update, the version before stays on the disk until the next one, so that an open session still finds its helpers. Start it again to
   get the new one.
 - **`--files-only`** leaves all of this out.
-- **`keela remove` takes away what Keela installed,** as soon as no other setup wants it and it does not run, as far as it can say that. What the program wrote itself stays, such as a login.
+- **`keela remove` takes away what Keela installed,** as soon as no other setup wants it and it does not run. When it cannot say whether it runs, the plan tells you. What the program wrote itself stays, such as a login.
 - **It never changes the files of your shell.** When `~/.local/bin` is not in `PATH`, it shows you the line to add.
 
 Where a program comes from is [up to its plugin](plugins.md#where-the-program-comes-from), and `keela target add` shows it. A setup can only choose the version. The checksum comes from the same

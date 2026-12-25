@@ -1074,6 +1074,11 @@ pub fn text(worked: &Worked) -> String {
     let mut text = String::new();
 
     if worked.is_shown {
+        // Nobody has read this yet.
+        for program in worked.programs.iter().filter(|program| program.is_late) {
+            text.push_str(&program.text(&place.root, worked.is_home, worked.is_done));
+        }
+
         return text;
     }
 
