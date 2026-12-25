@@ -167,7 +167,8 @@ fn takes() -> Takes {
 
     Takes {
         program: "paper".to_owned(),
-        file: SHARED.to_owned(),
+        // No setup writes it, because a computer can have another program with this name.
+        file: format!("{FOLDER}whole.json"),
         steps: vec![
             step(Does::Look, vec![text("status")]),
             step(Does::Check, vec![text("check"), Word::File]),

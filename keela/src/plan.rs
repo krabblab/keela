@@ -8,20 +8,21 @@ use anstyle::{AnsiColor, Style};
 use keela_compiler::Setup;
 
 use keela_host::{
-    AbilityChange, Action, Change, Drift, Elsewhere, Hidden, Left, Note, Ownership, Part, Plan,
-    PlanRequest, Wanted, checksum, count_blanks, home, plan, print_text, printable, read_up_to,
-    real, recover, working_folder, write_whole,
+    AbilityChange, Action, Change, Copied, Drift, Elsewhere, Hidden, Left, Note, Ownership, Part,
+    Plan, PlanRequest, Wanted, beside, checksum, count_blanks, home, plan, print_text, printable,
+    read_up_to, real, recover, shells, working_folder, write_whole,
 };
 
-use keela_target::{Command, Description, Output, Scope, abilities};
+use keela_target::{Ability, Command, Description, Output, Scope, abilities};
 use keela_types::{Project, Repository};
 use serde::{Deserialize, Serialize};
 
 use crate::report::{Report, count};
+use crate::take::{Act, Program, SavedProgram, Want};
 use crate::{check, generate, import};
 
 /// The version of a saved plan. An `apply` that reads another one refuses it.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// More than any plan has.
 pub const MOST_BYTES: u64 = 16_000_000;
@@ -39,6 +40,10 @@ pub struct Wish {
     pub is_home: bool,
     /// The names of the parts that become as the setup has them, although somebody changed them.
     pub overwrite: BTreeSet<String>,
+    /// The targets whose programs get this setup in the place of another one.
+    pub replace: BTreeSet<String>,
+    /// Whether no program is asked or given anything.
+    pub is_files_only: bool,
     pub output: Option<PathBuf>,
     /// Whether the plan will be done right away, so an interrupted one can be put back first.
     pub is_change: bool,
@@ -52,6 +57,8 @@ pub struct Wish {
 pub struct Worked {
     pub plan: Plan,
     pub place: Placed,
+    /// The programs that take a file of it.
+    pub programs: Vec<Program>,
     given: Given,
     pub saved: Saved,
     /// Where the plan is kept, when somebody asked for that.
@@ -59,6 +66,7 @@ pub struct Worked {
     pub is_done: bool,
     /// Whether somebody saw it already, with a question below.
     pub is_shown: bool,
+    is_home: bool,
     /// Whether somebody asked for the commands that are left to a person.
     has_commands: bool,
 }
@@ -69,6 +77,8 @@ struct Given {
     source: String,
     plugins: BTreeMap<String, String>,
     wanted: Vec<Wanted>,
+    /// Where the program of a target is, when the setup says so.
+    folders: BTreeMap<String, Result<Option<String>, String>>,
     /// The repositories that a part of it comes from.
     imports: Vec<Repository>,
 }
@@ -87,6 +97,9 @@ pub struct Saved {
     pub home: bool,
     /// The names of the parts that are overwritten although somebody changed them.
     pub overwrite: BTreeSet<String>,
+    /// The targets whose programs get this setup in the place of another one.
+    pub replace: BTreeSet<String>,
+    pub files_only: bool,
     /// The checksum of the setup with every file that it uses.
     pub source: String,
     /// The checksum of each plugin.
@@ -95,6 +108,8 @@ pub struct Saved {
     pub proposal: String,
     /// The files that will change.
     pub files: BTreeMap<String, SavedFile>,
+    /// How the programs were that take a file.
+    pub programs: Vec<SavedProgram>,
     /// The secrets that had no value.
     pub missing: BTreeSet<String>,
     /// The same lines that people see, so that the file can be read, too.
@@ -123,7 +138,7 @@ pub fn run(file: &Path, wish: &Wish) -> Report {
 }
 
 fn finish(mut worked: Worked, wish: &Wish, report: &mut Report) {
-    report.summary = summary(&worked.plan, false);
+    report.summary = summary_of(&worked);
     report.differs = wish.is_check && worked.differs();
 
     if worked.has_change() {
@@ -158,12 +173,21 @@ impl Worked {
     }
 
     pub fn has_change(&self) -> bool {
-        !self.plan.changes.is_empty() || !self.plan.abilities.is_empty()
+        !self.plan.changes.is_empty()
+            || !self.plan.abilities.is_empty()
+            || self.programs.iter().any(Program::is_act)
+    }
+
+    /// The commands that Keela leaves to a person, because it does not run them itself.
+    pub fn left(&self) -> impl Iterator<Item = &Left> {
+        self.plan.commands.iter().filter(|left| {
+            self.programs.iter().all(|program| program.target != left.target || program.is_left())
+        })
     }
 
     /// The commands that are left to a person, with the target of each, and whether they are due now.
     pub fn commands(&self) -> impl Iterator<Item = (&Left, bool)> {
-        self.plan.commands.iter().map(|left| {
+        self.left().map(|left| {
             let is_due = self.is_touched(&left.target)
                 && !self.is_held(&left.target)
                 && left.command.is_some();
@@ -218,7 +242,7 @@ impl Worked {
 
     /// Whether what is there is not what the setup says.
     pub fn differs(&self) -> bool {
-        self.plan.differs(self.is_done)
+        self.plan.differs(self.is_done) || self.programs.iter().any(Program::differs)
     }
 
     /// Plans again with another answer to what becomes of the edits.
@@ -226,6 +250,8 @@ impl Worked {
         let wish = Wish { overwrite: names, ..wish.clone() };
 
         (self.plan, self.saved) = compare(&self.place, &self.given, &wish)?;
+
+        self.decide();
 
         Ok(())
     }
@@ -235,8 +261,28 @@ impl Worked {
         let is_known = |name: &&String| {
             let mut drift = self.plan.drift.iter();
 
-            drift.any(|drift| drift.part.name() == **name)
+            let mut edits = self.programs.iter().flat_map(|program| &program.edits);
+
+            drift.any(|drift| drift.part.name() == **name) || edits.any(|edit| edit.name == **name)
         };
+
+        for program in &self.programs {
+            if let Act::Stop(why) = &program.act {
+                return Err(format!(
+                    "{}, so nothing can be changed yet",
+                    why.trim_end_matches('.')
+                ));
+            }
+        }
+
+        for program in self.programs.iter().filter(|program| program.is_left()) {
+            if let Some(edit) = program.edits.iter().find(|edit| edit.is_overwritten) {
+                return Err(format!(
+                    "{} takes nothing from Keela now, so `{}` cannot be overwritten. `keela plan` says why",
+                    program.title, edit.name
+                ));
+            }
+        }
 
         let unknown = self.saved.overwrite.iter().find(|name| !is_known(name));
 
@@ -258,6 +304,163 @@ impl Worked {
     }
 }
 
+impl Worked {
+    /// Looks at the programs that take a file of this setup.
+    fn look_for_programs(&mut self, targets: &[Description], wish: &Wish) {
+        if wish.is_files_only {
+            return;
+        }
+
+        let strange = strange_folders(&self.place);
+
+        for target in targets {
+            let Some(takes) = &target.takes else { continue };
+
+            if self.outputs_of(&target.name).any(|output| output.path() == takes.file) {
+                let text = self.text_for(&target.name, &takes.file);
+                let beside = self.beside(&target.name, &takes.file, text.as_deref());
+                let folder = self.given.folders.get(&target.name).cloned().unwrap_or(Ok(None));
+
+                let found =
+                    Program::find(target, folder, &strange, self.want(text.as_deref(), &beside));
+
+                self.programs.extend(found);
+            }
+        }
+
+        self.count_as_new();
+        self.save_programs();
+    }
+
+    /// Whatever a program takes is new to it until it had that from Keela, also when the file was there already.
+    fn count_as_new(&mut self) {
+        for program in &self.programs {
+            let able = self.given.wanted.iter().filter(|one| one.target == program.target);
+
+            for ability in able.flat_map(|one| &one.abilities) {
+                let is_shown = self.plan.abilities.iter().any(|change| {
+                    change.action != Action::Remove
+                        && change.target == program.target
+                        && change.ability == *ability
+                });
+
+                if !is_shown && program.is_new(ability) {
+                    self.plan.abilities.push(AbilityChange {
+                        action: Action::Add,
+                        target: program.target.clone(),
+                        ability: ability.clone(),
+                        before: None,
+                        is_unsure: false,
+                    });
+                }
+            }
+        }
+
+        // Somebody who reads a saved plan sees the same.
+        self.saved.changes = change_lines(&self.plan, &self.given.imports);
+    }
+
+    fn abilities_for(&self, target: &str) -> impl Iterator<Item = &Ability> {
+        let wanted = self.given.wanted.iter().filter(move |one| one.target == target);
+
+        wanted.flat_map(|one| &one.abilities)
+    }
+
+    /// What is in a file that no part of the setup has.
+    fn beside(&self, target: &str, file: &str, text: Option<&str>) -> Vec<String> {
+        let outputs: Vec<_> =
+            self.outputs_of(target).filter(|output| output.path() == file).collect();
+
+        text.map(|text| beside(text, &self.place.section, &outputs).unwrap_or_else(|why| vec![why]))
+            .unwrap_or_default()
+    }
+
+    /// What a program gets, or nothing as long as that is not what the setup says.
+    pub fn text_for(&self, target: &str, file: &str) -> Option<String> {
+        if self.is_held(target) {
+            return None;
+        }
+
+        match self.plan.files.iter().find(|change| change.path == file) {
+            Some(change) => change.after.clone(),
+
+            None => read_up_to(&self.place.root.join(file), MOST_BYTES)
+                .ok()
+                .flatten()
+                .and_then(|text| String::from_utf8(text).ok()),
+        }
+    }
+
+    fn want<'w>(&'w self, text: Option<&'w str>, beside: &'w [String]) -> Want<'w> {
+        Want { source: &self.place.source, text, beside, overwrite: &self.saved.overwrite }
+    }
+
+    /// Decides again what the programs do, without asking them.
+    fn decide(&mut self) {
+        let mut programs = std::mem::take(&mut self.programs);
+
+        for program in &mut programs {
+            let text = self.text_for(&program.target, &program.file);
+
+            let beside = self.beside(&program.target, &program.file, text.as_deref());
+
+            program.decide(self.want(text.as_deref(), &beside));
+        }
+
+        self.programs = programs;
+        self.count_as_new();
+        self.save_programs();
+    }
+
+    /// The edits in programs that stay for now: the name to overwrite each, the setting, and the program.
+    pub fn kept_in_programs(&self) -> Vec<(String, String, String)> {
+        let edits =
+            self.programs.iter().flat_map(|one| one.edits.iter().map(move |edit| (one, edit)));
+
+        edits
+            .filter(|(_, edit)| !edit.is_overwritten)
+            .map(|(one, edit)| (edit.name.clone(), edit.setting.clone(), one.title.clone()))
+            .collect()
+    }
+
+    fn save_programs(&mut self) {
+        let lines = self.programs.iter().flat_map(|program| {
+            program
+                .lines(&self.place.root, self.is_home)
+                .into_iter()
+                .map(|line| format!("{}: {line}", program.title))
+        });
+
+        self.saved.changes.extend(lines);
+        self.saved.programs = self.programs.iter().map(Program::saved).collect();
+    }
+
+    /// Has the programs take the files that were just written. The first that fails ends it, and the next
+    /// `keela apply` goes on from there.
+    pub fn have_taken(&mut self, copies: Vec<Option<Copied>>) -> Result<(), String> {
+        let mut programs = std::mem::take(&mut self.programs);
+
+        let done =
+            programs.iter_mut().zip(copies).filter(|(program, _)| program.is_act()).try_for_each(
+                |(program, copies)| {
+                    let text = self
+                        .text_for(&program.target, &program.file)
+                        .ok_or_else(|| format!("{} is not there any more", program.file))?;
+
+                    let able: Vec<_> = self.abilities_for(&program.target).cloned().collect();
+
+                    program.finish(copies, &self.place.source, &self.place.root, &text, &able)
+                },
+            );
+
+        self.programs = programs;
+
+        done.map_err(|why| {
+            format!("the files are written, but {why}. `keela apply` goes on from here")
+        })
+    }
+}
+
 /// Works out a plan, or says in the report why there is none.
 pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked> {
     // First, because an earlier change can be put back although the setup has mistakes.
@@ -274,6 +477,7 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
         let targets = targets_of(file, &place, &project, &setup, chosen)?;
         let mut wanted = Vec::new();
         let mut plugins = BTreeMap::new();
+        let mut folders = BTreeMap::new();
 
         for target in targets {
             let blocks = generate::blocks_for(&setup, target, chosen.is_some());
@@ -282,6 +486,7 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
             let (proposal, sha256) = generate::proposal_of(target, scope, &blocks)?;
 
             plugins.insert(target.name.clone(), sha256);
+            folders.insert(target.name.clone(), target.folder_in(&blocks));
 
             wanted.push(Wanted {
                 target: target.name.clone(),
@@ -294,7 +499,15 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
 
         let imports = project.repositories().cloned().collect();
 
-        worked_out(place, Given { source: sum_of(&project), plugins, wanted, imports }, wish)
+        let mut worked = worked_out(
+            place,
+            Given { source: sum_of(&project), plugins, wanted, folders, imports },
+            wish,
+        )?;
+
+        worked.look_for_programs(project.targets(), wish);
+
+        Ok(worked)
     });
 
     worked.map_err(|why| report.stop(why)).ok()
@@ -309,6 +522,7 @@ pub fn work_out_removal(file: &Path, wish: &Wish, report: &mut Report) -> Result
             source: String::new(),
             plugins: BTreeMap::new(),
             wanted: Vec::new(),
+            folders: BTreeMap::new(),
             imports: Vec::new(),
         };
 
@@ -330,7 +544,7 @@ pub fn work_out_removal(file: &Path, wish: &Wish, report: &mut Report) -> Result
 pub struct Placed {
     pub root: PathBuf,
     /// The whole path of the setup without a link, by which the record knows it.
-    source: String,
+    pub source: String,
     /// The path as somebody gave it, but from the root of the disk.
     setup: String,
     section: String,
@@ -439,11 +653,13 @@ fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String
     Ok(Worked {
         plan,
         place,
+        programs: Vec::new(),
         given,
         saved,
         file: None,
         is_done: false,
         is_shown: false,
+        is_home: wish.is_home,
         has_commands: wish.has_commands,
     })
 }
@@ -451,7 +667,7 @@ fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String
 fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), String> {
     let Placed { root, source, setup, section, ownership } = place;
 
-    let Given { source: sum, plugins, wanted, imports } = given;
+    let Given { source: sum, plugins, wanted, imports, .. } = given;
 
     let request = PlanRequest {
         root,
@@ -481,9 +697,6 @@ fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), 
         (file.path.clone(), saved)
     });
 
-    let from = imports.iter().map(|import| format!("uses {}", import::origin(import)));
-    let changes = lines(&plan).into_iter().chain(drift_lines(&plan));
-
     let saved = Saved {
         plan: VERSION,
         keela: env!("CARGO_PKG_VERSION").to_owned(),
@@ -492,15 +705,48 @@ fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), 
         target: wish.target.clone(),
         home: wish.is_home,
         overwrite: wish.overwrite.clone(),
+        replace: wish.replace.clone(),
+        files_only: wish.is_files_only,
         source: sum.clone(),
         plugins: plugins.clone(),
         proposal: checksum(&proposal),
         files: files.collect(),
-        changes: from.chain(changes.map(|line| line.plain())).collect(),
+        // Nobody has looked at them yet.
+        programs: Vec::new(),
+        changes: change_lines(&plan, imports),
         missing: plan.missing.clone(),
     };
 
     Ok((plan, saved))
+}
+
+/// What people read about a plan, without the programs.
+fn change_lines(plan: &Plan, imports: &[Repository]) -> Vec<String> {
+    let from = imports.iter().map(|import| format!("uses {}", import::origin(import)));
+    let changes = lines(plan).into_iter().chain(drift_lines(plan));
+
+    from.chain(changes.map(|line| line.plain())).collect()
+}
+
+/// The folders that came with a setup: the one that it is for, the one that it is in, and all repositories around them.
+/// The home of the user is none, because that has the user's own programs.
+fn strange_folders(place: &Placed) -> Vec<PathBuf> {
+    let source = Path::new(&place.source).parent();
+    let home = home().and_then(|home| home.canonicalize().ok());
+    let mut found = BTreeSet::new();
+
+    for folder in [Some(&*place.root), source].into_iter().flatten() {
+        let Ok(folder) = folder.canonicalize() else { continue };
+
+        // One can be in another one, as a submodule is.
+        let repositories = folder.ancestors().filter(|folder| folder.join(".git").exists());
+
+        found.extend(repositories.map(Path::to_owned));
+        found.insert(folder);
+    }
+
+    found.retain(|folder| home.as_ref().is_none_or(|home| !home.starts_with(folder)));
+    found.into_iter().collect()
 }
 
 /// The checksum of every file of a project, with their names.
@@ -686,18 +932,7 @@ fn advice(drift: &Drift, is_done: bool) -> String {
         Action::Remove => "It is yours then. To remove it",
     };
 
-    format!("{what}, add `--overwrite {}`.", quoted(&drift.part.name()))
-}
-
-/// A name as a shell takes it. It can come from the setup of a stranger.
-pub fn quoted(name: &str) -> String {
-    let is_plain = |letter: char| letter.is_ascii_alphanumeric() || "-_./:".contains(letter);
-
-    if name.chars().all(is_plain) {
-        name.to_owned()
-    } else {
-        format!("'{}'", printable(name).replace('\'', "'\\''"))
-    }
+    format!("{what}, add `--overwrite {}`.", shells::word(&drift.part.name()))
 }
 
 /// An edit that stays, unless somebody chooses otherwise.
@@ -823,6 +1058,10 @@ pub fn text(worked: &Worked) -> String {
         let _ = writeln!(text, "{more} {are} in the way. `--json` names all.");
     }
 
+    for program in &worked.programs {
+        text.push_str(&program.text(&place.root, worked.is_home, worked.is_done));
+    }
+
     if !plan.missing.is_empty() {
         let names: Vec<_> =
             plan.missing.iter().map(|name| format!("`{}`", printable(name))).collect();
@@ -844,7 +1083,7 @@ pub fn commands(worked: &Worked) -> String {
     let is_free = worked.is_free().is_ok() && worked.plan.missing.is_empty();
     let root = printable(&worked.place.root.display().to_string());
 
-    let targets: BTreeSet<_> = worked.plan.commands.iter().map(|left| &left.target).collect();
+    let targets: BTreeSet<_> = worked.left().map(|left| &left.target).collect();
 
     for target in targets {
         let is_touched = worked.is_touched(target);
@@ -881,7 +1120,7 @@ pub fn commands(worked: &Worked) -> String {
             );
         }
 
-        for left in worked.plan.commands.iter().filter(|left| left.target == *target) {
+        for left in worked.left().filter(|left| left.target == *target) {
             let Some(Command { why, when, .. }) = &left.command else {
                 text.push_str("  One is not shown, because it has the value of a secret in it.\n");
                 continue;
@@ -897,7 +1136,7 @@ pub fn commands(worked: &Worked) -> String {
         }
     }
 
-    if worked.has_commands && worked.plan.commands.is_empty() {
+    if worked.has_commands && worked.left().next().is_none() {
         text.push_str("No command is left to you.\n");
     }
 
@@ -924,6 +1163,25 @@ fn not_yet(worked: &Worked, target: &str) -> String {
         ),
     }
 }
+
+/// The same with the programs that take a file.
+pub fn summary_of(worked: &Worked) -> String {
+    let summary = summary(&worked.plan, worked.is_done);
+
+    let acts = worked.programs.iter().filter(|program| program.is_act());
+    let titles: BTreeSet<_> = acts.map(|program| printable(&program.title)).collect();
+
+    if titles.is_empty() {
+        return summary;
+    }
+
+    let titles = titles.into_iter().collect::<Vec<_>>().join(" and ");
+    let summary = if summary == NOTHING { "No file to change." } else { &summary };
+
+    format!("{summary} Then {titles} to set up.")
+}
+
+const NOTHING: &str = "Nothing to change.";
 
 /// How much changes, or did already, and what is not as the setup says after that.
 pub fn summary(plan: &Plan, is_done: bool) -> String {
@@ -955,7 +1213,7 @@ pub fn summary(plan: &Plan, is_done: bool) -> String {
     let all: Vec<_> =
         [counts, deleted, edits(plan), leftovers(plan)].into_iter().flatten().collect();
 
-    if all.is_empty() { "Nothing to change.".to_owned() } else { all.join(" ") }
+    if all.is_empty() { NOTHING.to_owned() } else { all.join(" ") }
 }
 
 /// The edits in the place of something that the setup has. As long as they stay, the files say something else.

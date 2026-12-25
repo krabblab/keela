@@ -27,6 +27,19 @@ path = "examples/paper.rs"
 test = false
 doc = false
 
+# Two programs that take the file of a setup, for the same reason. Each is its own plugin, too.
+[[bin]]
+name = "keela-desk"
+path = "examples/desk.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "keela-till"
+path = "examples/till.rs"
+test = false
+doc = false
+
 [dependencies]
 cap-fs-ext.workspace = true
 cap-std.workspace = true
