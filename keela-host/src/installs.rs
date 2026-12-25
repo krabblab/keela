@@ -8,10 +8,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::env::consts::EXE_SUFFIX;
 use std::fs::{self, File};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use keela_target::{Build, Description, Install, LATEST, Processor, System, compare, version_in};
+use keela_target::{
+    Build, Description, Install, LATEST, Processor, System, compare, is_name, is_version,
+    version_in,
+};
+
 use serde::{Deserialize, Serialize};
 
 use crate::archives::open_into;
@@ -35,8 +39,8 @@ const MOST_WAITING: Duration = Duration::from_secs(10);
 /// How long a program can take to say its version. A large one is slow the first time.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// The folder beside the versions for what had the name of a command before.
-const ASIDE: &str = "before";
+/// The folder beside the commands for what had one of their names before. It is on the same disk, so moving is one step.
+const ASIDE: &str = ".keela";
 
 /// How many folders one version can have, and how many programs can be set aside with one name.
 const MOST_NAMES: usize = 1_000;
@@ -70,23 +74,23 @@ struct Notes {
 pub struct InstalledProgram {
     pub title: String,
     pub version: String,
-    /// The checksum of its download.
-    sha256: String,
     /// Its folder, with everything that came with it.
     folder: PathBuf,
     /// Each command, with the program that it runs.
     commands: BTreeMap<String, PathBuf>,
-    /// What was there before, and where it is now.
-    aside: BTreeMap<PathBuf, PathBuf>,
+    /// What was there before, and where it is now. The last one was there most recently.
+    aside: BTreeMap<PathBuf, Vec<PathBuf>>,
     /// The setups that want it, by their whole paths. It stays until none does.
     pub setups: BTreeSet<String>,
 }
 
-impl InstalledProgram {
-    /// What comes back once it is gone.
-    pub fn returns(&self) -> impl Iterator<Item = &Path> {
-        self.aside.iter().filter(|(_, to)| to.symlink_metadata().is_ok()).map(|(from, _)| &**from)
-    }
+/// What becomes of the programs that moved aside, once the one of Keela is gone.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Returning {
+    /// Where each comes back, and where it is until then.
+    pub back: Vec<(PathBuf, PathBuf)>,
+    /// Those whose name another one has. They stay where they are.
+    pub left: Vec<PathBuf>,
 }
 
 /// The program of a target as it is here now.
@@ -150,6 +154,7 @@ impl Installs {
         let home = folders::home().ok_or(homeless)?;
         let state = Ownership::usual().ok_or(homeless)?;
         let folder = folders::data().ok_or(homeless)?.join("programs");
+        let commands = home.join(".local").join("bin");
         let path = state.join("programs.json");
         let failed = |error: io::Error| format!("cannot use {}: {}", path.display(), cause(&error));
 
@@ -175,17 +180,17 @@ impl Installs {
 
             Ok(text) => text
                 .and_then(|text| serde_json::from_slice::<Notes>(&text).ok())
-                .filter(|notes| notes.version == NOTE && notes.is_inside(&folder))
+                .filter(|notes| notes.version == NOTE && notes.is_inside(&folder, &commands))
                 .ok_or_else(|| {
                     format!(
                         "{} is damaged or of another Keela, so nobody knows which programs this one installed. Move it \
-                         away, and Keela treats all of them as yours",
+                         away, and Keela installs again what a setup wants",
                         path.display()
                     )
                 })?,
         };
 
-        Ok(Self { folder, commands: home.join(".local").join("bin"), path, notes, _lock: lock })
+        Ok(Self { folder, commands, path, notes, _lock: lock })
     }
 
     /// The folder in which people call the programs.
@@ -230,6 +235,9 @@ impl Installs {
         let downloads = Downloads::new(install, reach);
         let is_latest = version == LATEST;
         let failed = |why: &dyn std::fmt::Display| format!("cannot install {title}: {why}");
+
+        // A file could say anything, and an exact version is only the one of the setup.
+        let fixed = fixed.filter(|fixed| is_latest && is_version(fixed));
 
         let wanted = match fixed {
             Some(fixed) => fixed.to_owned(),
@@ -394,7 +402,7 @@ impl Installs {
     ///
     /// Fails when something cannot be written. The next time goes on from there.
     pub fn put(&mut self, ready: &Ready<'_>, source: &str) -> Result<(), String> {
-        let Installing { target, title, version, sha256, install, .. } = ready.of;
+        let Installing { target, title, version, install, .. } = ready.of;
         let around = self.folder.join(target);
 
         let failed = |what: &Path, error: &io::Error| {
@@ -420,14 +428,20 @@ impl Installs {
         let mut moves = Vec::new();
 
         for from in install.commands.iter().flat_map(|one| self.strangers(target, &one.name)) {
-            let place = around.join(ASIDE);
+            let place = self.aside(target);
             let name = from.file_name().unwrap_or_default().to_string_lossy().into_owned();
 
             folders::make_private(&place).map_err(|error| failed(&place, &error))?;
 
             let to = free(&place, &name).map_err(|error| failed(&place, &error))?;
 
-            aside.insert(from.clone(), to.clone());
+            let all: &mut Vec<_> = aside.entry(from.clone()).or_default();
+
+            // One that was stopped before it moved is in the note already.
+            if !all.contains(&to) {
+                all.push(to.clone());
+            }
+
             moves.push((from, to));
         }
 
@@ -438,7 +452,6 @@ impl Installs {
         let program = InstalledProgram {
             title: title.clone(),
             version: version.clone(),
-            sha256: sha256.clone(),
             folder: folder.clone(),
             commands: commands.collect(),
             aside,
@@ -463,8 +476,8 @@ impl Installs {
 
         let gone = before.iter().flat_map(|before| &before.commands);
 
-        for (name, to) in gone.filter(|(name, _)| !program.commands.contains_key(*name)) {
-            self.unlink(name, to).map_err(|error| failed(&self.at(name), &error))?;
+        for (name, _) in gone.filter(|(name, _)| !program.commands.contains_key(*name)) {
+            self.unlink(target, name).map_err(|error| failed(&self.at(name), &error))?;
         }
 
         remove_others(&around, &folder);
@@ -504,14 +517,14 @@ impl Installs {
                 format!("cannot remove {}: {}: {}", program.title, what.display(), cause(error))
             };
 
-            for (name, to) in &program.commands {
-                self.unlink(name, to).map_err(|error| failed(&self.at(name), &error))?;
+            let returning = self.returning(target, &program);
+
+            for name in program.commands.keys() {
+                self.unlink(target, name).map_err(|error| failed(&self.at(name), &error))?;
             }
 
-            for (from, to) in &program.aside {
-                if from.symlink_metadata().is_err() && to.symlink_metadata().is_ok() {
-                    fs::rename(to, from).map_err(|error| failed(from, &error))?;
-                }
+            for (from, to) in &returning.back {
+                fs::rename(to, from).map_err(|error| failed(from, &error))?;
             }
 
             match fs::remove_dir_all(&program.folder) {
@@ -522,15 +535,40 @@ impl Installs {
                 _ => {}
             }
 
-            // Each stays when something is in it that nobody asked about.
-            let around = self.folder.join(target);
-            let _ = fs::remove_dir(around.join(ASIDE));
-            let _ = fs::remove_dir(around);
+            // One that was stopped can have left more.
+            let _ = fs::remove_dir_all(self.folder.join(target));
+
+            // These stay when something is in them.
+            let _ = fs::remove_dir(self.aside(target));
+            let _ = fs::remove_dir(self.commands.join(ASIDE));
 
             self.notes.programs.remove(target);
         }
 
         self.write()
+    }
+
+    /// What becomes of the programs that a program of Keela took the names of.
+    pub fn returning(&self, target: &str, program: &InstalledProgram) -> Returning {
+        let mut returning = Returning::default();
+
+        for (from, all) in &program.aside {
+            let is_ours = program.commands.keys().any(|name| *from == self.at(name))
+                && self.is_below(target, from);
+
+            let is_free = is_ours || from.symlink_metadata().is_err();
+
+            let mut there: Vec<_> =
+                all.iter().filter(|to| to.symlink_metadata().is_ok()).cloned().collect();
+
+            if is_free && let Some(last) = there.pop() {
+                returning.back.push((from.clone(), last));
+            }
+
+            returning.left.append(&mut there);
+        }
+
+        returning
     }
 
     /// The program that somebody gets who calls it, or the one of Keela when its folder is not in `PATH`.
@@ -558,17 +596,33 @@ impl Installs {
         }))
     }
 
-    /// Whether each command is the one of Keela.
+    /// Whether each command runs the program that the note names.
     fn is_whole(&self, target: &str, install: &Install) -> bool {
-        install.commands.iter().all(|command| self.is_ours(target, &command.name))
-    }
-
-    fn is_ours(&self, target: &str, command: &str) -> bool {
         let program = self.notes.programs.get(target);
 
-        program
-            .and_then(|program| program.commands.get(command))
-            .is_some_and(|to| is_link(&self.at(command), to))
+        program.is_some_and(|program| {
+            install.commands.iter().all(|command| {
+                leads_to(&self.at(&command.name)).as_ref() == program.commands.get(&command.name)
+            })
+        })
+    }
+
+    /// Whether a command runs something that Keela installed. When a change was stopped, that is not always the program
+    /// that the note names.
+    fn is_ours(&self, target: &str, command: &str) -> bool {
+        self.is_below(target, &self.at(command))
+    }
+
+    fn is_below(&self, target: &str, at: &Path) -> bool {
+        leads_to(at).is_some_and(|to| {
+            to.starts_with(self.folder.join(target))
+                && to.components().all(|part| part != Component::ParentDir)
+        })
+    }
+
+    /// Where the programs are that had the names of its commands before.
+    fn aside(&self, target: &str) -> PathBuf {
+        self.commands.join(ASIDE).join(target)
     }
 
     /// Everything that has the name of a command where Keela puts it, and is of somebody else.
@@ -609,11 +663,9 @@ impl Installs {
         })
     }
 
-    fn unlink(&self, command: &str, to: &Path) -> io::Result<()> {
-        let at = self.at(command);
-
+    fn unlink(&self, target: &str, command: &str) -> io::Result<()> {
         // Somebody could have another one there by now.
-        if is_link(&at, to) { fs::remove_file(at) } else { Ok(()) }
+        if self.is_ours(target, command) { fs::remove_file(self.at(command)) } else { Ok(()) }
     }
 
     fn write(&self) -> Result<(), String> {
@@ -625,16 +677,25 @@ impl Installs {
 }
 
 impl Notes {
-    /// Whether every folder is one of Keela. Whatever is in one goes away with its program.
-    fn is_inside(&self, folder: &Path) -> bool {
+    /// Whether everything in it is where Keela puts such things. Whatever a note names goes away with its program, so
+    /// one that somebody made up must not lead anywhere else.
+    fn is_inside(&self, folder: &Path, commands: &Path) -> bool {
+        let is_in = |path: &Path, folder: &Path| {
+            // One that ends with `..` has a parent and no name.
+            path.file_name().is_some() && path.parent() == Some(folder)
+        };
+
         self.programs.iter().all(|(target, program)| {
-            let around = folder.join(target);
+            let aside = commands.join(ASIDE).join(target);
+            let mut names = program.commands.keys();
+            let mut moved = program.aside.iter();
 
-            let aside = around.join(ASIDE);
-
-            program.folder.parent() == Some(&*around)
-                && program.folder != aside
-                && program.aside.values().all(|to| to.parent() == Some(&*aside))
+            is_name(target)
+                && is_in(&program.folder, &folder.join(target))
+                && names.all(|name| is_in(&commands.join(name), commands) && !name.contains('/'))
+                && moved.all(|(from, all)| {
+                    is_in(from, commands) && all.iter().all(|to| is_in(to, &aside))
+                })
         })
     }
 }
@@ -717,7 +778,7 @@ fn remove_others(around: &Path, folder: &Path) {
     for other in fs::read_dir(around).into_iter().flatten().flatten() {
         let path = other.path();
 
-        if path != folder && other.file_name() != ASIDE {
+        if path != folder {
             let _ = fs::remove_dir_all(path);
         }
     }
@@ -751,9 +812,10 @@ fn link(at: &Path, to: &Path) -> io::Result<()> {
     fs::rename(new, at)
 }
 
+/// The program that a command of Keela runs.
 #[cfg(unix)]
-fn is_link(at: &Path, to: &Path) -> bool {
-    at.read_link().is_ok_and(|found| found == to)
+fn leads_to(at: &Path) -> Option<PathBuf> {
+    at.read_link().ok()
 }
 
 /// A link needs rights on Windows that most people do not have, so a small script stands there.
@@ -762,19 +824,28 @@ fn link(at: &Path, to: &Path) -> io::Result<()> {
     write_whole(at, script(to).as_bytes(), false)
 }
 
-#[cfg(not(unix))]
-fn is_link(at: &Path, to: &Path) -> bool {
-    fs::read_to_string(at).is_ok_and(|found| found == script(to))
-}
-
 /// The script has the name of a variable instead of the folder of the user, whose letters it could not hold.
 #[cfg(not(unix))]
+const DATA: &str = "LOCALAPPDATA";
+
+#[cfg(not(unix))]
+fn leads_to(at: &Path) -> Option<PathBuf> {
+    let text = fs::read_to_string(at).ok()?;
+    let program = text.strip_prefix("@\"")?.strip_suffix("\" %*\r\n")?;
+
+    match program.strip_prefix(&format!("%{DATA}%\\")) {
+        Some(below) => Some(PathBuf::from(std::env::var_os(DATA)?).join(below)),
+        None => Some(PathBuf::from(program)),
+    }
+}
+
+#[cfg(not(unix))]
 fn script(to: &Path) -> String {
-    let data = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    let data = std::env::var_os(DATA).map(PathBuf::from);
     let below = data.and_then(|data| to.strip_prefix(data).ok().map(Path::to_owned));
 
     let program = match below {
-        Some(below) => format!("%LOCALAPPDATA%\\{}", below.display()),
+        Some(below) => format!("%{DATA}%\\{}", below.display()),
         None => to.display().to_string(),
     };
 

@@ -449,3 +449,164 @@ fn a_program_has_a_question_of_its_own() {
     assert!(yes.contains("Downloading Loom 1.4.0: "), "{yes}");
     assert_eq!(place.says(), "loom 1.4.0 (made up)");
 }
+
+/// Keela can be stopped right after it wrote down what it does.
+#[cfg(unix)]
+#[test]
+fn an_update_that_was_stopped_loses_no_program_of_somebody_else() {
+    let place = Place::new("install-stopped", &["1.4.0", "1.5.0"]);
+    let at = place.at("loom");
+
+    put(&at, "1.3.0");
+
+    assert_eq!(place.apply(&["--replace", "loom"]).0, 0);
+
+    let before = fs::read_link(&at).unwrap();
+
+    place.wants("1.5.0");
+
+    assert_eq!(place.apply(&[]).0, 0);
+
+    // As if the last step did not happen.
+    let old = before.ancestors().nth(2).unwrap();
+
+    fs::create_dir_all(old.join("bin")).unwrap();
+    fs::copy(fs::read_link(&at).unwrap(), &before).unwrap();
+    fs::write(old.join("version"), "1.4.0").unwrap();
+    fs::remove_file(&at).unwrap();
+    std::os::unix::fs::symlink(&before, &at).unwrap();
+
+    let (code, plan, _) = place.run(&["plan", "--home"]);
+
+    assert_eq!(code, 0);
+    assert!(plan.contains(", in the place of 1.4.0\n"), "{plan}");
+    assert!(!plan.contains("Warning"), "it is one of Keela: {plan}");
+
+    let (code, said, errors) = place.run(&["remove", "--home", "--yes"]);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(said.contains("comes back, as it was before."), "{said}");
+    assert_eq!(place.says(), "loom 1.3.0");
+    assert_eq!(place.kept(), [""; 0]);
+}
+
+#[cfg(unix)]
+#[test]
+fn each_program_that_moved_aside_is_still_named() {
+    let place = Place::new("install-twice", &["1.4.0"]);
+    let at = place.at("loom");
+
+    for version in ["1.2.0", "1.3.0"] {
+        // The script of the vendor puts its own one there.
+        let _ = fs::remove_file(&at);
+
+        put(&at, version);
+
+        assert_eq!(place.apply(&["--replace", "loom"]).0, 0);
+    }
+
+    let (code, said, _) = place.run(&["remove", "--home", "--yes"]);
+
+    assert_eq!(code, 0);
+    assert_eq!(place.says(), "loom 1.3.0");
+
+    let aside = place.path(".cache/.local/bin/.keela/loom/loom");
+
+    assert!(said.contains(&format!("An older one of yours stays at {}", shown(&aside))), "{said}");
+    assert!(aside.exists());
+}
+
+/// Whoever could write there could otherwise have Keela delete a folder of the user.
+#[test]
+fn a_made_up_note_leads_nowhere_else() {
+    let place = Place::new("install-forged", &["1.4.0"]);
+
+    assert_eq!(place.apply(&[]).0, 0);
+
+    let note = [".cache/keela", ".cache/Library/Application Support/keela"]
+        .map(|folder| place.path(folder).join("state/programs.json"))
+        .into_iter()
+        .find(|path| path.exists())
+        .unwrap();
+
+    let text = fs::read_to_string(&note).unwrap();
+    let mine = place.path("mine");
+
+    fs::create_dir(&mine).unwrap();
+
+    let forge = |change: &dyn Fn(&mut serde_json::Value)| {
+        let mut value: serde_json::Value = serde_json::from_str(&text).unwrap();
+
+        change(&mut value["programs"]);
+        fs::write(&note, value.to_string()).unwrap();
+
+        let (code, _, errors) = place.run(&["remove", "--home", "--yes"]);
+
+        assert_ne!(code, 0);
+        assert!(errors.contains("is damaged or of another Keela"), "{errors}");
+        assert!(mine.exists() && place.at("loom").exists());
+    };
+
+    forge(&|programs| programs["loom"]["folder"] = mine.to_str().unwrap().into());
+
+    forge(&|programs| {
+        let folder = format!("{}/..", programs["loom"]["folder"].as_str().unwrap());
+
+        programs["loom"]["folder"] = folder.into();
+    });
+
+    forge(&|programs| {
+        let mut program = programs["loom"].take();
+
+        program["folder"] = mine.to_str().unwrap().into();
+        *programs = serde_json::json!({ (place.0.0.to_str().unwrap()): program });
+    });
+
+    forge(&|programs| {
+        programs["loom"]["aside"] = serde_json::json!({ (mine.to_str().unwrap()): [] });
+    });
+}
+
+#[test]
+fn a_changed_plan_brings_no_version_that_the_setup_does_not_name() {
+    let place = Place::new("install-steered", &["1.3.0", "1.4.0"]);
+
+    assert_eq!(place.run(&["plan", "--home", "--output", "one.plan"]).0, 0);
+
+    let sums = |version: &str| {
+        let sums = place.0.read(&format!("hosts/loom.example/{version}/SHA256SUMS"));
+
+        sums[..64].to_owned()
+    };
+
+    let plan = place.0.read("one.plan").replace("1.4.0", "1.3.0");
+
+    fs::write(place.path("one.plan"), plan.replace(&sums("1.4.0"), &sums("1.3.0"))).unwrap();
+
+    let (code, _, errors) = place.run(&["apply", "--plan", "one.plan", "--install"]);
+
+    assert_ne!(code, 0);
+    assert!(errors.contains("a program to install or to remove is different"), "{errors}");
+    assert!(!place.at("loom").exists());
+}
+
+#[test]
+fn a_target_that_the_setup_no_longer_names_loses_its_program() {
+    let place = Place::new("install-dropped", &["1.4.0"]);
+
+    assert_eq!(place.apply(&[]).0, 0);
+
+    fs::write(place.path("main.keela"), "pub setup machine { instructions = \"Weave\" }\n")
+        .unwrap();
+
+    let (code, _, errors) = place.run(&["apply", "--home", "--yes", "--files-only"]);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(place.at("loom").exists(), "only files change then");
+
+    let (code, said, errors) = place.run(&["apply", "--home", "--yes"]);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(said.contains("1 program removed."), "{said}");
+    assert!(!place.at("loom").exists());
+}

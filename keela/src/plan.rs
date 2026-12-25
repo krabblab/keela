@@ -91,7 +91,8 @@ struct Given {
 }
 
 /// A plan in a file. It is no list of orders: `keela apply` plans again, and goes on only when
-/// everything is still the same. So whoever changes the file can stop an apply, and not steer it.
+/// everything is still the same. So whoever changes the file can stop an apply, and not steer it. The one exception is
+/// the number behind `latest`, which can become another release of the same source.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Saved {
@@ -568,7 +569,8 @@ pub fn work_out_removal(file: &Path, wish: &Wish, report: &mut Report) -> Result
 
         let mut worked = worked_out(place, given, wish)?;
 
-        worked.look_for_installs(&[], wish)?;
+        worked.installs = install::gone(&worked.place, &[], wish);
+        worked.save_installs();
 
         return Ok(worked);
     }

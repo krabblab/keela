@@ -293,6 +293,7 @@ Programs, for all of your projects
 - **Installing has a question of its own.** A script needs `--install`, so one from before never begins to install something.
 - **A program of somebody else** is fine when its version is right. For another version, the plan warns. When it is in the folder where Keela puts commands, it moves aside, and comes back
   when Keela removes its own. Anywhere else, it stays, and `~/.local/bin` has to come first in `PATH`, or Keela stops. A script needs `--replace paper` for both.
+- **`--files-only`** leaves all of this out.
 - **`keela remove` takes away what Keela installed,** as soon as no other setup wants it. What the program wrote itself stays, such as a login.
 - **It never changes the files of your shell.** When `~/.local/bin` is not in `PATH`, it shows you the line to add.
 

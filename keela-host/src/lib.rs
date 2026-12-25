@@ -73,7 +73,7 @@ pub use generated::{Generated, GeneratedError, RECORD};
 pub use git::{Commit, GitError, Take};
 pub use image::{BlockNote, FieldNote, Image, Literal, Mark, Named, Shape};
 pub use imports::{Changing, Fetched, Fetching, Imports, ImportsError, Kept};
-pub use installs::{Found, InstalledProgram, Installing, Installs, Ready, WentOn};
+pub use installs::{Found, InstalledProgram, Installing, Installs, Ready, Returning, WentOn};
 pub use keela_target::is_hidden;
 pub use ownership::{Able, Made, Owned, Ownership, OwnershipError, Part, STATE, Unended};
 pub use permissions::{Asked, Permissions, real, working_folder};

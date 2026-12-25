@@ -3,9 +3,12 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::{self, IsTerminal, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use keela_host::{Action, InstalledProgram, Installing, Installs, Reach, Web, printable};
+use keela_host::{
+    Action, InstalledProgram, Installing, Installs, Reach, Returning, Web, printable,
+};
+
 use keela_target::Description;
 use serde::{Deserialize, Serialize};
 
@@ -19,8 +22,7 @@ pub enum Step {
     Remove {
         target: String,
         program: InstalledProgram,
-        /// What was there before, and comes back.
-        returns: Vec<PathBuf>,
+        returning: Returning,
     },
     /// It is there as the setup wants it, or another setup still does. Only the note about it changes.
     Join(String),
@@ -80,26 +82,29 @@ pub fn work_out(
         }
     }
 
-    steps.extend(gone(place, targets, wish));
+    if !wish.is_files_only {
+        steps.extend(gone(place, targets, wish));
+    }
 
     Ok(steps)
 }
 
 /// The programs that a setup has from Keela for targets that it does not name any more.
 pub fn gone(place: &Placed, targets: &[&Description], wish: &Wish) -> Vec<Step> {
-    let programs = place.installs.iter().flat_map(|installs| installs.of(&place.source));
+    let Some(installs) = &place.installs else { return Vec::new() };
 
     let is_gone = |target: &str| {
         wish.target.as_deref().is_none_or(|only| only == target)
             && targets.iter().all(|one| one.name != target)
     };
 
-    programs
+    installs
+        .of(&place.source)
         .filter(|(target, _)| is_gone(target))
         .map(|(target, program)| match program.setups.len() {
             1 => Step::Remove {
                 target: target.to_owned(),
-                returns: program.returns().map(Path::to_owned).collect(),
+                returning: installs.returning(target, program),
                 program: program.clone(),
             },
 
@@ -204,10 +209,19 @@ impl Step {
         match self {
             Self::Install(installing) => write_more(&mut text, installing),
 
-            Self::Remove { returns, .. } => {
-                for path in returns {
-                    let path = printable(&path.display().to_string());
-                    let _ = writeln!(text, "      {path} comes back, as it was before.");
+            Self::Remove { returning, .. } => {
+                let shown = |path: &Path| printable(&path.display().to_string());
+
+                for (path, _) in &returning.back {
+                    let _ = writeln!(text, "      {} comes back, as it was before.", shown(path));
+                }
+
+                for path in &returning.left {
+                    let _ = writeln!(
+                        text,
+                        "      An older one of yours stays at {}, because its name is taken.",
+                        shown(path)
+                    );
                 }
             }
 
