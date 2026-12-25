@@ -1,86 +1,46 @@
 //! What Keela does with a program that takes the file of a setup. The program and its plugin are made up.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::Folder;
 
-/// Has settings as lines in its home, and writes down everything that it is told. It fails when it gets more of the
-/// environment than its plugin names.
-const PROGRAM: &str = r#"#!/bin/sh
-[ -z "$DESK_HOME" ] || [ -z "$DESK_SHELF" ] || exit 7
-cd "${DESK_SHELF:-${DESK_HOME:-$HOME/desk}}" || exit 9
-[ -z "$SHOP_KEY" ] || exit 8
-case ":$PATH:" in *:here:*) exit 8 ;; esac
-echo "$*" >> log
-no() { echo "$1" >&2; exit 1; }
-has() { [ -e "$1" ] && echo true || echo false; }
+/// A program that is built with the host. Without it, nothing here would be tested, and nobody would notice.
+fn built(name: &str) -> PathBuf {
+    let program = Path::new(env!("CARGO_BIN_EXE_keela")).with_file_name(program(name));
 
-case "$1" in
-  status)
-    if [ -e fickle ] && [ -e seen ]; then echo "z=1" >> settings; fi
-    touch seen
-    echo "$(cat version) $(has settings) $(has running) $PWD" ;;
-  check) if grep -q '^bad=' "$2"; then no "bad is no setting"; fi ;;
-  show) { cat settings; echo "size=1"; } > "$2" ;;
-  copy) cp settings "$2" ;;
-  take | replace)
-    if [ -e settings ] && [ "$1" = take ]; then no "there are settings already"; fi
-    if [ -e full ]; then no "the desk is full"; fi
-    if [ -e slow ]; then sleep 1; fi
-    if [ -e killer ]; then kill -9 $PPID; fi
-    if [ -e lazy ]; then head -n 1 "$2" > settings; else cp "$2" settings; fi
-    if [ -e other ]; then echo "x=1" >> "$(cat other)"; fi ;;
-  restart) if [ -e stuck ]; then no "the desk is stuck"; fi; touch restarted ;;
-esac
-"#;
+    assert!(
+        program.exists(),
+        "{} is not there. Build it with `cargo build --bin {name}`",
+        program.display()
+    );
 
-/// Writes the instructions of an agent into the file, and reads what the program says.
-const PLUGIN: &str = r#"#!/bin/sh
-question=$(cat)
-part() { printf '%s' "$question" | sed "s/.*\"$1\":\"\([^\"]*\)\".*/\1/"; }
-answer() { printf '%s\n' "{\"protocol\":2,\"answer\":{$1}}"; }
+    program
+}
 
-case "$question" in
-  *'"took":'*'"status":1'*) answer "\"failed\":\"$(part errors | sed 's/\\n$//')\"" ;;
+/// The name of a program as this system has it.
+fn program(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
 
-  *'"took":'*'"does":"look"'*)
-    set -- $(part output | sed 's/\\n$//')
-    version=$1 is_set_up=$2 is_running=$3 cannot=
-    shift 3
-    if [ "$version $is_set_up" = "0.1 true" ]; then cannot=',"cannot":"Desk 0.1 forgets who may sit there. Update it"'; fi
-    answer "\"took\":{\"stands\":{\"version\":\"$version\",\"home\":\"$*\",\"is_set_up\":$is_set_up,\"is_running\":$is_running$cannot}}" ;;
+/// Many tests want the same large file, so each has another name for it where that is possible.
+fn put_program(from: &str, to: &Path) {
+    let from = built(from);
+    let _ = fs::remove_file(to);
 
-  *'"took":'*'"does":"show"'*)
-    settings=
-    for line in $(printf '%b' "$(part file)"); do
-      settings="$settings,{\"name\":\"${line%%=*}\",\"value\":\"${line#*=}\"}"
-    done
-    answer "\"took\":{\"settings\":[${settings#,}]}" ;;
-
-  *'"took":'*) answer '"took":{"done":{"at":null}}' ;;
-
-  *'"write":'*)
-    text=$(printf '%s' "$question" | sed 's/.*"name":"instructions","value":{"text":"\([^"]*\)".*/\1/')
-    answer "\"write\":{\"outputs\":[{\"file\":{\"path\":\"desk.txt\",\"text\":\"$text\"}}],\"commands\":[{\"words\":[\"desk\",\"take\",\"desk.txt\"],\"why\":\"So\",\"when\":\"Then\"}]}" ;;
-
-  *) answer '"description":{"name":"desk","title":"Desk","version":"1","features":[{"of":"agent","field":"instructions"}],"options":[{"of":"setup","name":"home","takes":"text","note":"Where it is"}],"places":[{"scope":"project","path":"desk.txt"},{"scope":"home","path":"desk.txt"}],"programs":["desk"],"takes":{"program":"desk","file":"desk.txt","steps":[{"does":"look","commands":[[{"text":"status"}]]},{"does":"check","commands":[[{"text":"check"},"file"]]},{"does":"show","commands":[[{"text":"show"},"new"]]},{"does":"save","commands":[[{"text":"copy"},"new"]]},{"does":"take","commands":[[{"text":"take"},"file"]]},{"does":"replace","commands":[[{"text":"replace"},"file"]]},{"does":"restart","commands":[[{"text":"restart"}]]}],"variables":["DESK_HOME","DESK_SHELF"],"folder":{"option":"home","variable":"DESK_HOME"}}}' ;;
-esac
-"#;
+    fs::hard_link(&from, to).or_else(|_| fs::copy(&from, to).map(drop)).unwrap();
+}
 
 struct Place(Folder);
 
 impl Place {
     /// A computer with the program, which has these settings, and with its plugin.
     fn new(name: &str, version: &str, settings: Option<&str>) -> Self {
-        let place =
-            Self(Folder::new(name, &[("desk.sh", PLUGIN), (".cache/desk/version", version)]));
+        let place = Self(Folder::new(name, &[(".cache/desk/version", version)]));
 
         fs::create_dir(place.path("bin")).unwrap();
-        fs::write(place.path("bin/desk"), PROGRAM).unwrap();
-        fs::set_permissions(place.path("bin/desk"), fs::Permissions::from_mode(0o755)).unwrap();
+        put_program("keela-desk", &place.path("bin").join(program("desk")));
 
         if let Some(settings) = settings {
             fs::write(place.path(".cache/desk/settings"), settings).unwrap();
@@ -88,9 +48,16 @@ impl Place {
 
         place.setup("a=1\\nb=2\\n");
 
-        assert_eq!(place.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
-
+        place.add("keela-desk");
         place
+    }
+
+    /// Installs the plugin that is in the same file as its program.
+    fn add(&self, plugin: &str) {
+        let (code, said, errors) =
+            self.run(&["target", "add", built(plugin).to_str().unwrap(), "--allow"]);
+
+        assert_eq!(code, 0, "{said}{errors}");
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -123,7 +90,7 @@ impl Place {
 
     /// The program as a shown command has it.
     fn desk(&self) -> String {
-        self.0.shown("bin/desk")
+        slashes(&self.0.shown(&format!("bin/{}", program("desk"))))
     }
 
     /// The first word of each command since the last look at them.
@@ -142,12 +109,15 @@ impl Place {
 
         command.env("PATH", std::env::join_paths(folders).unwrap());
         command.env("SHOP_KEY", "x").env_remove("DESK_HOME").env_remove("DESK_SHELF");
+
+        // The home of a person there.
+        command.env("USERPROFILE", self.path(".cache"));
         command
     }
 
     fn run(&self, arguments: &[&str]) -> (i32, String, String) {
         let output = self.command(arguments).output().unwrap();
-        let text = |bytes| String::from_utf8(bytes).unwrap();
+        let text = |bytes| slashes(&String::from_utf8(bytes).unwrap());
 
         (output.status.code().unwrap(), text(output.stdout), text(output.stderr))
     }
@@ -175,11 +145,16 @@ impl Place {
     }
 }
 
+/// Windows writes its own separator between folders.
+fn slashes(text: &str) -> String {
+    if cfg!(windows) { text.replace('\\', "/") } else { text.to_owned() }
+}
+
 #[test]
 fn an_empty_program_gets_the_file() {
     let place = Place::new("program-empty", "0.1", None);
     let (code, plan, _) = place.run(&["plan"]);
-    let file = place.0.shown("desk.txt");
+    let file = slashes(&place.0.shown("desk.txt"));
 
     assert_eq!(code, 0);
     assert!(plan.contains("  It has no settings yet, and takes desk.txt\n"), "{plan}");
@@ -266,7 +241,7 @@ fn a_program_of_somebody_is_taken_over_only_with_a_word_about_it() {
 
     assert!(
         said.contains(&format!(
-            "To bring back the settings from before Keela, run `{} replace /",
+            "To bring back the settings from before Keela, run `{} replace ",
             place.desk()
         )),
         "{said}"
@@ -409,7 +384,7 @@ fn an_edit_shows_also_where_keela_can_change_nothing() {
 fn a_program_that_is_not_here_keeps_nobody_from_the_file() {
     let place = Place::new("program-missing", "0.2", None);
 
-    fs::remove_file(place.path("bin/desk")).unwrap();
+    fs::remove_file(place.path("bin").join(program("desk"))).unwrap();
 
     let (code, said, errors) = place.run(&["apply", "--yes"]);
 
@@ -437,7 +412,7 @@ fn what_failed_goes_on_with_the_next_apply() {
 
     assert!(
         errors.contains(&format!(
-            "To bring back the settings from before Keela, run `{} replace /",
+            "To bring back the settings from before Keela, run `{} replace ",
             place.desk()
         )),
         "{errors}"
@@ -582,9 +557,12 @@ fn a_setup_can_be_for_another_program_than_the_usual_one() {
 
     assert!(
         plan.contains(&format!(
-            "  Keela runs: DESK_HOME={} {} take /",
-            other.display(),
-            place.desk()
+            "  Keela runs: {} take ",
+            if cfg!(windows) {
+                format!("$env:DESK_HOME='{}'; {}", slashes(&place.0.shown("other")), place.desk())
+            } else {
+                format!("DESK_HOME={} {}", other.display(), place.desk())
+            }
         )),
         "{plan}"
     );
@@ -778,13 +756,19 @@ fn a_shown_command_does_nothing_but_what_it_says() {
 
     let line = said.split_once("before Keela, run `").unwrap().1.split('`').next().unwrap();
 
-    let ended = Command::new("sh")
-        .args(["-c", line])
-        .current_dir(&place.0.0)
-        .env("PATH", "/usr/bin:/bin")
-        .env("HOME", place.path(".cache"))
-        .output()
-        .unwrap();
+    let mut shell = if cfg!(windows) {
+        let mut shell = Command::new("powershell");
+
+        shell.args(["-NoProfile", "-NonInteractive", "-Command"]);
+        shell
+    } else {
+        let mut shell = Command::new("sh");
+
+        shell.arg("-c").env("PATH", "/usr/bin:/bin").env("HOME", place.path(".cache"));
+        shell
+    };
+
+    let ended = shell.arg(line).current_dir(&place.0.0).output().unwrap();
 
     assert!(ended.status.success(), "{line}: {ended:?}");
     assert!(!place.has("PWNED"));
@@ -809,10 +793,8 @@ fn a_program_of_the_project_never_runs() {
     fs::create_dir_all(&planted).unwrap();
     fs::rename(place.path("main.keela"), shop.join("main.keela")).unwrap();
 
-    let planted_program = planted.join("desk");
-
-    fs::write(&planted_program, "#!/bin/sh\ntouch \"$HOME/PWNED\"\n").unwrap();
-    fs::set_permissions(&planted_program, fs::Permissions::from_mode(0o755)).unwrap();
+    // It writes down that it ran, as the real one does.
+    put_program("keela-desk", &planted.join(program("desk")));
 
     let run = |arguments: &[&str], is_planted: bool| {
         let mut command = place.command(arguments);
@@ -830,6 +812,8 @@ fn a_program_of_the_project_never_runs() {
 
     assert_eq!(run(&["plan", "--output", "team.plan"], false), (0, String::new()));
 
+    place.log();
+
     for (arguments, wanted) in [
         (&["plan"][..], "which came with the folder"),
         (&["apply", "--yes"], "which came with the folder"),
@@ -844,7 +828,7 @@ fn a_program_of_the_project_never_runs() {
         assert!(errors.contains(wanted), "{errors}");
     }
 
-    assert!(!place.has(".cache/PWNED"));
+    assert_eq!(place.log(), [""; 0]);
 
     // The files are still there to have.
 
@@ -872,7 +856,7 @@ fn a_program_of_the_project_never_runs() {
     let errors = String::from_utf8(output.stderr).unwrap();
 
     assert!(errors.contains("which came with the folder"), "{errors}");
-    assert!(!place.has(".cache/PWNED"));
+    assert_eq!(place.log(), [""; 0]);
 }
 
 #[test]
@@ -883,7 +867,7 @@ fn a_saved_plan_is_only_for_the_program_that_it_names() {
     assert_eq!(place.run(plan).0, 0);
 
     // The same words, and other content.
-    fs::write(place.path("bin/desk"), format!("{PROGRAM}# Another one\n")).unwrap();
+    put_program("keela-till", &place.path("bin").join(program("desk")));
 
     let (code, _, errors) = place.run(&["apply", "--plan", "team.plan"]);
 
@@ -891,14 +875,18 @@ fn a_saved_plan_is_only_for_the_program_that_it_names() {
     assert!(errors.contains("since the plan was made"), "{errors}");
 
     // The same content, and another place.
+    #[cfg(unix)]
+    {
+        put_program("keela-desk", &place.path("bin").join(program("desk")));
 
-    assert_eq!(place.run(plan).0, 0);
+        assert_eq!(place.run(plan).0, 0);
 
-    fs::create_dir(place.path("here")).unwrap();
-    fs::rename(place.path("bin"), place.path("other")).unwrap();
-    std::os::unix::fs::symlink(place.path("other"), place.path("bin")).unwrap();
+        fs::create_dir(place.path("here")).unwrap();
+        fs::rename(place.path("bin"), place.path("other")).unwrap();
+        std::os::unix::fs::symlink(place.path("other"), place.path("bin")).unwrap();
 
-    assert_eq!(place.run(&["apply", "--plan", "team.plan"]).0, 0, "the name means the same");
+        assert_eq!(place.run(&["apply", "--plan", "team.plan"]).0, 0, "the name means the same");
+    }
 }
 
 #[test]
@@ -991,16 +979,11 @@ fn a_change_between_the_look_and_the_yes_stops_everything() {
 fn a_file_that_changed_after_the_yes_goes_nowhere() {
     let place = Place::new("program-changed-file", "0.2", None);
 
-    let second =
-        |text: &str| text.replace("desk", "till").replace("DESK", "TILL").replace("Desk", "Till");
-
-    fs::write(place.path("bin/till"), second(PROGRAM)).unwrap();
-    fs::set_permissions(place.path("bin/till"), fs::Permissions::from_mode(0o755)).unwrap();
-    fs::write(place.path("till.sh"), second(PLUGIN)).unwrap();
+    put_program("keela-till", &place.path("bin").join(program("till")));
     fs::create_dir(place.path(".cache/till")).unwrap();
     fs::write(place.path(".cache/till/version"), "0.2").unwrap();
 
-    assert_eq!(place.run(&["target", "add", "till.sh", "--allow"]).0, 0);
+    place.add("keela-till");
 
     let setup = place.0.read("main.keela").replace("[desk]", "[desk, till]");
 
@@ -1014,6 +997,8 @@ fn a_file_that_changed_after_the_yes_goes_nowhere() {
     assert!(place.has(".cache/desk/settings") && !place.has(".cache/till/settings"));
 }
 
+/// Elsewhere, nothing ends another program without a word.
+#[cfg(unix)]
 #[test]
 fn whatever_ends_keela_in_the_middle_the_next_one_goes_on() {
     let place = Place::new("program-killed", "0.2", Some("a=7\n"));

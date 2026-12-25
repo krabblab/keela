@@ -83,16 +83,18 @@ if [[ -n "$badge" && (-n "$selection" || "$profile" != full) ]]; then
     badge=
 fi
 
-# The tests of the command line start the example plugin and the target plugins, which are programs of
-# other packages. Without them they would leave themselves out, so they are built beside Keela first.
+# The tests of the command line start the examples of the host and the target plugins, which are programs
+# of other packages. Without them they would fail or leave themselves out, so they are built first.
 prepare() {
     [[ "$1" == keela ]] || return 0
 
     local folder plugin
 
     # Bash does not stop at a failure in here, because the caller looks at the result.
-    "$cargo_command" llvm-cov run --no-report --locked -p keela-host --bin keela-paper \
-        </dev/null >/dev/null || return 1
+    for plugin in keela-paper keela-desk keela-till; do
+        "$cargo_command" llvm-cov run --no-report --locked -p keela-host --bin "$plugin" \
+            </dev/null >/dev/null || return 1
+    done
 
     for folder in "$repo_root"/keela-*/fixtures; do
         plugin=$(basename "$(dirname "$folder")")

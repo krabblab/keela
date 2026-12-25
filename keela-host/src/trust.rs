@@ -131,6 +131,7 @@ pub fn is_safe_folder(folder: &Path, strange: &[PathBuf]) -> bool {
 /// A place that decides where a path leads.
 struct Step {
     path: PathBuf,
+    #[cfg_attr(not(unix), allow(dead_code, reason = "nothing is asked about it there"))]
     is_link: bool,
 }
 

@@ -22,7 +22,8 @@ pub(crate) fn line(variable: Option<(&str, &Path)>, program: &Path, words: &[Str
     let place = variable.map(|(name, value)| (name, plain_form(value).display().to_string()));
 
     let (place, program) = if cfg!(windows) {
-        let place = place.map(|(name, value)| format!("$env:{name}={}; ", for_powershell(&value)));
+        // Without quotes, it would run the folder and set nothing.
+        let place = place.map(|(name, value)| format!("$env:{name}={}; ", in_quotes(&value)));
         let shown = for_powershell(&program);
 
         // A text alone is only a text there.
@@ -59,6 +60,11 @@ fn for_powershell(text: &str) -> String {
         return text.to_owned();
     }
 
+    in_quotes(text)
+}
+
+/// A text for PowerShell, whatever is in it.
+fn in_quotes(text: &str) -> String {
     let mut quoted = String::from("'");
 
     for letter in printable(text).chars() {
