@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use keela_target::{
     Answer, Answered, Block, Description, Envelope, Existing, Export, Feature, Format, Left,
-    Location, Output, Scope, Target, Value, serve,
+    Location, Output, Scope, Target, Value, is_name, serve,
 };
 
 struct Paper;
@@ -52,7 +52,12 @@ impl Target for Paper {
             let name = file.path.strip_prefix(FOLDER).and_then(|name| name.strip_suffix(".md"));
 
             match name {
-                Some(name) => export.blocks.push(agent(name, &file.text)),
+                Some(name) if is_name(name) => export.blocks.push(agent(name, &file.text)),
+
+                Some(_) => export.left.push(Left {
+                    what: file.path.clone(),
+                    why: "no agent can have this name".to_owned(),
+                }),
 
                 None => export.left.push(Left {
                     what: file.path.clone(),

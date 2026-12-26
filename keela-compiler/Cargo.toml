@@ -22,3 +22,6 @@ target-lexicon.workspace = true
 thiserror.workspace = true
 wasm-encoder.workspace = true
 wasmtime = { workspace = true, features = ["cranelift"] }
+
+[dev-dependencies]
+serde_json.workspace = true
