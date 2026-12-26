@@ -440,8 +440,10 @@ pub fn real(path: &Path) -> io::Result<PathBuf> {
         let is_gone = error.kind() == ErrorKind::NotFound;
         let found = known.symlink_metadata();
 
-        // Somebody made it between the two looks.
+        // Somebody made it between the two looks, and maybe a link below it, too.
         if is_gone && looks < MOST_LOOKS && found.as_ref().is_ok_and(|found| !found.is_symlink()) {
+            known = path;
+            missing.clear();
             continue;
         }
 
