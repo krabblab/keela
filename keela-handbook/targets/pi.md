@@ -228,7 +228,7 @@ An export says each of these with its reason. Nothing of it is changed.
 - Settings that no option has, each by its name. Among them are `packages`, `extensions`, `shellPath`, and `httpProxy`.
 - A file that is no plain JSON. Pi takes no comments, and reads nothing of a file with one.
 - `oauth`, `auth`, and `cwd` of a server. A server with `auth` comes along, and cannot sign in without it.
-- The second of two servers that Pi takes for one, such as `my-notes` and `my_notes`, and every server that Pi refuses.
+- Two servers that Pi takes for one, such as `my-notes` and `my_notes`, and each server with a part that is not what a setup has for it.
 - Servers with a command for a value, as in `!gh auth token`, with a variable whose name has small letters, or of the type `sse`, and those with
   other words than `direct` and `hidden` for a single tool.
 - What a project changes in a server of yours, such as `"enabled": false` without an address.

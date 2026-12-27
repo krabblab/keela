@@ -175,13 +175,25 @@ fn a_server_that_pi_refuses_stays_out_of_an_export() {
 }
 
 #[test]
-fn an_export_has_only_the_first_of_two_servers_that_pi_takes_for_one() {
-    let text = r#"{"mcpServers": {"my-notes": {"command": "a"}, "my_notes": {"command": "b"}}}"#;
+fn an_export_names_every_null() {
+    for text in [
+        r#"{"mcpServers": null}"#,
+        r#"{"mcpServers": {"a": null}}"#,
+        r#"{"autoEnableCodemode": null}"#,
+    ] {
+        assert_eq!(exported(".pi/mcp.json", text).left.len(), 1, "{text}");
+    }
+}
+
+#[test]
+fn an_export_has_none_of_two_servers_that_pi_takes_for_one() {
+    let text = r#"{"mcpServers": {"my_notes": {"command": "a"}, "my-notes": {"command": "b"}}}"#;
 
     let export = exported(".pi/mcp.json", text);
 
-    assert!(Pi.write(Scope::Project, &export.blocks).is_ok());
-    assert!(export.left[0].why.contains("Pi takes it for the server `my-notes`"));
+    assert!(export.blocks.is_empty());
+    assert_eq!(export.left.len(), 2);
+    assert!(export.left[0].why.contains("for one server"));
 }
 
 #[test]

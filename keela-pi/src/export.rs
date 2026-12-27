@@ -13,6 +13,9 @@ use crate::{instructions, places, servers, settings, skills};
 /// would come out of it.
 const MOST_BLOCKS: usize = 100;
 
+/// Why an entry with a `null` is left out.
+const NULL: &str = "it has a `null`, which says nothing";
+
 /// The reasons that only say that a setup has no field for something.
 const PLAIN: [&str; 4] = [servers::NOTHING, settings::NOTHING, settings::KEPT, NO_FIELD];
 
@@ -111,7 +114,7 @@ impl Reader {
         };
 
         for key in empty {
-            self.draft.leave(&format!("{path}, `{key}`"), "it has a `null`, which says nothing");
+            self.draft.leave(&format!("{path}, `{key}`"), NULL);
         }
 
         let mut left = Vec::new();
@@ -153,6 +156,17 @@ impl Reader {
             return Vec::new();
         };
 
+        let has_server = |key: &str| {
+            let servers = get(&all, servers::KEY).map(entries).unwrap_or_default();
+
+            servers.iter().any(|(name, _)| key.starts_with(&format!("{}.{name}.", servers::KEY)))
+        };
+
+        // Those inside of a server are named together with it.
+        for key in empty.iter().filter(|key| !has_server(key)) {
+            self.draft.leave(&format!("{path}, `{key}`"), NULL);
+        }
+
         for (key, _) in entries(&all) {
             if !matches!(key.as_str(), "$schema" | servers::KEY) {
                 self.draft.leave(&format!("{path}, `{key}`"), settings::NOTHING);
@@ -167,7 +181,7 @@ impl Reader {
             self.draft.leave(&format!("{path}, `{}`", servers::KEY), "it has no names of servers");
         }
 
-        let mut found: Vec<Block> = Vec::new();
+        let mut found = Vec::new();
 
         for (name, server) in entries(servers) {
             let what = format!("{path}, `{}.{name}`", servers::KEY);
@@ -190,9 +204,15 @@ impl Reader {
                 continue;
             }
 
-            if let Some(first) = found.iter().find(|other| servers::is_same(&other.name, name)) {
-                let why =
-                    format!("Pi takes it for the server `{}`, and only uses that one", first.name);
+            // Pi only uses the first of them, and the order in the file is not known here.
+            let same = entries(servers)
+                .iter()
+                .find(|(other, _)| other != name && servers::is_same(other, name));
+
+            if let Some((other, _)) = same {
+                let why = format!(
+                    "Pi takes it and `{other}` for one server. Give one of them another name"
+                );
 
                 self.draft.leave(&what, &why);
                 continue;
