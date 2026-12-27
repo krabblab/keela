@@ -521,11 +521,11 @@ fn is_around(owned: &[Owned], made: &BTreeSet<Made>) -> bool {
     made.iter().all(|made| around.contains(&(made.path.as_str(), made.key.as_slice())))
 }
 
-/// Whether Keela has a part of a file, and not the whole of it.
 fn is_owned(owned: &[Owned], path: &str) -> bool {
     owned.iter().any(|one| one.part.path() == path)
 }
 
+/// Whether Keela has a part of a file, and not the whole of it.
 fn is_shared(owned: &[Owned], path: &str) -> bool {
     owned.iter().any(|one| one.part.path() == path && !matches!(one.part, Part::File { .. }))
 }
