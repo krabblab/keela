@@ -4,7 +4,7 @@ use keela_target::{Format, SECTION_MARK, Value};
 
 use crate::rendered::write_json;
 use crate::targets::checksum;
-use crate::{json, toml};
+use crate::{env, json, toml, yaml};
 
 /// Why a file cannot be changed. Whoever shows it says which file it is.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -21,6 +21,10 @@ pub enum SharedError {
         "the marks of Keela for `{0}` are not complete, or there twice. Put them back, or remove them"
     )]
     Marks(String),
+    #[error("the value of {} has a line end or a `${{` in it, which a file like this cannot have. Choose another value", shown(.0))]
+    Unfit(String),
+    #[error("{} is no name for a variable, or its value has parts of its own, so a file with variables cannot have it", shown(.0))]
+    NoVariable(String),
     #[error("{} cannot be changed without changing something else in the file. Write what is around it in another way, and try again", shown(.0))]
     Entangled(String),
 }
@@ -153,12 +157,16 @@ pub(crate) fn tree(text: &str, format: Format) -> Result<Tree, SharedError> {
     match format {
         Format::Json => json::tree(text),
         Format::Toml => toml::tree(text),
+        Format::Yaml => yaml::tree(text),
+        Format::Env => env::tree(text),
     }
 }
 
 pub(crate) fn whole(format: Format, value: &Value, fill: &impl Fn(&str) -> String) -> Tree {
     match format {
         Format::Toml => toml::whole(value, fill),
+        Format::Yaml => yaml::whole(value, fill),
+        Format::Env => env::whole(value, fill),
 
         // Keela wrote it itself, so it can be read.
         Format::Json => json::tree(&json_of(value, fill)).unwrap_or(Tree::List(Vec::new())),
@@ -229,6 +237,8 @@ pub fn put_entry(
     let ways = match format {
         Format::Json => vec![json::put(text, key, &json_of(value, fill))?],
         Format::Toml => toml::put(text, key, value, fill)?,
+        Format::Yaml => vec![yaml::put(text, key, value, fill)?],
+        Format::Env => vec![env::put(text, key, value, fill)?],
     };
 
     let made = missing(&before, key, key.len());
@@ -260,6 +270,8 @@ pub fn add_item(
     let ways = match format {
         Format::Json => vec![json::add(text, key, &json_of(value, fill))?],
         Format::Toml => toml::add(text, key, value, fill)?,
+        Format::Yaml => vec![yaml::add(text, key, value, fill)?],
+        Format::Env => return Err(SharedError::NoList(key.join("."))),
     };
 
     // The list is around it, too.
@@ -287,6 +299,8 @@ pub fn remove_entry(text: &str, format: Format, key: &[String]) -> Result<String
     let way = match format {
         Format::Json => json::remove(text, key)?,
         Format::Toml => toml::remove(text, key)?,
+        Format::Yaml => yaml::remove(text, key)?,
+        Format::Env => env::remove(text, key)?,
     };
 
     first(vec![way], format, &before, key, |after| !matches!(after.at(key), Ok(Some(_))))
@@ -315,6 +329,8 @@ pub fn remove_item(
     let way = match format {
         Format::Json => json::take(text, key, index)?,
         Format::Toml => toml::take(text, key, index)?,
+        Format::Yaml => yaml::take(text, key, index)?,
+        Format::Env => return Ok(text.to_owned()),
     };
 
     first(vec![way], format, &before, key, |after| {
@@ -336,6 +352,8 @@ pub fn remove_empty(
     let is_bare = match format {
         Format::Json => json::is_bare(text, key),
         Format::Toml => toml::is_bare(text, key),
+        Format::Yaml => yaml::is_bare(text, key),
+        Format::Env => Ok(key.is_empty() && env::is_bare(text)),
     };
 
     match is_bare? {

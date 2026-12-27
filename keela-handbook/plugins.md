@@ -246,7 +246,8 @@ takes the place of the whole file. One that adds something, or changes a setting
 - A `file` belongs to the setup alone. It can have `"is_executable": true`.
 - A `section` is a part of a Markdown file that other things share. It has a `path` and a `text`, and Keela marks where it
   begins and ends, as in `<!-- keela begin NAME -->`.
-- An `entry` is one place in a `json` or `toml` file that other things share. Its `key` has the names that lead to it.
+- An `entry` is one place in a `json`, `toml`, `yaml`, or `env` file that other things share. Its `key` has the names that lead to it.
+  An `env` file has lines such as `NAME=value`, so its key is one name, and its value is no list and no map. It cannot have items.
 - An `item` has the same fields as an `entry`, but its `key` leads to a list, and the value is one item of it. Use it
   where people have items of their own, as with hooks.
 - One file is changed in one way: as a whole, by one section, or by entries and items of one format. What Keela did not

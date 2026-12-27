@@ -98,9 +98,34 @@ const TOML: [&str; 14] = [
     "x = { }\nt = 1979-05-27 07:32:00 # Then.\nmcp = {}\n",
 ];
 
+const YAML: [&str; 21] = [
+    "",
+    "# Mine.\n",
+    "# Mine.",
+    "a: 1",
+    "a: 1\n\n",
+    "\u{feff}a: 1\r\nmcp:\r\n  b: 1\r\nc: 2\r\n",
+    "---\na: 1  # One.\n",
+    "mcp: {}\na: 1\n",
+    "mcp: {}  # Mine.\n",
+    "mcp:\n  b: 1  # Two.\n  # Three.\n\nc: 3\n",
+    "mcp:\n    b:\n        x: |+\n            long\n\n\nc: 3\n",
+    "mcp:\n  b: >-\n    long\n    text\n# End.\n",
+    "mcp: { b: 1, 'c': [x, y] }\n",
+    "{ a: 1 }\n",
+    "{mcp: {}, a: 1}\n",
+    "mcp: {\n  b: 1, # One.\n  c: 2 # Two.\n}\n",
+    "mcp:\n  b: 1",
+    "l:\n- a: 1\n  b: 2\n- - x\n  - y\nmcp:\n  \"files \": no\n",
+    "url: http://a.b/c#d\ntext: one\n  two\n\n  three\nmcp:\n  b: \"x \\\n    y\"\n",
+    "# About mcp.\nmcp:  # Here.\n  # First.\n  b: 1\n",
+    "a: 1\n\n# Off for now.\n# mcp:\n#   files: 1\n",
+];
+
 #[test]
 fn what_is_added_can_go_away_without_a_trace() {
     let files = JSON.iter().map(|text| (Format::Json, *text));
+    let files = files.chain(YAML.iter().map(|text| (Format::Yaml, *text)));
 
     for (format, text) in files.chain(TOML.iter().map(|text| (Format::Toml, *text))) {
         let at = key("mcp.files");
@@ -143,6 +168,12 @@ fn an_item_is_added_behind_the_others_and_goes_away_alone() {
         (Format::Toml, "[hooks]\nstop = [\n    1, # One.\n    2, # Two.\n]\n"),
         (Format::Toml, "[hooks]\nstop = []\n"),
         (Format::Toml, "a = 1\n"),
+        (Format::Yaml, "hooks:\n  stop:\n    - run: a # One.\n    # Two.\nb: 1\n"),
+        (Format::Yaml, "hooks:\n  stop:\n  - run: a\n    x: y\n  - 2 # Two.\n  on: 1"),
+        (Format::Yaml, "hooks: { stop: [{ run: a }] }\n"),
+        (Format::Yaml, "hooks:\n  stop: [\n    1, # One.\n    2 # Two.\n  ]\n"),
+        (Format::Yaml, "hooks:\n  stop: []\n"),
+        (Format::Yaml, "a: 1\n"),
     ] {
         let at = key("hooks.stop");
 
@@ -495,4 +526,135 @@ fn no_file_breaks_the_editor() {
     }
 
     assert!(taken > 1_000, "{taken}");
+}
+
+#[test]
+fn yaml_gets_lines_that_every_version_of_it_reads_alike() {
+    let all = value(json!({ "map": [
+        ["on", { "text": "off" }],
+        ["n1", { "decimal": "1.50" }],
+        ["empty", { "map": [] }],
+        ["list", { "list": [
+            { "map": [["a", { "text": "x: y # z" }], ["b", { "list": [{ "int": 1 }] }]] },
+            { "list": [{ "bool": true }, { "list": [] }] }
+        ] }],
+        ["long", { "text": "one\n\u{85}\u{2028}\u{1f600}" }]
+    ] }));
+
+    let found = put_entry("a: 1\n", Format::Yaml, &key("k"), &all, &fill).unwrap();
+
+    let wanted = r#"a: 1
+k:
+  "on": "off"
+  n1: 1.50
+  empty: {}
+  list:
+    - a: "x: y # z"
+      b:
+        - 1
+    - - true
+      - []
+  long: "one\n\u0085\u2028\u{1f600}"
+"#;
+
+    assert_eq!(found.text, wanted.replace("\\u{1f600}", "\u{1f600}"));
+}
+
+#[test]
+fn a_change_in_yaml_keeps_the_comment_beside_a_name() {
+    let number = value(json!({ "int": 1 }));
+    let small = value(json!({ "map": [["x", { "int": 1 }]] }));
+
+    for (text, at, value, wanted) in [
+        ("k: 2 # D.\nb: 3\n", "k", &number, "k: 1  # D.\nb: 3\n"),
+        ("k:  # D.\n  # E.\n  y: 2 # F.\nb: 3\n", "k", &number, "k: 1  # D.\nb: 3\n"),
+        ("k: 2 # D.\nb: 3\n", "k", &small, "k:  # D.\n  x: 1\nb: 3\n"),
+        ("k: |\n  a\n\nb: 3\n", "k", &number, "k: 1\n\nb: 3\n"),
+        ("k: [1,\n  2] # D.\n", "k", &small, "k:  # D.\n  x: 1\n"),
+        ("a: { k: 2, b: 3 }\n", "a.k", &small, "a: { k: {x: 1}, b: 3 }\n"),
+        ("k:\r\nb: 3\r\n", "k", &small, "k:\r\n  x: 1\r\nb: 3\r\n"),
+        ("k:\nb: 3\n", "k.y", &number, "k:\n  \"y\": 1\nb: 3\n"),
+        ("{}\n", "k", &number, "k: 1\n"),
+        ("{ a: 1 }\n", "k", &small, "{ a: 1, k: {x: 1} }\n"),
+        ("a: {\n  # None.\n}\n", "a.k", &number, "a: {\n  # None.\n  k: 1\n}\n"),
+    ] {
+        let found = put_entry(text, Format::Yaml, &key(at), value, &fill).unwrap();
+
+        assert_eq!(found.text, wanted, "{text}");
+    }
+
+    let bare = |text: &str| remove_empty(text, Format::Yaml, &key("k")).unwrap();
+
+    assert_eq!(bare("k: {}\nb: 1\n").as_deref(), Some("b: 1\n"));
+    assert_eq!(bare("k: {}\n# About b.\nb: 1\n").as_deref(), Some("# About b.\nb: 1\n"));
+    assert_eq!(bare("k: {}\n  # Off for now.\nb: 1\n"), None);
+    assert_eq!(bare("k: {} # Mine.\n"), None);
+}
+
+#[test]
+fn yaml_that_could_mean_something_elsewhere_is_refused() {
+    let at = |text: &str| {
+        let number = value(json!({ "int": 1 }));
+
+        put_entry(text, Format::Yaml, &key("k.x"), &number, &fill).unwrap_err().to_string()
+    };
+
+    for (text, place, what) in [
+        ("a: &one 1\nb: *one\n", "line 1, column 4", "anchors, aliases, and tags"),
+        ("a: !x 1\n", "line 1, column 4", "anchors, aliases, and tags"),
+        ("a: 1\n---\nb: 1\n", "line 2, column 1", "several documents"),
+        ("a: 1\na: 2\n", "line 2, column 1", "there twice"),
+        ("a:\n\tb: 1\n", "line 2, column 2", "here is a tab"),
+        ("a:\n  b: 1\n c: 1\n", "line 3, column 2", "further in"),
+        ("a: b: c\n", "line 1, column 5", "without quotes"),
+        ("a: \"x\" y\n", "line 1, column 8", "nothing can follow"),
+        ("a: 'x\n", "line 1, column 4", "has no end"),
+        ("a: [1 2, 3}\n", "line 1, column 11", "a comma or the end"),
+        ("a: @x\n", "line 1, column 4", "a value has to be here"),
+        ("k: 1\n", "`k` has a value", "where names have to be"),
+        ("- a\n", "the file has a value", "where names have to be"),
+    ] {
+        let found = at(text);
+
+        assert!(found.starts_with(place) && found.contains(what), "{text}: {found}");
+    }
+
+    let deep = format!("a: {}", "[".repeat(200));
+
+    assert!(at(&deep).contains("too many values"));
+}
+
+#[test]
+fn a_variable_comes_and_goes_alone() {
+    let plain = value(json!({ "text": "12:ab-c" }));
+
+    let put = |text: &str, value: &Value| {
+        put_entry(text, Format::Env, &key("TOKEN"), value, &|_| "a \"b\" \\ #c".to_owned())
+    };
+
+    for text in
+        ["", "A=1\n", "A=1", "# Mine.\nexport A='x\ny' # One.\r\n\r\n", "\u{feff}A=1\nnothing\n"]
+    {
+        let with = put(text, &plain).unwrap().text;
+
+        assert_eq!(with.replace("\r\n", "\n").matches("TOKEN=12:ab-c").count(), 1, "{with}");
+        assert_eq!(remove_entry(&with, Format::Env, &key("TOKEN")).unwrap(), text, "{with}");
+    }
+
+    let secret = value(json!({ "secret": [{ "secret": "X" }] }));
+
+    let found = put("TOKEN = old # Mine.\nB=2\n", &secret).unwrap().text;
+
+    assert_eq!(found, "TOKEN=\"a \\\"b\\\" \\\\ #c\" # Mine.\nB=2\n");
+
+    let error = |text: &str, value: &Value| put(text, value).unwrap_err().to_string();
+
+    for odd in ["a${B}", "a\nb"] {
+        let found = error("", &value(json!({ "text": odd })));
+
+        assert!(found.starts_with("the value of `TOKEN` has a line end or a `${`"), "{found}");
+    }
+
+    assert!(error("TOKEN=1\nTOKEN=2\n", &plain).starts_with("line 2, column 1: this name is"));
+    assert!(error("", &value(json!({ "list": [] }))).starts_with("`TOKEN` is no name"));
 }

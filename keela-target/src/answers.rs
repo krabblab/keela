@@ -284,6 +284,16 @@ impl Description {
                         found.push(format!("{at:?} in {path:?} is written more than once"));
                     }
 
+                    let is_env = matches!(way_of(output), Way::Entries(Format::Env));
+
+                    let is_variable = matches!(output, Output::Entry { .. })
+                        && matches!(&at[..], [name] if is_variable(name))
+                        && !matches!(value, Value::List(_) | Value::Map(_));
+
+                    if is_env && !is_variable {
+                        found.push(format!("{at:?} in {path:?} is no variable with one value"));
+                    }
+
                     if !is_plain(value, DEEPEST) {
                         found.push(format!("{at:?} in {path:?} has a value that no file has"));
                     }

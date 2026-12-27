@@ -15,6 +15,7 @@ mod conformance;
 mod decimal;
 mod downloads;
 mod drift;
+mod env;
 mod executable;
 mod existing;
 mod files;
@@ -57,6 +58,7 @@ mod tree;
 mod trial;
 mod trust;
 mod value;
+mod yaml;
 
 pub use amounts::Measure;
 pub use archives::{ArchiveError, open_into};

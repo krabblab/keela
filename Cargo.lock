@@ -1018,6 +1018,7 @@ dependencies = [
  "serde_json",
  "tar",
  "unicode-width",
+ "zip",
 ]
 
 [[package]]

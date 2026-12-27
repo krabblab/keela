@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use keela_target::{Format, Output, Part, Value};
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table};
 
+use crate::{env, yaml};
+
 /// A file with only what one setup needs in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rendered {
@@ -77,6 +79,8 @@ pub fn render(outputs: &[Output], fill: impl Fn(&str) -> String) -> Vec<Rendered
             }
 
             Format::Toml => toml(&root, &fill),
+            Format::Yaml => yaml::write(&root, &fill),
+            Format::Env => env::write(&root, &fill),
         };
 
         let file = Rendered {
@@ -130,7 +134,7 @@ fn collect(value: &Value, secrets: &mut BTreeSet<String>) {
 }
 
 /// The text of a value that is one in every format.
-fn text_of(value: &Value, fill: &impl Fn(&str) -> String) -> Option<String> {
+pub(crate) fn text_of(value: &Value, fill: &(impl Fn(&str) -> String + ?Sized)) -> Option<String> {
     match value {
         Value::Text(text) => Some(text.clone()),
 
