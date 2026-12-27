@@ -58,7 +58,7 @@
     },
     {
       "what": ".opencode/skills/empty/",
-      "why": "it has no `description`, so OpenCode never offers it to the model, and a setup needs one"
+      "why": "nothing says when to use it, so OpenCode skips it"
     },
     {
       "what": ".opencode/skills/hidden/",
