@@ -1,0 +1,33 @@
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "context",
+          "fileName"
+        ],
+        "value": {
+          "list": [
+            {
+              "text": "AGENTS.md"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".gemini/agents/fine.md",
+        "text": "---\nname: fine\ndescription: x\n---\n\nx\n"
+      }
+    },
+    {
+      "file": {
+        "path": ".gemini/agents/secret.md",
+        "text": "---\nname: secret\ndescription: x\n---\n\nx\n"
+      }
+    }
+  ]
+}

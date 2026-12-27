@@ -1,0 +1,365 @@
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "general",
+          "defaultApprovalMode"
+        ],
+        "value": {
+          "text": "auto_edit"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "context",
+          "includeDirectories"
+        ],
+        "value": {
+          "list": [
+            {
+              "text": "~/notes"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "privacy",
+          "usageStatisticsEnabled"
+        ],
+        "value": {
+          "bool": false
+        }
+      }
+    },
+    {
+      "item": {
+        "path": ".gemini/policies/keela.toml",
+        "format": "toml",
+        "key": [
+          "rule"
+        ],
+        "value": {
+          "map": [
+            [
+              "toolName",
+              {
+                "text": "run_shell_command"
+              }
+            ],
+            [
+              "commandPrefix",
+              {
+                "text": "git diff"
+              }
+            ],
+            [
+              "decision",
+              {
+                "text": "allow"
+              }
+            ],
+            [
+              "priority",
+              {
+                "int": 300
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "item": {
+        "path": ".gemini/policies/keela.toml",
+        "format": "toml",
+        "key": [
+          "rule"
+        ],
+        "value": {
+          "map": [
+            [
+              "toolName",
+              {
+                "text": "run_shell_command"
+              }
+            ],
+            [
+              "commandPrefix",
+              {
+                "text": "git log"
+              }
+            ],
+            [
+              "decision",
+              {
+                "text": "allow"
+              }
+            ],
+            [
+              "priority",
+              {
+                "int": 300
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "item": {
+        "path": ".gemini/policies/keela.toml",
+        "format": "toml",
+        "key": [
+          "rule"
+        ],
+        "value": {
+          "map": [
+            [
+              "toolName",
+              {
+                "text": "web_fetch"
+              }
+            ],
+            [
+              "decision",
+              {
+                "text": "allow"
+              }
+            ],
+            [
+              "priority",
+              {
+                "int": 300
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "item": {
+        "path": ".gemini/policies/keela.toml",
+        "format": "toml",
+        "key": [
+          "rule"
+        ],
+        "value": {
+          "map": [
+            [
+              "toolName",
+              {
+                "text": "mcp_calendar_*"
+              }
+            ],
+            [
+              "decision",
+              {
+                "text": "allow"
+              }
+            ],
+            [
+              "priority",
+              {
+                "int": 300
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "item": {
+        "path": ".gemini/policies/keela.toml",
+        "format": "toml",
+        "key": [
+          "rule"
+        ],
+        "value": {
+          "map": [
+            [
+              "toolName",
+              {
+                "text": "run_shell_command"
+              }
+            ],
+            [
+              "commandPrefix",
+              {
+                "text": "git push"
+              }
+            ],
+            [
+              "decision",
+              {
+                "text": "ask_user"
+              }
+            ],
+            [
+              "priority",
+              {
+                "int": 970
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "item": {
+        "path": ".gemini/policies/keela.toml",
+        "format": "toml",
+        "key": [
+          "rule"
+        ],
+        "value": {
+          "map": [
+            [
+              "toolName",
+              {
+                "text": "run_shell_command"
+              }
+            ],
+            [
+              "commandPrefix",
+              {
+                "text": "rm"
+              }
+            ],
+            [
+              "decision",
+              {
+                "text": "deny"
+              }
+            ],
+            [
+              "priority",
+              {
+                "int": 980
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "item": {
+        "path": ".gemini/policies/keela.toml",
+        "format": "toml",
+        "key": [
+          "rule"
+        ],
+        "value": {
+          "map": [
+            [
+              "toolName",
+              {
+                "text": "google_web_search"
+              }
+            ],
+            [
+              "decision",
+              {
+                "text": "deny"
+              }
+            ],
+            [
+              "priority",
+              {
+                "int": 980
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".gemini/skills/notes/SKILL.md",
+        "text": "---\nname: notes\ndescription: Finds a note\n---\n\nLook in `~/notes`.\n"
+      }
+    },
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "mcpServers",
+          "calendar"
+        ],
+        "value": {
+          "map": [
+            [
+              "command",
+              {
+                "text": "calendar-server"
+              }
+            ],
+            [
+              "args",
+              {
+                "list": []
+              }
+            ],
+            [
+              "env",
+              {
+                "map": [
+                  [
+                    "CALENDAR_KEY",
+                    {
+                      "secret": [
+                        {
+                          "secret": "CALENDAR_KEY"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "trust",
+              {
+                "bool": true
+              }
+            ],
+            [
+              "excludeTools",
+              {
+                "list": [
+                  {
+                    "text": "delete"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".gemini/agents/clerk.md",
+        "text": "---\nname: clerk\ndescription: Keeps the calendar\ntools:\n  - mcp_calendar_*\n---\n\nMove nothing without a question.\n"
+      }
+    },
+    {
+      "section": {
+        "path": ".gemini/GEMINI.md",
+        "text": "Answer in one paragraph.\n"
+      }
+    }
+  ]
+}

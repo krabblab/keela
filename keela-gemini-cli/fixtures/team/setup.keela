@@ -1,0 +1,118 @@
+// Exported from Gemini CLI by its plugin 0.1.0.
+//
+// This is only a part of the setup. It leaves out:
+// - .gemini/settings.json, `mcpServers.docs`, `oauth`: it says how Gemini CLI signs in there, and can have a secret
+// - .gemini/settings.json, `mcpServers.tickets`, `trust`: no setup for a project can have it, because its tools would run there without a question to anybody
+// - .gemini/settings.json, `hooks`, BeforeModel: a setup has no event like this
+// - .gemini/settings.json, `context.includeDirectories`: no setup for a project can have it, because it opens folders outside of the project
+// - .gemini/settings.json, `tools.sandboxNetworkAccess`: no setup for a project can have "on" there, because it opens the sandbox
+// - .gemini/settings.json, `security.folderTrust`: it says whether people are asked before a project counts, and a setup cannot say it for them
+// - .gemini/settings.json, `telemetry`: it says where records of the work go, and can have keys
+// - .gemini/settings.json, `tools.exclude`: it has a say in what can run or what people are asked, and a setup has nothing for it. Rules in `.gemini/policies/` can say the same
+// - GEMINI.md, `@`: it takes in other files, which do not come with it
+// - .gemini/agents/far.md: it runs somewhere else, and a setup only has agents that run here
+// - .gemini/commands/release.toml: a setup has nothing for a command. Make a skill of it first
+// - .gemini/policies/team.toml: Gemini CLI reads no rules of a project, so it does nothing there
+// - .gemini/settings.json, `general.vimMode`: a setup has nothing for this setting
+// - .gemini/settings.json, `model.compressionThreshold`: a setup has nothing for this setting
+// - .gemini/skills/release-notes/SKILL.md, `license`: a setup has nothing for this field of a skill
+// - .gemini/agents/reviewer.md, `temperature`: a setup has nothing for this field of an agent
+
+const release_notes = skill "release-notes" {
+  description = "Writes the notes for a release"
+  instructions = "Read the log since the last tag."
+  files = { "scripts/changes.sh" = """
+    #!/bin/sh
+    git log --oneline
+
+    """ }
+}
+
+mcp docs {
+  url = "https://docs.example.com/mcp"
+  headers = { "Authorization" = "Bearer {secret("DOCS_TOKEN")}" }
+  gemini_cli {
+    include_tools = ["search", "read"]
+  }
+}
+
+mcp tickets {
+  run = ["npx", "-y", "@example/tickets"]
+  environment = { "TICKETS_TOKEN" = secret("TICKETS_TOKEN") }
+  gemini_cli {
+    timeout = 20000
+  }
+}
+
+hook before_tool_1 {
+  on = before_tool
+  run = "\"$GEMINI_PROJECT_DIR\"/scripts/guard.sh"
+  tools = [edit]
+  timeout = 1.5.seconds
+  gemini_cli {
+    sequential = true
+    name = "guard"
+  }
+}
+
+hook before_tool_2 {
+  on = before_tool
+  run = "scripts/log.sh"
+  gemini_cli {
+    matcher = "mcp_.*"
+  }
+}
+
+hook start_1 {
+  on = start
+  run = "git status --short"
+  gemini_cli {
+    matcher = "startup"
+    description = "Shows what is open"
+  }
+}
+
+pub setup project {
+  targets = [gemini_cli]
+  instructions = """
+    # Shop
+
+    Run `make test` before you say that something works.
+
+    @docs/style.md
+    """
+  model = "gemini-2.5-pro"
+  skills = [release_notes]
+  mcp = [docs, tickets]
+  hooks = [before_tool_1, before_tool_2, start_1]
+  gemini_cli {
+    context_files = ["GEMINI.md", "AGENTS.md"]
+    approval_mode = "plan"
+    checkpointing = true
+    max_session_turns = 80
+    sandbox = "docker"
+    disable_yolo_mode = "on"
+  }
+}
+
+pub agent planner {
+  targets = [gemini_cli]
+  description = "Plans the work"
+  instructions = "Ask what is unclear before you plan."
+  gemini_cli {
+    timeout_mins = 5
+  }
+}
+
+pub agent reviewer {
+  targets = [gemini_cli]
+  description = "Reviews a change before it is merged"
+  instructions = "Look for mistakes first, and for style last."
+  model = "gemini-2.5-pro"
+  tools = [read, search]
+  gemini_cli {
+    other_tools = ["mcp_docs_*"]
+    display_name = "Reviewer"
+    max_turns = 20
+  }
+}

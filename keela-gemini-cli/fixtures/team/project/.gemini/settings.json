@@ -1,0 +1,39 @@
+{
+  // Shared by everyone here.
+  "$schema": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/schemas/settings.schema.json",
+  "general": { "defaultApprovalMode": "plan", "checkpointing": { "enabled": true }, "vimMode": true },
+  "model": { "name": "gemini-2.5-pro", "maxSessionTurns": 80, "compressionThreshold": 0.4 },
+  "context": { "fileName": ["GEMINI.md", "AGENTS.md"], "includeDirectories": ["../library"] },
+  "tools": { "sandbox": "docker", "sandboxNetworkAccess": true, "exclude": ["web_fetch"] },
+  "security": { "disableYoloMode": true, "folderTrust": { "enabled": false } },
+  "telemetry": { "enabled": false },
+  "mcpServers": {
+    "docs": {
+      "httpUrl": "https://docs.example.com/mcp",
+      "headers": { "Authorization": "Bearer $DOCS_TOKEN" },
+      "includeTools": ["search", "read"],
+      "oauth": { "enabled": true }
+    },
+    "tickets": {
+      "command": "npx",
+      "args": ["-y", "@example/tickets"],
+      "env": { "TICKETS_TOKEN": "${TICKETS_TOKEN}" },
+      "timeout": 20000,
+      "trust": true
+    }
+  },
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "^(replace|write_file)$",
+        "sequential": true,
+        "hooks": [{ "type": "command", "name": "guard", "command": "\"$GEMINI_PROJECT_DIR\"/scripts/guard.sh", "timeout": 1500 }]
+      },
+      { "matcher": "mcp_.*", "hooks": [{ "type": "command", "command": "scripts/log.sh" }] }
+    ],
+    "SessionStart": [
+      { "matcher": "startup", "hooks": [{ "type": "command", "command": "git status --short", "description": "Shows what is open" }] }
+    ],
+    "BeforeModel": [{ "hooks": [{ "type": "command", "command": "true" }] }]
+  }
+}

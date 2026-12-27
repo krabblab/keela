@@ -1,0 +1,33 @@
+[[rule]]
+toolName = "run_shell_command"
+commandPrefix = ["git diff", "git log"]
+decision = "allow"
+priority = 100
+
+[[rule]]
+toolName = "run_shell_command"
+commandPrefix = "git push"
+decision = "ask_user"
+priority = 200
+
+[[rule]]
+toolName = "run_shell_command"
+commandPrefix = "rm"
+decision = "deny"
+priority = 500
+
+[[rule]]
+toolName = ["web_fetch", "mcp_calendar_*"]
+decision = "allow"
+priority = 10
+
+[[rule]]
+toolName = "google_web_search"
+decision = "deny"
+priority = 900
+
+[[rule]]
+toolName = "run_shell_command"
+argsPattern = "sudo"
+decision = "deny"
+priority = 900

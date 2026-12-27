@@ -1,0 +1,281 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Answer in one paragraph."
+          }
+        },
+        {
+          "name": "skills",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "skill",
+                  "name": "notes",
+                  "fields": [
+                    {
+                      "name": "description",
+                      "value": {
+                        "text": "Finds a note"
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "Look in `~/notes`."
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "calendar",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "calendar-server"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "environment",
+                      "value": {
+                        "map": [
+                          [
+                            "CALENDAR_KEY",
+                            {
+                              "secret": [
+                                {
+                                  "secret": "CALENDAR_KEY"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "gemini_cli",
+                      "value": {
+                        "block": {
+                          "kind": "gemini_cli",
+                          "fields": [
+                            {
+                              "name": "trust",
+                              "value": {
+                                "bool": true
+                              }
+                            },
+                            {
+                              "name": "exclude_tools",
+                              "value": {
+                                "list": [
+                                  {
+                                    "text": "delete"
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "allow",
+          "value": {
+            "block": {
+              "kind": "allow",
+              "fields": [
+                {
+                  "name": "run",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "git diff"
+                      },
+                      {
+                        "text": "git log"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "confirm",
+          "value": {
+            "block": {
+              "kind": "confirm",
+              "fields": [
+                {
+                  "name": "run",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "git push"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "deny",
+          "value": {
+            "block": {
+              "kind": "deny",
+              "fields": [
+                {
+                  "name": "run",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "rm"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "gemini_cli",
+          "value": {
+            "block": {
+              "kind": "gemini_cli",
+              "fields": [
+                {
+                  "name": "approval_mode",
+                  "value": {
+                    "text": "auto_edit"
+                  }
+                },
+                {
+                  "name": "include_directories",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "~/notes"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "usage_statistics",
+                  "value": {
+                    "text": "off"
+                  }
+                },
+                {
+                  "name": "allow_tools",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "web_fetch"
+                      },
+                      {
+                        "text": "mcp_calendar_*"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "deny_tools",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "google_web_search"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "clerk",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Keeps the calendar"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Move nothing without a question."
+          }
+        },
+        {
+          "name": "gemini_cli",
+          "value": {
+            "block": {
+              "kind": "gemini_cli",
+              "fields": [
+                {
+                  "name": "other_tools",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "mcp_calendar_*"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".gemini/settings.json, `mcpServers.calendar`, `cwd`",
+      "why": "a setup cannot say in which folder a server starts"
+    },
+    {
+      "what": ".gemini/settings.json, `security.auth`",
+      "why": "it says how people sign in or where their keys are, and a setup has nothing for it"
+    },
+    {
+      "what": ".gemini/policies/mine.toml, `rule`, number 6",
+      "why": "it has `argsPattern`, which a setup has nothing for"
+    }
+  ]
+}

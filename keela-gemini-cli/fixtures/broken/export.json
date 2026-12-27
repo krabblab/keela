@@ -1,0 +1,172 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "project",
+      "fields": [
+        {
+          "name": "gemini_cli",
+          "value": {
+            "block": {
+              "kind": "gemini_cli",
+              "fields": [
+                {
+                  "name": "context_files",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "AGENTS.md"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "fine",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "x"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "x"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "secret",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "x"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "x"
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".gemini/settings.json, `general.checkpointing`",
+      "why": "it has a `null`, which says nothing"
+    },
+    {
+      "what": ".gemini/settings.json, `mcpServers.default`",
+      "why": "a text has `${` in it, and Gemini CLI would put a variable in its place. Take it out"
+    },
+    {
+      "what": ".gemini/settings.json, `mcpServers.key`",
+      "why": "a text has `$KEY` in it, and Gemini CLI would put a variable in its place. Take it out"
+    },
+    {
+      "what": ".gemini/settings.json, `mcpServers.loads`",
+      "why": "Gemini CLI never gives `LD_PRELOAD` to a server, because it can make a program run something else. Take it out"
+    },
+    {
+      "what": ".gemini/settings.json, `mcpServers.my_docs`",
+      "why": "Gemini CLI reads the name of a server up to the first `_`, so a rule for it could miss it. Write `-` instead, as in `mcp \"my-server\"`"
+    },
+    {
+      "what": ".gemini/settings.json, `mcpServers.nothing`",
+      "why": "it is no server that Gemini CLI can start or reach"
+    },
+    {
+      "what": ".gemini/settings.json, `mcpServers.odd`",
+      "why": "its `includeTools` is no list of texts"
+    },
+    {
+      "what": ".gemini/settings.json, `mcpServers.old`",
+      "why": "it is of the type `sse`, and a setup only has `http` for a server elsewhere"
+    },
+    {
+      "what": ".gemini/settings.json, `hooks`, AfterTool",
+      "why": "it is no list"
+    },
+    {
+      "what": ".gemini/settings.json, `hooks`, BeforeTool, group 1",
+      "why": "it has no list of `hooks`"
+    },
+    {
+      "what": ".gemini/settings.json, `hooks`, BeforeTool, number 1",
+      "why": "a setup only has hooks that run a command"
+    },
+    {
+      "what": ".gemini/settings.json, `hooks`, BeforeTool, number 2",
+      "why": "its `timeout` is no whole number of milliseconds"
+    },
+    {
+      "what": ".gemini/settings.json, `hooks`, BeforeTool, number 3",
+      "why": "it has `env`, which a setup has nothing for"
+    },
+    {
+      "what": ".gemini/settings.json, `general.defaultApprovalMode`",
+      "why": "a setup has no value like this one for it"
+    },
+    {
+      "what": ".gemini/skills/SKILL.md",
+      "why": "a skill of a setup has a folder of its own"
+    },
+    {
+      "what": ".gemini/skills/empty/",
+      "why": "nothing says when to use it, so Gemini CLI skips it"
+    },
+    {
+      "what": ".gemini/skills/nested/",
+      "why": "it has a file `more/SKILL.md`, and Gemini CLI finds no skill inside of another one"
+    },
+    {
+      "what": ".gemini/skills/node_modules/",
+      "why": "Gemini CLI does not look into a folder with this name"
+    },
+    {
+      "what": ".gemini/agents/_draft.md",
+      "why": "Gemini CLI does not read it as an agent"
+    },
+    {
+      "what": ".gemini/agents/name.md",
+      "why": "it has no `name`, so Gemini CLI refuses it"
+    },
+    {
+      "what": ".gemini/agents/none.md",
+      "why": "its `tools` are empty, and a setup would give it all of them"
+    },
+    {
+      "what": ".gemini/agents/nothing.md",
+      "why": "it has no `description`, so Gemini CLI refuses it"
+    },
+    {
+      "what": ".gemini/agents/turns.md",
+      "why": "its `max_turns` is not what Gemini CLI takes there"
+    },
+    {
+      "what": ".gemini/agents/words.md",
+      "why": "its `tools` are no list of names"
+    },
+    {
+      "what": ".gemini/settings.json, `model`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".gemini/agents/fine.md, `unknown`",
+      "why": "a setup has nothing for this field of an agent"
+    }
+  ]
+}

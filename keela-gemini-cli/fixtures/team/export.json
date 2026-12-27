@@ -1,0 +1,548 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "project",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "# Shop\n\nRun `make test` before you say that something works.\n\n@docs/style.md"
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "gemini-2.5-pro"
+          }
+        },
+        {
+          "name": "skills",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "skill",
+                  "name": "release-notes",
+                  "fields": [
+                    {
+                      "name": "description",
+                      "value": {
+                        "text": "Writes the notes for a release"
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "Read the log since the last tag."
+                      }
+                    },
+                    {
+                      "name": "files",
+                      "value": {
+                        "map": [
+                          [
+                            "scripts/changes.sh",
+                            {
+                              "text": "#!/bin/sh\ngit log --oneline\n"
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "docs",
+                  "fields": [
+                    {
+                      "name": "url",
+                      "value": {
+                        "text": "https://docs.example.com/mcp"
+                      }
+                    },
+                    {
+                      "name": "headers",
+                      "value": {
+                        "map": [
+                          [
+                            "Authorization",
+                            {
+                              "secret": [
+                                {
+                                  "text": "Bearer "
+                                },
+                                {
+                                  "secret": "DOCS_TOKEN"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "gemini_cli",
+                      "value": {
+                        "block": {
+                          "kind": "gemini_cli",
+                          "fields": [
+                            {
+                              "name": "include_tools",
+                              "value": {
+                                "list": [
+                                  {
+                                    "text": "search"
+                                  },
+                                  {
+                                    "text": "read"
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "tickets",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "npx"
+                          },
+                          {
+                            "text": "-y"
+                          },
+                          {
+                            "text": "@example/tickets"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "environment",
+                      "value": {
+                        "map": [
+                          [
+                            "TICKETS_TOKEN",
+                            {
+                              "secret": [
+                                {
+                                  "secret": "TICKETS_TOKEN"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "gemini_cli",
+                      "value": {
+                        "block": {
+                          "kind": "gemini_cli",
+                          "fields": [
+                            {
+                              "name": "timeout",
+                              "value": {
+                                "int": 20000
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "hooks",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "before_tool_1",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "before_tool"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "\"$GEMINI_PROJECT_DIR\"/scripts/guard.sh"
+                      }
+                    },
+                    {
+                      "name": "tools",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "edit"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "timeout",
+                      "value": {
+                        "duration": "1.5"
+                      }
+                    },
+                    {
+                      "name": "gemini_cli",
+                      "value": {
+                        "block": {
+                          "kind": "gemini_cli",
+                          "fields": [
+                            {
+                              "name": "sequential",
+                              "value": {
+                                "bool": true
+                              }
+                            },
+                            {
+                              "name": "name",
+                              "value": {
+                                "text": "guard"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "before_tool_2",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "before_tool"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "scripts/log.sh"
+                      }
+                    },
+                    {
+                      "name": "gemini_cli",
+                      "value": {
+                        "block": {
+                          "kind": "gemini_cli",
+                          "fields": [
+                            {
+                              "name": "matcher",
+                              "value": {
+                                "text": "mcp_.*"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "hook",
+                  "name": "start_1",
+                  "fields": [
+                    {
+                      "name": "on",
+                      "value": {
+                        "text": "start"
+                      }
+                    },
+                    {
+                      "name": "run",
+                      "value": {
+                        "text": "git status --short"
+                      }
+                    },
+                    {
+                      "name": "gemini_cli",
+                      "value": {
+                        "block": {
+                          "kind": "gemini_cli",
+                          "fields": [
+                            {
+                              "name": "matcher",
+                              "value": {
+                                "text": "startup"
+                              }
+                            },
+                            {
+                              "name": "description",
+                              "value": {
+                                "text": "Shows what is open"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "gemini_cli",
+          "value": {
+            "block": {
+              "kind": "gemini_cli",
+              "fields": [
+                {
+                  "name": "context_files",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "GEMINI.md"
+                      },
+                      {
+                        "text": "AGENTS.md"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "approval_mode",
+                  "value": {
+                    "text": "plan"
+                  }
+                },
+                {
+                  "name": "checkpointing",
+                  "value": {
+                    "bool": true
+                  }
+                },
+                {
+                  "name": "max_session_turns",
+                  "value": {
+                    "int": 80
+                  }
+                },
+                {
+                  "name": "sandbox",
+                  "value": {
+                    "text": "docker"
+                  }
+                },
+                {
+                  "name": "disable_yolo_mode",
+                  "value": {
+                    "text": "on"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "planner",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Plans the work"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Ask what is unclear before you plan."
+          }
+        },
+        {
+          "name": "gemini_cli",
+          "value": {
+            "block": {
+              "kind": "gemini_cli",
+              "fields": [
+                {
+                  "name": "timeout_mins",
+                  "value": {
+                    "int": 5
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "reviewer",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Reviews a change before it is merged"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Look for mistakes first, and for style last."
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "gemini-2.5-pro"
+          }
+        },
+        {
+          "name": "tools",
+          "value": {
+            "list": [
+              {
+                "text": "read"
+              },
+              {
+                "text": "search"
+              }
+            ]
+          }
+        },
+        {
+          "name": "gemini_cli",
+          "value": {
+            "block": {
+              "kind": "gemini_cli",
+              "fields": [
+                {
+                  "name": "other_tools",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "mcp_docs_*"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "display_name",
+                  "value": {
+                    "text": "Reviewer"
+                  }
+                },
+                {
+                  "name": "max_turns",
+                  "value": {
+                    "int": 20
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".gemini/settings.json, `mcpServers.docs`, `oauth`",
+      "why": "it says how Gemini CLI signs in there, and can have a secret"
+    },
+    {
+      "what": ".gemini/settings.json, `mcpServers.tickets`, `trust`",
+      "why": "no setup for a project can have it, because its tools would run there without a question to anybody"
+    },
+    {
+      "what": ".gemini/settings.json, `hooks`, BeforeModel",
+      "why": "a setup has no event like this"
+    },
+    {
+      "what": ".gemini/settings.json, `context.includeDirectories`",
+      "why": "no setup for a project can have it, because it opens folders outside of the project"
+    },
+    {
+      "what": ".gemini/settings.json, `tools.sandboxNetworkAccess`",
+      "why": "no setup for a project can have \"on\" there, because it opens the sandbox"
+    },
+    {
+      "what": ".gemini/settings.json, `security.folderTrust`",
+      "why": "it says whether people are asked before a project counts, and a setup cannot say it for them"
+    },
+    {
+      "what": ".gemini/settings.json, `telemetry`",
+      "why": "it says where records of the work go, and can have keys"
+    },
+    {
+      "what": ".gemini/settings.json, `tools.exclude`",
+      "why": "it has a say in what can run or what people are asked, and a setup has nothing for it. Rules in `.gemini/policies/` can say the same"
+    },
+    {
+      "what": "GEMINI.md, `@`",
+      "why": "it takes in other files, which do not come with it"
+    },
+    {
+      "what": ".gemini/agents/far.md",
+      "why": "it runs somewhere else, and a setup only has agents that run here"
+    },
+    {
+      "what": ".gemini/commands/release.toml",
+      "why": "a setup has nothing for a command. Make a skill of it first"
+    },
+    {
+      "what": ".gemini/policies/team.toml",
+      "why": "Gemini CLI reads no rules of a project, so it does nothing there"
+    },
+    {
+      "what": ".gemini/settings.json, `general.vimMode`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".gemini/settings.json, `model.compressionThreshold`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".gemini/skills/release-notes/SKILL.md, `license`",
+      "why": "a setup has nothing for this field of a skill"
+    },
+    {
+      "what": ".gemini/agents/reviewer.md, `temperature`",
+      "why": "a setup has nothing for this field of an agent"
+    }
+  ]
+}

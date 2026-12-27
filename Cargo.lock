@@ -1059,6 +1059,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "keela-gemini-cli"
+version = "0.1.0"
+dependencies = [
+ "keela-compiler",
+ "keela-host",
+ "keela-target",
+ "keela-types",
+ "serde_json",
+]
+
+[[package]]
 name = "keela-host"
 version = "0.1.0"
 dependencies = [

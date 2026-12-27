@@ -16,6 +16,7 @@ example, and every example runs as a test.
 | [Target Plugins](plugins.md) | How a plugin teaches Keela an agent, and how to try one |
 | [Claude Code](targets/claude-code.md) | Where its plugin puts everything, its options, and what an export leaves out |
 | [Codex](targets/codex.md) | The same for Codex, with profiles, secrets, and what a project cannot choose |
+| [Gemini CLI](targets/gemini-cli.md) | The same for Gemini CLI, with what its rules cover, and why a project has none |
 | [OpenCode](targets/opencode.md) | The same for OpenCode, with how its rules count, and what they do not hold back |
 | [Krabb](targets/krabb.md) | The same for Krabb, with what an import takes away, and how to get it back |
 | [What Each Target Has](targets/features.md) | One table for each kind of block, made from what the plugins say about themselves |

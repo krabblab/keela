@@ -1,0 +1,52 @@
+// Exported from Gemini CLI by its plugin 0.1.0.
+//
+// This is only a part of the setup. It leaves out:
+// - .gemini/settings.json, `mcpServers.calendar`, `cwd`: a setup cannot say in which folder a server starts
+// - .gemini/settings.json, `security.auth`: it says how people sign in or where their keys are, and a setup has nothing for it
+// - .gemini/policies/mine.toml, `rule`, number 6: it has `argsPattern`, which a setup has nothing for
+
+skill notes {
+  description = "Finds a note"
+  instructions = "Look in `~/notes`."
+}
+
+mcp calendar {
+  run = ["calendar-server"]
+  environment = { "CALENDAR_KEY" = secret("CALENDAR_KEY") }
+  gemini_cli {
+    trust = true
+    exclude_tools = ["delete"]
+  }
+}
+
+pub setup personal {
+  targets = [gemini_cli]
+  instructions = "Answer in one paragraph."
+  skills = [notes]
+  mcp = [calendar]
+  allow {
+    run = ["git diff", "git log"]
+  }
+  confirm {
+    run = ["git push"]
+  }
+  deny {
+    run = ["rm"]
+  }
+  gemini_cli {
+    approval_mode = "auto_edit"
+    include_directories = ["~/notes"]
+    usage_statistics = "off"
+    allow_tools = ["web_fetch", "mcp_calendar_*"]
+    deny_tools = ["google_web_search"]
+  }
+}
+
+pub agent clerk {
+  targets = [gemini_cli]
+  description = "Keeps the calendar"
+  instructions = "Move nothing without a question."
+  gemini_cli {
+    other_tools = ["mcp_calendar_*"]
+  }
+}

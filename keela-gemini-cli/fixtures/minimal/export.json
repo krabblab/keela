@@ -1,0 +1,17 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "project",
+      "fields": [
+        {
+          "name": "model",
+          "value": {
+            "text": "gemini-3.5-flash"
+          }
+        }
+      ]
+    }
+  ],
+  "left": []
+}

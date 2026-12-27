@@ -8,6 +8,7 @@ members = [
     "keela-target",
     "keela-claude-code",
     "keela-codex",
+    "keela-gemini-cli",
     "keela-krabb",
     "keela-opencode",
 ]
