@@ -271,6 +271,11 @@ pub fn receiver_of<'c>(deliver: &'c str, channels: &'c [Block]) -> Option<(&'c B
     is_named.then_some((channel, to))
 }
 
+/// The variables with a token of a channel.
+pub fn tokens() -> impl Iterator<Item = String> {
+    PLATFORMS.iter().filter_map(|platform| platform.token.map(str::to_owned))
+}
+
 /// Whether a variable has the token of a channel or one of its rules.
 pub fn is_known(name: &str) -> bool {
     is_rule(name) || PLATFORMS.iter().any(|platform| platform.token == Some(name))

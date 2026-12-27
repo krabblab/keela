@@ -46,8 +46,8 @@ TELEGRAM_GROUP_ALLOWED_CHATS=-100200300
 TELEGRAM_ALLOWED_CHATS=-100200300
 TELEGRAM_REQUIRE_MENTION=true
 TELEGRAM_BOT_TOKEN="${TELEGRAM_BOT_TOKEN}"
-KEELA_CALENDAR_KEY="${CALENDAR_KEY}"
-KEELA_NOTES_TOKEN="${NOTES_TOKEN}"
+HERMES_CUSTOM_KEELA_CALENDAR_KEY_API_KEY="${CALENDAR_KEY}"
+HERMES_CUSTOM_KEELA_NOTES_TOKEN_API_KEY="${NOTES_TOKEN}"
 
 # build/hermes/.hermes/SOUL.md
 You are Hermes, a calm assistant. Answer in one paragraph.
@@ -78,12 +78,12 @@ mcp_servers:
       - "--days"
       - "7"
     env:
-      CALENDAR_KEY: "${KEELA_CALENDAR_KEY}"
+      CALENDAR_KEY: "${HERMES_CUSTOM_KEELA_CALENDAR_KEY_API_KEY}"
     timeout: 30
   notes:
     url: "https://notes.example.com/mcp"
     headers:
-      Authorization: "Bearer ${KEELA_NOTES_TOKEN}"
+      Authorization: "Bearer ${HERMES_CUSTOM_KEELA_NOTES_TOKEN_API_KEY}"
     enabled: false
     tools:
       include:
@@ -138,8 +138,8 @@ In /home/ada
   + add     .hermes/.env, `TELEGRAM_ALLOWED_CHATS`  for hermes
   + add     .hermes/.env, `TELEGRAM_REQUIRE_MENTION`  for hermes
   + add     .hermes/.env, `TELEGRAM_BOT_TOKEN`  for hermes, gets `TELEGRAM_BOT_TOKEN`
-  + add     .hermes/.env, `KEELA_CALENDAR_KEY`  for hermes, gets `CALENDAR_KEY`
-  + add     .hermes/.env, `KEELA_NOTES_TOKEN`  for hermes, gets `NOTES_TOKEN`
+  + add     .hermes/.env, `HERMES_CUSTOM_KEELA_CALENDAR_KEY_API_KEY`  for hermes, gets `CALENDAR_KEY`
+  + add     .hermes/.env, `HERMES_CUSTOM_KEELA_NOTES_TOKEN_API_KEY`  for hermes, gets `NOTES_TOKEN`
   + add     .hermes/SOUL.md, section `setup`  for hermes
   + add     .hermes/config.yaml, `model.default`  for hermes
   + add     .hermes/config.yaml, `memory.memory_enabled`  for hermes
@@ -200,8 +200,8 @@ In /home/ada
   + add     .hermes/.env, `TELEGRAM_ALLOWED_CHATS`  for hermes
   + add     .hermes/.env, `TELEGRAM_REQUIRE_MENTION`  for hermes
   + add     .hermes/.env, `TELEGRAM_BOT_TOKEN`  for hermes, gets `TELEGRAM_BOT_TOKEN`
-  + add     .hermes/.env, `KEELA_CALENDAR_KEY`  for hermes, gets `CALENDAR_KEY`
-  + add     .hermes/.env, `KEELA_NOTES_TOKEN`  for hermes, gets `NOTES_TOKEN`
+  + add     .hermes/.env, `HERMES_CUSTOM_KEELA_CALENDAR_KEY_API_KEY`  for hermes, gets `CALENDAR_KEY`
+  + add     .hermes/.env, `HERMES_CUSTOM_KEELA_NOTES_TOKEN_API_KEY`  for hermes, gets `NOTES_TOKEN`
   + add     .hermes/SOUL.md, section `setup`  for hermes
   + add     .hermes/config.yaml, `model.default`  for hermes
   + add     .hermes/config.yaml, `memory.memory_enabled`  for hermes
@@ -299,8 +299,8 @@ In /home/ada
   - remove  .hermes/.env, `TELEGRAM_ALLOWED_CHATS`  for hermes
   - remove  .hermes/.env, `TELEGRAM_REQUIRE_MENTION`  for hermes
   - remove  .hermes/.env, `TELEGRAM_BOT_TOKEN`  for hermes
-  - remove  .hermes/.env, `KEELA_CALENDAR_KEY`  for hermes
-  - remove  .hermes/.env, `KEELA_NOTES_TOKEN`  for hermes
+  - remove  .hermes/.env, `HERMES_CUSTOM_KEELA_CALENDAR_KEY_API_KEY`  for hermes
+  - remove  .hermes/.env, `HERMES_CUSTOM_KEELA_NOTES_TOKEN_API_KEY`  for hermes
   - remove  .hermes/SOUL.md, section `setup`  for hermes
   - remove  .hermes/config.yaml, `model.default`  for hermes
   - remove  .hermes/config.yaml, `memory.memory_enabled`  for hermes

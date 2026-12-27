@@ -8,7 +8,7 @@ use keela_target::values::{block, entries, field, get, part, text};
 use keela_target::{Block, Draft, Existing, Export, Field, Value, section, yaml};
 
 use crate::describe::{NAME, TITLE, description};
-use crate::{channels, places, schedules, servers, settings, skills};
+use crate::{channels, places, schedules, servers, settings, skills, variables};
 
 /// More servers than anybody has in one file. Keela refuses an export with thousands of parts, and then nothing at all
 /// would come out of it.
@@ -140,11 +140,13 @@ impl Reader {
     fn servers(&mut self, all: &Value) -> Vec<Block> {
         let mut found = Vec::new();
 
+        let others = variables::others(all).into_iter().chain(channels::tokens()).collect();
+
         for (name, server) in entries(all) {
             let what = at(&format!("{}.{name}", servers::KEY));
             let mut left = Vec::new();
 
-            let read = servers::read(name, server, &mut left);
+            let read = servers::read(name, server, &others, &mut left);
 
             self.add(&what, read, left, &mut found);
         }

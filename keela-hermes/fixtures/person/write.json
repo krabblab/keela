@@ -202,7 +202,7 @@
                   [
                     "CALENDAR_KEY",
                     {
-                      "text": "${KEELA_CALENDAR_KEY}"
+                      "text": "${HERMES_CUSTOM_KEELA_CALENDAR_KEY_API_KEY}"
                     }
                   ]
                 ]
@@ -241,7 +241,7 @@
                   [
                     "Authorization",
                     {
-                      "text": "Bearer ${KEELA_NOTES_TOKEN}"
+                      "text": "Bearer ${HERMES_CUSTOM_KEELA_NOTES_TOKEN_API_KEY}"
                     }
                   ]
                 ]
@@ -509,7 +509,7 @@
         "path": ".hermes/.env",
         "format": "env",
         "key": [
-          "KEELA_CALENDAR_KEY"
+          "HERMES_CUSTOM_KEELA_CALENDAR_KEY_API_KEY"
         ],
         "value": {
           "secret": [
@@ -525,7 +525,7 @@
         "path": ".hermes/.env",
         "format": "env",
         "key": [
-          "KEELA_NOTES_TOKEN"
+          "HERMES_CUSTOM_KEELA_NOTES_TOKEN_API_KEY"
         ],
         "value": {
           "secret": [

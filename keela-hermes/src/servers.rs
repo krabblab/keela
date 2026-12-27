@@ -2,6 +2,8 @@
 //!
 //! See <https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference>.
 
+use std::collections::BTreeSet;
+
 use keela_target::values::{block, entries, field, get, list, option, part, text, texts};
 use keela_target::{Block, Field, Scope, Value, options};
 
@@ -88,12 +90,17 @@ fn put(entries: &mut Vec<(String, Value)>, key: &[String], value: Value) {
     }
 }
 
-/// Reads one server. What it has beside a block goes to `left`, as its key and the reason.
+/// Reads one server, with the variables that are not from Keela. What it has beside a block goes to `left`, as its key and the reason.
 ///
 /// # Errors
 ///
 /// Says why no setup can have it.
-pub fn read(name: &str, server: &Value, left: &mut Vec<(String, String)>) -> Result<Block, String> {
+pub fn read(
+    name: &str,
+    server: &Value,
+    others: &BTreeSet<String>,
+    left: &mut Vec<(String, String)>,
+) -> Result<Block, String> {
     let word = |key: &str| get(server, key).and_then(Value::as_text);
 
     let (mut fields, known) = match (word("command"), word("url")) {
@@ -110,7 +117,7 @@ pub fn read(name: &str, server: &Value, left: &mut Vec<(String, String)>) -> Res
             let run = list([vec![command.to_owned()], arguments].concat());
             let mut fields = vec![field("run", variables::read_plain(&run)?)];
 
-            fields.extend(values(server, "env", "environment")?);
+            fields.extend(values(server, "env", "environment", others)?);
 
             (fields, ["command", "args", "env"])
         }
@@ -126,7 +133,7 @@ pub fn read(name: &str, server: &Value, left: &mut Vec<(String, String)>) -> Res
         (None, Some(url)) => {
             let mut fields = vec![field("url", variables::read_plain(&text(url))?)];
 
-            fields.extend(values(server, "headers", "headers")?);
+            fields.extend(values(server, "headers", "headers", others)?);
 
             (fields, ["url", "headers", "transport"])
         }
@@ -218,7 +225,12 @@ fn with_lists(server: &Value) -> Value {
     Value::Map(whole.collect())
 }
 
-fn values(server: &Value, key: &str, name: &str) -> Result<Option<Field>, String> {
+fn values(
+    server: &Value,
+    key: &str,
+    name: &str,
+    others: &BTreeSet<String>,
+) -> Result<Option<Field>, String> {
     let Some(value) = get(server, key) else {
         return Ok(None);
     };
@@ -231,8 +243,8 @@ fn values(server: &Value, key: &str, name: &str) -> Result<Option<Field>, String
         let text =
             value.as_text().ok_or_else(|| format!("its `{key}` has a value that is no text"))?;
 
-        let value =
-            variables::read(text).map_err(|why| format!("`{name}` in its `{key}`: {why}"))?;
+        let value = variables::read(text, others)
+            .map_err(|why| format!("`{name}` in its `{key}`: {why}"))?;
 
         Ok::<_, String>((name.clone(), value))
     };

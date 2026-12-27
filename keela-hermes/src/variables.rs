@@ -8,13 +8,37 @@ use std::collections::BTreeSet;
 
 use keela_target::{Part, Value};
 
-/// Before the name of a secret in both files. Without it, one could be a variable that starts a channel, or lets in
-/// everybody.
-const OWNER: &str = "KEELA_";
+/// Around the name of a secret in both files. Without them, one could be a variable that starts a channel, or lets in
+/// everybody. Hermes keeps what looks like this away from each command that it runs: `_is_hermes_internal_secret` in
+/// `terminal_backends/local_env_policy.py`.
+const BEFORE: &str = "HERMES_CUSTOM_KEELA_";
+const AFTER: &str = "_API_KEY";
 
 /// The variable of a secret.
 pub fn variable(secret: &str) -> String {
-    format!("{OWNER}{secret}")
+    format!("{BEFORE}{secret}{AFTER}")
+}
+
+/// The secret of a variable, unless somebody else made it.
+fn secret_of(variable: &str) -> Option<&str> {
+    variable.strip_prefix(BEFORE)?.strip_suffix(AFTER)
+}
+
+/// The variables in a value that are not from Keela.
+pub fn others(value: &Value) -> BTreeSet<String> {
+    match value {
+        Value::Text(text) => {
+            let names = text.split("${").skip(1).filter_map(|rest| Some(rest.split_once('}')?.0));
+            let names = names.map(|name| name.strip_prefix("env:").unwrap_or(name));
+
+            names.filter(|name| secret_of(name).is_none()).map(str::to_owned).collect()
+        }
+
+        Value::List(items) => items.iter().flat_map(others).collect(),
+        Value::Map(entries) => entries.iter().flat_map(|(_, value)| others(value)).collect(),
+
+        _ => BTreeSet::new(),
+    }
 }
 
 /// A value of a setup as it stands in the settings. The names of its secrets go to `secrets`.
@@ -70,12 +94,13 @@ pub fn write(value: Value, secrets: &mut BTreeSet<String>) -> Result<Value, Stri
     })
 }
 
-/// A text of the settings, as a setup has it.
+/// A text of the settings, as a setup has it. With the variables of `others`, a secret of Keela with the name of one
+/// keeps its long name, because their values can be different.
 ///
 /// # Errors
 ///
 /// Says why no setup can have it.
-pub fn read(text: &str) -> Result<Value, String> {
+pub fn read(text: &str, others: &BTreeSet<String>) -> Result<Value, String> {
     let mut parts = Vec::new();
 
     let mut rest = text;
@@ -83,7 +108,7 @@ pub fn read(text: &str) -> Result<Value, String> {
     while let Some((before, inner)) = rest.split_once("${") {
         let (name, after) = inner.split_once('}').ok_or("it has a `${` without an end")?;
         let name = name.strip_prefix("env:").unwrap_or(name);
-        let name = name.strip_prefix(OWNER).unwrap_or(name);
+        let name = secret_of(name).filter(|name| !others.contains(*name)).unwrap_or(name);
 
         if !is_name(name) {
             return Err(format!(
@@ -145,14 +170,36 @@ mod tests {
         let secret = |name: &str| Part::Secret(name.to_owned());
         let both = Value::Secret(vec![text("Bearer "), secret("TOKEN"), text("!")]);
 
+        let read = |text: &str| read(text, &BTreeSet::new());
+
         let mut secrets = BTreeSet::new();
         let found = write(both.clone(), &mut secrets).unwrap();
 
-        assert_eq!(found, Value::Text("Bearer ${KEELA_TOKEN}!".to_owned()));
+        assert_eq!(found, Value::Text("Bearer ${HERMES_CUSTOM_KEELA_TOKEN_API_KEY}!".to_owned()));
         assert_eq!(secrets, BTreeSet::from(["TOKEN".to_owned()]));
-        assert_eq!(read("Bearer ${KEELA_TOKEN}!").unwrap(), both);
+        assert_eq!(read("Bearer ${HERMES_CUSTOM_KEELA_TOKEN_API_KEY}!").unwrap(), both);
         assert_eq!(read("Bearer ${TOKEN}!").unwrap(), both);
         assert_eq!(read("Bearer ${env:TOKEN}!").unwrap(), both);
+    }
+
+    #[test]
+    fn two_secrets_never_become_one() {
+        let both = Value::List(vec![
+            Value::Text("${env:TOKEN}".to_owned()),
+            Value::Text("${HERMES_CUSTOM_KEELA_TOKEN_API_KEY}".to_owned()),
+            Value::Text("${HERMES_CUSTOM_KEELA_OTHER_API_KEY}".to_owned()),
+        ]);
+
+        let there = others(&both);
+        let secret = |name: &str| Value::Secret(vec![Part::Secret(name.to_owned())]);
+
+        assert_eq!(there, BTreeSet::from(["TOKEN".to_owned()]));
+        assert_eq!(read("${env:TOKEN}", &there).unwrap(), secret("TOKEN"));
+        assert_eq!(read("${HERMES_CUSTOM_KEELA_OTHER_API_KEY}", &there).unwrap(), secret("OTHER"));
+
+        let long = "HERMES_CUSTOM_KEELA_TOKEN_API_KEY";
+
+        assert_eq!(read(&format!("${{{long}}}"), &there).unwrap(), secret(long));
     }
 
     #[test]
@@ -169,7 +216,7 @@ mod tests {
         }
 
         for bad in ["${userHome}", "${/}", "${A", "${_A}"] {
-            assert!(read(bad).is_err(), "{bad}");
+            assert!(read(bad, &BTreeSet::new()).is_err(), "{bad}");
         }
 
         assert!(read_plain(&Value::Text("${A}".to_owned())).is_err());

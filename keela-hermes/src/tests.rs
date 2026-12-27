@@ -235,11 +235,14 @@ fn a_secret_stands_beside_the_settings() {
 
     let environment = &server_there.iter().find(|(name, _)| name == "env").unwrap().1;
 
-    assert_eq!(*environment, Value::Map(vec![("KEY".to_owned(), text("${KEELA_CALENDAR_KEY}"))]));
+    assert_eq!(
+        *environment,
+        Value::Map(vec![("KEY".to_owned(), text("${HERMES_CUSTOM_KEELA_CALENDAR_KEY_API_KEY}"))])
+    );
 
     let secret = Value::Secret(vec![Part::Secret("CALENDAR_KEY".to_owned())]);
 
-    assert_eq!(entry(&proposal, &["KEELA_CALENDAR_KEY"]), Some(&secret));
+    assert_eq!(entry(&proposal, &["HERMES_CUSTOM_KEELA_CALENDAR_KEY_API_KEY"]), Some(&secret));
 
     // It never becomes a variable that means something to Hermes, such as one that starts a channel.
     for name in ["PATH", "GATEWAY_ALLOW_ALL_USERS", "TELEGRAM_BOT_TOKEN", "API_SERVER_KEY"] {

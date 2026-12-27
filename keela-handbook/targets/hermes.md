@@ -111,7 +111,8 @@ each of these files but those of a skill, Keela only changes its own part.
 
 ### Secrets
 
-In `config.yaml`, there is only the name of a secret, with `KEELA_` before it, as in `${KEELA_CALENDAR_KEY}`. The value is in `.env` under that name, and Keela makes that file for you alone. So a secret of yours never becomes a variable that means something to Hermes, such as one that starts a channel. **The value of a secret
+In `config.yaml`, there is only the name of a variable, such as `${HERMES_CUSTOM_KEELA_CALENDAR_KEY_API_KEY}` for `secret("CALENDAR_KEY")`. The value is in `.env` under that name, and Keela makes that file for you
+alone. So a secret never becomes a variable that means something to Hermes, such as one that starts a channel. Hermes also takes a variable with such a name away from each command that its agent runs, and only the server gets it. **The value of a secret
 cannot have `${` in it,** because Hermes would put a variable in its place. The same is so for every text in the settings, and Keela refuses it.
 
 The token of a channel stands under the name that Hermes looks for, such as `TELEGRAM_BOT_TOKEN`.
@@ -140,7 +141,8 @@ Only those who are named get an answer:
   at `GATEWAY_ALLOW_ALL_USERS` any more. Give it a list of its own there.
 - **There is one bot for each platform.** Two channels for the same one are a mistake.
 - **An ID that is none is refused,** such as `@ada`, or `*`, which stands for everybody.
-- **Other settings of yours still count.** `platforms` in your `config.yaml` can turn a channel off, and `free_response_chats` names groups in which nobody has to name it. With `allow_from` for WhatsApp, only people who are in both
+- **Other settings of yours still count.** `platforms` in your `config.yaml` can turn a channel off, and `free_response_chats` names groups in which nobody has to name it. `unauthorized_dm_behavior: pair` below `gateway.telegram.extra` gives
+  strangers codes again. With `allow_from` for WhatsApp, only people who are in both
   lists get an answer. `keela plan`
   does not see that.
 
@@ -171,8 +173,9 @@ instructions, the name, the time zone, and the receiver.
 - **Without `timezone`,** the time is that of the machine, or the one of the option `timezone`. When that one changes, the next run can still be at the old time.
 - **Hermes and its agent can change a job, too.** `keela plan` shows that for what the setup says, and not for what somebody adds, such as a `script` or another model, and not when it is paused with
   `hermes cron pause`. `hermes cron list` shows all of it.
-- **After `hermes cron edit` with another time,** you can have the one of the setup back with `keela apply`. Hermes still waits for the other time once. `hermes cron run` with the ID runs the
-  job now, and it is back on its time after that.
+- **When you changed the time with `hermes cron edit`,** `keela apply` with the `--overwrite` that it names has the one of the setup in the file again, but Hermes still waits for the other time once. So change it back with
+  `hermes cron edit ID --schedule "0 8 * * *"`, with the `cron` of the setup. To keep the new time, write it into the setup, apply, and take the old job out with
+  `hermes cron remove ID`: what you edited in it stays there, and is no whole job any more.
 - **In a job, nobody is there to agree.** A command that looks dangerous does not run, unless you have `approvals = "off"`, or `approvals.cron_mode: approve` in your own settings.
 
 ## What Each Field Means
