@@ -339,10 +339,6 @@
   ],
   "left": [
     {
-      "what": ".openclaw/openclaw.json, `commands`",
-      "why": "it says who can do more than others, and a setup has nothing for it"
-    },
-    {
       "what": ".openclaw/openclaw.json, `gateway.auth`",
       "why": "it says how somebody reaches the Gateway, and can have a password"
     },
@@ -353,6 +349,10 @@
     {
       "what": ".openclaw/openclaw.json, `plugins.entries`",
       "why": "it names programs that OpenClaw loads, and a setup has nothing for them"
+    },
+    {
+      "what": ".openclaw/openclaw.json, `commands.ownerAllowFrom`",
+      "why": "it says who can do more than others, and a setup has nothing for it"
     },
     {
       "what": ".openclaw/openclaw.json, `mcp.servers.calendar`, `cwd`",

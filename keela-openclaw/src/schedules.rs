@@ -5,8 +5,10 @@
 //! which only names that file. It can run again: a job with the same key is changed and not added once more.
 
 use keela_target::values::text;
-use keela_target::{Block, Command, Output, frontmatter};
+use keela_target::{Block, Command, Output, Proposal, frontmatter};
 
+use crate::channels;
+use crate::describe::description;
 use crate::places::SCHEDULES;
 
 pub const PROGRAM: &str = "openclaw";
@@ -52,9 +54,6 @@ pub fn command(schedule: &Block) -> Result<Command, String> {
 
     let cron = word("cron").ok_or_else(|| format!("the schedule `{name}` has no time"))?;
 
-    // One blank between two parts is all that a command for a person has.
-    let cron = cron.split_whitespace().collect::<Vec<_>>().join(" ");
-
     let mut words = vec![
         PROGRAM.to_owned(),
         "automations".to_owned(),
@@ -64,7 +63,7 @@ pub fn command(schedule: &Block) -> Result<Command, String> {
         "--name".to_owned(),
         name.clone(),
         "--cron".to_owned(),
-        cron,
+        cron.to_owned(),
     ];
 
     if let Some(zone) = word("timezone") {
@@ -86,28 +85,32 @@ pub fn command(schedule: &Block) -> Result<Command, String> {
         _ => words.push("--no-deliver".to_owned()),
     }
 
-    let is_plain = |word: &String| {
-        word.chars().all(|one| one.is_ascii_alphanumeric() || " *-_./:=@,+".contains(one))
-    };
-
-    if !words.iter().all(is_plain) || words.iter().map(|word| word.len() + 1).sum::<usize>() > 300 {
-        return Err(format!(
-            "the schedule `{name}` does not fit into one command of OpenClaw. Give it a shorter name, and only write letters, \
-             digits, and `-_./:=@,+` in its `timezone` and its `to`"
-        ));
-    }
-
-    Ok(Command {
+    let command = Command {
         words,
         why: format!(
             "OpenClaw keeps its times itself, and this sets the one of `{name}`. It adds nothing twice"
         ),
         when: "Once, and again when the time or the receiver at the top of its file changes. The Gateway has to run".to_owned(),
-    })
+    };
+
+    let alone = Proposal { outputs: vec![file(schedule)?], commands: vec![command.clone()] };
+
+    // Keela would say so, too, but not which part of the setup it is.
+    if description().mistakes_in_commands(&alone).is_empty() {
+        Ok(command)
+    } else {
+        Err(format!(
+            "the schedule `{name}` does not fit into one command of OpenClaw. Give it a shorter name, and only write letters, \
+             digits, and `-_./:=@,+` in its `timezone`"
+        ))
+    }
 }
 
 /// Who gets the answer, as OpenClaw needs it. On Discord, a number alone is a room: <https://docs.openclaw.ai/automation/cron-jobs/delivery>.
 fn receiver(schedule: &Block, platform: &str, to: &str) -> Result<String, String> {
+    // One that is in no setup was not looked at yet.
+    schedule.listed("channels").try_for_each(|channel| channels::write(channel).map(drop))?;
+
     let is_group =
         schedule.listed("channels").any(|channel| channel.words("groups").any(|group| group == to));
 
@@ -120,7 +123,7 @@ fn receiver(schedule: &Block, platform: &str, to: &str) -> Result<String, String
             ));
         }
 
-        ("discord", false) if !to.contains(':') => format!("user:{to}"),
+        ("discord", false) => format!("user:{to}"),
         _ => to.to_owned(),
     })
 }
