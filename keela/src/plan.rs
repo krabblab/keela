@@ -1193,6 +1193,9 @@ pub fn text(worked: &Worked) -> String {
     text
 }
 
+/// Git without the setting by which a repository that came as an archive can start a program.
+const GIT: &str = "git -c core.fsmonitor=false";
+
 /// Who can get to a secret, and what somebody does about it.
 fn exposed(one: &Exposed) -> String {
     let shown = printable(&one.path);
@@ -1219,7 +1222,7 @@ fn exposed(one: &Exposed) -> String {
         Exposure::Tracked => format!(
             "Git has {shown}, and a secret of this setup goes there. In {folder}, take it out with `{}`, which leaves the file \
              where it is, and {ignore}. Whoever has an old commit still has what was in it.",
-            command("git rm --cached -f", one.name())
+            command(&format!("{GIT} rm --cached -f"), one.name())
         ),
 
         Exposure::Unignored => format!(
@@ -1227,7 +1230,7 @@ fn exposed(one: &Exposed) -> String {
         ),
 
         Exposure::Unsure => format!(
-            "Git cannot say whether it takes {shown}, and a secret of this setup goes there. In {folder}, `git status` says why."
+            "Git cannot say whether it takes {shown}, and a secret of this setup goes there. In {folder}, `{GIT} status` says why."
         ),
 
         Exposure::Readable => format!(

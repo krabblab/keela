@@ -3197,7 +3197,7 @@ fn a_secret_in_a_file_that_git_sees_is_a_warning() {
 
     assert_eq!(
         json["planned"]["exposed"],
-        serde_json::json!([{ "path": ".paper/settings.json", "to": "next_commit" }])
+        serde_json::json!([{ "path": ".paper/settings.json", "folder": "", "to": "next_commit" }])
     );
 
     git(&["add", "--force", ".paper/settings.json"]);
@@ -3205,7 +3205,10 @@ fn a_secret_in_a_file_that_git_sees_is_a_warning() {
 
     let [tracked] = &warnings(&folder, &["plan"])[..] else { panic!("Git has it still") };
 
-    assert!(tracked.contains("`git rm --cached -f .paper/settings.json`"), "{tracked}");
+    assert!(
+        tracked.contains("`git -c core.fsmonitor=false rm --cached -f .paper/settings.json`"),
+        "{tracked}"
+    );
 
     git(&["rm", "--quiet", "--cached", ".paper/settings.json"]);
 

@@ -19,7 +19,12 @@ const PATIENCE: Duration = Duration::from_secs(10);
 const MOST_BYTES: usize = 1_000_000;
 
 /// A repository can bring settings of its own when it did not come from Git. Those that run a program are off.
-const SETTINGS: [&str; 2] = ["core.fsmonitor=false", "core.hooksPath=/dev/null"];
+const SETTINGS: [&str; 3] = [
+    "core.fsmonitor=false",
+    "core.hooksPath=/dev/null",
+    // Each thread takes room for itself, and the limit of memory counts all of it.
+    "index.threads=1",
+];
 
 /// What Git needs to start and to find the files that a person never wants to commit.
 const ENVIRONMENT: [&str; 11] = [
