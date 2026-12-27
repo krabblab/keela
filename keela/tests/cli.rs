@@ -3182,8 +3182,8 @@ fn a_secret_in_a_file_that_git_sees_is_a_warning() {
 
     git(&["init", "--quiet"]);
 
-    let unignored = "Git does not ignore .paper/settings.json, and a secret of this setup goes there. Write \
-                     `/.paper/settings.json` into the `.gitignore` of this folder, so that nobody commits it.";
+    let unignored = "Git does not ignore .paper/settings.json, and a secret of this setup goes there. In this \
+                     folder, write `/.paper/settings.json` into its `.gitignore`, so that nobody commits it.";
 
     // It is said before, and each time after, also when nothing changes.
     for arguments in [&["plan"][..], &["apply", "--yes", "--allow"], &["plan"]] {
@@ -3205,7 +3205,7 @@ fn a_secret_in_a_file_that_git_sees_is_a_warning() {
 
     let [tracked] = &warnings(&folder, &["plan"])[..] else { panic!("Git has it still") };
 
-    assert!(tracked.contains("`git rm --cached .paper/settings.json`"), "{tracked}");
+    assert!(tracked.contains("`git rm --cached -f .paper/settings.json`"), "{tracked}");
 
     git(&["rm", "--quiet", "--cached", ".paper/settings.json"]);
 
@@ -3215,6 +3215,47 @@ fn a_secret_in_a_file_that_git_sees_is_a_warning() {
 
     assert_eq!(warnings(&folder, &["remove", "--yes"]), [""; 0]);
     assert_eq!(warnings(&folder, &["plan"]), [""; 0]);
+}
+
+/// Many people keep the folder of an agent in a repository of its own, and one around it knows nothing about that.
+#[test]
+fn a_repository_inside_of_the_folder_is_asked_about_its_own_files() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new("inner-git", &[("main.keela", TEAM), (".paper/notes.md", "Mine.\n")]);
+
+    let init = |inside: &str| {
+        let status = Command::new("git")
+            .args(["init", "--quiet"])
+            .current_dir(folder.0.join(inside))
+            .status()
+            .unwrap();
+
+        assert!(status.success());
+    };
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    init("");
+    init(".paper");
+
+    fs::write(folder.0.join(".gitignore"), "/.paper/\n").unwrap();
+
+    let expected = "Git does not ignore .paper/settings.json, and a secret of this setup goes there. In the folder .paper, \
+                    write `/settings.json` into its `.gitignore`, so that nobody commits it.";
+
+    assert_eq!(warnings(&folder, &["plan"]), [expected]);
+
+    fs::write(folder.0.join(".paper/.gitignore"), "/settings.json\n").unwrap();
+
+    assert_eq!(warnings(&folder, &["plan"]), [""; 0]);
+
+    // A plan without a warning would look as if all was well.
+    fs::write(folder.0.join(".paper/.git/config"), "[broken\n").unwrap();
+
+    let [unsure] = &warnings(&folder, &["plan"])[..] else { panic!("nobody can say it") };
+
+    assert!(unsure.starts_with("Git cannot say whether it takes .paper/settings.json"), "{unsure}");
 }
 
 /// A repository that did not come from Git can have settings that start a program.
@@ -3246,7 +3287,19 @@ fn no_repository_runs_a_program_with_a_plan() {
 
     fs::remove_file(&marker).unwrap();
 
-    assert_eq!(warnings(&folder, &["plan"]).len(), 1);
+    // Neither does it run a program in there that is only called like Git.
+    let written = Command::new("sh")
+        .args(["-c", "printf '#!/bin/sh\\ntouch it-ran\\n' > git && chmod 755 git"])
+        .current_dir(&folder.0)
+        .status();
+
+    assert!(written.unwrap().success());
+
+    let path = format!(".:{}", std::env::var("PATH").unwrap());
+    let output = folder.command(&["plan"]).env("PATH", path).output().unwrap();
+    let result = String::from_utf8(output.stdout).unwrap();
+
+    assert!(result.contains("Warning: Git does not ignore .paper/settings.json"), "{result}");
     assert!(!marker.exists());
 }
 
@@ -3283,8 +3336,8 @@ fn a_secret_in_a_file_that_others_can_read_is_a_warning() {
 
     assert_eq!(is_said(), is_reachable);
 
-    let expected = "Others on this computer can read .paper/settings.json, and a secret of this setup goes there. Close it \
-                    with `chmod go-r .paper/settings.json`.";
+    let expected = "Others on this computer can read .paper/settings.json, and a secret of this setup goes there. In this \
+                    folder, close it with `chmod go-r .paper/settings.json`.";
 
     if is_reachable {
         assert_eq!(warnings(&folder, &["apply", "--yes", "--allow"]), [expected]);

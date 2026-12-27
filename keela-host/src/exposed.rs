@@ -1,19 +1,18 @@
 //! Which files with a secret of a setup more people can read than somebody would think.
 //!
-//! It only looks, and what it cannot find out it leaves unsaid: a computer without Git has no commit that a secret could
-//! get into.
+//! It only looks. A computer without Git has no commit that a secret could get into, so nothing is said there. A repository
+//! that Git cannot read is something else, because a plan without a warning looks as if all was well.
 
-use std::collections::BTreeSet;
-use std::env;
-use std::path::Path;
-use std::process::Command;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use crate::git;
+use crate::apply::gets_secret;
+use crate::git::{self, GitError};
 use crate::plan::Plan;
-use crate::process::{Limits, Running};
+use crate::process::Limits;
 
-/// How long Git can take to look into its index.
+/// How long all questions to Git can take together. Each one only looks into an index.
 const PATIENCE: Duration = Duration::from_secs(10);
 
 /// The names of a few files come back, and each is one that Keela asked for.
@@ -23,7 +22,7 @@ const MOST_BYTES: usize = 1_000_000;
 const SETTINGS: [&str; 2] = ["core.fsmonitor=false", "core.hooksPath=/dev/null"];
 
 /// What Git needs to start and to find the files that a person never wants to commit.
-const ENVIRONMENT: [&str; 12] = [
+const ENVIRONMENT: [&str; 11] = [
     "PATH",
     "HOME",
     "XDG_CONFIG_HOME",
@@ -35,7 +34,6 @@ const ENVIRONMENT: [&str; 12] = [
     "TEMP",
     "TMP",
     "TMPDIR",
-    "GIT_CEILING_DIRECTORIES",
 ];
 
 /// A file that has a secret of the setup once everything is done.
@@ -43,6 +41,16 @@ const ENVIRONMENT: [&str; 12] = [
 pub struct Exposed {
     pub path: String,
     pub to: Exposure,
+    /// The folder, below the one of the setup, whose repository it is about. It is empty for that one, and for a
+    /// repository around it.
+    pub folder: String,
+}
+
+impl Exposed {
+    /// The file as it is called in its folder.
+    pub fn name(&self) -> &str {
+        self.path.strip_prefix(&self.folder).unwrap_or(&self.path).trim_start_matches('/')
+    }
 }
 
 /// Who can get to the secret.
@@ -52,6 +60,8 @@ pub enum Exposure {
     Tracked,
     /// The same, as soon as somebody adds all files.
     Unignored,
+    /// Nobody knows, because Git cannot read its repository.
+    Unsure,
     /// Others on this computer.
     Readable,
 }
@@ -72,99 +82,162 @@ pub(crate) fn exposed(root: &Path, source: &str, plan: &Plan) -> Vec<Exposed> {
     // One that Keela made is closed again with its next change.
     let is_closed_soon = |path: &str| {
         plan.made.iter().any(|made| made.path == path && made.key.is_empty())
-            && plan.files.iter().any(|file| file.path == path)
+            && gets_secret(plan, path)
     };
 
     let open = paths.iter().filter(|path| !is_closed_soon(path) && is_open(root, path));
 
-    found.extend(open.map(|path| Exposed { path: (*path).to_owned(), to: Exposure::Readable }));
+    found.extend(open.map(|path| Exposed {
+        path: (*path).to_owned(),
+        to: Exposure::Readable,
+        folder: String::new(),
+    }));
     found.sort();
 
     found
 }
 
+/// Asks each repository about its own files. One can be inside of another, and that one knows nothing about them.
 fn in_git(root: &Path, paths: &BTreeSet<&str>) -> Vec<Exposed> {
-    let is_repository = root.ancestors().any(|folder| folder.join(".git").exists());
+    let mut repositories: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
 
-    if !is_repository {
-        return Vec::new();
+    for path in paths {
+        if let Some(folder) = repository_of(root, path) {
+            repositories.entry(folder).or_default().push(path);
+        }
     }
 
-    let all: Vec<_> = paths.iter().copied().collect();
-
-    // A name is a name here, and no pattern.
-    let question = ["--literal-pathspecs", "ls-files", "-z", "--"];
-
-    // Git ignores no file that it has already, whatever is written about it.
-    let Some(tracked) = ask(root, &[&question, all.as_slice()].concat(), &[]) else {
-        return Vec::new();
-    };
-
-    let names = all.join("\0").into_bytes();
-    let Some(ignored) = ask(root, &["check-ignore", "-z", "--stdin"], &names) else {
-        return Vec::new();
-    };
-
-    let of = |path: &str| match (tracked.contains(path), ignored.contains(path)) {
-        (true, _) => Some(Exposure::Tracked),
-        (false, false) => Some(Exposure::Unignored),
-        (false, true) => None,
-    };
+    let until = Instant::now() + PATIENCE;
 
     let found =
-        all.iter().filter_map(|path| Some(Exposed { path: (*path).to_owned(), to: of(path)? }));
+        repositories.into_iter().flat_map(|(folder, paths)| in_one(root, folder, &paths, until));
 
     found.collect()
 }
 
-/// The files that Git names for a question, or nothing when it cannot say.
-fn ask(root: &Path, arguments: &[&str], input: &[u8]) -> Option<BTreeSet<String>> {
-    /// What `git check-ignore` ends with when it ignores none of the files.
-    const NONE: i32 = 1;
+fn is_repository(folder: &Path) -> bool {
+    folder.join(".git").symlink_metadata().is_ok()
+}
 
-    let mut command = Command::new(git::program());
+/// The folder below `root` with the nearest repository above a file. It is empty when that one is `root`, or around it.
+fn repository_of<'p>(root: &Path, path: &'p str) -> Option<&'p str> {
+    let folders = path.rmatch_indices('/').map(|(end, _)| &path[..end]);
+    let inside = folders.into_iter().find(|folder| is_repository(&root.join(folder)));
 
-    command.current_dir(root);
+    inside.or_else(|| root.ancestors().any(is_repository).then_some(""))
+}
 
-    for setting in SETTINGS {
-        command.args(["-c", setting]);
+fn in_one(root: &Path, folder: &str, paths: &[&str], until: Instant) -> Vec<Exposed> {
+    let from = root.join(folder);
+
+    let all = paths.iter().map(|path| Exposed {
+        path: (*path).to_owned(),
+        to: Exposure::Unsure,
+        folder: folder.to_owned(),
+    });
+
+    let all: Vec<_> = all.collect();
+    let names: Vec<_> = all.iter().map(Exposed::name).collect();
+
+    let together = exposures(&from, &names, until);
+
+    let of = |one: &Exposed| {
+        let answer = match &together {
+            Ok(found) => Ok(found.get(one.name()).copied()),
+
+            Err(GitError::Missing) => return None,
+
+            // Git says nothing about any file when it cannot say something about one.
+            Err(_) => {
+                exposures(&from, &[one.name()], until).map(|found| found.get(one.name()).copied())
+            }
+        };
+
+        Some(Exposed { to: answer.unwrap_or(Some(Exposure::Unsure))?, ..one.clone() })
+    };
+
+    all.iter().filter_map(of).collect()
+}
+
+/// What Git does with each of the files, without those that it leaves alone.
+fn exposures(
+    from: &Path,
+    names: &[&str],
+    until: Instant,
+) -> Result<BTreeMap<String, Exposure>, GitError> {
+    // A name is a name here, and no pattern.
+    let question = ["--literal-pathspecs", "ls-files", "-z", "--"];
+
+    let tracked = ask(from, &[&question, names].concat(), Vec::new(), &[0], until)?;
+    let untracked: Vec<_> =
+        names.iter().filter(|name| !tracked.contains(**name)).copied().collect();
+
+    let mut found: BTreeMap<_, _> =
+        tracked.into_iter().map(|name| (name, Exposure::Tracked)).collect();
+
+    if untracked.is_empty() {
+        return Ok(found);
     }
 
-    command.args(arguments).env_clear();
+    // It ends with 1 when it ignores none of them.
+    let question = ["check-ignore", "-z", "--stdin"];
+    let ignored = ask(from, &question, untracked.join("\0").into_bytes(), &[0, 1], until)?;
 
-    for name in ENVIRONMENT {
-        if let Some(value) = env::var_os(name) {
-            command.env(name, value);
-        }
-    }
+    let unignored = untracked.into_iter().filter(|name| !ignored.contains(*name));
 
-    // It writes nothing, asks nobody, and reaches no other computer, also not for a file that a repository lacks.
+    found.extend(unignored.map(|name| (name.to_owned(), Exposure::Unignored)));
+
+    Ok(found)
+}
+
+/// The files that Git names for a question.
+fn ask(
+    from: &Path,
+    arguments: &[&str],
+    input: Vec<u8>,
+    good: &[i32],
+    until: Instant,
+) -> Result<BTreeSet<String>, GitError> {
+    let mut command = git::prepared(git::program(), &SETTINGS, &ENVIRONMENT);
+
+    // It starts where nobody else can put a program that is called like Git, in case `PATH` has the folder that one is in.
+    command.current_dir(from.ancestors().last().unwrap_or(from)).arg("-C").arg(plain(from));
+    command.args(arguments);
+
+    // It writes nothing, and reaches no other computer, also not for a file that a repository lacks.
     command
         .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_ALLOW_PROTOCOL", "");
 
-    crate::group::watch();
-
     let limits = Limits {
-        until: Instant::now() + PATIENCE,
-        most_memory: None,
+        until,
+        most_memory: Some(git::MOST_MEMORY),
         most_output: MOST_BYTES,
         most_said: 0,
         keeps_end: false,
     };
 
-    let running = Running::start_with(&mut command, input.to_vec(), None).ok()?;
-    let ended = running.finish(&limits, || true).ok()?;
+    let ended = git::finished(&mut command, input, &limits, || true)?;
 
-    if !ended.status.success() && ended.status.code() != Some(NONE) {
-        return None;
+    if !ended.status.code().is_some_and(|code| good.contains(&code)) {
+        return Err(GitError::Unreadable);
     }
 
-    let names = String::from_utf8(ended.output).ok()?;
+    let names = String::from_utf8(ended.output).map_err(|_| GitError::Unreadable)?;
 
-    Some(names.split_terminator('\0').map(str::to_owned).collect())
+    Ok(names.split_terminator('\0').map(str::to_owned).collect())
+}
+
+/// A folder as Git knows it. It does not take the long form that Windows has for one.
+fn plain(folder: &Path) -> PathBuf {
+    let text = folder.to_str().and_then(|text| text.strip_prefix(r"\\?\"));
+
+    // The long form of a folder on another computer has a word there, and not a letter.
+    match text {
+        Some(text) if text.as_bytes().get(1) == Some(&b':') => PathBuf::from(text),
+        _ => folder.to_owned(),
+    }
 }
 
 /// Whether others on this computer can read a file. They need a way through each folder above it, too.

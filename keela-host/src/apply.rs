@@ -403,6 +403,16 @@ fn put(folder: &Dir, Kept { path, .. }: &Kept, now: &State, next: &State) -> io:
     write_in(folder, path, text, next.mode, is_expected)
 }
 
+/// Whether a file gets a secret now, and is for its owner alone when Keela made it.
+pub(crate) fn gets_secret(plan: &Plan, path: &str) -> bool {
+    let mut changes = plan.changes.iter().filter(|change| change.part.path() == path);
+
+    // People put their keys into a file with variables, also when this setup has none.
+    let is_env = |part: &Part| matches!(part, Part::Entry { format: Format::Env, .. });
+
+    changes.any(|change| !change.secrets.is_empty() || is_env(&change.part))
+}
+
 /// The rights that a file gets. One that is there keeps its own, and a new one with a secret is for its
 /// owner alone.
 fn next_mode(
@@ -411,11 +421,7 @@ fn next_mode(
     plan: &Plan,
     ownership: &Ownership,
 ) -> Option<u32> {
-    let mut changes = plan.changes.iter().filter(|change| change.part.path() == file.path);
-
-    // People put their keys into a file with variables, also when this setup has none.
-    let is_env = |part: &Part| matches!(part, Part::Entry { format: Format::Env, .. });
-    let has_secret = changes.any(|change| !change.secrets.is_empty() || is_env(&change.part));
+    let has_secret = gets_secret(plan, &file.path);
 
     let is_ours = || {
         let mut made = ownership.made().iter();

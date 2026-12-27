@@ -1134,7 +1134,7 @@ impl<'w> Planner<'w> {
                 Some(same) if is_there => {
                     old.remove(same);
                     self.plan.unchanged += 1;
-                    self.own(target, part, print, BTreeSet::new());
+                    self.own(target, part, print, places_of(value));
                 }
 
                 _ if is_there => {
@@ -1178,7 +1178,7 @@ impl<'w> Planner<'w> {
 
         self.take(file, edited);
         self.write(action, target, &part, secrets_of(output), was_deleted);
-        self.own(target, part, print, BTreeSet::new());
+        self.own(target, part, print, places_of(value));
 
         Ok(())
     }

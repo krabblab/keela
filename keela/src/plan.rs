@@ -1194,31 +1194,45 @@ pub fn text(worked: &Worked) -> String {
 }
 
 /// Who can get to a secret, and what somebody does about it.
-fn exposed(Exposed { path, to }: &Exposed) -> String {
-    let shown = printable(path);
+fn exposed(one: &Exposed) -> String {
+    let shown = printable(&one.path);
 
     // Somebody copies it into a shell, and a plugin chose the path.
-    let is_plain = path.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._/-".contains(&byte))
-        && !path.starts_with('-');
+    let is_plain = |text: &str| {
+        text.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._/-".contains(&byte))
+            && !text.starts_with('-')
+    };
 
-    let command =
-        |words: &str| if is_plain { format!("{words} {shown}") } else { words.to_owned() };
+    let command = |words: &str, path: &str| {
+        if is_plain(path) { format!("{words} {}", printable(path)) } else { words.to_owned() }
+    };
 
-    match to {
+    let folder = if one.folder.is_empty() {
+        "this folder".to_owned()
+    } else {
+        format!("the folder {}", printable(&one.folder))
+    };
+
+    let ignore = format!("write `/{}` into its `.gitignore`", printable(one.name()));
+
+    match one.to {
         Exposure::Tracked => format!(
-            "Git has {shown}, and a secret of this setup goes there. Take it out with `{}`, and write `/{shown}` into the \
-             `.gitignore` of this folder. Whoever has an old commit still has what was in it.",
-            command("git rm --cached")
+            "Git has {shown}, and a secret of this setup goes there. In {folder}, take it out with `{}`, which leaves the file \
+             where it is, and {ignore}. Whoever has an old commit still has what was in it.",
+            command("git rm --cached -f", one.name())
         ),
 
         Exposure::Unignored => format!(
-            "Git does not ignore {shown}, and a secret of this setup goes there. Write `/{shown}` into the `.gitignore` of this \
-             folder, so that nobody commits it."
+            "Git does not ignore {shown}, and a secret of this setup goes there. In {folder}, {ignore}, so that nobody commits it."
+        ),
+
+        Exposure::Unsure => format!(
+            "Git cannot say whether it takes {shown}, and a secret of this setup goes there. In {folder}, `git status` says why."
         ),
 
         Exposure::Readable => format!(
-            "Others on this computer can read {shown}, and a secret of this setup goes there. Close it with `{}`.",
-            command("chmod go-r")
+            "Others on this computer can read {shown}, and a secret of this setup goes there. In this folder, close it with `{}`.",
+            command("chmod go-r", &one.path)
         ),
     }
 }

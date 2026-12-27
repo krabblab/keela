@@ -545,11 +545,12 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             JsonHidden { target, path, by, why, setup: setup.as_deref() }
         });
 
-        let exposed = planned.exposed.iter().map(|Exposed { path, to }| JsonExposed {
+        let exposed = planned.exposed.iter().map(|Exposed { path, to, .. }| JsonExposed {
             path,
             to: match to {
                 Exposure::Tracked => "git",
                 Exposure::Unignored => "next_commit",
+                Exposure::Unsure => "unknown",
                 Exposure::Readable => "computer",
             },
         });
