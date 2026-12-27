@@ -62,6 +62,10 @@ pub struct OptionField {
     /// What it does, for people.
     pub note: String,
 
+    /// A text that the target takes, when it refuses others. Keela tries the plugin with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub example: Option<String>,
+
     /// The only scope that has it. The plugin refuses a setup that uses it in the other one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<Scope>,

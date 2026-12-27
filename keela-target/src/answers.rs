@@ -124,6 +124,16 @@ impl Description {
                 found.push(format!("{what} needs a note of one short line"));
             }
 
+            if let Some(example) = &option.example {
+                if !matches!(option.takes, OptionType::Text | OptionType::TextList) {
+                    found.push(format!(
+                        "{what} has an example, and only one with texts can have that"
+                    ));
+                } else if !is_line(example) || looks_secret(example) {
+                    found.push(format!("{what} needs an example of one short line, and no secret"));
+                }
+            }
+
             if matches!(&option.takes, OptionType::Choice(choices) if choices.is_empty()) {
                 found.push(format!("{what} has nothing to choose from"));
             }

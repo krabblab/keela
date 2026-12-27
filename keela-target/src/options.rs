@@ -33,6 +33,8 @@ pub struct Own {
     pub key: &'static str,
     takes: Takes,
     note: &'static str,
+    /// A text that the target takes, when it refuses others.
+    example: Option<&'static str>,
     /// Why only a person can have it, and no project.
     only_home: Option<&'static str>,
     /// Choices that no project can have, and the reason.
@@ -61,7 +63,13 @@ impl Own {
         takes: Takes,
         note: &'static str,
     ) -> Self {
-        Self { owner, name, key, takes, note, only_home: None, risky: None }
+        Self { owner, name, key, takes, note, example: None, only_home: None, risky: None }
+    }
+
+    #[must_use]
+    pub const fn example(mut self, text: &'static str) -> Self {
+        self.example = Some(text);
+        self
     }
 
     #[must_use]
@@ -95,6 +103,7 @@ impl Own {
             name: self.name.to_owned(),
             takes,
             note: self.note.to_owned(),
+            example: self.example.map(str::to_owned),
             scope: self.only_home.map(|_| Scope::Home),
         }
     }
