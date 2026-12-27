@@ -35,11 +35,14 @@ pub fn differences(target: &Description) -> impl Iterator<Item = (String, Vec<Bl
     let features = target.features.iter().enumerate().filter_map(move |(index, feature)| {
         let Feature { of, field, .. } = feature;
 
-        let blocks = if is_needed(of, field) {
+        // An answer has to go to somebody.
+        let blocks = if is_needed(of, field) || (of.as_str(), field.as_str()) == ("schedule", "to")
+        {
             let other = match field.as_str() {
                 "on" => Some(other_event(target)?.to_owned()),
                 "platform" => Some(other_platform(feature)?),
                 "cron" => Some("5 9 * * *".to_owned()),
+                "to" => Some(receivers(target)[1].to_owned()),
                 _ => None,
             };
 
@@ -121,6 +124,14 @@ fn other_event(target: &Description) -> Option<&str> {
     let is_free = target.feature("hook", "tools").is_none();
 
     events.get(1).copied().filter(|event| is_free || event.ends_with("_tool"))
+}
+
+const PEOPLE: [&str; 2] = ["12345", "23456"];
+const GROUPS: [&str; 2] = ["67890", "78901"];
+
+/// Who can get an answer on the channel of a sample.
+fn receivers(target: &Description) -> [&'static str; 2] {
+    if target.feature("channel", "people").is_some() { PEOPLE } else { GROUPS }
 }
 
 /// Another platform, when the target has more than one.
@@ -230,13 +241,12 @@ fn value(
 
         ("setup", "agents") => listed("agent"),
         ("setup", "schedules") => listed("schedule"),
-        ("setup", "memory") | ("channel", "mention") => Value::Bool(true),
+        ("setup", "memory") => Value::Bool(true),
+        // Without it, people have to name the agent, so only this one makes a difference.
+        ("channel", "mention") => Value::Bool(false),
 
         // A schedule answers only where the setup is.
-        ("setup", "channels")
-            if target.feature("setup", "schedules").is_some()
-                && target.feature("schedule", "channels").is_some() =>
-        {
+        ("setup", "channels") if target.feature("setup", "schedules").is_some() => {
             let of = [of.to_owned(), format!("{of}-schedule")];
 
             let channels =
@@ -256,11 +266,11 @@ fn value(
             return None;
         }
 
-        ("schedule", "to") => text("12345"),
+        ("schedule", "to") => text(receivers(target)[0]),
         ("schedule", "cron") => text("0 8 * * 1-5"),
         ("schedule", "timezone") => text("Europe/Rome"),
-        ("channel", "people") => Value::List(vec![text("12345")]),
-        ("channel", "groups") => Value::List(vec![text("67890")]),
+        ("channel", "people") => Value::List(PEOPLE.map(text).into()),
+        ("channel", "groups") => Value::List(GROUPS.map(text).into()),
         ("channel", "platform") => word("chat"),
         ("channel", "token") => Value::Secret(vec![Part::Secret("SAMPLE_CHAT_TOKEN".to_owned())]),
 

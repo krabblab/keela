@@ -332,7 +332,14 @@ fn home(target: &str, channels: &[Value], schedules: &[Value]) -> Vec<String> {
 fn a_channel_answers_only_who_is_named() {
     assert_eq!(home("desk", &[channel("c", &[])], &[]), [""; 0]);
 
-    for nobody in [texts(&[]), texts(&["*"]), texts(&["1,2"]), texts(&["1 2"]), texts(&[""])] {
+    for nobody in [
+        texts(&[]),
+        texts(&["*"]),
+        texts(&["1,2"]),
+        texts(&["1 2"]),
+        texts(&[""]),
+        texts(&["${ALL}"]),
+    ] {
         assert_eq!(home("desk", &[channel("c", &[("people", nobody.clone())])], &[]).len(), 1);
 
         // One that is right does not hide one that is not.
@@ -348,11 +355,11 @@ fn a_token_stands_nowhere_in_a_setup() {
     let with = |token: Value| home("desk", &[channel("c", &[("token", token)])], &[]);
 
     assert_eq!(with(json!({ "secret": [{ "secret": "A" }] })), [""; 0]);
-    assert_eq!(with(text("abc")), ["a token does not stand in a setup"]);
+    assert_eq!(with(text("abc")), ["a token is a secret and nothing else"]);
 
     assert_eq!(
         with(json!({ "secret": [{ "text": "abc" }] })),
-        ["a token does not stand in a setup"]
+        ["a token is a secret and nothing else"]
     );
 }
 
@@ -397,7 +404,8 @@ fn what_holds_a_channel_back_is_never_left_out() {
 fn a_schedule_has_a_time_that_exists() {
     let with = |name: &str, value: &str| home("desk", &[], &[schedule(&[(name, text(value))])]);
 
-    for cron in ["* * * * *", "*/15 0-6 1,15 12 7", "0-30/10 8 * * 1-5"] {
+    for cron in ["0 0 31 2 1", "0 0 29 2 *", "* * * * *", "*/15 0-6 1,15 12 7", "0-30/10 8 * * 1-5"]
+    {
         assert_eq!(with("cron", cron), [""; 0], "{cron}");
     }
 
@@ -419,6 +427,8 @@ fn a_schedule_has_a_time_that_exists() {
         "1, 8 * * *",
         "0 8 * * *\nx",
         "@daily",
+        "0 0 31 2 *",
+        "0 0 31 4,6 *",
         "99999999999 8 * * *",
     ] {
         assert_eq!(with("cron", cron), ["this is no time at which something can begin"], "{cron}");
@@ -429,7 +439,7 @@ fn a_schedule_has_a_time_that_exists() {
     }
 
     for zone in ["", "rome", "Europe/", "Europe/Rome x", "../etc", "Europe//Rome"] {
-        assert_eq!(with("timezone", zone), ["this is no name of a time zone"], "{zone}");
+        assert_eq!(with("timezone", zone), ["this cannot be the name of a time zone"], "{zone}");
     }
 }
 
@@ -441,10 +451,19 @@ fn a_schedule_answers_only_where_the_setup_is() {
 
     let to = |channels: &[Value]| schedule(&[("channels", list(channels)), ("to", text("1"))]);
 
+    let nobody = ["an answer goes to one person or group on one channel"];
+
     assert_eq!(home("desk", &both, &[to(&both[..1])]), [""; 0]);
-    assert_eq!(home("desk", &both, &[to(&both)]), ["nothing says on which channel this is"]);
-    assert_eq!(home("desk", &both, &[to(&[])]), ["nothing says on which channel this is"]);
+    assert_eq!(home("desk", &both, &[to(&both)]), nobody);
+    assert_eq!(home("desk", &both, &[to(&[])]), nobody);
+    assert_eq!(home("desk", &both, &[schedule(&[("to", text("1"))])]), nobody);
+    assert_eq!(home("desk", &both, &[schedule(&[("channels", list(&both[..1]))])]), nobody);
     assert_eq!(home("desk", &[family], &[to(&[work])]), ["the setup `home` has no channel `work`"]);
+
+    // Nobody hears an answer without being named.
+    let other = schedule(&[("channels", list(&both[..1])), ("to", text("2"))]);
+
+    assert_eq!(home("desk", &both, &[other]), ["the channel `family` does not name this one"]);
 }
 
 #[test]

@@ -280,7 +280,7 @@ pub setup home {
 ```
 
 ```text
-3:3: a token does not stand in a setup. Name the secret that holds it, as in `token = secret("CHAT_TOKEN")`
+3:3: a token is a secret and nothing else. Name the secret that holds all of it, as in `token = secret("CHAT_TOKEN")`
 4:3: "*" is no ID in `people`. Write each one by itself and without spaces. No sign stands for everybody
 7:1: the channel `work` names nobody who can write to it. Add `people = ["..."]` or `groups = ["..."]`, with their IDs there
 ```
@@ -319,12 +319,12 @@ pub setup home {
 | `cron` | `String`, required | When it runs: minute, hour, day, month, and day of the week |
 | `instructions` | `String`, required | What to do then |
 | `timezone` | `String` | Where the time is that one, such as `Europe/Rome` |
-| `channels` | `List<Channel>` | Where the answer goes. Without one it stays with the target |
-| `to` | `String` | Who gets the answer there: a person or a group, by its ID |
+| `channels` | `List<Channel>` | The one where the answer goes. Without it, the answer stays with the target |
+| `to` | `String` | Who gets the answer: one of the people or groups of that channel |
 
 `cron` has five parts with a space between them. Each one is a `*` for every time, a number, a range such as `1-5`, or
 several of them with commas. A `/` after a `*` or a range takes only some, as in `*/15` for every 15 minutes. Sunday is
-0 or 7.
+0 or 7. Keela does not know which time zones there are, only what a name of one looks like.
 
 ```keela rejected
 schedule morning {
@@ -342,8 +342,8 @@ pub setup home {
 
 ```text
 2:3: this is no time at which something can begin. Write a minute, an hour, a day, a month, and a day of the week, as in `"0 8 * * 1-5"` for 8:00 from Monday to Friday
-3:3: this is no name of a time zone. Write it as in `"Europe/Rome"` or `"UTC"`
-5:3: nothing says on which channel this is. Name exactly one in `channels`, as in `channels = [family]`
+3:3: this cannot be the name of a time zone. Write it as in `"Europe/Rome"` or `"UTC"`
+5:3: an answer goes to one person or group on one channel. Write both, as in `channels = [family]` and `to = "12345678"`, or neither
 ```
 
 ## Secrets

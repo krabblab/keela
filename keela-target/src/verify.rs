@@ -61,18 +61,16 @@ pub fn verify(blocks: &[Block], targets: &[Description]) -> Verified {
 /// mistakes.
 pub fn verify_for(blocks: &[Block], target: &Description, most: Option<usize>) -> Verified {
     let targets = std::slice::from_ref(target);
-    let mut verifier = Verifier { targets, most, ..Verifier::default() };
 
-    for block in blocks {
-        if verifier.has_enough() {
-            break;
-        }
+    Verifier { targets, most, ..Verifier::default() }.compared(blocks, target)
+}
 
-        verifier.look(block);
-        verifier.compare(block, target);
-    }
+/// The same for what a plugin found on a machine. Its values become the names of secrets only after this.
+pub(crate) fn verify_found(blocks: &[Block], target: &Description, most: usize) -> Verified {
+    let targets = std::slice::from_ref(target);
+    let most = Some(most);
 
-    verifier.found
+    Verifier { targets, most, has_values: true, ..Verifier::default() }.compared(blocks, target)
 }
 
 /// The targets that a block names. What is inside of it goes to the same ones.
@@ -84,6 +82,8 @@ pub fn targets_of(block: &Block) -> Vec<&str> {
 struct Verifier<'b> {
     targets: &'b [Description],
     most: Option<usize>,
+    /// Whether a value can still stand where a setup has the name of a secret.
+    has_values: bool,
     /// The first block of each kind and name, in small letters, because some systems see one file.
     named: HashMap<(&'b str, String), &'b Block>,
     told: HashSet<(Place, String)>,
@@ -92,6 +92,19 @@ struct Verifier<'b> {
 }
 
 impl<'b> Verifier<'b> {
+    fn compared(mut self, blocks: &'b [Block], target: &'b Description) -> Verified {
+        for block in blocks {
+            if self.has_enough() {
+                break;
+            }
+
+            self.look(block);
+            self.compare(block, target);
+        }
+
+        self.found
+    }
+
     fn report(&mut self, place: Place, message: String, help: impl Into<String>) {
         if self.has_enough() {
             return;
@@ -305,18 +318,19 @@ impl<'b> Verifier<'b> {
             }
         }
 
-        let is_secret = |value: &Value| match value {
-            Value::Secret(parts) => parts.iter().any(|part| matches!(part, Part::Secret(_))),
+        let is_token = |value: &Value| match value {
+            Value::Secret(parts) => matches!(parts.as_slice(), [Part::Secret(_)]),
+            Value::Text(_) => self.has_values,
             _ => false,
         };
 
         if let Some(field) = block.field("token")
-            && !is_secret(&field.value)
+            && !is_token(&field.value)
         {
             self.report(
                 field.place,
-                "a token does not stand in a setup".to_owned(),
-                "Name the secret that holds it, as in `token = secret(\"CHAT_TOKEN\")`",
+                "a token is a secret and nothing else".to_owned(),
+                "Name the secret that holds all of it, as in `token = secret(\"CHAT_TOKEN\")`",
             );
         }
     }
@@ -338,27 +352,40 @@ impl<'b> Verifier<'b> {
         {
             self.report(
                 field.place,
-                "this is no name of a time zone".to_owned(),
+                "this cannot be the name of a time zone".to_owned(),
                 "Write it as in `\"Europe/Rome\"` or `\"UTC\"`",
             );
         }
 
-        if let Some(field) = block.field("to") {
-            if block.listed("channels").count() != 1 {
+        self.look_at_receiver(block);
+    }
+
+    /// Checks that an answer goes only to somebody whom its channel names.
+    fn look_at_receiver(&mut self, block: &Block) {
+        let mut channels = block.listed("channels");
+
+        let (channel, others) = (channels.next(), channels.count());
+
+        let (Some(channel), Some(field), 0) = (channel, block.field("to"), others) else {
+            if let Some(field) = block.field("to").or_else(|| block.field("channels")) {
                 self.report(
                     field.place,
-                    "nothing says on which channel this is".to_owned(),
-                    "Name exactly one in `channels`, as in `channels = [family]`",
+                    "an answer goes to one person or group on one channel".to_owned(),
+                    "Write both, as in `channels = [family]` and `to = \"12345678\"`, or neither",
                 );
             }
 
-            if !field.value.as_text().is_some_and(is_id) {
-                self.report(
-                    field.place,
-                    "this is no ID of a person or a group".to_owned(),
-                    "Write one ID without spaces",
-                );
-            }
+            return;
+        };
+
+        let to = field.value.as_text().unwrap_or_default();
+
+        if !channel.words("people").chain(channel.words("groups")).any(|id| id == to) {
+            self.report(
+                field.place,
+                format!("the channel `{}` does not name this one", channel.name),
+                "Write one of its `people` or `groups`, because nobody else gets an answer there",
+            );
         }
     }
 
@@ -617,55 +644,79 @@ fn is_limit(of: &str, field: &Field) -> bool {
     let is_off = field.value == Value::Bool(false);
 
     match (of, field.name.as_str()) {
-        (_, "tools") | ("channel", "people" | "groups") => true,
+        (_, "tools") | ("channel", "people" | "groups") | ("schedule", "to") => true,
         ("channel", "mention") => !is_off,
         ("setup", "memory") => is_off,
         _ => of.ends_with(".deny") || of.ends_with(".confirm"),
     }
 }
 
-/// Whether it can be the ID of one person or one group. Some targets take a `*` for everybody, and some split a
-/// text at its commas.
+/// Whether it can be the ID of one person or one group. Some targets take a `*` for everybody, split a text at its
+/// commas, or fill in what stands in braces.
 fn is_id(id: &str) -> bool {
     !id.is_empty()
-        && !id.contains(|c: char| c.is_whitespace() || c.is_control() || "*,".contains(c))
+        && !id.contains(|c: char| c.is_whitespace() || c.is_control() || "*,${}".contains(c))
 }
 
-/// Whether it has five parts, with numbers that a clock and a calendar have.
+/// Whether it has five parts that say when, and some day on which that is.
 fn is_cron(text: &str) -> bool {
+    /// The most days of each month.
+    const DAYS: [u32; 12] = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
     const LIMITS: [(u32, u32); 5] = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)];
 
+    let parts: Vec<_> = text.split(' ').collect();
+
+    if parts.len() != LIMITS.len() {
+        return false;
+    }
+
+    let times: Option<Vec<_>> =
+        parts.iter().zip(LIMITS).map(|(part, limits)| times(part, limits)).collect();
+
+    let Some([_, _, days, months, _]) = times.as_deref() else {
+        return false;
+    };
+
+    // With a day of the week, that one counts too.
+    parts[4] != "*"
+        || months.iter().any(|month| days.iter().any(|day| *day <= DAYS[*month as usize - 1]))
+}
+
+/// The numbers that a part of it means.
+fn times(part: &str, (first, last): (u32, u32)) -> Option<Vec<u32>> {
     let number = |text: &str| -> Option<u32> {
         let is_plain = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
 
         is_plain.then(|| text.parse().ok()).flatten()
     };
 
-    let is_piece = |piece: &str, (first, last): (u32, u32)| {
+    let mut all = Vec::new();
+
+    for piece in part.split(',') {
         let (range, step) = match piece.split_once('/') {
-            Some((range, step)) => (range, Some(step)),
+            Some((range, step)) => (range, Some(number(step)?)),
             None => (piece, None),
         };
 
-        let is_in = |text| number(text).is_some_and(|number| (first..=last).contains(&number));
-
-        let is_range = match range.split_once('-') {
-            Some((from, to)) => is_in(from) && is_in(to) && number(from) <= number(to),
+        let (from, to) = match range.split_once('-') {
+            Some((from, to)) => (number(from)?, number(to)?),
+            None if range == "*" => (first, last),
             // A step goes from some time to another, and one number is no such way.
-            None => range == "*" || is_in(range) && step.is_none(),
+            None if step.is_some() => return None,
+            None => (number(range)?, number(range)?),
         };
 
-        is_range
-            && step.is_none_or(|step| number(step).is_some_and(|step| (1..=last).contains(&step)))
-    };
+        let step = step.unwrap_or(1);
 
-    let parts: Vec<_> = text.split(' ').collect();
+        if from < first || to > last || from > to || !(1..=last).contains(&step) {
+            return None;
+        }
 
-    parts.len() == LIMITS.len()
-        && parts
-            .iter()
-            .zip(LIMITS)
-            .all(|(part, limits)| part.split(',').all(|piece| is_piece(piece, limits)))
+        all.extend((from..=to).step_by(step as usize));
+    }
+
+    Some(all)
 }
 
 fn is_zone(name: &str) -> bool {

@@ -138,6 +138,10 @@ fn look(block: &Block, target: &Description, found: &mut BTreeSet<Ability>) {
                 }
             }
 
+            Value::Bool(_) if (block.kind.as_str(), field.name.as_str()) == ("setup", "memory") => {
+                add(AbilityKind::Permission, format!("{owner}, memory"), shown(&field.value));
+            }
+
             Value::List(_) if field.name == "tools" && block.kind != "hook" => {
                 add(AbilityKind::Permission, format!("{owner}, tools"), shown(&field.value));
             }
@@ -180,7 +184,16 @@ fn channel(block: &Block) -> String {
         who.push(format!("everybody in the groups {groups}"));
     }
 
-    format!("answers on {platform}: {}", who.join(", and "))
+    let mut does = format!("answers on {platform}: {}", who.join(", and "));
+
+    if let Some(Field { value: Value::Bool(false), .. }) = block.field("mention") {
+        does.push_str(", also when nobody names it");
+    }
+
+    match given("token") {
+        Some(token) => format!("{does}. It gets {token}"),
+        None => does,
+    }
 }
 
 fn schedule(block: &Block) -> String {

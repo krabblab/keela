@@ -647,7 +647,8 @@ fn title_of(answer: Any) -> String {
 
 ## Agents
 
-`agent`, `setup`, `skill`, `hook`, and `mcp` make an `Agent`, a `Setup`, a `Skill`, a `Hook`, and an `Mcp`.
+`agent`, `setup`, `skill`, `hook`, `mcp`, `channel`, and `schedule` make an `Agent`, a `Setup`, a `Skill`, a `Hook`, an
+`Mcp`, a `Channel`, and a `Schedule`.
 [Setups](setups.md) has their fields.
 
 ```keela

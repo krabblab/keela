@@ -165,8 +165,12 @@ const SCHEDULE: &[BlockField] = &[
     needed("cron", text, "When it runs: minute, hour, day, month, and day of the week"),
     needed("instructions", text, "What to do then"),
     field("timezone", text, "Where the time is that one, such as `Europe/Rome`"),
-    field("channels", channels, "Where the answer goes. Without one it stays with the target"),
-    field("to", text, "Who gets the answer there: a person or a group, by its ID"),
+    field(
+        "channels",
+        channels,
+        "The one where the answer goes. Without it, the answer stays with the target",
+    ),
+    field("to", text, "Who gets the answer: one of the people or groups of that channel"),
 ];
 
 const PERMISSION: &[BlockField] = &[

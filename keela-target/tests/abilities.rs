@@ -26,6 +26,9 @@ fn target() -> Description {
         ("channel", "platform"),
         ("channel", "people"),
         ("channel", "groups"),
+        ("channel", "mention"),
+        ("channel", "token"),
+        ("setup", "memory"),
         ("schedule", "cron"),
         ("schedule", "instructions"),
         ("schedule", "channels"),
@@ -181,6 +184,8 @@ fn whoever_agrees_reads_who_gets_an_answer() {
             ("platform", text("telegram")),
             ("people", texts(&["1", "2"])),
             ("groups", texts(&["-3"])),
+            ("mention", json!({ "bool": false })),
+            ("token", json!({ "secret": [{ "secret": "KEY" }] })),
         ],
     );
 
@@ -195,14 +200,22 @@ fn whoever_agrees_reads_who_gets_an_answer() {
         ],
     );
 
-    let setup =
-        block("setup", "home", &[("channels", listed(&family)), ("schedules", listed(&morning))]);
+    let setup = block(
+        "setup",
+        "home",
+        &[
+            ("channels", listed(&family)),
+            ("schedules", listed(&morning)),
+            ("memory", json!({ "bool": true })),
+        ],
+    );
 
     assert_eq!(
         found(&[setup]),
         [
-            "channel family: answers on `telegram`: `1`, `2`, and everybody in the groups `-3`",
+            "channel family: answers on `telegram`: `1`, `2`, and everybody in the groups `-3`, also when nobody names it. It gets `${KEY}`",
             "schedule morning: begins by itself at `0 8 * * *`, and answers in `family` to `1`: `Say hello.`",
+            "permission setup home, memory: true",
         ]
     );
 }

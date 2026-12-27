@@ -7,7 +7,7 @@ use crate::describe::{Description, OptionType};
 use crate::names::{Together, is_hidden, is_inside, is_name, is_variable};
 use crate::protocol::{Export, Format, Hiding, Output, Scope};
 use crate::setup::{Block, Part, Value};
-use crate::verify::{PERMISSIONS, verify_for};
+use crate::verify::{PERMISSIONS, verify_found};
 
 /// The fields of each kind of block. The checker gives them their types.
 pub const FIELDS: [(&str, &[&str]); 7] = [
@@ -119,6 +119,17 @@ impl Description {
 
             if !seen.insert((&feature.of, &feature.field)) {
                 found.push(format!("`{}.{}` is there twice", feature.of, feature.field));
+            }
+        }
+
+        // One without the other lets more people in, or sends an answer to somebody whom nobody named.
+        for (of, field, needed) in [
+            ("channel", "groups", "mention"),
+            ("schedule", "channels", "to"),
+            ("schedule", "to", "channels"),
+        ] {
+            if self.feature(of, field).is_some() && self.feature(of, needed).is_none() {
+                found.push(format!("`{of}.{field}` needs `{of}.{needed}`, too"));
             }
         }
 
@@ -312,7 +323,7 @@ impl Description {
 
         // What follows expects blocks that are at least well formed.
         if found.is_empty() {
-            let mistakes = verify_for(&export.blocks, self, Some(MOST_TOLD)).mistakes;
+            let mistakes = verify_found(&export.blocks, self, MOST_TOLD).mistakes;
 
             found.extend(mistakes.into_iter().map(|mistake| mistake.message));
         }

@@ -2,7 +2,7 @@
 
 use keela_target::{
     Answer, Answered, Asked, Command, Description, Existing, Export, Output, Proposal, Question,
-    Scope, Target, differences, samples, serve, verify,
+    Scope, Target, differences, hide, samples, serve, source, verify,
 };
 
 use serde_json::{Value, from_str, from_value, json, to_value};
@@ -771,6 +771,56 @@ fn an_export_can_have_everything_that_a_target_has() {
     let export = Export { blocks, left: Vec::new() };
 
     assert_eq!(desk.mistakes_in_export(&export), [""; 0]);
+}
+
+/// A plugin finds the token itself, and what people share has only a name for it.
+#[test]
+fn an_exported_token_becomes_a_name_in_the_source() {
+    let desk: Description = from_str(include_str!("targets/desk.json")).unwrap();
+    let token = "123:hunter2";
+
+    let mut export: Export = from_value(json!({ "left": [], "blocks": [
+        { "kind": "setup", "name": "home", "fields": [
+            { "name": "channels", "value": { "list": [{ "block": {
+                "kind": "channel", "name": "family", "fields": [
+                    { "name": "platform", "value": { "text": "telegram" } },
+                    { "name": "token", "value": { "text": token } },
+                    { "name": "people", "value": { "list": [{ "text": "1" }] } },
+                ]
+            } }] } },
+        ] },
+    ] }))
+    .unwrap();
+
+    assert_eq!(desk.mistakes_in_export(&export), [""; 0]);
+
+    // A setup itself never has one.
+
+    assert_eq!(verify(&export.blocks, std::slice::from_ref(&desk)).mistakes.len(), 1);
+
+    hide(&mut export.blocks, "desk");
+
+    let source = source(&export.blocks, "desk", |_| false);
+
+    assert!(source.contains(r#"token = secret("FAMILY_TOKEN")"#), "{source}");
+    assert!(!source.contains("hunter2"), "{source}");
+    assert!(verify(&export.blocks, &[desk]).mistakes.is_empty());
+}
+
+/// A target that cannot wait to be named would answer everything in a group, without a word about it.
+#[test]
+fn some_fields_need_another_one() {
+    for (of, field, needed) in [
+        ("channel", "groups", "mention"),
+        ("schedule", "channels", "to"),
+        ("schedule", "to", "channels"),
+    ] {
+        let mut desk: Description = from_str(include_str!("targets/desk.json")).unwrap();
+
+        desk.features.retain(|feature| feature.of != of || feature.field != needed);
+
+        assert_eq!(desk.mistakes(), [format!("`{of}.{field}` needs `{of}.{needed}`, too")]);
+    }
 }
 
 #[test]
