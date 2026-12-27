@@ -1054,7 +1054,10 @@ fn a_script_never_runs_the_node_of_a_project() {
     };
 
     let system = Path::new(&std::env::var_os("SystemRoot").unwrap()).join("System32");
-    let folders = std::env::join_paths([place.path("bin"), system.clone()]).unwrap();
+    let mut folders = std::ffi::OsString::from(";;");
+
+    // Many computers have a part without a folder in it.
+    folders.push(std::env::join_paths([place.path("bin"), system.clone()]).unwrap());
 
     assert_eq!(call(folders).1.trim(), "0.74.1");
 
