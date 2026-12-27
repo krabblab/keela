@@ -6,9 +6,8 @@ It belongs to no single vendor: Krabb, Claude Code, Codex, and others are equal 
 
 This is a delivery plan, not a claim that the described features already ship.
 Versions express dependency and product priority. Milestone due dates are targets
-that keep releases in order, not promises. Ship useful increments within each
-milestone. A release ships when all its parts meet their acceptance, and parts may land
-earlier as increments.
+that keep releases in order, not promises. Merge useful increments within each
+milestone. A release ships only when all its parts meet their acceptance.
 
 ## Table Of Contents
 
@@ -47,8 +46,8 @@ earlier as increments.
 ## Language Contract
 
 - Keep one file type, `.keela`, and one grammar. The command decides what happens:
-  `build`, `plan`, and `apply` evaluate declarations, and `run` executes `main`. `build` also
-  turns a file with `main` into an executable.
+  `build`, `plan`, `apply`, and `test` evaluate declarations, and `run` executes `main`.
+  `build` also turns a file with `main` into an executable.
 - Evaluate declarations with no access to files, network, environment, clock, or models.
   Loops and functions may compute declarations, and the same source always gives the same
   result. Evaluating a stranger's setup therefore cannot touch the machine. Applying it can,
@@ -119,8 +118,8 @@ Prove the risky choice first, then build the smallest complete language on it.
   loops, matching, results, and modules within a project.
 - Add declared permissions, enforced by the host, and a small standard library for files,
   processes, and HTTP that works only within them.
-- Add units that agents need, such as durations, money, and tokens, so a budget cannot be
-  confused with a timeout.
+- Add units that agents need, such as durations, money, and tokens, so seconds cannot be
+  confused with minutes, or a price with a count.
 - Provide `keela check`, `fmt`, `run`, and `build`, with readable output and stable JSON.
 
 Acceptance: a new user installs one binary, writes a program from the guide, and runs it as
@@ -198,16 +197,17 @@ Keela for any agent that someone adds, in the editor that someone uses.
 - Document how to write, test, and publish a target, with a template that passes the
   conformance tests as it is generated.
 - Check with `keela test` what a setup would produce, without touching a machine.
-- Let a setup name steps that run before and after its apply. Show them in the plan, and ask
-  for them separately, because they run code. A script never starts an apply itself.
+- Let a setup name steps that run before and after its apply, with the permissions they
+  declare. Show them in the plan, and ask for them separately, because they run code. A script
+  never starts an apply itself.
 - Install an agent for the folder of one project, not only for the whole account.
 - Show colors, errors, and formatting in VS Code, Zed, Neovim, and the JetBrains editors.
   Build them on one small language server and on shared grammars, so each extension stays
   thin.
 
 Acceptance: an outside author publishes a working target from the guide alone, a tested setup
-runs its own steps around an apply, and all four editors show the same errors as
-`keela check`.
+runs its own steps around an apply, one project gets its own version of an agent, and all four
+editors show colors, the errors of `keela check`, and the layout of `keela fmt`.
 
 ## v0.3 | Long Reach
 
@@ -215,8 +215,8 @@ The same setup, applied to other machines.
 
 - Install and set up agents on remote machines over SSH, with the same preview, ownership, and
   recovery rules as a local apply. Verify host keys, and ask for nothing more than a login.
-- Send Keela and the plugins along for the apply, checked by checksum, and record on that
-  machine what Keela owns there. A local `keela plan` on it then shows the same.
+- Send along Keela and the plugins that fit the system of that machine, checked by checksum.
+  They stay there with the record of what Keela owns, so a local `keela plan` shows the same.
 - Declare machines and groups in Keela. One plan shows all of them, with the machine on which
   each secret is resolved.
 - Apply in stages, stop at the first failure, and leave the remaining machines unchanged.
@@ -228,8 +228,8 @@ The same setup, applied to other machines.
   shown, and expire it.
 
 Acceptance: one plan installs and sets up agents on a laptop and two remote servers, stops at
-a failure with the remaining machines unchanged, and goes on after a restart without
-repeating finished work.
+a failure with the remaining machines unchanged, waits for a person's approval, and goes on
+after a restart without repeating finished work.
 
 ## v0.4 | Friendly Wave
 
