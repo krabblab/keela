@@ -32,7 +32,7 @@ pub fn export(scope: Scope, files: &[Existing]) -> Export {
     let found = reader.settings(files);
     let instructions = reader.instructions(files, found.is_hiding_instructions);
     let skills = reader.skills(files);
-    let (permissions, tools) = reader.rules(files);
+    let (permissions, tools) = reader.rules(files, found.has_limits);
 
     let listed = |name: &str, blocks: Vec<Block>| {
         let blocks: Vec<_> = blocks.into_iter().map(Value::Block).collect();
@@ -71,6 +71,8 @@ struct Found {
     options: Vec<Field>,
     /// Whether the files with instructions have other names here.
     is_hiding_instructions: bool,
+    /// Whether they hold back tools, which no setup can say.
+    has_limits: bool,
 }
 
 struct Reader {
@@ -152,7 +154,14 @@ impl Reader {
         let is_hiding_instructions = settings::context_files(&all)
             .is_some_and(|files| !files.iter().any(|file| file == instructions::FILE));
 
-        Found { model, servers, hooks, options: options.collect(), is_hiding_instructions }
+        Found {
+            model,
+            servers,
+            hooks,
+            options: options.collect(),
+            is_hiding_instructions,
+            has_limits: settings::has_limits(&all),
+        }
     }
 
     /// Whether Keela takes a field in a setup.
@@ -216,13 +225,13 @@ impl Reader {
     }
 
     /// The rules of all files, as permissions and as options.
-    fn rules(&mut self, files: &[Existing]) -> (Vec<Field>, Vec<Field>) {
+    fn rules(&mut self, files: &[Existing], has_limits: bool) -> (Vec<Field>, Vec<Field>) {
         if self.scope == Scope::Project {
             return (Vec::new(), Vec::new());
         }
 
         let mut found = Vec::new();
-        let mut is_losing_limit = false;
+        let mut is_losing_limit = has_limits;
 
         for file in files.iter().filter(|file| file.path.starts_with(POLICIES)) {
             // It looks for no others, and in no folder below.
@@ -236,6 +245,7 @@ impl Reader {
 
                 Err(why) => {
                     self.draft.leave(&file.path, &why);
+                    is_losing_limit = true;
                     continue;
                 }
             };
@@ -256,7 +266,8 @@ impl Reader {
                 }
 
                 if !rules.iter().all(rules::is_valid) {
-                    self.draft.leave(&what, "one of them has no tool, or no decision or priority that Gemini CLI takes, so it reads none of the file");
+                    self.draft.leave(&what, "one of them has a tool, a decision, a priority, or a mode that Gemini CLI does not take, so it reads none of the file");
+                    is_losing_limit = true;
                     continue;
                 }
 

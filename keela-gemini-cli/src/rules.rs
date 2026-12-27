@@ -7,6 +7,7 @@ use keela_target::options::Own;
 use keela_target::values::{entries, field, get, list, part, text, texts};
 use keela_target::{Block, Field, Scope, Value};
 
+use crate::agents::TAKEN;
 use crate::options::TOOL_RULES;
 use crate::tools::{self, SHELL};
 
@@ -14,6 +15,9 @@ pub const KEY: &str = "rule";
 
 /// Longer than any command that somebody names. Gemini CLI skips a rule with a very long one.
 const LONGEST: usize = 500;
+
+/// The modes that a rule can be for.
+const MODES: [&str; 4] = ["default", "autoEdit", "yolo", "plan"];
 
 /// The permissions of a setup, each with its decision, its priority, and the option for whole tools.
 ///
@@ -58,7 +62,7 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<Value>, String> {
         };
 
         for tool in tools.of(scope, setup)?.and_then(texts).unwrap_or_default() {
-            if let Some(why) = tools::mistake_in(&tool) {
+            if let Some(why) = mistake_in(&tool) {
                 return Err(format!("`{}` of the setup `{}`: {why}", tools.name, setup.name));
             }
 
@@ -67,6 +71,11 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<Value>, String> {
     }
 
     Ok(rules)
+}
+
+/// What is wrong with the name of a tool in a rule, which can also be an agent that comes with Gemini CLI.
+fn mistake_in(tool: &str) -> Option<String> {
+    if TAKEN.contains(&tool) { None } else { tools::mistake_in(tool) }
 }
 
 fn look_at(command: &str) -> Result<(), &'static str> {
@@ -116,7 +125,12 @@ pub fn is_valid(value: &Value) -> bool {
 
     let decision = get(value, "decision").and_then(Value::as_text);
 
+    let has_modes = get(value, "modes").is_none_or(|modes| {
+        texts(modes).is_some_and(|modes| modes.iter().all(|mode| MODES.contains(&mode.as_str())))
+    });
+
     has_tool
+        && has_modes
         && KINDS.iter().any(|(_, known, ..)| decision == Some(*known))
         && matches!(get(value, "priority"), Some(Value::Int(0..=999)))
 }
@@ -162,7 +176,7 @@ pub fn read(value: &Value) -> Result<Rule, String> {
         return Err(why.to_owned());
     }
 
-    if let Some(why) = tools.iter().find_map(|tool| tools::mistake_in(tool)) {
+    if let Some(why) = tools.iter().find_map(|tool| mistake_in(tool)) {
         return Err(why);
     }
 
@@ -244,6 +258,25 @@ mod tests {
         ] {
             assert_eq!(read_one(rule).unwrap_err(), wanted);
         }
+    }
+
+    #[test]
+    fn a_rule_can_be_about_an_agent_that_comes_along() {
+        let rule = serde_json::json!({ "toolName": "codebase_investigator", "decision": "deny", "priority": 1 });
+
+        assert!(read_one(rule).is_ok());
+    }
+
+    #[test]
+    fn a_mode_that_there_is_not_is_seen() {
+        let is_valid = |mode: &str| {
+            let rule = serde_json::json!({ "toolName": SHELL, "decision": "allow", "priority": 1, "modes": [mode] });
+
+            super::is_valid(&keela_target::values::from_json(&rule).unwrap())
+        };
+
+        assert!(is_valid("autoEdit"));
+        assert!(!is_valid("auto_edit"));
     }
 
     #[test]

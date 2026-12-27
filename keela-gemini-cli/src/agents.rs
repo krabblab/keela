@@ -17,7 +17,7 @@ pub const NOTHING: &str = "a setup has nothing for this field of an agent";
 const SERVERS: &str = "mcp_servers";
 
 /// Agents that come with Gemini CLI. Each is there first, and another one with its name is left out.
-const TAKEN: [&str; 4] = ["browser_agent", "cli_help", "codebase_investigator", "generalist"];
+pub const TAKEN: [&str; 4] = ["browser_agent", "cli_help", "codebase_investigator", "generalist"];
 
 const ONLY_FOR_ONE: &str = "only this agent has them, and a setup gives its servers to everybody. Move them to the settings";
 

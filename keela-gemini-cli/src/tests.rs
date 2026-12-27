@@ -386,10 +386,29 @@ fn rules_stay_when_a_limit_is_lost() {
     assert_eq!(
         left(far),
         [
-            ".gemini/policies/a.toml, `rule`: one of them has no tool, or no decision or priority that Gemini CLI takes, \
-          so it reads none of the file"
+            ".gemini/policies/a.toml, `rule`: one of them has a tool, a decision, a priority, or a mode that Gemini CLI does \
+             not take, so it reads none of the file"
         ]
     );
+}
+
+/// The settings hold back a tool, and nothing in a setup would do it.
+#[test]
+fn rules_stay_when_the_settings_hold_back_a_tool() {
+    let allow = "[[rule]]\ntoolName = \"glob\"\ndecision = \"allow\"\npriority = 1\n";
+
+    let blocks = |settings: &str| {
+        let files = [
+            existing(".gemini/policies/a.toml", allow),
+            existing(".gemini/settings.json", settings),
+        ];
+
+        GeminiCli.export(Scope::Home, &files).unwrap().blocks.len()
+    };
+
+    assert_eq!(blocks("{}"), 1);
+    assert_eq!(blocks(r#"{ "tools": { "exclude": ["web_fetch"] } }"#), 0);
+    assert_eq!(blocks(r#"{ "mcp": { "excluded": ["docs"] } }"#), 0);
 }
 
 #[test]

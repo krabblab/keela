@@ -110,6 +110,21 @@ pub fn context_files(settings: &Value) -> Option<Vec<String>> {
     }
 }
 
+/// Whether some settings hold back tools or servers. Without them, what the rules allow would be more than before.
+pub fn has_limits(settings: &Value) -> bool {
+    const LIMITS: [(&str, &str); 5] = [
+        ("tools", "core"),
+        ("tools", "exclude"),
+        ("tools", "confirmationRequired"),
+        ("mcp", "allowed"),
+        ("mcp", "excluded"),
+    ];
+
+    LIMITS
+        .iter()
+        .any(|(group, key)| get(settings, group).and_then(|group| get(group, key)).is_some())
+}
+
 /// The model of a setup, and the options that a file gives. What no field can say goes to `left`, by its key.
 pub fn read(
     scope: Scope,
@@ -117,6 +132,7 @@ pub fn read(
     left: &mut Vec<(String, String)>,
 ) -> (Option<Field>, Vec<Field>) {
     let mut skipped = Vec::new();
+
     let mut own = options::read(scope, &SETTINGS, settings, &mut skipped);
 
     // It is no list, and says the same as one.

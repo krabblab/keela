@@ -212,7 +212,7 @@ Some rules only show when the files are made. `keela check` does not know them, 
   are those of Gemini CLI.
 - The instructions of an agent have no `${NAME}`, for which Gemini CLI would look for a value. `$NAME` stays as it is.
 - The instructions of a setup take in no other file than one that ends in `.md`, because `@.env` would send your keys to the model. Between
-  backticks, `@` is only a letter.
+  backticks, `@` is only a letter. Gemini CLI looks for them in the whole `GEMINI.md`, so close each one in your own text above, too.
 - A server has no `_` in its name, because the rules of Gemini CLI read it only up to there. Write `mcp "my-server"`.
 - A server cannot get variables such as `NODE_OPTIONS` or `LD_PRELOAD`. Gemini CLI would leave them out without a word.
 - A setup with `instructions` and `context_files` needs `GEMINI.md` in that list.
@@ -259,8 +259,8 @@ An export says each of these with its reason. Nothing of it is changed.
 
 - Settings that no option has, each by its name. Among them are `tools.core`, `tools.allowed`, `tools.exclude`, and `security.auth`.
 - Rules that say more than a tool or a command, such as `argsPattern` or `modes`, and rules of a project, which do nothing. All rules stay
-  when a setup cannot have one of the limits, or when one that allows something has the same priority as a limit, or a higher one.
-  Otherwise, the setup would allow more than you did.
+  when a setup cannot have one of the limits, when the settings hold back tools (such as `tools.exclude`), or when one that
+  allows something has the same priority as a limit, or a higher one. Otherwise, the setup would allow more than you did.
 - Agents that run somewhere else, and `temperature` and `mcp_servers` of an agent. In its file, Gemini CLI would not fill in a secret.
 - Servers with a `_` in the name, of the type `sse`, or with a variable that has another value when it is not there, as in `${NAME:-value}`.
 - `cwd`, `oauth`, and other ways to sign in to a server.
