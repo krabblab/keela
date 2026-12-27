@@ -11,6 +11,7 @@ mod install;
 mod plan;
 mod report;
 mod run;
+mod secret;
 mod snippet;
 mod take;
 mod target;
@@ -313,8 +314,49 @@ Examples:
         command: TargetCommand,
     },
 
+    /// Take secrets from a password manager.
+    ///
+    /// A setup only has the name of a secret. This says where its value is, on this computer and for you alone.
+    /// Keela notes the place and never the value. An environment variable with the same name comes first.
+    Secret {
+        #[command(subcommand)]
+        command: SecretCommand,
+    },
+
     /// Show the installed version.
     Version,
+}
+
+#[derive(Subcommand)]
+enum SecretCommand {
+    /// Say where the value of a secret is, and try to read it once.
+    ///
+    /// Keela starts the tool that the password manager has for the command line, so it has to be installed and
+    /// signed in. Nothing shows the value.
+    #[command(after_help = "\
+Examples:
+  keela secret add TICKETS_TOKEN op://Work/Tickets/token
+  keela secret add TICKETS_TOKEN bitwarden://7ac9cae8-5067-4faf-b6ab-acfd00e2c328
+  keela secret add TICKETS_TOKEN pass://work/tickets")]
+    Add {
+        /// Its name in a setup, as in `secret(\"TICKETS_TOKEN\")`.
+        #[arg(value_name = "NAME")]
+        name: String,
+
+        /// The place in 1Password, Bitwarden, or pass.
+        #[arg(value_name = "PLACE")]
+        place: String,
+    },
+
+    /// Show which secrets come from a password manager, and from where.
+    List,
+
+    /// Forget where a secret is. Your password manager keeps it.
+    Remove {
+        /// Its name in a setup.
+        #[arg(value_name = "NAME")]
+        name: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -551,6 +593,12 @@ fn main() -> ExitCode {
             }
 
             ImportCommand::Fetch { file } => import::fetch(&file),
+        },
+
+        Command::Secret { command } => match command {
+            SecretCommand::Add { name, place } => secret::add(&name, &place),
+            SecretCommand::List => secret::list(),
+            SecretCommand::Remove { name } => secret::remove(&name),
         },
 
         Command::Target { command } => match command {

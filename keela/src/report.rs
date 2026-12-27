@@ -24,6 +24,7 @@ use crate::export;
 use crate::import;
 use crate::install::Step;
 use crate::plan::{self, Worked};
+use crate::secret::Stored;
 use crate::snippet;
 use crate::take::{Act, Program};
 
@@ -70,6 +71,8 @@ pub struct Report {
     pub replaced: Option<Installed>,
     /// The repositories that a project brings in.
     pub imported: Option<Vec<Imported>>,
+    /// Where secrets are.
+    pub secrets: Option<Vec<Stored>>,
     /// The files that were changed, or would be.
     pub changed: Vec<PathBuf>,
     pub unformatted: bool,
@@ -211,6 +214,8 @@ struct Json<'a> {
     replaced: Option<JsonTarget<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     imported: Option<&'a [Imported]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    secrets: Option<&'a [Stored]>,
 }
 
 #[derive(Serialize)]
@@ -232,6 +237,9 @@ struct JsonPlan<'a> {
     commands: Vec<JsonCommand<'a>>,
     conflicts: Vec<Left>,
     missing: Vec<&'a str>,
+    /// The ones of them that a password manager did not give.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    unread: Vec<Left>,
     /// The programs that take a file.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     programs: Vec<JsonProgram<'a>>,
@@ -585,6 +593,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             commands: commands.collect(),
             conflicts: notes(&planned.conflicts),
             missing: planned.missing.iter().map(String::as_str).collect(),
+            unread: worked.unread.iter().map(|(name, why)| Left { what: name.clone(), why: why.clone() }).collect(),
             programs: worked
                 .programs
                 .iter()
@@ -856,6 +865,10 @@ impl Report {
             let _ = write!(text, "{}", import::shown(imported, BOLD, DIM));
         }
 
+        for Stored { name, address } in self.secrets.iter().flatten() {
+            let _ = writeln!(text, "{BOLD}{name}{BOLD:#}  {}", printable(address));
+        }
+
         if let Some(Exported { left, review, is_seen, .. }) = &self.exported {
             for Left { what, why } in left {
                 let _ = writeln!(text, "Left out {}: {}", printable(what), printable(why));
@@ -1000,6 +1013,7 @@ impl Report {
             targets: targets.map(|targets| targets.iter().map(JsonTarget::from).collect()),
             replaced: self.replaced.as_ref().map(JsonTarget::from),
             imported: self.imported.as_deref(),
+            secrets: self.secrets.as_deref(),
         };
 
         serde_json::to_string(&json).expect("a report has only text and numbers")

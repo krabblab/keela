@@ -9,7 +9,7 @@ use keela_compiler::Setup;
 
 use keela_host::{
     AbilityChange, Action, Change, Copied, Drift, Elsewhere, Exposed, Exposure, Hidden, Installs,
-    Left, Note, Ownership, Part, Plan, PlanRequest, Wanted, beside, checksum, count_blanks, home,
+    Left, Note, Ownership, Part, Plan, PlanRequest, Values, Vaults, Wanted, beside, checksum, count_blanks, home,
     plan, print_text, printable, read_up_to, real, recover, shells, working_folder, write_whole,
 };
 
@@ -71,6 +71,8 @@ pub struct Worked {
     pub is_done: bool,
     /// Whether somebody saw it already, with a question below.
     pub is_shown: bool,
+    /// Why each secret has no value that a password manager should have.
+    pub unread: BTreeMap<String, String>,
     is_home: bool,
     /// Whether somebody asked for the commands that are left to a person.
     has_commands: bool,
@@ -739,7 +741,11 @@ fn targets_of<'p>(
 }
 
 fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String> {
-    let (plan, saved) = compare(&place, &given, wish)?;
+    let values = Values::of(Vaults::open());
+    let (plan, saved) = compare(&place, &given, wish, &values)?;
+
+    let unread = plan.missing.iter().filter_map(|name| Some((name.clone(), values.failure(name)?)));
+    let unread = unread.collect();
 
     Ok(Worked {
         plan,
@@ -751,12 +757,18 @@ fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String
         file: None,
         is_done: false,
         is_shown: false,
+        unread,
         is_home: wish.is_home,
         has_commands: wish.has_commands,
     })
 }
 
-fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), String> {
+fn compare(
+    place: &Placed,
+    given: &Given,
+    wish: &Wish,
+    values: &Values,
+) -> Result<(Plan, Saved), String> {
     let Placed { root, source, setup, section, ownership, .. } = place;
 
     let Given { source: sum, plugins, wanted, imports, .. } = given;
@@ -770,7 +782,7 @@ fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), 
         overwrite: &wish.overwrite,
     };
 
-    let plan = plan(&request, ownership, |name| std::env::var(name).ok())
+    let plan = plan(&request, ownership, |name| values.get(name))
         .map_err(|error| format!("cannot open {}: {error}", root.display()))?;
 
     let proposal = wanted.iter().map(|one| (&one.outputs, &one.commands)).collect::<Vec<_>>();
@@ -1179,13 +1191,18 @@ pub fn text(worked: &Worked) -> String {
         text.push_str(&program.text(&place.root, worked.is_home, worked.is_done));
     }
 
-    if !plan.missing.is_empty() {
-        let names: Vec<_> =
-            plan.missing.iter().map(|name| format!("`{}`", printable(name))).collect();
+    for (name, why) in &worked.unread {
+        let _ = writeln!(text, "Missing the value of `{name}`: {}.", printable(why));
+    }
 
+    let names = plan.missing.iter().filter(|name| !worked.unread.contains_key(*name));
+    let names: Vec<_> = names.map(|name| format!("`{}`", printable(name))).collect();
+
+    if !names.is_empty() {
         let _ = writeln!(
             text,
-            "Missing the value of {}. An environment variable with the same name has to have it.",
+            "Missing the value of {}. An environment variable with the same name has to have it, or `keela secret \
+             add` says where it is in a password manager.",
             names.join(", ")
         );
     }
