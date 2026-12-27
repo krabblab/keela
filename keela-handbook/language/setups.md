@@ -134,6 +134,8 @@ A `skill release_notes` is called `release-notes` for the agent. The [rules that
 `_` nor a capital letter. A word of the language is the other way round. In the source, it stays `release_notes`. A name in quotes stays as you write it, as in `skill "release_notes"`, and
 an export keeps the name that a skill has.
 
+Where a field takes the name of a skill as a text, write the one that the agent sees, as in `deny_rules = ["Skill(release-notes)"]` for Claude Code. Keela does not change such a text.
+
 ```keela rejected
 pub skill releases { instructions = "Publish it." }
 ```
