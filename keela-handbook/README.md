@@ -17,6 +17,7 @@ example, and every example runs as a test.
 | [Claude Code](targets/claude-code.md) | Where its plugin puts everything, its options, and what an export leaves out |
 | [Codex](targets/codex.md) | The same for Codex, with profiles, secrets, and what a project cannot choose |
 | [Gemini CLI](targets/gemini-cli.md) | The same for Gemini CLI, with what its rules cover, and why a project has none |
+| [Hermes](targets/hermes.md) | The same for Hermes, with who can write to it, and what it does at some time |
 | [OpenCode](targets/opencode.md) | The same for OpenCode, with how its rules count, and what they do not hold back |
 | [OpenClaw](targets/openclaw.md) | The same for OpenClaw, with who can write to it, and what it does at some time |
 | [Pi](targets/pi.md) | The same for Pi, with why it has no permissions, and what to do about it |

@@ -18,6 +18,7 @@ an agent comes next:
 | `keela-claude-code/` | The target plugin for Claude Code, a program of its own, with fixtures of whole setups. Its rules come from the documentation of Claude Code |
 | `keela-codex/` | The same for Codex. Its rules come from the documentation of Codex, and from its source where that leaves something open |
 | `keela-gemini-cli/` | The same for Gemini CLI. Its rules come from the documentation of Gemini CLI, and from its source where that leaves something open |
+| `keela-hermes/` | The same for Hermes, only for a person. Its rules come from the documentation of Hermes, and from its source where that leaves something open |
 | `keela-opencode/` | The same for OpenCode 2. Its rules come from the documentation of OpenCode, and from its source where that leaves something open |
 | `keela-openclaw/` | The same for OpenClaw, only for a person. Its rules come from the documentation of OpenClaw, and from the program itself where that leaves something open |
 | `keela-pi/` | The same for Pi. Its rules come from the documentation of Pi, and from its source where that leaves something open |

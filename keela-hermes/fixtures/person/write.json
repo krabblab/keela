@@ -1,0 +1,543 @@
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "model",
+          "default"
+        ],
+        "value": {
+          "text": "anthropic/claude-opus-5-5"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "memory",
+          "memory_enabled"
+        ],
+        "value": {
+          "bool": true
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "memory",
+          "user_profile_enabled"
+        ],
+        "value": {
+          "bool": true
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "model",
+          "provider"
+        ],
+        "value": {
+          "text": "openrouter"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "agent",
+          "reasoning_effort"
+        ],
+        "value": {
+          "text": "high"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "agent",
+          "disabled_toolsets"
+        ],
+        "value": {
+          "list": [
+            {
+              "text": "browser"
+            },
+            {
+              "text": "image_gen"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "approvals",
+          "mode"
+        ],
+        "value": {
+          "text": "manual"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "approvals",
+          "deny"
+        ],
+        "value": {
+          "list": [
+            {
+              "text": "git push --force*"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "memory",
+          "write_approval"
+        ],
+        "value": {
+          "bool": true
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "timezone"
+        ],
+        "value": {
+          "text": "Europe/Rome"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "agent",
+          "max_turns"
+        ],
+        "value": {
+          "int": 60
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".hermes/skills/notes/SKILL.md",
+        "text": "---\nname: notes\ndescription: Finds a note\nplatforms:\n  - linux\n  - macos\n---\n\nLook in `~/notes`.\n"
+      }
+    },
+    {
+      "file": {
+        "path": ".hermes/skills/notes/scripts/find.sh",
+        "text": "#!/bin/sh\ngrep -ril \"$1\" ~/notes\n",
+        "is_executable": true
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "mcp_servers",
+          "calendar"
+        ],
+        "value": {
+          "map": [
+            [
+              "command",
+              {
+                "text": "calendar-server"
+              }
+            ],
+            [
+              "args",
+              {
+                "list": [
+                  {
+                    "text": "--days"
+                  },
+                  {
+                    "text": "7"
+                  }
+                ]
+              }
+            ],
+            [
+              "env",
+              {
+                "map": [
+                  [
+                    "CALENDAR_KEY",
+                    {
+                      "text": "${CALENDAR_KEY}"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "timeout",
+              {
+                "int": 30
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "mcp_servers",
+          "notes"
+        ],
+        "value": {
+          "map": [
+            [
+              "url",
+              {
+                "text": "https://notes.example.com/mcp"
+              }
+            ],
+            [
+              "headers",
+              {
+                "map": [
+                  [
+                    "Authorization",
+                    {
+                      "text": "Bearer ${NOTES_TOKEN}"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "enabled",
+              {
+                "bool": false
+              }
+            ],
+            [
+              "tools",
+              {
+                "map": [
+                  [
+                    "include",
+                    {
+                      "list": [
+                        {
+                          "text": "find"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/.env",
+        "format": "env",
+        "key": [
+          "TELEGRAM_ALLOWED_USERS"
+        ],
+        "value": {
+          "text": "12345678,23456789"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/.env",
+        "format": "env",
+        "key": [
+          "TELEGRAM_ALLOW_ALL_USERS"
+        ],
+        "value": {
+          "text": "false"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/.env",
+        "format": "env",
+        "key": [
+          "TELEGRAM_GUEST_MODE"
+        ],
+        "value": {
+          "text": "false"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/.env",
+        "format": "env",
+        "key": [
+          "TELEGRAM_ALLOW_BOTS"
+        ],
+        "value": {
+          "text": "none"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/.env",
+        "format": "env",
+        "key": [
+          "TELEGRAM_GROUP_ALLOWED_CHATS"
+        ],
+        "value": {
+          "text": "-100200300"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/.env",
+        "format": "env",
+        "key": [
+          "TELEGRAM_ALLOWED_CHATS"
+        ],
+        "value": {
+          "text": "-100200300"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/.env",
+        "format": "env",
+        "key": [
+          "TELEGRAM_REQUIRE_MENTION"
+        ],
+        "value": {
+          "text": "true"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/.env",
+        "format": "env",
+        "key": [
+          "TELEGRAM_BOT_TOKEN"
+        ],
+        "value": {
+          "secret": [
+            {
+              "secret": "TELEGRAM_BOT_TOKEN"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "telegram",
+          "unauthorized_dm_behavior"
+        ],
+        "value": {
+          "text": "ignore"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/cron/jobs.json",
+        "format": "json",
+        "key": [
+          "jobs",
+          "[id=keela-morning-digest]",
+          "name"
+        ],
+        "value": {
+          "text": "morning-digest"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/cron/jobs.json",
+        "format": "json",
+        "key": [
+          "jobs",
+          "[id=keela-morning-digest]",
+          "prompt"
+        ],
+        "value": {
+          "text": "Tell me what is in my calendar today, in three lines."
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/cron/jobs.json",
+        "format": "json",
+        "key": [
+          "jobs",
+          "[id=keela-morning-digest]",
+          "schedule"
+        ],
+        "value": {
+          "map": [
+            [
+              "kind",
+              {
+                "text": "cron"
+              }
+            ],
+            [
+              "expr",
+              {
+                "text": "0 8 * * 1-5"
+              }
+            ],
+            [
+              "display",
+              {
+                "text": "0 8 * * 1-5"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/cron/jobs.json",
+        "format": "json",
+        "key": [
+          "jobs",
+          "[id=keela-morning-digest]",
+          "schedule_display"
+        ],
+        "value": {
+          "text": "0 8 * * 1-5"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/cron/jobs.json",
+        "format": "json",
+        "key": [
+          "jobs",
+          "[id=keela-morning-digest]",
+          "deliver"
+        ],
+        "value": {
+          "text": "telegram:12345678"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/cron/jobs.json",
+        "format": "json",
+        "key": [
+          "jobs",
+          "[id=keela-morning-digest]",
+          "timezone"
+        ],
+        "value": {
+          "text": "Europe/Rome"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/.env",
+        "format": "env",
+        "key": [
+          "CALENDAR_KEY"
+        ],
+        "value": {
+          "secret": [
+            {
+              "secret": "CALENDAR_KEY"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/.env",
+        "format": "env",
+        "key": [
+          "NOTES_TOKEN"
+        ],
+        "value": {
+          "secret": [
+            {
+              "secret": "NOTES_TOKEN"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "section": {
+        "path": ".hermes/SOUL.md",
+        "text": "You are Hermes, a calm assistant. Answer in one paragraph.\n"
+      }
+    }
+  ],
+  "commands": [
+    {
+      "words": [
+        "hermes",
+        "gateway",
+        "restart"
+      ],
+      "why": "The Gateway only finds a new channel or token when it starts",
+      "when": "When a channel or a token is new, and the Gateway runs already"
+    }
+  ]
+}

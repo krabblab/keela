@@ -9,6 +9,7 @@ members = [
     "keela-claude-code",
     "keela-codex",
     "keela-gemini-cli",
+    "keela-hermes",
     "keela-krabb",
     "keela-opencode",
     "keela-openclaw",

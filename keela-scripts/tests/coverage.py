@@ -128,7 +128,7 @@ class Coverage(unittest.TestCase):
 
         self.assertEqual(
             plugins, ['keela-paper', 'keela-desk', 'keela-till', 'keela-loom', 'keela-claude-code',
-             'keela-codex', 'keela-gemini-cli', 'keela-krabb', 'keela-openclaw',
+             'keela-codex', 'keela-gemini-cli', 'keela-hermes', 'keela-krabb', 'keela-openclaw',
              'keela-opencode', 'keela-pi'])
 
         # After the cleanup, which would take them away, and before the tests.
