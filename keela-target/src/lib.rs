@@ -32,7 +32,7 @@ mod verify;
 pub mod yaml;
 
 pub use abilities::{Ability, AbilityKind, abilities};
-pub use describe::{Description, Feature, OptionField, OptionType};
+pub use describe::{Description, Feature, Limits, OptionField, OptionType};
 pub use draft::Draft;
 
 pub use answers::{DEEPEST, FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};

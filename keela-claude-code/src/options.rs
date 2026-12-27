@@ -3,6 +3,7 @@
 //! The names here are those of Claude Code, with `_` between their words. A place that needs more than its
 //! value has a constant of its own, and the module for that place writes it.
 
+use keela_target::options::limits;
 use keela_target::{Block, Field, OptionField, OptionType, Value};
 
 use crate::describe::NAME;
@@ -16,6 +17,8 @@ pub struct Own {
     pub key: &'static str,
     pub takes: Takes,
     pub note: &'static str,
+    /// The values that keep Claude Code from something. Without any word, each one does.
+    limits: Option<&'static [&'static str]>,
 }
 
 #[derive(Clone, Copy)]
@@ -48,7 +51,7 @@ pub const SETTINGS: [Own; 11] = [
         "permissions.defaultMode",
         Takes::Choice(MODES),
         "What it asks about when no rule says it. A project cannot choose auto or bypassPermissions",
-    ),
+    ).limit_with(&["default", "plan", "dontAsk"]),
     own(
         "effort",
         "effortLevel",
@@ -71,7 +74,7 @@ pub const SETTINGS: [Own; 11] = [
         "Whether models think that can do without",
     ),
     own("auto_memory", "autoMemoryEnabled", Takes::Bool, "Whether it keeps notes for later"),
-    own("sandbox", "sandbox.enabled", Takes::Bool, "Whether commands run in a sandbox"),
+    own("sandbox", "sandbox.enabled", Takes::Bool, "Whether commands run in a sandbox").limit_with(&["true"]),
     own("cleanup_days", "cleanupPeriodDays", Takes::Int, "How many days it keeps conversations"),
     own(
         "commit_attribution",
@@ -94,8 +97,10 @@ pub const AGENT: [Own; 11] = [
         "disallowedTools",
         Takes::Commas,
         "The tools it never gets, by their names",
-    ),
-    own("permission_mode", "permissionMode", Takes::Choice(MODES), "What it asks about"),
+    )
+    .limit(),
+    own("permission_mode", "permissionMode", Takes::Choice(MODES), "What it asks about")
+        .limit_with(&["default", "plan", "dontAsk"]),
     own("max_turns", "maxTurns", Takes::Int, "How many steps it can take"),
     own(
         "preload_skills",
@@ -117,7 +122,8 @@ pub const AGENT: [Own; 11] = [
         "isolation",
         Takes::Choice(&["worktree"]),
         "Whether it gets a copy of the files",
-    ),
+    )
+    .limit(),
     own("color", "color", Takes::Choice(COLORS), "Its color in the list of tasks"),
     own(
         "initial_prompt",
@@ -137,7 +143,8 @@ pub const SKILL: [Own; 16] = [
         "disable-model-invocation",
         Takes::Bool,
         "Whether only a person can start it",
-    ),
+    )
+    .limit_with(&["true"]),
     own(
         "user_invocable",
         "user-invocable",
@@ -155,7 +162,8 @@ pub const SKILL: [Own; 16] = [
         "disallowed-tools",
         Takes::Words,
         "What it never does while the skill is in use, as rules",
-    ),
+    )
+    .limit(),
     own("model", "model", Takes::Text, "The model, when a person starts it by its name"),
     own("effort", "effort", Takes::Choice(EFFORTS), "How long it thinks"),
     own("context", "context", Takes::Choice(&["fork"]), "Whether a subagent does it"),
@@ -183,14 +191,24 @@ pub const HOOK: [Own; 5] = [
         "onFailure",
         Takes::Choice(&["continue", "block"]),
         "What happens to the work when it fails",
-    ),
+    )
+    .limit_with(&["block"]),
 ];
 
 const fn own(name: &'static str, key: &'static str, takes: Takes, note: &'static str) -> Own {
-    Own { name, key, takes, note }
+    Own { name, key, takes, note, limits: None }
 }
 
 impl Own {
+    const fn limit(self) -> Self {
+        self.limit_with(&[])
+    }
+
+    const fn limit_with(mut self, words: &'static [&'static str]) -> Self {
+        self.limits = Some(words);
+        self
+    }
+
     pub fn describe(&self, of: &str) -> OptionField {
         let takes = match self.takes {
             Takes::Bool => OptionType::Bool,
@@ -204,7 +222,9 @@ impl Own {
             Takes::List | Takes::Words | Takes::Commas => OptionType::TextList,
         };
 
-        describe(of, self.name, takes, self.note)
+        let limits = self.limits.map(limits);
+
+        OptionField { limits, ..describe(of, self.name, takes, self.note) }
     }
 
     /// The value of the option for what a file has, unless it is something else than Claude Code takes.
@@ -259,6 +279,7 @@ pub fn describe(of: &str, name: &str, takes: OptionType, note: &str) -> OptionFi
         note: note.to_owned(),
         example: None,
         scope: None,
+        limits: None,
     }
 }
 

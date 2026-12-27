@@ -40,6 +40,7 @@ pub(crate) static OPTION: LazyLock<OptionField> = LazyLock::new(|| OptionField {
     note: "Has Keela install this version of it, as in `1.4.0`, or always the `latest`".to_owned(),
     example: None,
     scope: Some(Scope::Home),
+    limits: None,
 });
 
 /// How many hosts and commands a program can have. Somebody reads all of them.

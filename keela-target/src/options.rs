@@ -2,7 +2,7 @@
 //!
 //! A plugin lists its own ones. What one needs beside its value is for the plugin to write.
 
-use crate::describe::{OptionField, OptionType};
+use crate::describe::{Limits, OptionField, OptionType};
 use crate::protocol::Scope;
 use crate::setup::{Block, Field, Value};
 use crate::values::{field, get, option, texts};
@@ -41,6 +41,8 @@ pub struct Own {
     ///
     /// Somebody who applies the setup of a project would choose for everyone else there, without them.
     risky: Option<(&'static [&'static str], &'static str)>,
+    /// The values that keep the target from something. Without any word, each one does.
+    limits: Option<&'static [&'static str]>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -63,7 +65,17 @@ impl Own {
         takes: Takes,
         note: &'static str,
     ) -> Self {
-        Self { owner, name, key, takes, note, example: None, only_home: None, risky: None }
+        Self {
+            owner,
+            name,
+            key,
+            takes,
+            note,
+            example: None,
+            only_home: None,
+            risky: None,
+            limits: None,
+        }
     }
 
     #[must_use]
@@ -81,6 +93,19 @@ impl Own {
     #[must_use]
     pub const fn risky(mut self, choices: &'static [&'static str], why: &'static str) -> Self {
         self.risky = Some((choices, why));
+        self
+    }
+
+    /// Marks an option that keeps the target from something, whatever its value is.
+    #[must_use]
+    pub const fn limit(self) -> Self {
+        self.limit_with(&[])
+    }
+
+    /// Marks the values that keep the target from something, by their first words.
+    #[must_use]
+    pub const fn limit_with(mut self, words: &'static [&'static str]) -> Self {
+        self.limits = Some(words);
         self
     }
 
@@ -110,6 +135,7 @@ impl Own {
             note: self.note.to_owned(),
             example: self.example.map(str::to_owned),
             scope: self.only_home.map(|_| Scope::Home),
+            limits: self.limits.map(limits),
         }
     }
 
@@ -197,6 +223,15 @@ impl Own {
             Takes::Switch => Value::Bool(value.as_text() == Some(ON)),
             _ => value.clone(),
         }
+    }
+}
+
+/// How a description says which values are limits. Without any word, each one is.
+pub fn limits(words: &[&str]) -> Limits {
+    if words.is_empty() {
+        Limits::Any
+    } else {
+        Limits::Words(words.iter().map(ToString::to_string).collect())
     }
 }
 

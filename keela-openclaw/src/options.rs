@@ -15,7 +15,7 @@ pub const DM_SCOPE: Own = own(
     "session.dmScope",
     Takes::Choice(&["main", "per-peer", "per-channel-peer", "per-account-channel-peer"]),
     "Whether people who write to it alone share one conversation, `main`, or each have their own. With more than one person, without it, `per-channel-peer`",
-);
+).limit_with(&["per-peer", "per-channel-peer", "per-account-channel-peer"]);
 
 /// Which tools it has: <https://docs.openclaw.ai/gateway/config-tools/tool-policy>.
 ///
@@ -26,7 +26,8 @@ pub const TOOLS_PROFILE: Own = own(
     "tools.profile",
     Takes::Choice(&["minimal", "coding", "messaging", "full"]),
     "The tools that it begins with. Without it, all of them",
-);
+)
+.limit_with(&["minimal", "coding", "messaging"]);
 
 pub const MORE_TOOLS: Own = own(
     "more_tools",
@@ -42,6 +43,7 @@ pub const DENIED_TOOLS: Own = own(
     Takes::List,
     "Tools that it never has, also when something else gives them to it",
 )
+.limit()
 .example("browser");
 
 /// Settings with one value: <https://docs.openclaw.ai/gateway/configuration-reference>.
@@ -60,13 +62,13 @@ pub const SETTINGS: [Own; 9] = [
         "tools.fs.workspaceOnly",
         Takes::Bool,
         "Whether its tools for files stay in its workspace. Without it, they reach every file of yours",
-    ),
+    ).limit_with(&["true"]),
     own(
         "exec_mode",
         "tools.exec.mode",
         Takes::Choice(&["deny", "allowlist", "ask", "auto", "full"]),
         "What happens with a command: nothing runs, only what is on a list, a person decides about the rest, a model does, or all of it runs. Without it, all of it",
-    ),
+    ).limit_with(&["deny", "allowlist", "ask"]),
     own(
         "thinking",
         "agents.defaults.thinkingDefault",
@@ -92,19 +94,22 @@ pub const SKILL: [Own; 2] = [
         "disable-model-invocation",
         Takes::Bool,
         "Whether only people can use it, with its command",
-    ),
+    )
+    .limit_with(&["true"]),
     own("user_invocable", "user-invocable", Takes::Bool, "Whether it has a command for people"),
 ];
 
 /// The parts of a server with one value: <https://docs.openclaw.ai/cli/mcp/transports>.
 pub const SERVER: [Own; 5] = [
-    own("enabled", "enabled", Takes::Bool, "Whether OpenClaw uses it. Without it, yes"),
+    own("enabled", "enabled", Takes::Bool, "Whether OpenClaw uses it. Without it, yes")
+        .limit_with(&["false"]),
     own(
         "tools",
         "toolFilter.include",
         Takes::List,
         "The only ones of its tools that a model gets, by their names there",
     )
+    .limit()
     .example("search"),
     own(
         "hidden_tools",
@@ -112,6 +117,7 @@ pub const SERVER: [Own; 5] = [
         Takes::List,
         "Those of its tools that no model gets, by their names there",
     )
+    .limit()
     .example("delete"),
     own("timeout", "requestTimeoutMs", Takes::Int, "How many milliseconds it has to answer"),
     own(

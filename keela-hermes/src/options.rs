@@ -28,27 +28,27 @@ pub const SETTINGS: [Own; 8] = [
         "agent.disabled_toolsets",
         Takes::List,
         "Groups of tools that it never has, such as `terminal` or `browser`",
-    )
+    ).limit()
     .example("browser"),
     own(
         "approvals",
         "approvals.mode",
         Takes::Choice(&["manual", "smart", "off"]),
         "What happens with a command that looks dangerous: a person decides, a model does and asks when it is not sure, or nobody. Without it, `smart`",
-    ),
+    ).limit_with(&["manual", "smart"]),
     own(
         "denied_commands",
         "approvals.deny",
         Takes::List,
         "Commands that never run, also when somebody agrees. A `*` stands for anything",
-    )
+    ).limit()
     .example("git push --force*"),
     own(
         "memory_approval",
         "memory.write_approval",
         Takes::Bool,
         "Whether it asks before it remembers something. Without it, no",
-    ),
+    ).limit_with(&["true"]),
     own(
         "timezone",
         "timezone",
@@ -75,7 +75,8 @@ pub const SKILL: [Own; 1] = [own(
 
 /// The parts of a server with one value: <https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference>.
 pub const SERVER: [Own; 5] = [
-    own("enabled", "enabled", Takes::Bool, "Whether Hermes uses it. Without it, yes"),
+    own("enabled", "enabled", Takes::Bool, "Whether Hermes uses it. Without it, yes")
+        .limit_with(&["false"]),
     TOOLS,
     HIDDEN_TOOLS,
     own("timeout", "timeout", Takes::Int, "How many seconds a tool of it has to answer"),
@@ -84,7 +85,8 @@ pub const SERVER: [Own; 5] = [
         "trust",
         Takes::Choice(&["full", "untrusted"]),
         "With `untrusted`, a person agrees to each use of a tool. Without it, `full`",
-    ),
+    )
+    .limit_with(&["untrusted"]),
 ];
 
 pub const TOOLS: Own = own(
@@ -93,6 +95,7 @@ pub const TOOLS: Own = own(
     Takes::List,
     "The only ones of its tools that a model gets, by their names there",
 )
+.limit()
 .example("search");
 
 pub const HIDDEN_TOOLS: Own = own(
@@ -101,6 +104,7 @@ pub const HIDDEN_TOOLS: Own = own(
     Takes::List,
     "Those of its tools that no model gets, by their names there",
 )
+.limit()
 .example("delete");
 
 pub fn all() -> Vec<OptionField> {

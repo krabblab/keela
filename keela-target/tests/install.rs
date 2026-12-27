@@ -366,12 +366,12 @@ fn a_setup_says_with_version_which_one_it_wants() {
     for version in ["latest", "1.4.0"] {
         let setup = [setup(version)];
 
-        assert!(verify_for(&setup, &target, None).mistakes.is_empty());
+        assert!(verify_for(&setup, &target, &[]).mistakes.is_empty());
         assert_eq!(target.version_for(&setup), Ok(Some(version)));
         assert_eq!(abilities(&setup, &target), [], "it has a question of its own");
     }
 
-    let found = &verify_for(&[setup("1.4")], &target, None).mistakes[0];
+    let found = &verify_for(&[setup("1.4")], &target, &[]).mistakes[0];
 
     assert_eq!(found.message, "`version` cannot be \"1.4\"");
     assert_eq!(found.help, "Write all three numbers, as in \"1.4.0\", or \"latest\"");

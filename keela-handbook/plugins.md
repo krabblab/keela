@@ -145,7 +145,7 @@ get.
 | `title` | What people call it |
 | `version` | The version of the plugin. The same one writes the same for the same setup |
 | `features` | The [fields](language/setups.md) that it has something for, and for some the only `words` it knows. A field that is not here is a mistake in a setup for this target, so list only what works. One with a `scope` is only for a `project` or only for the `home`, and the plugin refuses it in the other one. `groups` of a channel needs `mention` too, which is on when a setup does not say it. `channels` and `to` of a schedule only go together |
-| `options` | Fields that only this target has. Each takes a `bool`, an `int`, a `text`, a `choice`, a `text_list`, or a `text_map`, whose values can hold secrets. One with a `scope` is only for a `project` or only for the `home`, and the plugin refuses it in the other one. When a target refuses some texts, an `example` that it takes lets `keela target test` try the option |
+| `options` | Fields that only this target has. Each takes a `bool`, an `int`, a `text`, a `choice`, a `text_list`, or a `text_map`, whose values can hold secrets. One with a `scope` is only for a `project` or only for the `home`, and the plugin refuses it in the other one. When a target refuses some texts, an `example` that it takes lets `keela target test` try the option. One that keeps the agent from something says so in its [`limits`](#options-that-are-limits) |
 | `places` | The files and folders that a setup can change, in the folder of a `project` or in the `home` of a person. A folder ends with `/`. In a folder, one `*` in the name of a file stands for any letters, as in `.paper/*.paper.toml`, for a target that keeps files beside others that are none of its setup. Keela writes nowhere else for it |
 | `reads` | What an export needs to see, in the same form. Keep it narrow: the folder of an agent often holds keys and old conversations too. What Keela cannot read of a file or pattern named here is always listed, before all else that is left out |
 | `hiding` | The files that the agent reads instead of one that a setup writes: the `path` of each, the file that it `hides`, and `why`. See [Files That Hide Others](#files-that-hide-others) |
@@ -155,6 +155,19 @@ get.
 | `install` | [Where the program comes from](#where-the-program-comes-from), so that Keela can install it |
 
 Each list has at most 200 entries, and each title, version, word, note, and reason is one line of at most 200 characters.
+
+### Options That Are Limits
+
+Somebody who moves a setup to another agent has to hear which limits do not come along. So an option that keeps the agent from something says in `limits` which of its values do:
+
+```json
+{ "of": "setup", "name": "mode", "takes": { "choice": ["ask", "free"] }, "note": "What it asks about", "limits": { "words": ["ask"] } }
+```
+
+- `"any"` is for each value that is not empty, such as a list of tools that the agent never gets.
+- `{ "words": [...] }` is for those that are one of these words, or begin with one, as `deny edit *` does with `deny`. For a `bool`, the word is `true` or `false`.
+
+A limit is about what the agent can reach, what it does without a question, and who can write to it. How long it works, what it costs, and how it looks are none. When a setup with one goes to a target that does not read it, Keela names it, unless the setup has a limit for that target in the same block.
 
 ### Files That Hide Others
 

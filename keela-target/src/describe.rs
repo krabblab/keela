@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::install::{self, Install};
 use crate::protocol::{Hiding, Location, Lock, Scope};
+use crate::setup::{Block, Field, Value};
 use crate::takes::Takes;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +77,40 @@ pub struct OptionField {
     /// The only scope that has it. The plugin refuses a setup that uses it in the other one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<Scope>,
+
+    /// Which of its values keep the target from something. Keela names one that another target does not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<Limits>,
+}
+
+/// The values of an option that are limits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Limits {
+    /// Each one that is not empty.
+    Any,
+    /// Those that are one of these words, or begin with one of them, such as `deny edit *` with `deny`.
+    Words(Vec<String>),
+}
+
+impl Limits {
+    fn has(&self, value: &Value) -> bool {
+        let is_one = |text: &str| match self {
+            Self::Any => !text.is_empty(),
+
+            Self::Words(words) => {
+                text.split(' ').next().is_some_and(|first| words.iter().any(|word| word == first))
+            }
+        };
+
+        match value {
+            Value::Bool(is_on) => is_one(if *is_on { "true" } else { "false" }),
+            Value::Text(text) => is_one(text),
+            Value::List(items) => items.iter().filter_map(Value::as_text).any(is_one),
+            Value::Map(entries) => matches!(self, Self::Any) && !entries.is_empty(),
+            _ => matches!(self, Self::Any),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,6 +138,17 @@ impl Description {
         found.features.retain(|feature| feature.scope.is_none_or(|only| only == scope));
         found.options.retain(|option| option.scope.is_none_or(|only| only == scope));
         found
+    }
+
+    /// The options of a block that keep this target from something there.
+    pub(crate) fn limits_of<'t>(&'t self, block: &'t Block) -> impl Iterator<Item = &'t Field> {
+        let own = block.field(&self.name).and_then(|field| field.value.as_block());
+
+        self.options_of(&block.kind).filter_map(move |option| {
+            let field = own?.field(&option.name)?;
+
+            option.limits.as_ref()?.has(&field.value).then_some(field)
+        })
     }
 
     /// What its agent locks in one scope.

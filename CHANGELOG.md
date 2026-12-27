@@ -11,6 +11,7 @@ Semantic Versioning.
 - `keela check` finds the mistakes in a program, and says where each one is and how to fix it.
 - Describe agents, skills, hooks, and MCP servers in typed fields. `keela check` finds what would not work, and `keela explain` shows every field.
 - Describe what a personal agent needs: channels that answer only the people and groups that you name, work that begins at some time, and whether it remembers things. Krabb takes the people of a channel, and other agents follow.
+- Hear which limits a setup loses when it goes to another agent, such as a sandbox that only Claude Code has.
 - Write `skill release_notes`, and every agent finds it as `release-notes`, by the rules for skills that agents share.
 - Name a secret with `secret("NAME")`. Its value never enters your source.
 - Write a plugin for any agent. It answers questions in JSON, only Keela writes files, and `keela target test` tells you what is missing. In files that you share with it, it owns single entries, in JSON, TOML, YAML, and `.env`. In a list that an agent changes, too, it owns single fields of its own records, and Keela holds the lock of the agent for that. It can also say how a program takes the file that Keela wrote, and where the program comes from. `keela target add` shows where Keela could download from.

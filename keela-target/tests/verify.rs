@@ -1,6 +1,6 @@
 //! What is wrong with a setup, and what a target leaves out of it.
 
-use keela_target::{Block, Description, Verified, targets_of, verify};
+use keela_target::{Block, Description, Limits, Verified, targets_of, verify, verify_for};
 use serde_json::{Value, from_value, json};
 
 fn targets() -> Vec<Description> {
@@ -397,7 +397,7 @@ fn what_holds_a_channel_back_is_never_left_out() {
             }
         };
 
-        let found = keela_target::verify_for(&[from_value(home).unwrap()], &less, None);
+        let found = verify_for(&[from_value(home).unwrap()], &less, &[]);
 
         found.mistakes.iter().all(|mistake| !mistake.message.contains("cannot hold this"))
     };
@@ -512,8 +512,72 @@ fn a_target_that_answers_nowhere_can_still_have_the_schedule() {
         &[("channels", list(&[channel("family", &[])])), ("schedules", list(&[one]))],
     );
 
-    let found = keela_target::verify_for(&[from_value(home).unwrap()], &less, None);
+    let found = verify_for(&[from_value(home).unwrap()], &less, &[]);
 
     assert_eq!(found.mistakes.len(), 0, "{:?}", found.mistakes);
     assert_eq!(found.omitted.len(), 2);
+}
+
+/// Somebody who moves a setup could trust a limit that the new target does not read.
+#[test]
+fn a_limit_that_another_target_does_not_read_is_named() {
+    let words = |words: &[&str]| Limits::Words(words.iter().map(ToString::to_string).collect());
+
+    let mut all = targets();
+
+    for (at, name, limits) in [
+        (0, "color", words(&["red"])),
+        (0, "turns", Limits::Any),
+        (1, "rules", words(&["deny"])),
+        (1, "silent", words(&["true"])),
+    ] {
+        if at == 1 {
+            let takes = if name == "rules" { json!("text_list") } else { json!("bool") };
+
+            let option =
+                json!({ "of": "agent", "name": name, "takes": takes, "note": "For a test" });
+
+            all[1].options.push(from_value(option).unwrap());
+        }
+
+        let option = all[at].options.iter_mut().find(|option| option.name == name).unwrap();
+
+        option.limits = Some(limits);
+
+        assert_eq!(all[at].mistakes(), [""; 0]);
+    }
+
+    let lost = |to: usize, options: &[(&str, &[(&str, Value)])]| -> Vec<String> {
+        let options: Vec<_> =
+            options.iter().map(|(of, fields)| (*of, inside(block(of, "", fields)))).collect();
+
+        let agent = block("agent", "a", &options);
+        let found = verify_for(&[from_value(agent).unwrap()], &all[to], &all);
+
+        assert_eq!(found.mistakes, []);
+
+        found.omitted.into_iter().map(|one| one.what).collect()
+    };
+
+    let limit = |name: &str| format!("`{name}` of the agent `a`, which is a limit");
+    let no = json!({ "bool": false });
+    let yes = json!({ "bool": true });
+    let turns = json!({ "int": 5 });
+
+    let red = [("color", text("red")), ("turns", turns)];
+
+    assert_eq!(lost(1, &[("desk", &red)]), [limit("desk.color"), limit("desk.turns")]);
+    assert_eq!(lost(0, &[("desk", &red)]), [""; 0]);
+    assert_eq!(lost(1, &[("desk", &[("color", text("blue"))])]), [""; 0]);
+
+    // By its first word, and not by a part of it.
+    let rules = |rule: &str| [("rules", texts(&["allow a", rule]))];
+
+    assert_eq!(lost(0, &[("phone", &rules("deny edit *"))]), [limit("phone.rules")]);
+    assert_eq!(lost(0, &[("phone", &rules("denying"))]), [""; 0]);
+    assert_eq!(lost(0, &[("phone", &[("silent", no)])]), [""; 0]);
+
+    // Somebody who wrote a limit for both has thought of it.
+
+    assert_eq!(lost(1, &[("desk", &red), ("phone", &[("silent", yes)])]), [""; 0]);
 }

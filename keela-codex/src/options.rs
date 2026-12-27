@@ -30,7 +30,7 @@ pub const SETTINGS: [Own; 18] = [
         "approval_policy",
         Takes::Choice(&["on-request", "never"]),
         "When it asks before it does something. A project cannot choose never",
-    )
+    ).limit_with(&["on-request"])
     .risky(&["never"], "it would work there without a question to anybody"),
     own(
         "approvals_reviewer",
@@ -44,14 +44,14 @@ pub const SETTINGS: [Own; 18] = [
         "sandbox_mode",
         Takes::Choice(&["read-only", "workspace-write", "danger-full-access"]),
         "What commands can reach. A project cannot choose danger-full-access",
-    )
+    ).limit_with(&["read-only", "workspace-write"])
     .risky(&["danger-full-access"], "commands would run there without a sandbox"),
     own(
         "network_access",
         "sandbox_workspace_write.network_access",
         Takes::Bool,
         "Whether commands reach the network with workspace-write. Only with --home",
-    )
+    ).limit_with(&["false"])
     .only_home("it opens the sandbox"),
     own(
         "writable_roots",
@@ -65,25 +65,25 @@ pub const SETTINGS: [Own; 18] = [
         "sandbox_workspace_write.exclude_slash_tmp",
         Takes::Bool,
         "Whether commands cannot change /tmp with workspace-write",
-    ),
+    ).limit_with(&["true"]),
     own(
         "exclude_tmpdir_env_var",
         "sandbox_workspace_write.exclude_tmpdir_env_var",
         Takes::Bool,
         "Whether commands cannot change the folder in TMPDIR with workspace-write",
-    ),
+    ).limit_with(&["true"]),
     own(
         "allow_login_shell",
         "allow_login_shell",
         Takes::Bool,
         "Whether commands can run in a login shell",
-    ),
+    ).limit_with(&["false"]),
     own(
         "web_search",
         "web_search",
         Takes::Choice(&["disabled", "cached", "indexed", "live"]),
         "Whether it searches the web, and where",
-    ),
+    ).limit_with(&["disabled", "cached", "indexed"]),
     own(
         "model_reasoning_effort",
         "model_reasoning_effort",
@@ -153,7 +153,8 @@ pub const IMPLICIT: Own = own(
     "policy.allow_implicit_invocation",
     Takes::Bool,
     "Whether it uses the skill by itself, and not only when somebody names it",
-);
+)
+.limit_with(&["false"]);
 
 /// The fields of a hook that runs a command: <https://learn.chatgpt.com/docs/hooks#config-shape>.
 pub const HOOK: [Own; 3] = [
@@ -169,7 +170,7 @@ pub const HOOK: [Own; 3] = [
 
 /// The settings of a server: <https://learn.chatgpt.com/docs/extend/mcp#other-configuration-options>.
 pub const SERVER: [Own; 7] = [
-    own("enabled", "enabled", Takes::Bool, "Whether Codex uses it"),
+    own("enabled", "enabled", Takes::Bool, "Whether Codex uses it").limit_with(&["false"]),
     own("required", "required", Takes::Bool, "Whether Codex does not start without it"),
     own(
         "startup_timeout_sec",
@@ -183,14 +184,17 @@ pub const SERVER: [Own; 7] = [
         Takes::Int,
         "How many seconds each of its tools has",
     ),
-    own("enabled_tools", "enabled_tools", Takes::List, "The only tools of it that Codex uses"),
-    own("disabled_tools", "disabled_tools", Takes::List, "The tools of it that Codex never uses"),
+    own("enabled_tools", "enabled_tools", Takes::List, "The only tools of it that Codex uses")
+        .limit(),
+    own("disabled_tools", "disabled_tools", Takes::List, "The tools of it that Codex never uses")
+        .limit(),
     own(
         "default_tools_approval_mode",
         "default_tools_approval_mode",
         Takes::Choice(&["prompt", "auto", "writes", "approve"]),
         "When Codex asks before it uses its tools. A project cannot choose approve",
     )
+    .limit_with(&["prompt", "writes"])
     .risky(&["approve"], "the tools of the server would run there without a question"),
 ];
 

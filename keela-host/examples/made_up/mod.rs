@@ -317,6 +317,7 @@ impl Target for Plugin {
                 note: "Where it is".to_owned(),
                 example: None,
                 scope: None,
+                limits: None,
             }],
             places: vec![place(Scope::Project), place(Scope::Home)],
             reads: Vec::new(),
