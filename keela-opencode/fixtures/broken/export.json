@@ -1,0 +1,124 @@
+{
+  "blocks": [
+    {
+      "kind": "agent",
+      "name": "steps",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "x"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "x"
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": "opencode.json",
+      "why": "it is no JSON, so OpenCode cannot read it either: line 2, column 0"
+    },
+    {
+      "what": ".opencode/opencode.json, `snapshots`",
+      "why": "it has a `null`, which says nothing"
+    },
+    {
+      "what": ".opencode/opencode.json, `instructions`",
+      "why": "it is no list of texts"
+    },
+    {
+      "what": ".opencode/opencode.json, `mcp.servers.file`",
+      "why": "a text has `{file:` in it, and OpenCode would put something else in its place. Take it out"
+    },
+    {
+      "what": ".opencode/opencode.json, `mcp.servers.generate`",
+      "why": "OpenCode has tools of its own that begin with this name and a `_`"
+    },
+    {
+      "what": ".opencode/opencode.json, `mcp.servers.maybe`",
+      "why": "its `disabled` is not what OpenCode takes there"
+    },
+    {
+      "what": ".opencode/opencode.json, `mcp.servers.nothing`",
+      "why": "its `command` is no list of texts"
+    },
+    {
+      "what": ".opencode/opencode.json, `mcp.servers.odd`",
+      "why": "its `headers` has a value that is no text"
+    },
+    {
+      "what": ".opencode/opencode.json, `mcp.servers.off`",
+      "why": "it is in the form of OpenCode 1, with `enabled` instead of `disabled`"
+    },
+    {
+      "what": ".opencode/skills/empty/",
+      "why": "it has no `description`, so OpenCode never offers it to the model, and a setup needs one"
+    },
+    {
+      "what": ".opencode/skills/hidden/",
+      "why": "line 4 has a colon in a text without quotes. Put the text in quotes, all in one line, or begin it with `|`"
+    },
+    {
+      "what": ".opencode/skills/teams/",
+      "why": "it has a file `release/SKILL.md`, and OpenCode finds no skill inside of another one"
+    },
+    {
+      "what": ".opencode/opencode.json, `model`",
+      "why": "a setup only has a model with its provider, as in `anthropic/claude-sonnet-5-5`"
+    },
+    {
+      "what": ".opencode/opencode.json, `share`",
+      "why": "no setup for a project can have \"auto\" there, because every conversation there would get a public address"
+    },
+    {
+      "what": ".opencode/opencode.json, `default_agent`",
+      "why": "it is somewhere else, in a variable or a file"
+    },
+    {
+      "what": ".opencode/opencode.json, `permissions`",
+      "why": "it says what can run, and one of its rules cannot be in a setup, so none of them is there"
+    },
+    {
+      "what": ".opencode/agents/mode.md",
+      "why": "its `mode` is none that OpenCode has"
+    },
+    {
+      "what": ".opencode/agents/model.md",
+      "why": "OpenCode needs the provider of a model before its name, and it has \"opus\". Write it as in \"anthropic/claude-sonnet-5-5\""
+    },
+    {
+      "what": ".opencode/agents/notes.txt",
+      "why": "it is no Markdown, so it is no agent"
+    },
+    {
+      "what": ".opencode/agents/off.md",
+      "why": "it is turned off"
+    },
+    {
+      "what": ".opencode/agents/rules.md",
+      "why": "its `permissions` have a rule that a setup cannot show, and without it the agent could do more"
+    },
+    {
+      "what": ".opencode/agents/steps.md, `steps`",
+      "why": "it is not what OpenCode takes there"
+    },
+    {
+      "what": ".opencode/agents/steps.md, `request`",
+      "why": "it goes along with each question to the model, and can have a secret"
+    },
+    {
+      "what": ".opencode/agent/a.md",
+      "why": "it is a folder of OpenCode 1. Move what is in it to `agents/` first"
+    },
+    {
+      "what": ".opencode/opencode.json, `mcp.timeout`",
+      "why": "a setup has nothing for this part of a server"
+    }
+  ]
+}

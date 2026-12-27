@@ -1,0 +1,289 @@
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".config/opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "permissions"
+        ],
+        "value": {
+          "list": [
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "external_directory"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "*"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "ask"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "read"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "~/notes"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "allow"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "read"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "~/notes/*"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "allow"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "external_directory"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "~/notes/*"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "allow"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "webfetch"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "*://example.com"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "deny"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "webfetch"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "*://example.com/*"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "deny"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "webfetch"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "*://example.com:*"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "deny"
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".config/opencode/instructions/personal.md",
+        "text": "Answer in one paragraph.\n"
+      }
+    },
+    {
+      "item": {
+        "path": ".config/opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "instructions"
+        ],
+        "value": {
+          "text": "~/.config/opencode/instructions/personal.md"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".config/opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "model"
+        ],
+        "value": {
+          "text": "openai/gpt-6.1-sol"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".config/opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "automations"
+        ],
+        "value": {
+          "bool": false
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".config/opencode/skills/notes/SKILL.md",
+        "text": "---\nname: notes\ndescription: Finds a note\ndisable-model-invocation: true\n---\n\nLook in `~/notes`.\n"
+      }
+    },
+    {
+      "entry": {
+        "path": ".config/opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "mcp",
+          "servers",
+          "calendar"
+        ],
+        "value": {
+          "map": [
+            [
+              "type",
+              {
+                "text": "local"
+              }
+            ],
+            [
+              "command",
+              {
+                "list": [
+                  {
+                    "text": "calendar-server"
+                  }
+                ]
+              }
+            ],
+            [
+              "environment",
+              {
+                "map": [
+                  [
+                    "CALENDAR_KEY",
+                    {
+                      "secret": [
+                        {
+                          "secret": "CALENDAR_KEY"
+                        }
+                      ]
+                    }
+                  ],
+                  [
+                    "CALENDAR_ZONE",
+                    {
+                      "secret": [
+                        {
+                          "secret": "CALENDAR_ZONE"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "disabled",
+              {
+                "bool": true
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".config/opencode/agents/clerk.md",
+        "text": "---\ndescription: Keeps the calendar\nmode: subagent\nhidden: true\n---\n\nMove nothing without a question.\n"
+      }
+    }
+  ]
+}

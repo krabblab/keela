@@ -1,0 +1,65 @@
+//! The instructions of a setup, in a file of their own that the configuration names.
+//!
+//! A new `AGENTS.md` would make OpenCode stop reading the `CLAUDE.md` beside it, and other agents would read it, too.
+//! See <https://opencode.ai/docs/instructions>.
+
+use keela_target::{Block, Existing, Output, Scope, is_name};
+
+use crate::places;
+
+/// Where the list with the files stands in a configuration.
+pub const KEY: &str = "instructions";
+
+/// The file with the instructions of a setup, and how the configuration names it.
+pub fn write(scope: Scope, setup: &Block) -> Option<(Output, String)> {
+    let text = setup.field(KEY)?.value.as_text()?.trim_matches('\n');
+
+    if text.is_empty() {
+        return None;
+    }
+
+    let path = format!("{}{}.md", places::instructions(scope), setup.name);
+    let named = named(scope, &path);
+
+    Some((Output::File { path, text: format!("{text}\n"), is_executable: false }, named))
+}
+
+/// OpenCode looks for a name like this from the folder of the work up to the one of the project.
+fn named(scope: Scope, path: &str) -> String {
+    match scope {
+        Scope::Project => path.to_owned(),
+        Scope::Home => format!("~/{path}"),
+    }
+}
+
+/// The name of the setup that a file is for, when the configuration names it. `None` is for a file somewhere else.
+pub fn setup_of<'f>(
+    scope: Scope,
+    file: &'f Existing,
+    all: &[String],
+) -> Option<Result<&'f str, &'static str>> {
+    let name = file.path.strip_prefix(&places::instructions(scope))?;
+
+    let Some(stem) = name.strip_suffix(".md").filter(|stem| is_name(stem)) else {
+        return Some(Err("no setup can have the name of this file"));
+    };
+
+    if all.contains(&named(scope, &file.path)) {
+        Some(Ok(stem))
+    } else {
+        Some(Err("no configuration names it, so OpenCode does not read it"))
+    }
+}
+
+/// Whether an entry of the list is a file that an export looks at by itself.
+pub fn is_own(scope: Scope, one: &str) -> bool {
+    one.starts_with(&named(scope, &places::instructions(scope))) && !one.contains(['*', '?'])
+}
+
+/// The text of a file, when it has one.
+pub fn read(text: &str) -> Option<String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n");
+    let text = text.trim_matches('\n');
+
+    (!text.trim().is_empty()).then(|| text.to_owned())
+}

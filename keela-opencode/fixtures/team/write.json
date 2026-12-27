@@ -1,0 +1,426 @@
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "permissions"
+        ],
+        "value": {
+          "list": [
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "*"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "*"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "ask"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "glob"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "*"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "allow"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "read"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "*"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "allow"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "shell"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "git diff *"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "allow"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "shell"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "git push *"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "ask"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "read"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": ".env"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "deny"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "read"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": ".env/*"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "deny"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "read"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "*/.env"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "deny"
+                  }
+                ]
+              ]
+            },
+            {
+              "map": [
+                [
+                  "action",
+                  {
+                    "text": "read"
+                  }
+                ],
+                [
+                  "resource",
+                  {
+                    "text": "*/.env/*"
+                  }
+                ],
+                [
+                  "effect",
+                  {
+                    "text": "deny"
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".opencode/instructions/project.md",
+        "text": "# Shop\n\nRun `make test` before you say that something works.\n\nShop is open from nine to five.\n"
+      }
+    },
+    {
+      "item": {
+        "path": ".opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "instructions"
+        ],
+        "value": {
+          "text": ".opencode/instructions/project.md"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "model"
+        ],
+        "value": {
+          "text": "anthropic/claude-sonnet-5-5"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "default_agent"
+        ],
+        "value": {
+          "text": "planner"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "share"
+        ],
+        "value": {
+          "text": "disabled"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "snapshots"
+        ],
+        "value": {
+          "bool": true
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".opencode/skills/release-notes/SKILL.md",
+        "text": "---\nname: release-notes\ndescription: Writes the notes for a release\n---\n\nRead the log since the last tag.\n"
+      }
+    },
+    {
+      "file": {
+        "path": ".opencode/skills/release-notes/scripts/changes.sh",
+        "text": "#!/bin/sh\ngit log --oneline\n",
+        "is_executable": true
+      }
+    },
+    {
+      "entry": {
+        "path": ".opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "mcp",
+          "servers",
+          "docs"
+        ],
+        "value": {
+          "map": [
+            [
+              "type",
+              {
+                "text": "remote"
+              }
+            ],
+            [
+              "url",
+              {
+                "text": "https://docs.example.com/mcp"
+              }
+            ],
+            [
+              "headers",
+              {
+                "map": [
+                  [
+                    "Authorization",
+                    {
+                      "text": "Bearer {env:DOCS_TOKEN}"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "codemode",
+              {
+                "bool": false
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "mcp",
+          "servers",
+          "tickets"
+        ],
+        "value": {
+          "map": [
+            [
+              "type",
+              {
+                "text": "local"
+              }
+            ],
+            [
+              "command",
+              {
+                "list": [
+                  {
+                    "text": "npx"
+                  },
+                  {
+                    "text": "-y"
+                  },
+                  {
+                    "text": "@example/tickets"
+                  }
+                ]
+              }
+            ],
+            [
+              "environment",
+              {
+                "map": [
+                  [
+                    "TICKETS_TOKEN",
+                    {
+                      "text": "{env:TICKETS_TOKEN}"
+                    }
+                  ]
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".opencode/instructions/style.md",
+        "text": "Write short sentences.\n"
+      }
+    },
+    {
+      "item": {
+        "path": ".opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "instructions"
+        ],
+        "value": {
+          "text": ".opencode/instructions/style.md"
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".opencode/agents/planner.md",
+        "text": "---\ndescription: Plans the work\nmode: primary\nmodel: \"anthropic/claude-opus-5-5#high\"\ncolor: \"#ff8800\"\n---\n\nAsk what is unclear before you plan.\n"
+      }
+    },
+    {
+      "file": {
+        "path": ".opencode/agents/reviewer.md",
+        "text": "---\ndescription: Reviews a change before it is merged\nmode: subagent\nsteps: 30\npermissions:\n  - action: \"*\"\n    resource: \"*\"\n    effect: deny\n  - action: read\n    resource: \"*\"\n    effect: allow\n  - action: glob\n    resource: \"*\"\n    effect: allow\n  - action: grep\n    resource: \"*\"\n    effect: allow\n  - action: skill\n    resource: release-notes\n    effect: allow\n  - action: docs_*\n    resource: \"*\"\n    effect: allow\n  - action: read\n    resource: \"*.env\"\n    effect: ask\n  - action: read\n    resource: \"*.env.*\"\n    effect: ask\n  - action: read\n    resource: \"*.env.example\"\n    effect: allow\n  - action: read\n    resource: \"*\"\n    effect: ask\n  - action: glob\n    resource: \"*\"\n    effect: ask\n  - action: grep\n    resource: \"*\"\n    effect: ask\n  - action: skill\n    resource: release-notes\n    effect: ask\n  - action: docs_*\n    resource: \"*\"\n    effect: ask\n  - action: glob\n    resource: \"*\"\n    effect: allow\n  - action: read\n    resource: \"*\"\n    effect: allow\n  - action: read\n    resource: \".env\"\n    effect: deny\n  - action: read\n    resource: \".env/*\"\n    effect: deny\n  - action: read\n    resource: \"*/.env\"\n    effect: deny\n  - action: read\n    resource: \"*/.env/*\"\n    effect: deny\n---\n\nLook for mistakes first, and for style last.\n"
+      }
+    },
+    {
+      "file": {
+        "path": ".opencode/agents/writer.md",
+        "text": "---\ndescription: Writes the documents\nmode: all\npermissions:\n  - action: edit\n    resource: \"*\"\n    effect: ask\n  - action: edit\n    resource: docs/*\n    effect: allow\n---\n\nWrite for people who are new here.\n"
+      }
+    }
+  ]
+}

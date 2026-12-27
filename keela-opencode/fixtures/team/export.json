@@ -1,0 +1,581 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "project",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "# Shop\n\nRun `make test` before you say that something works.\n\nShop is open from nine to five."
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "anthropic/claude-sonnet-5-5"
+          }
+        },
+        {
+          "name": "skills",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "skill",
+                  "name": "release-notes",
+                  "fields": [
+                    {
+                      "name": "description",
+                      "value": {
+                        "text": "Writes the notes for a release"
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "Read the log since the last tag."
+                      }
+                    },
+                    {
+                      "name": "files",
+                      "value": {
+                        "map": [
+                          [
+                            "scripts/changes.sh",
+                            {
+                              "text": "#!/bin/sh\ngit log --oneline\n"
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "docs",
+                  "fields": [
+                    {
+                      "name": "url",
+                      "value": {
+                        "text": "https://docs.example.com/mcp"
+                      }
+                    },
+                    {
+                      "name": "headers",
+                      "value": {
+                        "map": [
+                          [
+                            "Authorization",
+                            {
+                              "secret": [
+                                {
+                                  "text": "Bearer "
+                                },
+                                {
+                                  "secret": "DOCS_TOKEN"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "opencode",
+                      "value": {
+                        "block": {
+                          "kind": "opencode",
+                          "fields": [
+                            {
+                              "name": "codemode",
+                              "value": {
+                                "bool": false
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "tickets",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "npx"
+                          },
+                          {
+                            "text": "-y"
+                          },
+                          {
+                            "text": "@example/tickets"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "environment",
+                      "value": {
+                        "map": [
+                          [
+                            "TICKETS_TOKEN",
+                            {
+                              "secret": [
+                                {
+                                  "secret": "TICKETS_TOKEN"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "allow",
+          "value": {
+            "block": {
+              "kind": "allow",
+              "fields": [
+                {
+                  "name": "read",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "."
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "run",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "git diff"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "confirm",
+          "value": {
+            "block": {
+              "kind": "confirm",
+              "fields": [
+                {
+                  "name": "run",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "git push"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "deny",
+          "value": {
+            "block": {
+              "kind": "deny",
+              "fields": [
+                {
+                  "name": "read",
+                  "value": {
+                    "list": [
+                      {
+                        "text": ".env"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "opencode",
+          "value": {
+            "block": {
+              "kind": "opencode",
+              "fields": [
+                {
+                  "name": "otherwise",
+                  "value": {
+                    "text": "ask"
+                  }
+                },
+                {
+                  "name": "rules",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "allow glob *"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "default_agent",
+                  "value": {
+                    "text": "planner"
+                  }
+                },
+                {
+                  "name": "share",
+                  "value": {
+                    "text": "disabled"
+                  }
+                },
+                {
+                  "name": "snapshots",
+                  "value": {
+                    "bool": true
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "setup",
+      "name": "style",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Write short sentences."
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "planner",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Plans the work"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Ask what is unclear before you plan."
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "anthropic/claude-opus-5-5#high"
+          }
+        },
+        {
+          "name": "opencode",
+          "value": {
+            "block": {
+              "kind": "opencode",
+              "fields": [
+                {
+                  "name": "mode",
+                  "value": {
+                    "text": "primary"
+                  }
+                },
+                {
+                  "name": "color",
+                  "value": {
+                    "text": "#ff8800"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "reviewer",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Reviews a change before it is merged"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Look for mistakes first, and for style last."
+          }
+        },
+        {
+          "name": "tools",
+          "value": {
+            "list": [
+              {
+                "text": "read"
+              },
+              {
+                "text": "search"
+              }
+            ]
+          }
+        },
+        {
+          "name": "skills",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "skill",
+                  "name": "release-notes",
+                  "fields": [
+                    {
+                      "name": "description",
+                      "value": {
+                        "text": "Writes the notes for a release"
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "Read the log since the last tag."
+                      }
+                    },
+                    {
+                      "name": "files",
+                      "value": {
+                        "map": [
+                          [
+                            "scripts/changes.sh",
+                            {
+                              "text": "#!/bin/sh\ngit log --oneline\n"
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "docs",
+                  "fields": [
+                    {
+                      "name": "url",
+                      "value": {
+                        "text": "https://docs.example.com/mcp"
+                      }
+                    },
+                    {
+                      "name": "headers",
+                      "value": {
+                        "map": [
+                          [
+                            "Authorization",
+                            {
+                              "secret": [
+                                {
+                                  "text": "Bearer "
+                                },
+                                {
+                                  "secret": "DOCS_TOKEN"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "opencode",
+                      "value": {
+                        "block": {
+                          "kind": "opencode",
+                          "fields": [
+                            {
+                              "name": "codemode",
+                              "value": {
+                                "bool": false
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "opencode",
+          "value": {
+            "block": {
+              "kind": "opencode",
+              "fields": [
+                {
+                  "name": "steps",
+                  "value": {
+                    "int": 30
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "writer",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Writes the documents"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Write for people who are new here."
+          }
+        },
+        {
+          "name": "opencode",
+          "value": {
+            "block": {
+              "kind": "opencode",
+              "fields": [
+                {
+                  "name": "mode",
+                  "value": {
+                    "text": "all"
+                  }
+                },
+                {
+                  "name": "rules",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "ask edit *"
+                      },
+                      {
+                        "text": "allow edit docs/*"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": "opencode.json, `provider`",
+      "why": "it says where the work goes, and can have a key"
+    },
+    {
+      "what": "opencode.json, `mcp.old`",
+      "why": "it is in the form of OpenCode 1. Move it to `mcp.servers` first"
+    },
+    {
+      "what": ".opencode/opencode.jsonc, `formatter`",
+      "why": "it can run a program, and a setup only has those of servers"
+    },
+    {
+      "what": ".opencode/opencode.jsonc, `policies`",
+      "why": "it has a say in what can run or what people are asked, and a setup has nothing for it"
+    },
+    {
+      "what": ".opencode/opencode.jsonc, `instructions`, `docs/*.md`",
+      "why": "it is a file or an address somewhere else. Put its text into the `instructions` of the setup"
+    },
+    {
+      "what": ".opencode/instructions/lost.md",
+      "why": "no configuration names it, so OpenCode does not read it"
+    },
+    {
+      "what": ".opencode/opencode.jsonc, `mcp.servers.docs`, `oauth`",
+      "why": "it says how OpenCode signs in there, and can have a secret or run a command"
+    },
+    {
+      "what": ".opencode/skills/flat.md",
+      "why": "a skill of a setup has a folder of its own"
+    },
+    {
+      "what": ".opencode/skills/release-notes/SKILL.md, `name`",
+      "why": "in Keela, a skill has the name of its folder, which is also what OpenCode calls it"
+    },
+    {
+      "what": ".opencode/agents/old.md",
+      "why": "its `tools` is in the form of OpenCode 1. Write it as `permissions`"
+    },
+    {
+      "what": ".opencode/commands/release.md",
+      "why": "a setup has nothing for a command. Make a skill of it first"
+    },
+    {
+      "what": ".opencode/plugins/notify.js",
+      "why": "it is a program that OpenCode loads, and a setup cannot hold it. Share it on its own"
+    },
+    {
+      "what": ".opencode/skills/release-notes/SKILL.md, `license`",
+      "why": "a setup has nothing for this field of a skill"
+    },
+    {
+      "what": ".opencode/agents/planner.md, `temperature`",
+      "why": "a setup has nothing for this field of an agent"
+    }
+  ]
+}

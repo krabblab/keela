@@ -1,0 +1,25 @@
+{
+  "model": "openai/gpt-6.1-sol",
+  "update": "notify",
+  "automations": false,
+  "permissions": [
+    { "action": "external_directory", "resource": "*", "effect": "ask" },
+    { "action": "read", "resource": "~/notes", "effect": "allow" },
+    { "action": "read", "resource": "~/notes/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/notes/*", "effect": "allow" },
+    { "action": "webfetch", "resource": "*://example.com", "effect": "deny" },
+    { "action": "webfetch", "resource": "*://example.com/*", "effect": "deny" },
+    { "action": "webfetch", "resource": "*://example.com:*", "effect": "deny" }
+  ],
+  "mcp": {
+    "servers": {
+      "calendar": {
+        "type": "local",
+        "command": ["calendar-server"],
+        "environment": { "CALENDAR_KEY": "made-up", "CALENDAR_ZONE": "Europe/Rome" },
+        "cwd": "/srv",
+        "disabled": true
+      }
+    }
+  }
+}

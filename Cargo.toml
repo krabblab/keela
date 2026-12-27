@@ -9,6 +9,7 @@ members = [
     "keela-claude-code",
     "keela-codex",
     "keela-krabb",
+    "keela-opencode",
 ]
 resolver = "3"
 
