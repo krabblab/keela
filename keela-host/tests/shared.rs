@@ -634,9 +634,13 @@ fn a_variable_comes_and_goes_alone() {
         put_entry(text, Format::Env, &key("TOKEN"), value, &|_| "a \"b\" \\ #c".to_owned())
     };
 
-    for text in
-        ["", "A=1\n", "A=1", "# Mine.\nexport A='x\ny' # One.\r\n\r\n", "\u{feff}A=1\nnothing\n"]
-    {
+    for text in [
+        "",
+        "A=1\n",
+        "A=1",
+        "# Mine.\nexport A='x\ny' # One.\r\n\r\n",
+        "\u{feff}A=1\n # Nothing.\n",
+    ] {
         let with = put(text, &plain).unwrap().text;
 
         assert_eq!(with.replace("\r\n", "\n").matches("TOKEN=12:ab-c").count(), 1, "{with}");
@@ -767,6 +771,8 @@ fn what_stands_around_a_variable_stays() {
     for (text, with, without) in [
         ("  export A=1\nB=2\n", "  export A=abc\nB=2\n", "B=2\n"),
         ("A= # Mine.\n", "A=abc # Mine.\n", "# Mine.\n"),
+        ("A=\r\nB=2\r\n", "A=abc\r\nB=2\r\n", "B=2\r\n"),
+        ("A= \r\nB=2\r\n", "A= abc\r\nB=2\r\n", "B=2\r\n"),
         ("A=1 # Mine.", "A=abc # Mine.", "# Mine."),
         ("\u{feff}A='1'\r\nB=2\r\n", "\u{feff}A=abc\r\nB=2\r\n", "\u{feff}B=2\r\n"),
     ] {
@@ -774,12 +780,15 @@ fn what_stands_around_a_variable_stays() {
         assert_eq!(remove_entry(text, Format::Env, &key("A")).unwrap(), without);
     }
 
-    // With other letters, it is the same variable on Windows alone.
-    let both = put_entry("a=1\n", Format::Env, &key("A"), &small, &fill).unwrap().text;
+    // With other letters, it is the same variable on Windows alone, and there it is not the one of Keela.
+    let both = put_entry("a=1\n", Format::Env, &key("A"), &small, &fill).map(|found| found.text);
 
-    assert_eq!(both, if cfg!(windows) { "a=abc\n" } else { "a=1\nA=abc\n" });
+    if cfg!(windows) {
+        assert!(both.unwrap_err().to_string().contains("Windows makes no difference"));
+    } else {
+        let both = both.unwrap();
 
-    if cfg!(unix) {
+        assert_eq!(both, "a=1\nA=abc\n");
         assert_eq!(remove_entry(&both, Format::Env, &key("A")).unwrap(), "a=1\n");
     }
 }

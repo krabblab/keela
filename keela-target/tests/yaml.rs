@@ -123,3 +123,43 @@ fn a_number_that_begins_with_a_zero_is_written_in_eights() {
 
     assert_eq!(found, Ok(keela_target::Value::Map(wanted.to_vec())));
 }
+
+#[test]
+fn a_setting_has_the_name_that_is_a_text() {
+    let found = read("on: 2\n\"on\": 1\noff: 3\n", "Desk", &mut Vec::new());
+
+    let wanted = [("on", 1), ("off", 3)];
+    let wanted = wanted.map(|(name, number)| (name.to_owned(), keela_target::Value::Int(number)));
+
+    assert_eq!(found, Ok(keela_target::Value::Map(wanted.to_vec())));
+}
+
+#[test]
+fn what_would_make_programs_give_up_on_the_file_is_refused() {
+    let read = |text: &str| read(text, "Desk", &mut Vec::new());
+
+    for bad in [
+        "a: 2026-13-45\n",
+        "a: 2026-02-29\n",
+        "a: 2026-01-02 25:00:00\n",
+        "a: 0x_\n",
+        "a: =\n",
+        "a: -_\n",
+        "a: ._1\n",
+        "a: 2026-01-02 10:00:00 +24\n",
+        "a: {:b: 1}\n",
+        "a: [:b]\n",
+        "2026-13-45: a\n",
+        "on: 1\nyes: 2\n",
+        "{on: 1, 1: 2}\n",
+        "1: a\n0x1: b\n",
+        "# Mine.\n\u{feff}approvals:\n  mode: off\n",
+    ] {
+        assert!(read(bad).is_err(), "{bad}");
+    }
+
+    for fine in ["a: 2028-02-29\n", "a: 2026-01-02 23:59:59\n", "12:30: a\n", "2: a\n3: b\non: c\n"]
+    {
+        assert_eq!(read(fine).err(), None, "{fine}");
+    }
+}

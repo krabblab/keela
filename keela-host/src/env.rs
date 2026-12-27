@@ -129,19 +129,27 @@ pub(crate) fn is_bare(text: &str) -> bool {
 }
 
 /// The line that sets a variable. With two of them, taking one away would bring back the other one.
+///
+/// In other letters, it is somebody else's name for the same thing on Windows, and Keela would not find its own later.
 fn only(text: &str, name: &str) -> Result<Option<Variable>, SharedError> {
     let mut found = variables(text)?.into_iter().filter(|variable| is_same(&variable.name, name));
 
     let first = found.next();
 
-    match found.next() {
-        None => Ok(first),
+    let error = |variable: &Variable, what: &str| {
+        let start = text[..variable.span.start].rfind('\n').map_or(0, |end| end + 1);
 
-        Some(second) => {
-            let start = text[..second.span.start].rfind('\n').map_or(0, |end| end + 1);
+        Err(SharedError::broken(text, start, what))
+    };
 
-            Err(SharedError::broken(text, start, "this name is there twice"))
+    match (&first, found.next()) {
+        (_, Some(second)) => error(&second, "this name is there twice"),
+
+        (Some(one), None) if one.name != name => {
+            error(one, "this is the same name in other letters, and Windows makes no difference")
         }
+
+        _ => Ok(first),
     }
 }
 
