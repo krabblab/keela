@@ -303,7 +303,7 @@ fn is_number(word: &str) -> bool {
 
     is_exponent
         && match number.split_once('.') {
-            Some(("", part)) => is_digits(part) && body == word,
+            Some(("", part)) => is_digits(part) && body == word && exponent.is_none(),
 
             Some((whole, part)) => {
                 is_digits(whole) && (part.is_empty() || all(part, |byte| byte.is_ascii_digit()))
@@ -382,7 +382,9 @@ fn is_day(word: &str) -> bool {
     };
 
     let zone = word.split_once(':').and_then(|(_, time)| time.split_once(['+', '-']));
-    let zone = zone.map_or("", |(_, zone)| zone.split(':').next().unwrap_or_default());
+    let mut zone = zone.map_or("", |(_, zone)| zone).split(':');
+    let mut in_zone = || zone.next().map_or(0, |part| part.trim().parse().unwrap_or(0));
+    let (zone_hour, zone_minute) = (in_zone(), in_zone());
 
     // At both ends, another time zone would lead out of what programs can count.
     (2..=9998).contains(&year)
@@ -390,7 +392,8 @@ fn is_day(word: &str) -> bool {
         && hour < 24
         && minute < 60
         && second < 60
-        && zone.trim().parse().unwrap_or(0) < 24
+        && zone_hour < 24
+        && zone_minute < 60
 }
 
 /// The names of one map.
