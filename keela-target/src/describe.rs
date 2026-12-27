@@ -49,6 +49,10 @@ pub struct Feature {
     /// Which words it knows there, for a field that takes words. Without a list it knows all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<Vec<String>>,
+
+    /// The only scope that has it. The plugin refuses a setup that uses it in the other one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<Scope>,
 }
 
 /// A field that only this target has. It stands in a block with the name of the target.
@@ -93,6 +97,7 @@ impl Description {
     pub fn in_scope(&self, scope: Scope) -> Self {
         let mut found = self.clone();
 
+        found.features.retain(|feature| feature.scope.is_none_or(|only| only == scope));
         found.options.retain(|option| option.scope.is_none_or(|only| only == scope));
         found
     }

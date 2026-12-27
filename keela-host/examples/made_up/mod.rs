@@ -307,6 +307,7 @@ impl Target for Plugin {
                 of: "agent".to_owned(),
                 field: "instructions".to_owned(),
                 words: None,
+                scope: None,
             }],
             options: vec![OptionField {
                 of: "setup".to_owned(),
