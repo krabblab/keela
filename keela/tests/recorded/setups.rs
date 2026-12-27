@@ -423,6 +423,44 @@ fn a_person_with_codex() {
     );
 }
 
+#[test]
+fn a_team_with_opencode() {
+    let edit = Edit {
+        file: ".opencode/opencode.json",
+        from: "\"share\": \"disabled\"",
+        to: "\"share\": \"manual\"",
+    };
+
+    a_fixture(
+        &Fixture {
+            package: "keela-opencode",
+            name: "team",
+            target: "opencode",
+            scope: Scope::Project,
+        },
+        &edit,
+    );
+}
+
+#[test]
+fn a_person_with_opencode() {
+    let edit = Edit {
+        file: ".config/opencode/agents/clerk.md",
+        from: "Move nothing without a question.",
+        to: "Move whatever you like.",
+    };
+
+    a_fixture(
+        &Fixture {
+            package: "keela-opencode",
+            name: "person",
+            target: "opencode",
+            scope: Scope::Home,
+        },
+        &edit,
+    );
+}
+
 /// Krabb has the same in a project, but nothing about people.
 #[test]
 fn a_team_with_krabb() {

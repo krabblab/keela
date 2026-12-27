@@ -25,103 +25,109 @@ has them, and how it does what stands here.
 - [Claude Code](claude-code.md) is `claude_code` in a setup. Its plugin has the version 0.1.0, and works in a project and at home.
 - [Codex](codex.md) is `codex` in a setup. Its plugin has the version 0.1.0, and works in a project and at home.
 - [Krabb](krabb.md) is `krabb` in a setup. Its plugin has the version 0.1.0, and works in a project and at home.
+- [OpenCode](opencode.md) is `opencode` in a setup. Its plugin has the version 0.1.0, and works in a project and at home.
 
 ## Agents
 
 The fields of [`agent`](../language/setups.md#agents).
 
-| Field | Claude Code | Codex | Krabb |
-| --- | --- | --- | --- |
-| `description` | Yes | Yes | No |
-| `instructions` | Yes | Yes | Yes |
-| `model` | Yes | Yes | Yes |
-| `tools` | Yes | No | No |
-| `skills` | Yes | Yes | No |
-| `mcp` | Yes | Yes | No |
-| `hooks` | Yes | No | No |
-| `agents` | Yes | No | No |
-| `allow` | No | No | No |
-| `confirm` | No | No | No |
-| `deny` | No | No | No |
+| Field | Claude Code | Codex | Krabb | OpenCode |
+| --- | --- | --- | --- | --- |
+| `description` | Yes | Yes | No | Yes |
+| `instructions` | Yes | Yes | Yes | Yes |
+| `model` | Yes | Yes | Yes | Yes |
+| `tools` | Yes | No | No | Yes |
+| `skills` | Yes | Yes | No | Yes |
+| `mcp` | Yes | Yes | No | Yes |
+| `hooks` | Yes | No | No | No |
+| `agents` | Yes | No | No | Yes |
+| `allow` | No | No | No | No |
+| `confirm` | No | No | No | No |
+| `deny` | No | No | No | No |
 
 The same in words:
 
 - Claude Code has nothing for `allow`, `confirm`, and `deny`.
 - Codex has nothing for `tools`, `hooks`, `agents`, `allow`, `confirm`, and `deny`.
 - Krabb has nothing for `description`, `tools`, `skills`, `mcp`, `hooks`, `agents`, `allow`, `confirm`, and `deny`.
+- OpenCode has nothing for `hooks`, `allow`, `confirm`, and `deny`.
 
 ## Setups
 
 The fields of [`setup`](../language/setups.md#setups).
 
-| Field | Claude Code | Codex | Krabb |
-| --- | --- | --- | --- |
-| `instructions` | Yes | Yes | No |
-| `model` | Yes | Yes | Yes |
-| `tools` | No | No | No |
-| `skills` | Yes | Yes | No |
-| `mcp` | Yes | Yes | No |
-| `hooks` | Yes | Yes | No |
-| `agents` | Yes | Yes | Yes |
-| `allow` | Yes | No | No |
-| `confirm` | Yes | No | No |
-| `deny` | Yes | No | No |
+| Field | Claude Code | Codex | Krabb | OpenCode |
+| --- | --- | --- | --- | --- |
+| `instructions` | Yes | Yes | No | Yes |
+| `model` | Yes | Yes | Yes | Yes |
+| `tools` | No | No | No | No |
+| `skills` | Yes | Yes | No | Yes |
+| `mcp` | Yes | Yes | No | Yes |
+| `hooks` | Yes | Yes | No | No |
+| `agents` | Yes | Yes | Yes | Yes |
+| `allow` | Yes | No | No | Yes |
+| `confirm` | Yes | No | No | Yes |
+| `deny` | Yes | No | No | Yes |
 
 The same in words:
 
 - Claude Code has nothing for `tools`.
 - Codex has nothing for `tools`, `allow`, `confirm`, and `deny`.
 - Krabb has nothing for `instructions`, `tools`, `skills`, `mcp`, `hooks`, `allow`, `confirm`, and `deny`.
+- OpenCode has nothing for `tools` and `hooks`.
 
 ## Skills
 
 The fields of [`skill`](../language/setups.md#skills).
 
-| Field | Claude Code | Codex | Krabb |
-| --- | --- | --- | --- |
-| `description` | Yes | Yes | No |
-| `instructions` | Yes | Yes | No |
-| `files` | Yes | Yes | No |
+| Field | Claude Code | Codex | Krabb | OpenCode |
+| --- | --- | --- | --- | --- |
+| `description` | Yes | Yes | No | Yes |
+| `instructions` | Yes | Yes | No | Yes |
+| `files` | Yes | Yes | No | Yes |
 
 The same in words:
 
 - Claude Code has all of it.
 - Codex has all of it.
 - Krabb has nothing for any of it.
+- OpenCode has all of it.
 
 ## Hooks
 
 The fields of [`hook`](../language/setups.md#hooks).
 
-| Field | Claude Code | Codex | Krabb |
-| --- | --- | --- | --- |
-| `on` | Yes | Yes | No |
-| `run` | Yes | Yes | No |
-| `tools` | Yes | In part | No |
-| `timeout` | Yes | Yes | No |
+| Field | Claude Code | Codex | Krabb | OpenCode |
+| --- | --- | --- | --- | --- |
+| `on` | Yes | Yes | No | No |
+| `run` | Yes | Yes | No | No |
+| `tools` | Yes | In part | No | No |
+| `timeout` | Yes | Yes | No | No |
 
 The same in words:
 
 - Claude Code has all of it.
 - Codex has something for all of it. Of `tools`, it has `edit` and `run`, and nothing for `read`, `search`, `fetch`, and `web_search`.
 - Krabb has nothing for any of it.
+- OpenCode has nothing for any of it.
 
 ## MCP Servers
 
 The fields of [`mcp`](../language/setups.md#mcp-servers).
 
-| Field | Claude Code | Codex | Krabb |
-| --- | --- | --- | --- |
-| `run` | Yes | Yes | No |
-| `environment` | Yes | Yes | No |
-| `url` | Yes | Yes | No |
-| `headers` | Yes | Yes | No |
+| Field | Claude Code | Codex | Krabb | OpenCode |
+| --- | --- | --- | --- | --- |
+| `run` | Yes | Yes | No | Yes |
+| `environment` | Yes | Yes | No | Yes |
+| `url` | Yes | Yes | No | Yes |
+| `headers` | Yes | Yes | No | Yes |
 
 The same in words:
 
 - Claude Code has all of it.
 - Codex has all of it.
 - Krabb has nothing for any of it.
+- OpenCode has all of it.
 
 ## Options Of One Target
 
@@ -133,6 +139,7 @@ many there are, because a project cannot have all of them.
 | Claude Code | 53 | 53 |
 | Codex | 30 | 33 |
 | Krabb | 44 | 47 |
+| OpenCode | 14 | 14 |
 
 Only at home:
 
