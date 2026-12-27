@@ -263,6 +263,7 @@ see each other.
   begins and ends, as in `<!-- keela begin NAME -->`.
 - An `entry` is one place in a `json`, `toml`, `yaml`, or `env` file that other things share. Its `key` has the names that lead to it.
   An `env` file has lines such as `NAME=value`, so its key is one name, and its value is no list and no map. It cannot have items.
+  In both `yaml` and `env`, Keela refuses a file that programs could read in different ways, and says which line it is.
 - In a `json` file, a step of a `key` can lead to one record of a list, by the `id` in it: `["jobs", "[id=keela-digest]", "prompt"]` is the
   `prompt` of the job with that `id`. Use it when the agent keeps its own fields in the same record. Keela makes the record when there is
   none, behind the others, and owns only the fields that the setup has. When the setup goes, so does a record that Keela made, with what the

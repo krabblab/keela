@@ -92,3 +92,34 @@ fn a_file_without_one_of_its_characters_never_ends_in_a_panic() {
         }
     }
 }
+
+#[test]
+fn what_programs_see_and_people_do_not_is_refused() {
+    for end in ['\r', '\u{85}', '\u{2028}', '\u{2029}'] {
+        let error = read(&format!("a:\n  # Mine.{end}  mode: off\n"), "Desk", &mut Vec::new());
+
+        assert!(error.unwrap_err().contains("in a way that most editors do not show"), "{end:?}");
+    }
+
+    let long = format!("{}: 1\n", "a".repeat(1100));
+
+    for (text, why) in [
+        ("a: 1 # Mine.\u{c}\n", "cannot have this character"),
+        ("<<: { mode: off }\n", "takes something from elsewhere"),
+        ("a: {b:, c: 1}\n", "a space has to be behind the colon"),
+        ("a: {<<: {mode: off}}\n", "takes something from elsewhere"),
+        (&*long, "too long"),
+    ] {
+        assert!(read(text, "Desk", &mut Vec::new()).unwrap_err().contains(why), "{why}");
+    }
+}
+
+#[test]
+fn a_number_that_begins_with_a_zero_is_written_in_eights() {
+    let found = read("a: 010\nb: -0700\nc: 0\n", "Desk", &mut Vec::new());
+
+    let wanted = [("a", 8), ("b", -448), ("c", 0)];
+    let wanted = wanted.map(|(name, number)| (name.to_owned(), keela_target::Value::Int(number)));
+
+    assert_eq!(found, Ok(keela_target::Value::Map(wanted.to_vec())));
+}

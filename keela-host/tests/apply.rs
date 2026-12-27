@@ -199,6 +199,18 @@ fn a_failure_in_the_middle_puts_everything_back() {
     assert_eq!(mode(folder.path("new.json")), 0o600, "a new file with a secret is closed");
     assert!(!folder.path("b").exists(), "a folder that Keela made goes with its last file");
     assert_eq!(folder.read("z/mine.md").unwrap(), "Mine.");
+
+    // People put their keys there, too.
+    let level = json!({ "text": "low" });
+
+    let level =
+        json!({ "entry": { "path": ".env", "format": "env", "key": ["LEVEL"], "value": level } });
+
+    let plan = folder.plan(json!([level]));
+
+    folder.apply(plan).unwrap();
+
+    assert_eq!(mode(folder.path(".env")), 0o600, "a new file with variables is closed");
 }
 
 /// Makes the copy that a Keela leaves behind when its machine stops in the middle.

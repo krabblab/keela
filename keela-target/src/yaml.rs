@@ -4,6 +4,7 @@
 //! aliases, tags, and several documents in one file are refused, because a change in one place could mean something in
 //! another one. Words and numbers mean what they mean in YAML 1.1, where `off` and `no` are `false`.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -11,6 +12,9 @@ use crate::setup::Value;
 
 /// More than what settings have, and far from the end of the stack.
 const DEEPEST: usize = 100;
+
+/// Programs that read YAML look no further for the colon of a name.
+const LONGEST_NAME: usize = 1000;
 
 const BLANKS: [char; 2] = [' ', '\t'];
 
@@ -45,11 +49,27 @@ pub enum Layout {
 pub struct Part {
     /// Empty for an item.
     pub key: String,
+    /// Whether the name is a text. Without quotes, `123` and `on` are none, and programs do not find them by a text.
+    pub is_text: bool,
     /// From the name to the end of its colon, or the dash of an item. Empty for an item in brackets.
     pub head: Range<usize>,
     pub value: Node,
     /// Where the comma behind it is.
     pub comma: Option<usize>,
+}
+
+impl Part {
+    pub fn is_named(&self, name: &str) -> bool {
+        self.is_text && self.key == name
+    }
+}
+
+/// A name before its colon.
+struct Name {
+    key: String,
+    is_text: bool,
+    /// Where the colon ends.
+    end: usize,
 }
 
 /// What cannot be read, and where it is.
@@ -65,7 +85,11 @@ pub struct Wrong {
 ///
 /// Fails for what is no YAML, and for what this does not read.
 pub fn parse(text: &str) -> Result<Option<Node>, Wrong> {
-    let mut parser = Parser { text, at: usize::from(text.starts_with('\u{feff}')) * 3 };
+    if let Some(wrong) = text.char_indices().find_map(|(at, letter)| unseen(text, at, letter)) {
+        return Err(wrong);
+    }
+
+    let mut parser = Parser::new(text, if text.starts_with('\u{feff}') { 3 } else { 0 });
 
     parser.skip(false)?;
 
@@ -88,6 +112,29 @@ pub fn parse(text: &str) -> Result<Option<Node>, Wrong> {
     }
 
     Ok(Some(root))
+}
+
+/// What is wrong with a letter that most editors do not show.
+fn unseen(text: &str, at: usize, letter: char) -> Option<Wrong> {
+    // Programs that read YAML begin a new line there, also at the end of a comment.
+    let is_line_end = match letter {
+        '\r' => !text[at..].starts_with("\r\n"),
+        letter => matches!(letter, '\u{85}' | '\u{2028}' | '\u{2029}'),
+    };
+
+    // With one of these, they read nothing of the file.
+    let is_refused = (letter.is_control() && !matches!(letter, '\t' | '\n' | '\r'))
+        || matches!(letter, '\u{fffe}' | '\u{ffff}');
+
+    let what = if is_line_end {
+        "a line ends here in a way that most editors do not show"
+    } else if is_refused {
+        "YAML cannot have this character, which most editors do not show"
+    } else {
+        return None;
+    };
+
+    Some(Wrong { at, what })
 }
 
 /// Reads a file. `target` is what people call the agent that it is for. Each entry with a `null` goes to `left`, by the
@@ -114,6 +161,14 @@ pub fn read(text: &str, target: &str, left: &mut Vec<String>) -> Result<Value, S
     }
 }
 
+/// A whole number. One that begins with a zero is written in eights in YAML 1.1.
+fn number(word: &str) -> Option<i64> {
+    let digits = word.strip_prefix('-').unwrap_or(word);
+    let is_in_eights = digits.len() > 1 && digits.starts_with('0');
+
+    i64::from_str_radix(word, if is_in_eights { 8 } else { 10 }).ok()
+}
+
 fn value_of(node: &Node, place: &str, left: &mut Vec<String>) -> Option<Value> {
     Some(match &node.kind {
         Kind::Text(text) => Value::Text(text.clone()),
@@ -123,7 +178,7 @@ fn value_of(node: &Node, place: &str, left: &mut Vec<String>) -> Option<Value> {
             "true" => Value::Bool(true),
             "false" => Value::Bool(false),
             // No setting takes a date or a number in another system, and both only have to be named.
-            word => word.parse().map_or_else(|_| Value::Decimal(word.to_owned()), Value::Int),
+            word => number(word).map_or_else(|| Value::Decimal(word.to_owned()), Value::Int),
         },
 
         Kind::Map(_, parts) => {
@@ -275,6 +330,8 @@ fn is_date(word: &str) -> bool {
 struct Parser<'t> {
     text: &'t str,
     at: usize,
+    /// How far the start of a line was looked for, and where the last one was.
+    line: Cell<(usize, usize)>,
 }
 
 impl<'t> Parser<'t> {
@@ -290,12 +347,29 @@ impl<'t> Parser<'t> {
         Wrong { at: self.at, what }
     }
 
+    fn new(text: &'t str, at: usize) -> Self {
+        Self { text, at, line: Cell::new((at, at)) }
+    }
+
+    /// The same at another place.
+    fn from(&self, at: usize) -> Self {
+        Self { text: self.text, at, line: self.line.clone() }
+    }
+
     fn line_start(&self) -> usize {
-        match self.text[..self.at].rfind('\n') {
-            Some(end) => end + 1,
-            None if self.text.starts_with('\u{feff}') => 3,
-            None => 0,
-        }
+        let (seen, start) = self.line.get();
+
+        // A line can be as long as the file, so only what is new is looked at.
+        let start = if self.at < seen {
+            self.text[..self.at]
+                .rfind('\n')
+                .map_or_else(|| self.text.find(|c| c != '\u{feff}').unwrap_or(0), |end| end + 1)
+        } else {
+            self.text[seen..self.at].rfind('\n').map_or(start, |end| seen + end + 1)
+        };
+
+        self.line.set((self.at, start));
+        start
     }
 
     fn column(&self) -> usize {
@@ -421,12 +495,12 @@ impl<'t> Parser<'t> {
         let mut parts: Vec<Part> = Vec::new();
 
         loop {
-            let Some((key, end)) = self.name(false)? else {
+            let Some(Name { key, is_text, end }) = self.name(false)? else {
                 return Err(self.wrong("a name with a colon has to be here"));
             };
 
             // Nobody could say which of them is meant.
-            if !names.insert(key.clone()) {
+            if !names.insert((key.clone(), is_text)) {
                 return Err(self.wrong("this name is there twice"));
             }
 
@@ -437,7 +511,7 @@ impl<'t> Parser<'t> {
             let value = self.value_of_name(column, deeper)?;
 
             self.at = value.span.end;
-            parts.push(Part { key, head, value, comma: None });
+            parts.push(Part { key, is_text, head, value, comma: None });
 
             if !self.goes_on(column)? {
                 break;
@@ -513,7 +587,7 @@ impl<'t> Parser<'t> {
             };
 
             self.at = value.span.end;
-            parts.push(Part { key: String::new(), head, value, comma: None });
+            parts.push(Part { key: String::new(), is_text: true, head, value, comma: None });
 
             // The names below a list can begin where it does.
             if !self.goes_on(column)? || !self.is_dash() {
@@ -527,8 +601,8 @@ impl<'t> Parser<'t> {
     }
 
     /// The name that stands here with its colon, and where the colon ends.
-    fn name(&self, is_in_brackets: bool) -> Result<Option<(String, usize)>, Wrong> {
-        let mut parser = Parser { text: self.text, at: self.at };
+    fn name(&self, is_in_brackets: bool) -> Result<Option<Name>, Wrong> {
+        let mut parser = self.from(self.at);
 
         let is_quoted = matches!(self.next(), Some('"' | '\''));
 
@@ -554,7 +628,28 @@ impl<'t> Parser<'t> {
         let is_colon = parser.next() == Some(':')
             && (parser.is_colon(is_in_brackets) || (is_quoted && is_in_brackets));
 
-        Ok(is_colon.then(|| (key, parser.at + 1)))
+        if !is_colon {
+            return Ok(None);
+        }
+
+        if parser.at - self.at > LONGEST_NAME {
+            return Err(self.wrong("this name is too long"));
+        }
+
+        if is_in_brackets
+            && !is_quoted
+            && self.text[parser.at + 1..].starts_with([',', '[', ']', '{', '}'])
+        {
+            return Err(self.wrong("a space has to be behind the colon of this name"));
+        }
+
+        if key == "<<" && !is_quoted {
+            return Err(self.wrong("a `<<` takes something from elsewhere, which cannot be read"));
+        }
+
+        let is_text = is_quoted || matches!(meaning(&key), Kind::Text(_));
+
+        Ok(Some(Name { key, is_text, end: parser.at + 1 }))
     }
 
     /// Whether the colon here ends a name, which one in `http://` does not.
@@ -588,7 +683,7 @@ impl<'t> Parser<'t> {
         let mut before = ' ';
 
         let end = self.rest().char_indices().find(|(index, letter)| {
-            let here = Parser { text: self.text, at: self.at + index };
+            let here = self.from(self.at + index);
 
             let is_end = match letter {
                 '\n' => true,
@@ -647,7 +742,7 @@ impl<'t> Parser<'t> {
                 break;
             }
 
-            let mut next = Parser { text: self.text, at: self.text.len() - rest.len() + 1 };
+            let mut next = self.from(self.text.len() - rest.len() + 1);
             let mut empty = 0;
 
             loop {
@@ -951,19 +1046,19 @@ impl<'t> Parser<'t> {
 
             let start = self.at;
 
-            let key = if is_map {
-                let Some((key, end)) = self.name(true)? else {
+            let (key, is_text) = if is_map {
+                let Some(Name { key, is_text, end }) = self.name(true)? else {
                     return Err(self.wrong("a name with a colon has to be here"));
                 };
 
-                if !names.insert(key.clone()) {
+                if !names.insert((key.clone(), is_text)) {
                     return Err(self.wrong("this name is there twice"));
                 }
 
                 self.at = end;
-                key
+                (key, is_text)
             } else {
-                String::new()
+                (String::new(), true)
             };
 
             let head = start..self.at;
@@ -975,7 +1070,7 @@ impl<'t> Parser<'t> {
             let comma = (self.next() == Some(',')).then_some(self.at);
 
             self.at += usize::from(comma.is_some());
-            parts.push(Part { key, head, value, comma });
+            parts.push(Part { key, is_text, head, value, comma });
         }
     }
 

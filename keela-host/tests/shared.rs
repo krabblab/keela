@@ -98,8 +98,10 @@ const TOML: [&str; 14] = [
     "x = { }\nt = 1979-05-27 07:32:00 # Then.\nmcp = {}\n",
 ];
 
-const YAML: [&str; 21] = [
+const YAML: [&str; 23] = [
     "",
+    "\u{feff}",
+    "\u{feff}a: 1\n",
     "# Mine.\n",
     "# Mine.",
     "a: 1",
@@ -645,7 +647,7 @@ fn a_variable_comes_and_goes_alone() {
 
     let found = put("TOKEN = old # Mine.\nB=2\n", &secret).unwrap().text;
 
-    assert_eq!(found, "TOKEN=\"a \\\"b\\\" \\\\ #c\" # Mine.\nB=2\n");
+    assert_eq!(found, "TOKEN = \"a \\\"b\\\" \\\\ #c\" # Mine.\nB=2\n");
 
     let error = |text: &str, value: &Value| put(text, value).unwrap_err().to_string();
 
@@ -722,5 +724,62 @@ fn a_record_that_nobody_can_name_stays_as_it_is() {
 
     for other in [r#"{ "jobs": "none" }"#, r#"{ "jobs": 1 }"#] {
         assert_eq!(say(other, "a"), Err(SharedError::NoList("jobs".to_owned())));
+    }
+}
+
+#[test]
+fn a_name_that_is_no_text_is_another_one() {
+    let small = value(json!({ "int": 1 }));
+
+    for name in ["123", "on"] {
+        let mine = format!("{name}: 2\n");
+        let found = put_entry(&mine, Format::Yaml, &key(name), &small, &fill).unwrap();
+
+        assert_eq!(found.text, format!("{mine}\"{name}\": 1\n"));
+        assert_eq!(remove_entry(&found.text, Format::Yaml, &key(name)).unwrap(), mine);
+    }
+}
+
+#[test]
+fn a_variable_that_programs_read_in_two_ways_is_refused() {
+    let put = |text: &str, value: serde_json::Value| {
+        put_entry(text, Format::Env, &key("PEOPLE"), &self::value(value), &fill)
+    };
+
+    let unfit = Err(SharedError::Unfit("PEOPLE".to_owned()));
+
+    for value in ["a b\\", "${HOME}", "a\nb", "a\u{2028}b"] {
+        assert_eq!(put("", json!({ "text": value })), unfit, "{value:?}");
+    }
+
+    for text in ["PEOPLE=1\n'PEOPLE'=*\n", "PEOPLE=1\nexport\tPEOPLE=*\n", "A=1\rPEOPLE=*\n"] {
+        assert!(
+            matches!(put(text, json!({ "text": "2" })), Err(SharedError::Broken { .. })),
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn what_stands_around_a_variable_stays() {
+    let small = value(json!({ "text": "abc" }));
+
+    for (text, with, without) in [
+        ("  export A=1\nB=2\n", "  export A=abc\nB=2\n", "B=2\n"),
+        ("A= # Mine.\n", "A=abc # Mine.\n", "# Mine.\n"),
+        ("A=1 # Mine.", "A=abc # Mine.", "# Mine."),
+        ("\u{feff}A='1'\r\nB=2\r\n", "\u{feff}A=abc\r\nB=2\r\n", "\u{feff}B=2\r\n"),
+    ] {
+        assert_eq!(put_entry(text, Format::Env, &key("A"), &small, &fill).unwrap().text, with);
+        assert_eq!(remove_entry(text, Format::Env, &key("A")).unwrap(), without);
+    }
+
+    // With other letters, it is the same variable on Windows alone.
+    let both = put_entry("a=1\n", Format::Env, &key("A"), &small, &fill).unwrap().text;
+
+    assert_eq!(both, if cfg!(windows) { "a=abc\n" } else { "a=1\nA=abc\n" });
+
+    if cfg!(unix) {
+        assert_eq!(remove_entry(&both, Format::Env, &key("A")).unwrap(), "a=1\n");
     }
 }
