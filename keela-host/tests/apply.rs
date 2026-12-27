@@ -593,6 +593,14 @@ fn a_lock_counts_as_long_as_its_plugin_names_it() {
     let error = folder.apply(plan).unwrap_err();
 
     assert!(matches!(&error, ApplyError::Busy(path) if path == "new.lock"), "{error}");
+
+    // It names none any more, because it writes nothing there. What is left still goes under the last one.
+    folder.locks.clear();
+
+    let plan = folder.plan(json!([file("other.md", "One.")]));
+    let error = folder.apply(plan).unwrap_err();
+
+    assert!(matches!(&error, ApplyError::Busy(path) if path == "new.lock"), "{error}");
 }
 
 #[cfg(unix)]

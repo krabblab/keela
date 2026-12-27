@@ -9,9 +9,7 @@ use anstyle::{AnsiColor, Style};
 use keela_host::{Action, Hidden, Installed, Note, Part, Recovered, Requirement, STATE, printable};
 use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
 
-use keela_target::{
-    Ability, Command, Description, Left, Lock, Omission, PROTOCOL, Stands, Suspect,
-};
+use keela_target::{Ability, Command, Description, Left, Omission, PROTOCOL, Stands, Suspect};
 
 use serde::Serialize;
 
@@ -799,15 +797,6 @@ impl Report {
 
             if !programs.is_empty() {
                 let _ = writeln!(text, "  shows you commands of {}", programs.join(", "));
-            }
-
-            for Lock { path, lock, .. } in &description.locks {
-                let _ = writeln!(
-                    text,
-                    "  locks {} while Keela changes {}",
-                    printable(lock),
-                    printable(path)
-                );
             }
 
             for line in agree::run_by_keela(description) {

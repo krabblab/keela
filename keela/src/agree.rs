@@ -4,7 +4,7 @@ use std::io::{self, IsTerminal, Write};
 use std::path::{Component, Path};
 
 use keela_host::{Asked, Cache, Permissions, printable, working_folder};
-use keela_target::{Description, Suspect};
+use keela_target::{Description, Lock, Suspect};
 
 use crate::export;
 
@@ -175,8 +175,8 @@ fn given(variables: &[String]) -> Option<String> {
     Some(format!("the {what} {} from your environment", names.join(", ")))
 }
 
-/// What Keela can download for a plugin, and which commands of its program it can run, for people. They see each before
-/// anything of it happens.
+/// What Keela can download for a plugin, which commands of its program it can run, and what it locks, for people. They
+/// see it when they install the plugin.
 pub fn run_by_keela(description: &Description) -> Vec<String> {
     let steps = description.takes.iter().flat_map(|takes| {
         takes.steps.iter().map(move |step| {
@@ -191,7 +191,11 @@ pub fn run_by_keela(description: &Description) -> Vec<String> {
 
     let given = given(variables).map(|variables| format!("gives its program {variables}"));
 
-    installing(description).chain(steps).chain(given).collect()
+    let locks = description.locks.iter().map(|Lock { path, lock, .. }| {
+        format!("lets Keela hold the lock `{lock}` while it changes `{path}`")
+    });
+
+    installing(description).chain(steps).chain(given).chain(locks).collect()
 }
 
 /// Where its program comes from, for people.
@@ -233,7 +237,7 @@ fn installing(description: &Description) -> impl Iterator<Item = String> {
     })
 }
 
-/// What Keela can download and run for a plugin, and could not for the one before.
+/// What Keela can do for a plugin, and could not for the one before.
 pub fn run_otherwise(new: &Description, old: &Description) -> Vec<String> {
     let before = run_by_keela(old);
 

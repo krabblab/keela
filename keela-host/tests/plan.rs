@@ -2433,3 +2433,17 @@ fn two_records_with_one_id_are_never_guessed() {
 
     assert!(!folder.plan(&[]).conflicts.is_empty());
 }
+
+#[test]
+fn a_setup_goes_also_when_its_list_is_none_any_more() {
+    let folder = Folder::new("records-no-list");
+
+    folder.apply(folder.plan(&job(&[("prompt", "Sum up.")])));
+    folder.write("jobs.json", "{ \"jobs\": {} }\n");
+
+    let plan = folder.plan(&[]);
+
+    assert!(plan.conflicts.is_empty(), "{:?}", plan.conflicts);
+
+    folder.apply(plan);
+}
