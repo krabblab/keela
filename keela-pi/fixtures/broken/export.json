@@ -1,0 +1,74 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "project",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Only this one counts."
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".pi/settings.json",
+      "why": "Pi cannot read it, because it is no JSON or has a comment: line 2, column 3"
+    },
+    {
+      "what": "AGENTS.md",
+      "why": "Pi reads `AGENTS.override.md` instead"
+    },
+    {
+      "what": ".pi/skills/alone.md",
+      "why": "a skill of a setup has a folder of its own"
+    },
+    {
+      "what": ".pi/skills/empty/",
+      "why": "the folder has no `SKILL.md`"
+    },
+    {
+      "what": ".pi/skills/quiet/",
+      "why": "nothing says when to use it, so Pi skips it"
+    },
+    {
+      "what": ".pi/skills/secret/",
+      "why": "its `disable-model-invocation` is not `true` or `false`, so nobody can say who can use it"
+    },
+    {
+      "what": ".pi/mcp.json, `mcpServers.both`",
+      "why": "it has a `command` and an address, and Pi only uses the address. Take one out"
+    },
+    {
+      "what": ".pi/mcp.json, `mcpServers.later`",
+      "why": "its `toolExposure` has another word than `direct` or `hidden`, and a setup only has these for single tools"
+    },
+    {
+      "what": ".pi/mcp.json, `mcpServers.numbers`",
+      "why": "its `env` has a value that is no text"
+    },
+    {
+      "what": ".pi/mcp.json, `mcpServers.old`",
+      "why": "it is no server that Pi can start or reach"
+    },
+    {
+      "what": ".pi/mcp.json, `mcpServers.runs`",
+      "why": "`Authorization` in its `headers`: it runs a command for a value, and a setup only has the names of secrets"
+    },
+    {
+      "what": ".pi/mcp.json, `mcpServers.small`",
+      "why": "`KEY` in its `env`: it takes the variable `home`, and the name of a secret only has large letters, digits, and `_`"
+    },
+    {
+      "what": ".pi/mcp.json, `mcpServers.stars`",
+      "why": "in its `toolExposure`, `direct` and `hidden`: both have a name with `*`, and then nobody can say which of them counts for a tool"
+    },
+    {
+      "what": ".pi/mcp.json, `mcpServers.words`",
+      "why": "its `enabled` is not what a setup has for it"
+    }
+  ]
+}

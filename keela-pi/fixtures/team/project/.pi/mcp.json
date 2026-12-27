@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "tickets": {
+      "url": "https://tickets.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${TICKETS_KEY}" },
+      "description": "The tickets of the shop",
+      "exposure": "deferred",
+      "toolExposure": { "search": "direct", "delete_*": "hidden" }
+    },
+    "stock": {
+      "command": "npx",
+      "args": ["-y", "@example/stock@1.4.0"],
+      "env": { "STOCK_STAGE": "test", "STOCK_KEY": "$STOCK_KEY", "STOCK_PRICE": "$$5" },
+      "cwd": "server"
+    },
+    "company": { "enabled": false }
+  }
+}

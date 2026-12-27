@@ -128,7 +128,8 @@ class Coverage(unittest.TestCase):
 
         self.assertEqual(
             plugins, ['keela-paper', 'keela-desk', 'keela-till', 'keela-loom', 'keela-claude-code',
-             'keela-codex', 'keela-gemini-cli', 'keela-krabb', 'keela-opencode'])
+             'keela-codex', 'keela-gemini-cli', 'keela-krabb', 'keela-opencode',
+             'keela-pi'])
 
         # After the cleanup, which would take them away, and before the tests.
         self.assertIn('llvm-cov clean', calls[built[0] - 1])

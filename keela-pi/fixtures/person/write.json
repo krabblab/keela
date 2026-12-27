@@ -1,0 +1,267 @@
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".pi/agent/settings.json",
+        "format": "json",
+        "key": [
+          "defaultProvider"
+        ],
+        "value": {
+          "text": "openrouter"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/agent/settings.json",
+        "format": "json",
+        "key": [
+          "defaultModel"
+        ],
+        "value": {
+          "text": "anthropic/claude-opus-5.5"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/agent/settings.json",
+        "format": "json",
+        "key": [
+          "defaultTools"
+        ],
+        "value": {
+          "list": [
+            {
+              "text": "read"
+            },
+            {
+              "text": "grep"
+            },
+            {
+              "text": "find"
+            },
+            {
+              "text": "ls"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/agent/settings.json",
+        "format": "json",
+        "key": [
+          "theme"
+        ],
+        "value": {
+          "text": "dark"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/agent/settings.json",
+        "format": "json",
+        "key": [
+          "hideThinkingBlock"
+        ],
+        "value": {
+          "bool": true
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/agent/settings.json",
+        "format": "json",
+        "key": [
+          "compaction",
+          "enabled"
+        ],
+        "value": {
+          "bool": true
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/agent/settings.json",
+        "format": "json",
+        "key": [
+          "retry",
+          "maxRetries"
+        ],
+        "value": {
+          "int": 5
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/agent/settings.json",
+        "format": "json",
+        "key": [
+          "cacheWarming"
+        ],
+        "value": {
+          "text": "off"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/agent/settings.json",
+        "format": "json",
+        "key": [
+          "enableAnalytics"
+        ],
+        "value": {
+          "bool": false
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/agent/settings.json",
+        "format": "json",
+        "key": [
+          "defaultProjectTrust"
+        ],
+        "value": {
+          "text": "never"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/agent/settings.json",
+        "format": "json",
+        "key": [
+          "sessionShareDestination"
+        ],
+        "value": {
+          "text": "gist"
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".pi/agent/skills/notes/SKILL.md",
+        "text": "---\nname: notes\ndescription: Finds a note\ndisable-model-invocation: true\n---\n\nLook in `~/notes`.\n"
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/agent/mcp.json",
+        "format": "json",
+        "key": [
+          "mcpServers",
+          "calendar"
+        ],
+        "value": {
+          "map": [
+            [
+              "command",
+              {
+                "text": "~/bin/calendar-server"
+              }
+            ],
+            [
+              "args",
+              {
+                "list": []
+              }
+            ],
+            [
+              "env",
+              {
+                "map": [
+                  [
+                    "CALENDAR_KEY",
+                    {
+                      "secret": [
+                        {
+                          "secret": "CALENDAR_KEY"
+                        }
+                      ]
+                    }
+                  ],
+                  [
+                    "CALENDAR_ZONE",
+                    {
+                      "secret": [
+                        {
+                          "secret": "CALENDAR_ZONE"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "enabled",
+              {
+                "bool": false
+              }
+            ],
+            [
+              "timeout",
+              {
+                "int": 30
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/agent/mcp.json",
+        "format": "json",
+        "key": [
+          "mcpServers",
+          "notes"
+        ],
+        "value": {
+          "map": [
+            [
+              "url",
+              {
+                "text": "https://notes.example.com/mcp"
+              }
+            ],
+            [
+              "exposure",
+              {
+                "text": "hidden"
+              }
+            ],
+            [
+              "toolExposure",
+              {
+                "map": [
+                  [
+                    "find",
+                    {
+                      "text": "direct"
+                    }
+                  ]
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "section": {
+        "path": ".pi/agent/AGENTS.md",
+        "text": "Answer in one paragraph.\n"
+      }
+    }
+  ]
+}

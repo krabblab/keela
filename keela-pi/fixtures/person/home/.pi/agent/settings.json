@@ -1,0 +1,15 @@
+{
+  "lastChangelogVersion": "1.12.0",
+  "defaultProvider": "openrouter",
+  "defaultModel": "anthropic/claude-opus-5.5",
+  "defaultTools": ["read", "grep", "find", "ls"],
+  "theme": "dark",
+  "hideThinkingBlock": true,
+  "defaultProjectTrust": "never",
+  "sessionShareDestination": "gist",
+  "cacheWarming": "off",
+  "enableAnalytics": false,
+  "compaction": { "enabled": true, "reserveTokens": 20000 },
+  "retry": { "maxRetries": 5 },
+  "shellPath": "/bin/zsh"
+}
