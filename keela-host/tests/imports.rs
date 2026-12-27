@@ -673,7 +673,9 @@ fn what_is_no_folder_of_a_commit_is_none() {
     assert!(place.fetch_folder("ada", &revision, Some("real")).is_ok());
 
     // `real` stands for itself again after a new line, and nobody may ask two questions.
-    for wrong in ["gone", "Real", "link", "link/main", "module", "main.keela", "x\nreal"] {
+    for wrong in
+        ["gone", "Real", "link", "link/main", "module", "main.keela", "x\nreal", "real tree"]
+    {
         let error = place.fetch_folder("ada", &revision, Some(wrong)).unwrap_err().to_string();
 
         assert!(error.starts_with("it has no folder `"), "{wrong:?}: {error}");
@@ -691,9 +693,10 @@ fn private(place: &Place, saved: &str) -> PathBuf {
            {{ echo ASKED; sed 's/^/ASKED /'; echo \"PROMPT $GIT_TERMINAL_PROMPT\"; }} >> '{0}'\n  \
            {saved}\n  exit;;\n\
          *' fetch '*|*' ls-remote '*)\n  \
-           echo \"SENT $GIT_CONFIG_VALUE_0\" >> '{0}'\n  echo \"WITH $*\" >> '{0}'\n  \
-           if [ \"$GIT_CONFIG_VALUE_0\" != 'Authorization: Basic YWRhOmh1bnRlcjI=' ]; then\n    \
-             echo \"remote: you sent $GIT_CONFIG_VALUE_0\" >&2\n    \
+           sent=$(\"$real\" config --get http.extraHeader)\n  \
+           echo \"SENT $sent\" >> '{0}'\n  echo \"WITH $*\" >> '{0}'\n  \
+           if [ \"$sent\" != 'Authorization: Basic YWRhOmh1bnRlcjI=' ]; then\n    \
+             echo \"remote: you sent $sent\" >&2\n    \
              echo \"fatal: could not read Username for 'https://git.test': terminal prompts disabled\" >&2\n    \
              exit 128\n  fi;;\n\
          esac\ngit \"$@\"",
@@ -767,6 +770,21 @@ fn a_login_that_does_not_work_is_never_shown() {
         assert!(!error.contains("hunter"), "{error}");
     }
 
+    // The server knows Ada, and does not let her in.
+    for said in
+        ["repository 'https://git.test/ada/' not found", "The requested URL returned error: 403"]
+    {
+        place.repositories.set_git(&format!(
+            "case \"$*\" in *'credential fill') echo username=ada; echo password=hunter2; exit;; esac\n\
+             if [ -z \"$GIT_CONFIG_COUNT\" ]; then echo 'fatal: Authentication failed' >&2; exit 128; fi\n\
+             echo \"fatal: {said}\" >&2\nexit 128"
+        ));
+
+        let error = place.find("ada", None).unwrap_err();
+
+        assert!(error.contains("The login that Git has saved may not read it"), "{error}");
+    }
+
     // A server can send back what it got, as it came or as it reads it.
     for sent in ["hunter2", "Basic YWRhOmh1bnRlcjI="] {
         place.repositories.set_git(&format!(
@@ -779,4 +797,15 @@ fn a_login_that_does_not_work_is_never_shown() {
 
         assert!(error.starts_with("Git says: nothing. "), "{error}");
     }
+
+    // It can also name a branch like that.
+    place.repositories.set_git(
+        "case \"$*\" in *'credential fill') echo username=ada; echo password=hunter2; exit;; esac\n\
+         if [ -z \"$GIT_CONFIG_COUNT\" ]; then echo 'fatal: Authentication failed' >&2; exit 128; fi\n\
+         printf 'ref: refs/heads/hunter2\\tHEAD\\n%s\\tHEAD\\n' 3f2a91c04d5be86f7a10c2d3e4f5061728394a5b",
+    );
+
+    let error = place.find("ada", None).unwrap_err();
+
+    assert!(error.starts_with("Git gave an answer that Keela cannot read"), "{error}");
 }

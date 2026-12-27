@@ -60,7 +60,11 @@ impl Login {
             keeps_end: false,
         };
 
-        let ended = finished(&mut command, format!("url={address}\n\n").into(), &limits, || true)?;
+        let ended = finished(&mut command, format!("url={address}\n\n").into(), &limits, || true)
+            .map_err(|error| match error {
+            GitError::Slow => GitError::Helper,
+            error => error,
+        })?;
 
         // What it says about a failure can have the password in it, so nobody passes that on.
         Ok(ended.status.success().then(|| Self::read(&ended.output)).flatten())

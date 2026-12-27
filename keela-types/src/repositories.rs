@@ -156,7 +156,7 @@ fn repository(block: &Block) -> Result<Repository, Diagnostic> {
     // Nothing else can put a commit where there is none yet.
     let to_find = format!(
         "Remove this import, and let `keela import add {git}{} --name {} --revision NAME` find it",
-        folder.as_ref().map(|folder| format!(" --folder '{folder}'")).unwrap_or_default(),
+        folder.as_ref().map(|folder| format!(r#" --folder "{folder}""#)).unwrap_or_default(),
         name.text
     );
 

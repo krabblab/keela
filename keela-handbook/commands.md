@@ -208,13 +208,13 @@ file that somebody sent you.
 
 ### A Private Repository
 
-- **With `https://`, Keela takes the login that Git has saved.** When `git ls-remote ADDRESS` works without a question, so does
-  `keela import`. Otherwise, set up a [credential helper](https://git-scm.com/doc/credential-helpers), such as the keychain of your system
-  or `gh auth setup-git`, and run that command once.
+- **With `https://`, Keela takes the login that Git has saved.** A [credential helper](https://git-scm.com/doc/credential-helpers) has to
+  have it, such as the keychain of your system, or the one that `gh auth setup-git` sets up. Then `git ls-remote ADDRESS` asks you once, and
+  the helper keeps the answer. Keela does not read `~/.netrc` and starts no program that asks. It needs Git 2.31 or later for this.
 - **Only a server that asks gets it.** Keela tries without a login first, so a public repository never hears who you are. Then it runs
   `git credential fill` with your settings, and your helper decides what belongs to this address.
-- **Keela keeps and shows none.** The login stays in memory and goes to Git for this one command. It is in no file, no argument of a program, and
-  no error, also when a server sends it back. Your helper can still ask you to open the keychain.
+- **Keela keeps and shows none.** The login stays in memory and goes to Git for this one command. It is in no file and no argument of a program,
+  and what a server sends back is not shown when the login is in there. Your helper can still ask you to open the keychain.
 - **With `ssh://`, it takes a key that your agent has,** and a server that your computer knows already.
 - **An address with a password or a token is refused,** and never shown, because everybody who gets the source could read it.
 

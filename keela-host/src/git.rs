@@ -138,7 +138,9 @@ pub enum GitError {
     )]
     Folder(String),
     /// The server wants to know who asks.
-    #[error("it asks for a login")]
+    #[error(
+        "it asks for a login, which Keela only has for `https://`. For `ssh://`, it takes a key"
+    )]
     Login,
     #[error(
         "it is not public, or there is no repository at this address, and Git has no login saved for it. Set up \
@@ -147,9 +149,14 @@ pub enum GitError {
     NoLogin(String),
     #[error(
         "it does not take the login that Git has saved. Log in again with `git ls-remote {0}`, and look whether \
-         you may read it"
+         you may read it. Git has to be 2.31 or later for this"
     )]
     WrongLogin(String),
+    #[error(
+        "the program that keeps the logins of Git gave no answer in {} seconds. It can wait for you to open your \
+         keychain. Do that, and try again", PATIENCE.as_secs()
+    )]
+    Helper,
     #[error("Git says: {said}. {help}")]
     Failed { said: String, help: &'static str },
     #[error(
@@ -363,9 +370,9 @@ impl Git<'_> {
         let answer = self.run(&["cat-file", "--batch-check"], wanted, MOST_SAID_BYTES)?;
         let answer = String::from_utf8(answer).map_err(|_| GitError::Unreadable)?;
 
-        // It says `ID TYPE SIZE`, or repeats the name and that it is missing.
+        // It says `ID TYPE SIZE`, or repeats the name, in which `tree` can be a word, and that it is missing.
         match answer.trim_end().split(' ').collect::<Vec<_>>()[..] {
-            [id, "tree", _] => Ok(id.to_owned()),
+            [id, "tree", _] if id.bytes().all(|byte| byte.is_ascii_hexdigit()) => Ok(id.to_owned()),
             _ => Err(missing()),
         }
     }
@@ -381,10 +388,20 @@ impl Git<'_> {
         let login = Login::saved(self.program, self.folder, address)?
             .ok_or_else(|| GitError::NoLogin(address.to_owned()))?;
 
-        self.run_as(Some(&login), arguments, Vec::new(), most).map_err(|error| match error {
-            GitError::Login => GitError::WrongLogin(address.to_owned()),
-            error => error,
-        })
+        let answer =
+            self.run_as(Some(&login), arguments, Vec::new(), most).map_err(
+                |error| match error {
+                    GitError::Login => GitError::WrongLogin(address.to_owned()),
+                    error => error,
+                },
+            )?;
+
+        // A server can put it into the name of a branch, which people see.
+        if login.is_in(&String::from_utf8_lossy(&answer)) {
+            return Err(GitError::Unreadable);
+        }
+
+        Ok(answer)
     }
 
     fn run(&self, arguments: &[&str], input: Vec<u8>, most: usize) -> Result<Vec<u8>, GitError> {
@@ -538,14 +555,14 @@ fn failed(said: &[u8], login: Option<&Login>) -> GitError {
         return GitError::Login;
     }
 
-    let help = if has(&["Host key verification failed"]) {
+    let help = if login.is_some() && has(&["error: 403", "not found"]) {
+        "The login that Git has saved may not read it, or there is no such repository"
+    } else if has(&["Host key verification failed"]) {
         "This computer does not know that one yet. Connect to it once with `ssh`, and compare its key"
     } else if has(&["Permission denied"]) {
         "Look whether your key for SSH is loaded, with `ssh-add -l`"
     } else if has(&["error: 301", "error: 302", "error: 307", "error: 308"]) {
         "The repository is elsewhere now. Open the address in a browser, and use the one it leads to"
-    } else if has(&["error: 403"]) {
-        "You may not read it. Look at what your login may do"
     } else if has(&["not our ref", "unadvertised object", "couldn't find remote ref"]) {
         "The repository has no such commit any more, or its server gives out only branches and tags"
     } else if has(&["over limit"]) {
