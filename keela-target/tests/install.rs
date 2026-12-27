@@ -298,7 +298,9 @@ fn a_command_is_a_plain_program_that_is_unpacked() {
 
 #[test]
 fn a_version_is_three_numbers_and_belongs_to_keela() {
-    for version in ["0.1.0", "10.20.30", "1.4.0-rc.1", "2.0.0-beta"] {
+    for version in
+        ["0.1.0", "10.20.30", "1.4.0-rc.1", "2.0.0-beta", "24.0.0-v8-canary20250101abcdef"]
+    {
         assert!(is_version(version), "{version}");
     }
 

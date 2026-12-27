@@ -42,6 +42,17 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// What people call Node.js.
 const NODE: &str = "node";
 
+/// How a script on Windows finds Node.js. By its name alone, the one of a project somebody is in would come first, and a
+/// project could run a program of its own that way.
+#[cfg(not(unix))]
+const FIND_NODE: &str = "@setlocal\r\n\
+    @set \"KEELA_NODE=\"\r\n\
+    @for %%I in (node.exe node.com node.cmd node.bat) do @if not defined KEELA_NODE set \"KEELA_NODE=%%~$PATH:I\"\r\n\
+    @if not defined KEELA_NODE (echo There is no Node.js in the folders of PATH. Install it first.>&2& exit /b 1)\r\n";
+
+#[cfg(not(unix))]
+const CALL_NODE: &str = "\"%KEELA_NODE%\" ";
+
 /// The folder beside the commands for what had one of their names before. It is on the same disk, so moving is one step.
 const ASIDE: &str = ".keela";
 
@@ -136,6 +147,8 @@ pub struct Installing {
     pub host: String,
     /// Where the program will be called.
     pub at: PathBuf,
+    /// The Node.js that it runs with, when it needs one.
+    pub node: Option<PathBuf>,
     /// The one that counts until then.
     pub before: Option<Found>,
     /// What else has one of the names, and moves aside.
@@ -322,7 +335,7 @@ impl Installs {
             ))
         })?;
 
-        node_for(install, strange).map_err(|why| failed(&why))?;
+        let node = node_for(install, strange).map_err(|why| failed(&why))?;
 
         let sha256 = downloads.sha256(&wanted, build).map_err(|error| failed(&error))?;
 
@@ -347,6 +360,7 @@ impl Installs {
             sha256,
             host: Downloads::host_of(build).to_owned(),
             at: self.at(&install.program),
+            node,
             before,
             moved: moved.collect(),
             others,
@@ -823,13 +837,21 @@ fn file_in(install: &Install, command: &Program) -> String {
 fn node_for(install: &Install, strange: &[PathBuf]) -> Result<Option<PathBuf>, String> {
     let Some(Needs { node: oldest }) = &install.needs else { return Ok(None) };
 
-    let path = search(NODE).map_err(|_| {
+    // A script on Windows looks for one ending after the other, so the same one is found here.
+    let found = names_of(NODE).find_map(|name| search(&name).ok());
+
+    let path = found.ok_or_else(|| {
         format!("it needs Node.js {oldest} or newer, and there is no `{NODE}` in the folders of `PATH`. Install that first")
     })?;
 
     trust::check(&path, strange)?;
 
-    let here = ask(&path, NODE, &[PathBuf::from("--version")], strange)?;
+    let here = ask(&path, NODE, &[PathBuf::from("--version")], strange).map_err(|why| {
+        format!(
+            "it needs Node.js {oldest} or newer, and {} does not say its version: {why}. Try `{NODE} --version`",
+            path.display()
+        )
+    })?;
 
     match here {
         Some(here) if !compare(&here, oldest).is_lt() => Ok(Some(path)),
@@ -1002,9 +1024,18 @@ const DATA: &str = "LOCALAPPDATA";
 #[cfg(not(unix))]
 fn leads_to(at: &Path) -> Option<PathBuf> {
     let text = fs::read_to_string(at).ok()?;
-    let text = text.strip_prefix('@')?;
-    let text = text.strip_prefix(NODE).and_then(|text| text.strip_prefix(' ')).unwrap_or(text);
+
+    let with_node = text
+        .strip_prefix(FIND_NODE)
+        .and_then(|text| text.strip_prefix('@')?.strip_prefix(CALL_NODE));
+
+    let text = with_node.or_else(|| text.strip_prefix('@'))?;
     let program = text.strip_prefix('"')?.strip_suffix("\" %*\r\n")?;
+
+    // Somebody wrote words of their own into it.
+    if program.contains('"') {
+        return None;
+    }
 
     match program.strip_prefix(&format!("%{DATA}%\\")) {
         Some(below) => Some(PathBuf::from(std::env::var_os(DATA)?).join(below)),
@@ -1022,7 +1053,7 @@ fn script(to: &Path, needs_node: bool) -> String {
         None => to.display().to_string(),
     };
 
-    let with = if needs_node { format!("{NODE} ") } else { String::new() };
+    let (find, call) = if needs_node { (FIND_NODE, CALL_NODE) } else { ("", "") };
 
-    format!("@{with}\"{program}\" %*\r\n")
+    format!("{find}@{call}\"{program}\" %*\r\n")
 }

@@ -503,7 +503,9 @@ pub fn is_version(text: &str) -> bool {
     };
 
     let is_word = |part: &str| {
-        (1..=30).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        (1..=30).contains(&part.len())
+            && part.starts_with(|letter: char| letter.is_ascii_alphanumeric())
+            && part.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
     };
 
     numbers.split('.').count() == 3

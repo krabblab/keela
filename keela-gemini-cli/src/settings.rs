@@ -23,7 +23,7 @@ const UPDATES: [[&str; 2]; 2] =
 
 const RUNS: &str = "it runs a command, and a setup only has those of hooks and servers";
 
-const UPDATED: &str = "Keela writes it when the setup has a `version`";
+const UPDATED: &str = "a setup can only turn it off, and does so when it has a `version`";
 
 const SIGN_IN: &str =
     "it says how people sign in or where their keys are, and a setup has nothing for it";
