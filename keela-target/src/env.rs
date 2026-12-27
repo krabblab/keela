@@ -13,7 +13,7 @@ pub struct Variable {
     pub span: Range<usize>,
 }
 
-/// The variables of a file, in order, as `python-dotenv` and programs like it read them. A line without a `=` sets none.
+/// The variables of a file, in order, as `python-dotenv` and programs like it read them.
 ///
 /// # Errors
 ///
@@ -50,6 +50,9 @@ fn line_end(text: &str, at: usize) -> usize {
 }
 
 fn variable(text: &str, at: usize, end: usize) -> Result<Option<Variable>, Wrong> {
+    // The other half of an end of a line on Windows.
+    let end = end - usize::from(text[at..end].ends_with('\r'));
+
     let line = &text[at..end];
     let body = line.trim_start();
 
@@ -73,8 +76,8 @@ fn variable(text: &str, at: usize, end: usize) -> Result<Option<Variable>, Wrong
     };
 
     let Some(value) = rest.trim_start().strip_prefix('=') else {
-        // A comment, or words that set nothing. With a `=` further on, somebody meant something by it.
-        return if body.starts_with('#') || !body.contains('=') {
+        // A name alone takes its value away again in some programs.
+        return if body.is_empty() || body.starts_with('#') {
             Ok(None)
         } else {
             Err(Wrong { at: start, what: "this line sets no variable that programs can read" })
@@ -175,7 +178,7 @@ mod tests {
 
     #[test]
     fn variables_are_read_as_programs_read_them() {
-        let text = "\u{feff}A=1\r\n# B=2\nexport C = \"x # \\\"y\\\" \\\\\" # Mine.\nD='it'\nE=a#b c # d\nF=\n\nnothing\nG=\"one\ntwo\"\nH=#x\nJ= # x\n'K'=1\nexport\tL=1\nI='a\\'\\n'\nA=3";
+        let text = "\u{feff}A=1\r\n# B=2\nexport C = \"x # \\\"y\\\" \\\\\" # Mine.\nD='it'\nE=a#b c # d\nF=\n\n # Nothing.\nG=\"one\ntwo\"\nH=#x\nJ= # x\n'K'=1\nexport\tL=1\nI='a\\'\\n'\nA=3";
 
         let found: Vec<_> =
             read(text).unwrap().into_iter().map(|one| (one.name, one.value)).collect();
@@ -207,6 +210,8 @@ mod tests {
             ("A=\"1\nB=2\n", 2),
             ("=1\n", 0),
             ("A B=1\n", 0),
+            ("A=1\nA\n", 4),
+            ("A=1\nexport A # Old.\n", 11),
             ("'A=1\n", 0),
             ("B=1\n'\nA=1\n", 4),
         ] {

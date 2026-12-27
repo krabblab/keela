@@ -72,6 +72,12 @@ struct Name {
     end: usize,
 }
 
+const UNREADABLE: &str =
+    "this looks like a number or a date, and is none. Put it into quotes when it is a text";
+
+/// Some programs give up on a number with some thousand digits.
+const LONGEST_NUMBER: usize = 1_000;
+
 /// What cannot be read, and where it is.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Wrong {
@@ -124,12 +130,14 @@ fn unseen(text: &str, at: usize, letter: char) -> Option<Wrong> {
 
     // With one of these, they read nothing of the file.
     let is_refused = (letter.is_control() && !matches!(letter, '\t' | '\n' | '\r'))
-        || matches!(letter, '\u{fffe}' | '\u{ffff}');
+        || matches!(letter, '\u{fffe}' | '\u{ffff}')
+        // Some programs take one of these behind the start for nothing, and others for a letter.
+        || (letter == '\u{feff}' && at > 0);
 
     let what = if is_line_end {
         "a line ends here in a way that most editors do not show"
     } else if is_refused {
-        "YAML cannot have this character, which most editors do not show"
+        "a file in YAML cannot have this character, which most editors do not show"
     } else {
         return None;
     };
@@ -184,7 +192,11 @@ fn value_of(node: &Node, place: &str, left: &mut Vec<String>) -> Option<Value> {
         Kind::Map(_, parts) => {
             let mut entries = Vec::new();
 
-            for part in parts {
+            // Beside `"on"`, an `on` is another name for YAML, and no text. A setting has the text.
+            let texts: HashSet<_> =
+                parts.iter().filter(|part| part.is_text).map(|part| &part.key).collect();
+
+            for part in parts.iter().filter(|part| part.is_text || !texts.contains(&part.key)) {
                 let place = if place.is_empty() {
                     part.key.clone()
                 } else {
@@ -325,6 +337,94 @@ fn is_date(word: &str) -> bool {
 
     numbers(day, [4..5, 1..3, 1..3], '-')
         && numbers(&time[..end.unwrap_or(time.len())], [1..3, 2..3, 2..3], ':')
+}
+
+/// Whether programs find a value for a word, and do not give up on the whole file because of it.
+fn is_readable(word: &str) -> bool {
+    if is_number(word) {
+        let digits = word.trim_start_matches(['+', '-']);
+
+        let digits =
+            digits.strip_prefix("0x").or_else(|| digits.strip_prefix("0b")).unwrap_or(digits);
+
+        return word.len() <= LONGEST_NUMBER
+            && digits.contains(|letter: char| letter.is_ascii_alphanumeric());
+    }
+
+    // For some programs, a number can begin with a `_`, and then it has no digits, or is no text.
+    let sign = word.trim_start_matches(['+', '-', '.']);
+
+    let is_almost_number = sign.len() < word.len()
+        && sign.starts_with('_')
+        && sign.bytes().all(|byte| byte == b'_' || byte.is_ascii_digit());
+
+    // A `=` stands for a value that is written elsewhere.
+    word != "=" && !is_almost_number && (!is_date(word) || is_day(word))
+}
+
+/// Whether there is such a day, and such a time on it.
+fn is_day(word: &str) -> bool {
+    let mut numbers = word
+        .split(|letter: char| !letter.is_ascii_digit())
+        .filter(|part| !part.is_empty())
+        .map(|part| part.parse().unwrap_or(u32::MAX));
+
+    let mut next = || numbers.next().unwrap_or_default();
+    let (year, month, day) = (next(), next(), next());
+    let (hour, minute, second) = (next(), next(), next());
+
+    let days = match month {
+        4 | 6 | 9 | 11 => 30,
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        1..=12 => 31,
+        _ => 0,
+    };
+
+    let zone = word.split_once(':').and_then(|(_, time)| time.split_once(['+', '-']));
+    let zone = zone.map_or("", |(_, zone)| zone.split(':').next().unwrap_or_default());
+
+    // At both ends, another time zone would lead out of what programs can count.
+    (2..=9998).contains(&year)
+        && (1..=days).contains(&day)
+        && hour < 24
+        && minute < 60
+        && second < 60
+        && zone.trim().parse().unwrap_or(0) < 24
+}
+
+/// The names of one map.
+#[derive(Default)]
+struct Names {
+    texts: HashSet<String>,
+    /// Those that are no text, by what they mean. Programs take `yes` and `on` for one name, and `1` for the same as both.
+    others: HashSet<Option<i64>>,
+}
+
+impl Names {
+    /// Fails when a name could be there already, because nobody could say which of them is meant.
+    fn add(&mut self, key: &str, is_text: bool) -> Result<(), &'static str> {
+        let meant = match meaning(key) {
+            Kind::Plain(word) if word == "true" => Some(1),
+            Kind::Plain(word) if word == "false" => Some(0),
+            Kind::Plain(word) => number(&word),
+            _ => None,
+        };
+
+        let is_unclear =
+            !self.others.is_empty() && (meant.is_none() || self.others.contains(&None));
+
+        if !is_text && is_unclear {
+            return Err(
+                "this name can be the same as another one here. Put both of them into quotes",
+            );
+        }
+
+        let is_new =
+            if is_text { self.texts.insert(key.to_owned()) } else { self.others.insert(meant) };
+
+        is_new.then_some(()).ok_or("this name is there twice")
+    }
 }
 
 struct Parser<'t> {
@@ -491,7 +591,7 @@ impl<'t> Parser<'t> {
     fn map(&mut self, deeper: usize) -> Result<Node, Wrong> {
         let start = self.at;
         let column = self.column();
-        let mut names = HashSet::new();
+        let mut names = Names::default();
         let mut parts: Vec<Part> = Vec::new();
 
         loop {
@@ -499,10 +599,7 @@ impl<'t> Parser<'t> {
                 return Err(self.wrong("a name with a colon has to be here"));
             };
 
-            // Nobody could say which of them is meant.
-            if !names.insert((key.clone(), is_text)) {
-                return Err(self.wrong("this name is there twice"));
-            }
+            names.add(&key, is_text).map_err(|what| self.wrong(what))?;
 
             let head = self.at..end;
 
@@ -643,8 +740,16 @@ impl<'t> Parser<'t> {
             return Err(self.wrong("a space has to be behind the colon of this name"));
         }
 
+        if is_in_brackets && !is_quoted && key.starts_with(':') {
+            return Err(self.wrong("what begins with a colon has to be in quotes here"));
+        }
+
         if key == "<<" && !is_quoted {
             return Err(self.wrong("a `<<` takes something from elsewhere, which cannot be read"));
+        }
+
+        if !is_quoted && !is_readable(&key) {
+            return Err(self.wrong(UNREADABLE));
         }
 
         let is_text = is_quoted || matches!(meaning(&key), Kind::Text(_));
@@ -733,6 +838,11 @@ impl<'t> Parser<'t> {
             }));
         }
 
+        if is_in_brackets && self.next() == Some(':') {
+            return Err(self.wrong("what begins with a colon has to be in quotes here"));
+        }
+
+        let start = self.at;
         let mut lines = vec![self.word_line(is_in_brackets)];
 
         loop {
@@ -775,10 +885,14 @@ impl<'t> Parser<'t> {
             return Err(self.wrong("a name cannot stand inside of a value without quotes"));
         }
 
-        Ok(match lines[..] {
-            [word] => meaning(word),
-            _ => Kind::Text(together(&lines)),
-        })
+        // A day and its time can be on two lines.
+        let word = together(&lines);
+
+        if is_readable(&word) {
+            Ok(meaning(&word))
+        } else {
+            Err(Wrong { at: start, what: UNREADABLE })
+        }
     }
 
     fn word_line(&mut self, is_in_brackets: bool) -> &'t str {
@@ -1022,7 +1136,7 @@ impl<'t> Parser<'t> {
         let is_map = self.next() == Some('{');
         let close = if is_map { '}' } else { ']' };
 
-        let mut names = HashSet::new();
+        let mut names = Names::default();
         let mut parts: Vec<Part> = Vec::new();
 
         self.at += 1;
@@ -1051,9 +1165,7 @@ impl<'t> Parser<'t> {
                     return Err(self.wrong("a name with a colon has to be here"));
                 };
 
-                if !names.insert((key.clone(), is_text)) {
-                    return Err(self.wrong("this name is there twice"));
-                }
+                names.add(&key, is_text).map_err(|what| self.wrong(what))?;
 
                 self.at = end;
                 (key, is_text)
@@ -1103,10 +1215,10 @@ fn together(lines: &[&str]) -> String {
             continue;
         }
 
-        if index > 0 {
-            text.push_str(&if empty == 0 { " ".to_owned() } else { "\n".repeat(empty) });
+        let ends = "\n".repeat(empty);
+        let between = if empty == 0 { " " } else { &ends };
 
-        }
+        text.push_str(if index == 0 { "" } else { between });
 
         text.push_str(line);
         empty = 0;

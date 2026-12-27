@@ -530,18 +530,13 @@ fn quoted(text: &str) -> String {
     let mut whole = String::new();
 
     for letter in serde_json::Value::from(text).to_string().chars() {
-        match letter {
-            '\u{7f}'..='\u{9f}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{feff}'
-            | '\u{fffe}'
+        let is_unfit = ('\u{7f}'..='\u{9f}').contains(&letter)
+            || ['\u{2028}', '\u{2029}', '\u{feff}', '\u{fffe}', '\u{ffff}'].contains(&letter);
 
-            | '\u{ffff}' => {
-                whole.push_str(&format!("\\u{:04x}", u32::from(letter)));
-            }
-
-            letter => whole.push(letter),
+        if is_unfit {
+            whole.push_str(&format!("\\u{:04x}", u32::from(letter)));
+        } else {
+            whole.push(letter);
         }
     }
 
