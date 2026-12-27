@@ -1,10 +1,10 @@
 // Exported from OpenClaw by its plugin 0.1.0.
 //
 // This is only a part of the setup. It leaves out:
-// - .openclaw/openclaw.json, `commands`: it says who can do more than others, and a setup has nothing for it
 // - .openclaw/openclaw.json, `gateway.auth`: it says how somebody reaches the Gateway, and can have a password
 // - .openclaw/openclaw.json, `gateway.port`: it says how somebody reaches the Gateway, and can have a password
 // - .openclaw/openclaw.json, `plugins.entries`: it names programs that OpenClaw loads, and a setup has nothing for them
+// - .openclaw/openclaw.json, `commands.ownerAllowFrom`: it says who can do more than others, and a setup has nothing for it
 // - .openclaw/openclaw.json, `mcp.servers.calendar`, `cwd`: a setup cannot say in which folder a server starts
 // - .openclaw/openclaw.json, `mcp.servers.older`: it answers in the older way `sse`, and a setup only has servers with `streamable-http`. If it can do that, write it as its `transport`, and export again
 // - .openclaw/openclaw.json, `channels.discord`: it gives strangers a code to get in, and a setup names everybody who can write to it. Set its `dmPolicy` to `allowlist`, and export again

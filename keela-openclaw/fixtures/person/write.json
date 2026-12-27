@@ -391,6 +391,27 @@
       }
     },
     {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "commands",
+          "allowFrom",
+          "telegram"
+        ],
+        "value": {
+          "list": [
+            {
+              "text": "12345678"
+            },
+            {
+              "text": "23456789"
+            }
+          ]
+        }
+      }
+    },
+    {
       "section": {
         "path": ".openclaw/workspace/AGENTS.md",
         "text": "Answer in one paragraph.\n"

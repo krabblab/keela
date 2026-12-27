@@ -50,6 +50,17 @@ pub fn write(server: &Block) -> Result<Value, String> {
     }
 
     for (key, one) in options::write(Scope::Home, &SERVER, server)? {
+        // OpenClaw would refuse its whole file.
+        if matches!(&one, Value::Int(0)) || matches!(&one, Value::List(all) if all.is_empty()) {
+            let name =
+                SERVER.iter().find(|own| own.key == key.join(".")).map_or("", |own| own.name);
+
+            return Err(format!(
+                "the server `{}` has an empty list or a 0 for `{name}`, which OpenClaw refuses. Take it out",
+                server.name
+            ));
+        }
+
         put(&mut value, &key, one);
     }
 

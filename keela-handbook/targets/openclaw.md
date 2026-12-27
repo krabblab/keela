@@ -127,13 +127,22 @@ Only those who are named get an answer:
 - **Whoever was let in with a code before stays out,** unless `people` names them.
 - **Several people do not see what another one wrote.** With more than one of them, Keela sets `dm_scope` to `per-channel-peer`. By itself, OpenClaw has one conversation for all of them, which
   `dm_scope = "main"` brings back.
-- **A channel is one entry,** with everything that is in it. When you have one for the same platform already, it is in the way until you take it out. So nothing
-  that was there before can let in more people.
+- **A channel is one entry,** with everything that is in it. When you have one for the same platform already, it is in the way until you take it out.
+- **Only `people` can give it a command,** such as `/new`, also in a group. Keela writes them into `commands.allowFrom`, because OpenClaw also takes commands on Telegram from
+  whomever that list names. An owner in your `commands.ownerAllowFrom` gets no answer there either, unless `people` names them.
+- **On WhatsApp, you can also write to your own number** from the phone that it belongs to, without a name in `people`.
 - **No message changes who gets an answer,** because Keela turns `configWrites` off for a channel.
 - **There is one bot for each platform.** Two channels for the same one are a mistake.
-- **An ID such as `accessGroup:friends` is refused.** It stands for a list that is somewhere else, and that can be everybody.
+- **An ID that is none is refused,** such as `@ada`, or `accessGroup:friends`, which stands for a list that is somewhere else.
 
-For WhatsApp, OpenClaw needs its plugin, and you sign in once: `openclaw plugins install @openclaw/whatsapp`, and then `openclaw channels login --channel whatsapp`.
+Two platforms need a plugin of OpenClaw first. Without it, nothing answers there:
+
+```bash
+openclaw plugins install @openclaw/discord
+openclaw plugins install @openclaw/whatsapp
+openclaw channels login --channel whatsapp
+```
+
 Slack is not there yet, because its bot needs two tokens. Signal is not there yet either, because it needs the phone number of the bot.
 
 Also think about what a message could make it do. The careful way is `tools_profile = "messaging"`, with `more_tools` for what it needs beside that, and `exec_mode = "ask"` or `"deny"`. By itself,
@@ -156,8 +165,10 @@ openclaw automations add --declaration-key keela:morning --name morning --cron "
   `keela plan --commands` shows it again.
 - **It needs the tool `read`** to open the file. With `tools_profile = "messaging"`, add it to `more_tools`. Otherwise, `keela plan` refuses the schedule.
 - **When you take a schedule out of a setup,** its job stays, and finds no file. `openclaw automations list` shows its ID, and `openclaw automations rm ID` takes it away.
-- **Without `timezone`,** the time is that of the machine. A job for a full hour can begin up to five minutes later, because OpenClaw spreads them.
+- **Without `timezone`,** the time is that of the machine. A job for each full hour, such as `0 * * * *`, can begin up to five minutes later, because OpenClaw spreads them.
 - **Without `to`, nobody gets the answer.** `openclaw automations runs` shows it.
+- **Its file is one that the agent can change,** as everything in its workspace. If a message made it do so, the next run would follow that. `keela plan` shows the change.
+- **There are at most ten,** because each needs a command that you run.
 - **On Discord, `to` has to be a person,** because a group there is a whole server and no room.
 
 ## What Each Field Means
@@ -206,8 +217,8 @@ An export says each of these with its reason. Nothing of it is changed.
 
 - Settings that no option has, each by its name. Among them are `gateway` without its `mode`, `env`, `auth`, `models`, `commands`, and `plugins`.
 - A channel that lets in people whom the file does not name: with codes, for everybody, or with a list from somewhere else. The same is so for one with
-  several accounts, one that is off, and one on another platform.
-- A group in which only some people or rooms get an answer.
+  several accounts, one that is off, one with rules for single people (`direct` or `dm`), and one on another platform.
+- A group in which only some people or rooms get an answer, and one with settings that a setup has nothing for.
 - Other models to go on with when the first one does not answer.
 - Servers that answer with `sse`, that take a variable outside of `env` and `headers`, or whose filter for tools is not what a setup has for it. `cwd` and `oauth` of a server.
 - Schedules, because their times are in the database. An export only says that their files are there.

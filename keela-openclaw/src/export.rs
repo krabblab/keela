@@ -7,6 +7,7 @@ use keela_target::values::{block, entries, field, get, part, text};
 use keela_target::{Block, Draft, Existing, Export, Field, Value, json, section};
 
 use crate::describe::{NAME, TITLE, description};
+use crate::options::DM_SCOPE;
 use crate::{channels, places, servers, settings, skills};
 
 /// More servers than anybody has in one file. Keela refuses an export with thousands of parts, and then nothing at all
@@ -18,6 +19,9 @@ const NULL: &str = "it has a `null`, which says nothing";
 
 /// The reasons that only say that a setup has no field for something.
 const PLAIN: [&str; 4] = [servers::NOTHING, settings::NOTHING, settings::KEPT, NO_FIELD];
+
+/// How OpenClaw keeps conversations apart when nothing says so: not at all.
+const TOGETHER: &str = "main";
 
 /// What a person has becomes one setup, which needs a name.
 const PERSONAL: &str = "personal";
@@ -41,6 +45,12 @@ pub fn export(files: &[Existing]) -> Export {
 
         (!blocks.is_empty()).then(|| field(name, Value::List(blocks)))
     };
+
+    // OpenClaw has one conversation for all people by itself, and a setup would have one for each.
+    let people: usize = channels.iter().map(|channel| channel.words("people").count()).sum();
+    let is_chosen = options.iter().any(|one| one.name == DM_SCOPE.name);
+    let one_for_all = (people > 1 && !is_chosen).then(|| field(DM_SCOPE.name, text(TOGETHER)));
+    let options = options.into_iter().chain(one_for_all).collect();
 
     let fields: Vec<_> = instructions
         .map(|instructions| field("instructions", text(instructions)))

@@ -18,6 +18,9 @@ const OPEN: &str = "open";
 
 pub const NOTHING: &str = "a setup has nothing for this part of a channel";
 
+const ONLY_SOME: &str =
+    "only some people or rooms there get an answer, and in a group of a setup everybody does";
+
 /// The parts that a channel is read from.
 const KNOWN: [&str; 9] = [
     "enabled",
@@ -31,6 +34,12 @@ const KNOWN: [&str; 9] = [
     // Several bots on one platform, each with rules of its own.
     "accounts",
 ];
+
+/// The parts that can keep somebody out whom the others let in. Without them, there would be more people than before.
+const LESS: [&str; 2] = ["dm", "direct"];
+
+/// What a group of a setup has. With anything else, only some people or rooms in it could get an answer.
+const OF_A_GROUP: [&str; 3] = ["requireMention", "groupPolicy", "enabled"];
 
 /// One that OpenClaw has a channel for.
 struct Platform {
@@ -60,6 +69,26 @@ const PLATFORMS: [Platform; 3] = [
     Platform { name: "whatsapp", token: None, groups: "groups", kind: Kind::Whatsapp },
 ];
 
+impl Kind {
+    /// Whether this is the ID of one person or of one group, and nothing that stands for others.
+    fn is_id(self, id: &str, is_group: bool) -> bool {
+        let is_number =
+            |id: &str| !id.is_empty() && id.bytes().all(|letter| letter.is_ascii_digit());
+
+        match (self, is_group) {
+            (Self::Telegram, true) => is_number(id.strip_prefix('-').unwrap_or(id)),
+            (Self::Telegram, false) | (Self::Discord, _) => is_number(id),
+
+            // An older group has the number of a person and a time in its ID.
+            (Self::Whatsapp, true) => {
+                id.strip_suffix("@g.us").is_some_and(|id| id.split('-').all(is_number))
+            }
+
+            (Self::Whatsapp, false) => is_number(id.strip_prefix('+').unwrap_or(id)),
+        }
+    }
+}
+
 pub fn platforms() -> Vec<String> {
     PLATFORMS.iter().map(|platform| platform.name.to_owned()).collect()
 }
@@ -79,10 +108,15 @@ pub fn write(channel: &Block) -> Result<(&'static str, Value), String> {
     let people: Vec<_> = channel.words("people").map(str::to_owned).collect();
     let groups: Vec<_> = channel.words("groups").map(str::to_owned).collect();
 
-    if let Some(id) = people.iter().chain(&groups).find(|id| is_group_of_people(id)) {
+    let odd = |all: &[String], is_group| {
+        all.iter().find(|id| !platform.kind.is_id(id, is_group)).cloned()
+    };
+
+    if let Some(id) = odd(&people, false).or_else(|| odd(&groups, true)) {
         return Err(format!(
-            "the channel `{name}` has {id:?}, which stands for everybody in a list that is somewhere else. Write each ID by \
-             itself"
+            "the channel `{name}` has {id:?}, which is no ID of one person or group on {}. The page about OpenClaw says how they \
+             look",
+            platform.name
         ));
     }
 
@@ -139,11 +173,41 @@ pub fn write(channel: &Block) -> Result<(&'static str, Value), String> {
     Ok((platform.name, Value::Map(value)))
 }
 
-/// A name for a list of people that the settings have elsewhere, or for everybody who sees a room.
-fn is_group_of_people(id: &str) -> bool {
-    let id = id.to_ascii_lowercase();
+/// Where the people stand who can give it a command, such as `/new`: <https://docs.openclaw.ai/tools/slash-commands>.
+///
+/// Without it, somebody whom `commands` names could do that on Telegram, also when the channel does not let them in. With
+/// it, only those in this list can.
+pub fn commanders(platform: &str) -> [&str; 3] {
+    ["commands", "allowFrom", platform]
+}
 
-    id == "*" || id.contains("accessgroup:")
+/// Everybody who can give a command in the settings and beside the channel, as the keys and nothing more.
+///
+/// The list that Keela writes says nothing new.
+pub fn others_who_command(settings: &Value) -> Vec<String> {
+    let allowed = |platform: &str| {
+        let channel = get(get(settings, KEY)?, platform)?;
+
+        Some(get(channel, "allowFrom").and_then(texts).unwrap_or_default())
+    };
+
+    let mut found = Vec::new();
+
+    for (key, value) in get(settings, "commands").map(entries).unwrap_or_default() {
+        match (key.as_str(), value) {
+            ("allowFrom", Value::Map(all)) => {
+                let others = all
+                    .iter()
+                    .filter(|(name, ids)| texts(ids).is_none() || texts(ids) != allowed(name));
+
+                found.extend(others.map(|(name, _)| format!("commands.allowFrom.{name}")));
+            }
+
+            _ => found.push(format!("commands.{key}")),
+        }
+    }
+
+    found
 }
 
 /// Reads one channel. What it has beside a block goes to `left`, as its key and the reason.
@@ -169,10 +233,16 @@ pub fn read(
         return Err("it has several accounts, and a channel of a setup is one".to_owned());
     }
 
+    if let Some(key) = LESS.iter().find(|key| get(channel, key).is_some()) {
+        return Err(format!(
+            "its `{key}` can hold back people whom the rest lets in, and a setup has nothing for it"
+        ));
+    }
+
     let word = |key: &str| get(channel, key).and_then(Value::as_text);
 
-    let plain = |id: String| match variables::read(&id)? {
-        Value::Text(id) if !is_group_of_people(&id) => Ok(id),
+    let plain = |id: String, is_group: bool| match variables::read(&id)? {
+        Value::Text(id) if platform.kind.is_id(&id, is_group) => Ok(id),
 
         _ => Err(format!(
             "it has {id:?}, which does not say who that is, and a setup names everybody by an ID"
@@ -185,7 +255,7 @@ pub fn read(
             None => Vec::new(),
         };
 
-        all.into_iter().map(plain).collect::<Result<Vec<_>, String>>()
+        all.into_iter().map(|id| plain(id, false)).collect::<Result<Vec<_>, String>>()
     };
 
     let people = match word("dmPolicy") {
@@ -206,6 +276,11 @@ pub fn read(
     };
 
     let (groups, mention) = groups(platform, channel, left)?;
+
+    // The names of the entries are never replaced by a variable.
+    if let Some(id) = groups.iter().find(|id| !platform.kind.is_id(id, true)) {
+        return Err(format!("it has the group {id:?}, which is no ID that a setup can have"));
+    }
 
     let mut fields = vec![field("platform", text(name))];
 
@@ -252,6 +327,12 @@ fn groups(
     let policy = word(channel, "groupPolicy").unwrap_or_else(|| ALLOWLIST.to_owned());
     let all = get(channel, platform.groups).map(entries).unwrap_or_default();
 
+    let some = get(channel, "groupAllowFrom").and_then(texts).unwrap_or_default();
+
+    if policy != DISABLED && !some.is_empty() {
+        left.push(("groupAllowFrom".to_owned(), ONLY_SOME.to_owned()));
+    }
+
     if policy == DISABLED || all.is_empty() && policy == ALLOWLIST {
         return Ok((Vec::new(), None));
     }
@@ -269,28 +350,30 @@ fn groups(
         let is_open = match platform.kind {
             Kind::Telegram => word(rules, "groupPolicy").as_deref() == Some(OPEN),
 
-            Kind::Discord => {
-                ["users", "roles", "channels"].iter().all(|key| get(rules, key).is_none())
-            }
-
+            // Everybody can, unless something in it says who.
+            Kind::Discord => true,
             Kind::Whatsapp => policy == OPEN,
         };
 
         let place = format!("{}.{id}", platform.groups);
 
         if !is_open || get(rules, "enabled") == Some(&Value::Bool(false)) {
-            left.push((
-                place,
-                "only some people or rooms there get an answer, and in a group of a setup everybody does".to_owned(),
-            ));
-
+            left.push((place, ONLY_SOME.to_owned()));
             continue;
         }
 
-        for (key, _) in entries(rules) {
-            if !["requireMention", "groupPolicy", "enabled"].contains(&key.as_str()) {
-                left.push((format!("{place}.{key}"), NOTHING.to_owned()));
-            }
+        let more = entries(rules).iter().find(|(key, _)| !OF_A_GROUP.contains(&key.as_str()));
+
+        if let Some((key, _)) = more {
+            left.push((
+                place,
+                format!(
+                    "its `{key}` can say that only some people or rooms there get an answer, or what they can do, and in a group \
+                     of a setup everybody gets one"
+                ),
+            ));
+
+            continue;
         }
 
         quiet.push(get(rules, "requireMention") != Some(&Value::Bool(false)));

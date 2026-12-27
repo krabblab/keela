@@ -150,10 +150,21 @@ fn a_channel_that_would_let_in_others_is_refused() {
     let refused =
         |channel: Block| OpenClaw.write(Scope::Home, &[setup("a", vec![channel])]).unwrap_err();
 
-    for id in ["accessGroup:all", "telegram:accessgroup:all", "*"] {
-        let why = refused(channel("telegram", vec![ids("people", &[id])]));
+    for (platform, field, id) in [
+        ("telegram", "people", "accessGroup:all"),
+        ("telegram", "people", "*"),
+        ("telegram", "people", "@ada"),
+        ("telegram", "people", "-100200"),
+        ("telegram", "groups", "*"),
+        ("discord", "people", "channel:999"),
+        ("discord", "groups", "general"),
+        ("whatsapp", "people", "1@g.us"),
+        ("whatsapp", "groups", "+391"),
+        ("whatsapp", "groups", "@g.us"),
+    ] {
+        let why = refused(channel(platform, vec![ids(field, &[id])]));
 
-        assert!(why.contains("stands for everybody"), "{why}");
+        assert!(why.contains("which is no ID of one person or group"), "{platform} {id}: {why}");
     }
 
     let mut with_token = channel("telegram", vec![ids("people", &["+391"])]);
@@ -170,6 +181,42 @@ fn a_channel_that_would_let_in_others_is_refused() {
     let why = OpenClaw.write(Scope::Home, &[twice]).unwrap_err();
 
     assert!(why.starts_with("the channels `family` and `work` are both on telegram"), "{why}");
+}
+
+/// Somebody whom `commands` names could give a command on Telegram, also when the channel does not let them in.
+#[test]
+fn only_those_who_are_named_can_give_a_command() {
+    let who = |more: Vec<Field>| {
+        let proposal =
+            OpenClaw.write(Scope::Home, &[setup("a", vec![channel("telegram", more)])]).unwrap();
+
+        entry(&proposal, &["commands", "allowFrom", "telegram"])
+    };
+
+    assert_eq!(who(vec![ids("people", &["1", "2"])]), Some(json!(["1", "2"])));
+    assert_eq!(who(vec![ids("groups", &["-1"])]), Some(json!([])));
+
+    let left = |commands: Json| {
+        let export = exported(&json!({
+            "commands": commands,
+            "channels": { "telegram": {
+                "botToken": "${BOT}", "dmPolicy": "allowlist", "allowFrom": ["1"], "groupPolicy": "disabled"
+            } },
+        }));
+
+        assert_eq!(export.blocks[0].listed("channels").count(), 1);
+        export.left.into_iter().map(|left| left.what).collect::<Vec<_>>()
+    };
+
+    assert_eq!(left(json!({ "allowFrom": { "telegram": ["1"] } })), [""; 0]);
+
+    assert_eq!(
+        left(
+            json!({ "allowFrom": { "*": ["1"], "telegram": ["9"] }, "ownerAllowFrom": ["telegram:9"] })
+        ),
+        ["allowFrom.*", "allowFrom.telegram", "ownerAllowFrom"]
+            .map(|key| format!(".openclaw/openclaw.json, `commands.{key}`"))
+    );
 }
 
 #[test]
@@ -189,11 +236,18 @@ fn several_people_do_not_share_one_conversation_by_chance() {
     chosen.fields.extend(part(NAME, vec![field("dm_scope", text("main"))]));
 
     assert_eq!(scope(&[chosen]), Some(json!("main")));
+
+    // An export says how it is now, so that nothing changes without a word.
+    let export = exported(&json!({ "channels": { "telegram": {
+        "botToken": "${BOT}", "dmPolicy": "allowlist", "allowFrom": ["1", "2"], "groupPolicy": "disabled",
+    } } }));
+
+    assert_eq!(scope(&export.blocks), Some(json!("main")));
 }
 
 fn schedule(name: &str, channel: Option<Block>, more: Vec<Field>) -> Block {
     let mut fields = vec![
-        field("cron", text("0  8 * * 1-5")),
+        field("cron", text("0 8 * * 1-5")),
         field("instructions", text("Say what is in my calendar; rm -rf /")),
     ];
 
@@ -216,7 +270,7 @@ fn a_person_sets_the_time_and_the_words_stay_in_a_file() {
         };
 
         assert_eq!(*path, format!("{}morning.md", places::SCHEDULES));
-        assert!(text.contains("0  8 * * 1-5"), "a new time is a new file: {text}");
+        assert!(text.contains("0 8 * * 1-5"), "a new time is a new file: {text}");
         assert!(text.ends_with("---\n\nSay what is in my calendar; rm -rf /\n"), "{text}");
 
         proposal.commands[0].line()
@@ -243,13 +297,22 @@ fn a_schedule_that_no_command_can_have_is_refused() {
     let refused =
         |schedule: Block| OpenClaw.write(Scope::Home, &[setup("a", vec![schedule])]).unwrap_err();
 
-    let telegram = channel("telegram", vec![ids("people", &["a;b"])]);
-    let odd = schedule("morning", Some(telegram), vec![field("to", text("a;b"))]);
+    let odd = schedule("morning", None, vec![field("timezone", text("a;b"))]);
 
     assert!(refused(odd).contains("does not fit into one command"));
 
+    let telegram = channel("telegram", vec![ids("people", &["a;b"])]);
+    let nobody = schedule("morning", Some(telegram), vec![field("to", text("a;b"))]);
+
+    assert!(refused(nobody).contains("which is no ID of one person"));
+
+    let many = (0..11).map(|number| schedule(&format!("a{number}"), None, vec![]));
+    let why = OpenClaw.write(Scope::Home, &[setup("a", many.collect())]).unwrap_err();
+
+    assert!(why.starts_with("there are 11 schedules"), "{why}");
+
     assert!(
-        refused(schedule(&"a".repeat(64), None, vec![field("timezone", text("a".repeat(64)))]))
+        refused(schedule(&"a".repeat(64), None, vec![field("timezone", text("a".repeat(90)))]))
             .contains("shorter name")
     );
 
@@ -283,6 +346,13 @@ fn a_schedule_needs_a_tool_that_opens_its_file() {
     ] {
         assert!(written(bad).unwrap_err().contains("no tool to open its file"));
     }
+
+    // Both are in one file.
+    let time = setup("a", vec![schedule("morning", None, vec![])]);
+
+    let tools = block("setup", "b", part(NAME, vec![profile("messaging")]).into_iter().collect());
+
+    assert!(OpenClaw.write(Scope::Home, &[time, tools]).is_err());
 }
 
 /// What an export of some settings has, and what it leaves out.
@@ -307,6 +377,8 @@ fn an_export_never_lets_in_more_people_than_before() {
         json!({ "dmPolicy": "allowlist", "allowFrom": ["${ADA}"] }),
         json!({ "dmPolicy": "allowlist", "allowFrom": ["1"], "groupPolicy": "open" }),
         json!({ "dmPolicy": "allowlist", "allowFrom": ["1"], "groups": { "*": {} } }),
+        json!({ "dmPolicy": "allowlist", "allowFrom": ["1"], "dm": { "enabled": false } }),
+        json!({ "dmPolicy": "allowlist", "allowFrom": ["1"], "direct": { "1": { "enabled": false } } }),
         json!({ "dmPolicy": "allowlist", "allowFrom": ["1"], "accounts": { "b": {} } }),
         json!({ "dmPolicy": "allowlist", "allowFrom": ["1"], "enabled": false }),
     ] {
@@ -325,6 +397,8 @@ fn a_group_where_only_some_get_an_answer_is_left_out() {
             "-1": { "groupPolicy": "open", "requireMention": false },
             "-2": { "groupPolicy": "open" },
             "-3": { "allowFrom": ["1"] },
+            "-4": { "groupPolicy": "open", "allowFrom": ["1"] },
+            "-5": { "groupPolicy": "open", "topics": { "1": { "enabled": false } } },
         },
     } } }));
 
@@ -335,8 +409,39 @@ fn a_group_where_only_some_get_an_answer_is_left_out() {
 
     let left: Vec<_> = export.left.iter().map(|left| left.what.as_str()).collect();
 
-    assert_eq!(left.len(), 2, "{left:?}");
-    assert!(left.iter().any(|what| what.ends_with("`groups.-3`")), "{left:?}");
+    assert_eq!(left.len(), 4, "{left:?}");
+
+    for group in ["-3", "-4", "-5"] {
+        assert!(left.iter().any(|what| what.ends_with(&format!("`groups.{group}`"))), "{left:?}");
+    }
+
+    let export = exported(&json!({ "channels": { "whatsapp": {
+        "dmPolicy": "allowlist", "allowFrom": ["+391"], "groupPolicy": "allowlist", "groupAllowFrom": ["+391"],
+    } } }));
+
+    assert_eq!(
+        export.left[0].what,
+        ".openclaw/openclaw.json, `channels.whatsapp`, `groupAllowFrom`"
+    );
+}
+
+#[test]
+fn a_server_has_nothing_that_breaks_the_whole_file() {
+    for own in [ids("tools", &[]), ids("hidden_tools", &[]), field("timeout", Value::Int(0))] {
+        let server = block(
+            "mcp",
+            "a",
+            [ids("run", &["b"])].into_iter().chain(part(NAME, vec![own.clone()])).collect(),
+        );
+
+        let why = OpenClaw.write(Scope::Home, &[setup_with(server)]).unwrap_err();
+
+        assert!(why.contains(&format!("a 0 for `{}`", own.name)), "{why}");
+    }
+}
+
+fn setup_with(server: Block) -> Block {
+    block("setup", "a", vec![field("mcp", Value::List(vec![Value::Block(server)]))])
 }
 
 #[test]

@@ -30,7 +30,7 @@ const LOADS: &str = "it names programs that OpenClaw loads, and a setup has noth
 const PEOPLE: &str = "it says who can do more than others, and a setup has nothing for it";
 
 /// Settings that no setup has for a reason that is not obvious.
-const REASONS: [(&str, &str); 15] = [
+const REASONS: [(&str, &str); 14] = [
     (
         "tools.allow",
         "it takes away everything else, and a setup has `tools_profile`, `more_tools`, and `denied_tools` for that",
@@ -45,7 +45,6 @@ const REASONS: [(&str, &str); 15] = [
     ("gateway", "it says how somebody reaches the Gateway, and can have a password"),
     ("hooks", LOADS),
     ("plugins", LOADS),
-    ("commands", PEOPLE),
     ("accessGroups", PEOPLE),
     ("bindings", "it says which agent answers whom, and a setup has one agent there"),
     ("agents.entries", "each is an assistant with a home of its own, and a setup has one there"),
@@ -53,13 +52,6 @@ const REASONS: [(&str, &str); 15] = [
 
 /// All settings of a setup, each with the names that lead to it. `people` is how many can write to it alone.
 pub fn write(setup: &Block, people: usize) -> Result<Vec<(Vec<String>, Value)>, String> {
-    if setup.listed("schedules").next().is_some() && !can_read(setup) {
-        return Err(format!(
-            "the setup `{}` has a schedule and no tool to open its file. Add \"read\" to `{}`, and take it out of `{}`",
-            setup.name, MORE_TOOLS.name, DENIED_TOOLS.name
-        ));
-    }
-
     let mut found = Vec::new();
     let key = |names: [&str; 3]| names.map(str::to_owned).to_vec();
 
@@ -92,16 +84,19 @@ pub fn write(setup: &Block, people: usize) -> Result<Vec<(Vec<String>, Value)>, 
 }
 
 /// Whether the agent can open the file of a schedule. OpenClaw begins the job also when it cannot.
-fn can_read(setup: &Block) -> bool {
-    let word = option(setup, NAME, TOOLS_PROFILE.name).and_then(Value::as_text);
+pub fn can_read(setups: &[Block]) -> bool {
+    let of = |own: &Own| setups.iter().filter_map(|setup| option(setup, NAME, own.name));
 
     let has = |own: &Own| {
-        let tools = option(setup, NAME, own.name).and_then(texts).unwrap_or_default();
+        let mut tools = of(own).filter_map(texts).flatten();
 
-        tools.iter().any(|tool| ["read", "group:fs", "*"].contains(&tool.as_str()))
+        tools.any(|tool| ["read", "group:fs", "*"].contains(&tool.as_str()))
     };
 
-    !has(&DENIED_TOOLS) && (!matches!(word, Some("minimal" | "messaging")) || has(&MORE_TOOLS))
+    let is_small =
+        of(&TOOLS_PROFILE).any(|word| matches!(word.as_text(), Some("minimal" | "messaging")));
+
+    !has(&DENIED_TOOLS) && (!is_small || has(&MORE_TOOLS))
 }
 
 fn is_model(model: &str) -> bool {
@@ -152,13 +147,17 @@ pub fn read(settings: &Value, left: &mut Vec<(String, String)>) -> (Vec<Field>, 
 
     unknown("", settings, left);
 
+    left.extend(
+        channels::others_who_command(settings).into_iter().map(|key| (key, PEOPLE.to_owned())),
+    );
+
     (fields, own)
 }
 
 /// Names the settings that nothing here reads.
 fn unknown(before: &str, settings: &Value, left: &mut Vec<(String, String)>) {
     let is_known = |key: &str| {
-        ["$schema", channels::KEY].contains(&key)
+        ["$schema", channels::KEY, "commands"].contains(&key)
             || key == servers::KEY.join(".")
             || key == MODEL.join(".")
             || key == MEMORY.join(".")

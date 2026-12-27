@@ -2,9 +2,14 @@
 
 use std::collections::BTreeSet;
 
+use keela_target::values::get;
 use keela_target::{Block, Command, Format, Output, Outputs, Proposal, Scope, Value, section};
 
+use crate::options::{DENIED_TOOLS, MORE_TOOLS};
 use crate::{channels, places, schedules, servers, settings, skills, variables};
+
+/// How many commands Keela shows to a person.
+const MOST_SCHEDULES: usize = 10;
 
 pub fn write(scope: Scope, blocks: &[Block]) -> Result<Proposal, String> {
     if scope == Scope::Project && !blocks.is_empty() {
@@ -14,10 +19,29 @@ pub fn write(scope: Scope, blocks: &[Block]) -> Result<Proposal, String> {
         );
     }
 
+    // All setups share one file, so one of them can take away what another one needs.
+    if blocks
+        .iter()
+        .any(|block| block.kind == "schedule" || block.listed("schedules").next().is_some())
+        && !settings::can_read(blocks)
+    {
+        return Err(format!(
+            "there is a schedule and no tool to open its file. Add \"read\" to `{}`, and take it out of `{}`",
+            MORE_TOOLS.name, DENIED_TOOLS.name
+        ));
+    }
+
     let mut writer = Writer { people: people(blocks), ..Writer::default() };
 
     for block in blocks {
         writer.block(block)?;
+    }
+
+    if writer.commands.len() > MOST_SCHEDULES {
+        return Err(format!(
+            "there are {} schedules, and each needs a command that you run. Keela shows at most {MOST_SCHEDULES}",
+            writer.commands.len()
+        ));
     }
 
     if let Some(text) = section::write(places::INSTRUCTIONS, &writer.instructions)? {
@@ -110,7 +134,14 @@ impl Writer {
             None => self.channels.push((platform, channel.name.clone(), value.clone())),
         }
 
-        self.entry(vec![channels::KEY, platform], value)
+        let people = get(&value, "allowFrom").cloned();
+
+        self.entry(vec![channels::KEY, platform], value)?;
+
+        self.entry(
+            channels::commanders(platform).into(),
+            people.unwrap_or_else(|| Value::List(Vec::new())),
+        )
     }
 
     fn schedule(&mut self, schedule: &Block) -> Result<(), String> {
