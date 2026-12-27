@@ -2,7 +2,7 @@
 //!
 //! See <https://docs.earendil.com/pi/latest/mcp>.
 
-use keela_target::values::{block, entries, field, get, list, part, text, texts};
+use keela_target::values::{block, entries, field, get, list, option, part, text, texts};
 use keela_target::{Block, Field, Scope, Value, options};
 
 use crate::describe::NAME;
@@ -22,6 +22,12 @@ const HIDDEN: &str = "hidden";
 
 const BOTH_WITH_STARS: &str =
     "both have a name with `*`, and then nobody can say which of them counts for a tool";
+
+/// Whether Pi takes the first of two servers for both, because the names of its tools have `_` for `-`. See
+/// <https://docs.earendil.com/pi/latest/mcp#configuration-rules>.
+pub fn is_same(one: &str, other: &str) -> bool {
+    one.replace('-', "_") == other.replace('-', "_")
+}
 
 /// The entry of a server.
 pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
@@ -51,6 +57,13 @@ pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
 
     if let Some(more) = more {
         add(key, more);
+    }
+
+    if option(server, NAME, "timeout") == Some(&Value::Int(0)) {
+        return Err(format!(
+            "the server `{name}` has 0 seconds to answer, and Pi leaves out such a server. Give it more, or take \
+             `timeout` out"
+        ));
     }
 
     for (key, one) in options::write(scope, &SERVER, server)? {
@@ -149,14 +162,14 @@ pub fn read(
     let mut odd = Vec::new();
     let mut own = options::read(scope, &SERVER, server, &mut odd);
 
-    // Pi refuses the whole server for one of these, and without them, it would be on or show more.
-    if let Some((key, _)) =
-        odd.iter().find(|(key, _)| matches!(key.as_str(), "enabled" | "exposure"))
-    {
-        return Err(format!("its `{key}` is not what a setup has for it"));
+    if get(server, "timeout") == Some(&Value::Int(0)) {
+        odd.push(("timeout".to_owned(), String::new()));
     }
 
-    left.extend(odd);
+    // Pi refuses the whole server for one of these, and without it, the server would be there.
+    if let Some((key, _)) = odd.first() {
+        return Err(format!("its `{key}` is not what a setup has for it"));
+    }
 
     own.extend(shown_tools(server)?);
 

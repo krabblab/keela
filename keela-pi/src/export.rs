@@ -74,8 +74,8 @@ impl Reader {
         section::read(&chosen.text)
     }
 
-    /// The JSON of a file. Pi takes no comments in it, and reads nothing of a file that has one.
-    fn json(&mut self, files: &[Existing], path: &str) -> Option<Value> {
+    /// The JSON of a file, and the names of what is `null` in it. Pi takes no comments in it, and reads nothing of a file that has one.
+    fn json(&mut self, files: &[Existing], path: &str) -> Option<(Value, Vec<String>)> {
         let file = files.iter().find(|file| file.path == path)?;
         let plain = file.text.strip_prefix('\u{feff}').unwrap_or(&file.text);
 
@@ -93,14 +93,7 @@ impl Reader {
         let mut empty = Vec::new();
 
         match json::read(plain, TITLE, &mut empty) {
-            Ok(all) => {
-                for key in empty {
-                    self.draft
-                        .leave(&format!("{path}, `{key}`"), "it has a `null`, which says nothing");
-                }
-
-                Some(all)
-            }
+            Ok(all) => Some((all, empty)),
 
             Err(why) => {
                 self.draft.leave(path, &why);
@@ -113,9 +106,13 @@ impl Reader {
     fn settings(&mut self, files: &[Existing]) -> (Option<Field>, Vec<Field>) {
         let path = places::settings(self.scope);
 
-        let Some(all) = self.json(files, &path) else {
+        let Some((all, empty)) = self.json(files, &path) else {
             return (None, Vec::new());
         };
+
+        for key in empty {
+            self.draft.leave(&format!("{path}, `{key}`"), "it has a `null`, which says nothing");
+        }
 
         let mut left = Vec::new();
         let (model, own) = settings::read(self.scope, &all, &mut left);
@@ -152,7 +149,7 @@ impl Reader {
     fn servers(&mut self, files: &[Existing]) -> Vec<Block> {
         let path = places::servers(self.scope);
 
-        let Some(all) = self.json(files, &path) else {
+        let Some((all, empty)) = self.json(files, &path) else {
             return Vec::new();
         };
 
@@ -170,7 +167,7 @@ impl Reader {
             self.draft.leave(&format!("{path}, `{}`", servers::KEY), "it has no names of servers");
         }
 
-        let mut found = Vec::new();
+        let mut found: Vec<Block> = Vec::new();
 
         for (name, server) in entries(servers) {
             let what = format!("{path}, `{}.{name}`", servers::KEY);
@@ -178,6 +175,26 @@ impl Reader {
 
             if found.len() >= MOST_BLOCKS {
                 self.draft.leave(&what, "there are too many of them in this file");
+                continue;
+            }
+
+            // Pi refuses the whole server for one, and without it, the server would be there.
+            let inner = format!("{}.{name}.", servers::KEY);
+
+            if let Some(key) = empty.iter().find_map(|key| key.strip_prefix(&inner)) {
+                self.draft.leave(
+                    &what,
+                    &format!("its `{key}` has a `null`, and Pi leaves out such a server"),
+                );
+
+                continue;
+            }
+
+            if let Some(first) = found.iter().find(|other| servers::is_same(&other.name, name)) {
+                let why =
+                    format!("Pi takes it for the server `{}`, and only uses that one", first.name);
+
+                self.draft.leave(&what, &why);
                 continue;
             }
 
@@ -209,6 +226,11 @@ impl Reader {
                 Some((name, inner)) => {
                     folders.entry(name).or_default().insert(inner, file);
                 }
+
+                None if skills::IGNORES.contains(&path) => self.draft.leave(
+                    &file.path,
+                    "Pi skips the skills that it names, and the setup has them, too. Take out those that you do not want",
+                ),
 
                 None => self.draft.leave(&file.path, "a skill of a setup has a folder of its own"),
             }

@@ -14,6 +14,7 @@ use crate::places::SKILLS;
 const ALL: Skills = Skills {
     title: TITLE,
     folder: SKILLS,
+    goes_by_field: true,
     skipped: &["node_modules"],
     loaded: &[".gemini", ".agents", ".claude", ".codex"],
 };

@@ -7,8 +7,8 @@ use keela_host::gather;
 use keela_target::values::{block, field, list, part, text};
 
 use keela_target::{
-    Answer, Answered, Block, Existing, Export, Field, PROTOCOL, Proposal, Scope, Target, hide,
-    samples, serve,
+    Answer, Answered, Block, Existing, Export, Field, PROTOCOL, Proposal, Scope, Target, Value,
+    hide, samples, serve,
 };
 
 use serde_json::json;
@@ -124,6 +124,71 @@ fn a_project_can_only_take_tools_away() {
     // With a wrong name, nothing would go away.
 
     assert!(refused(Scope::Home, &tools(&["-Bash"])).contains("nothing would go away"));
+}
+
+/// Pi puts the list of a project behind the one of a person, and an empty one would not count any more.
+#[test]
+fn no_tools_at_home_stay_none_in_every_project() {
+    let outputs = Pi.write(Scope::Home, &[setup(vec![words("tools", &[])])]).unwrap();
+    let written = serde_json::to_string(&outputs).unwrap();
+
+    for tool in ["-read", "-bash", "-edit", "-write"] {
+        assert!(written.contains(tool), "{written}");
+    }
+}
+
+#[test]
+fn a_server_or_a_skill_that_pi_would_leave_out_is_refused() {
+    let server = server("a", vec![field("timeout", Value::Int(0))]);
+
+    assert!(refused(Scope::Home, &[server]).contains("0 seconds"));
+
+    let files = Value::Map(vec![(".gitignore".to_owned(), text("*"))]);
+    let skill = block("skill", "a", vec![field("description", text("a")), field("files", files)]);
+
+    assert!(refused(Scope::Home, &[skill]).contains("Pi skips"));
+}
+
+fn exported(path: &str, text: &str) -> Export {
+    let file = Existing { path: path.to_owned(), text: text.to_owned(), is_executable: false };
+
+    Pi.export(Scope::Project, &[file]).unwrap()
+}
+
+/// Without the part that is wrong, a setup would start a server that Pi leaves out.
+#[test]
+fn a_server_that_pi_refuses_stays_out_of_an_export() {
+    for odd in [
+        r#""timeout": -5"#,
+        r#""timeout": 0"#,
+        r#""timeout": "30""#,
+        r#""description": 5"#,
+        r#""enabled": null"#,
+        r#""toolExposure": null"#,
+    ] {
+        let text = format!(r#"{{"mcpServers": {{"a": {{"command": "a", {odd}}}}}}}"#);
+        let export = exported(".pi/mcp.json", &text);
+
+        assert!(export.blocks.is_empty(), "{odd}");
+        assert_eq!(export.left.len(), 1, "{odd}");
+    }
+}
+
+#[test]
+fn an_export_has_only_the_first_of_two_servers_that_pi_takes_for_one() {
+    let text = r#"{"mcpServers": {"my-notes": {"command": "a"}, "my_notes": {"command": "b"}}}"#;
+
+    let export = exported(".pi/mcp.json", text);
+
+    assert!(Pi.write(Scope::Project, &export.blocks).is_ok());
+    assert!(export.left[0].why.contains("Pi takes it for the server `my-notes`"));
+}
+
+#[test]
+fn every_name_of_a_file_with_instructions_counts() {
+    for name in ["AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"] {
+        assert_eq!(exported(name, "Hello.").blocks.len(), 1, "{name}");
+    }
 }
 
 #[test]

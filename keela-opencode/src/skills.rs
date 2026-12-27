@@ -20,6 +20,7 @@ fn all(folder: &str) -> Skills<'_> {
     Skills {
         title: TITLE,
         folder,
+        goes_by_field: false,
         skipped: &["node_modules", "venv"],
         loaded: &[".opencode", ".codex-plugin", ".claude-plugin", ".codex", ".agents", ".claude"],
     }

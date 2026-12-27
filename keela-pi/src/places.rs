@@ -9,7 +9,8 @@ const SERVERS: &str = "mcp.json";
 const SKILLS: &str = "skills/";
 
 /// The files with instructions, of which Pi reads the first one that is there. A setup writes to the second one.
-const INSTRUCTIONS: [&str; 3] = ["AGENTS.override.md", "AGENTS.md", "CLAUDE.md"];
+const INSTRUCTIONS: [&str; 5] =
+    ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"];
 
 const PROMPT: &str = "it takes the place of what Pi tells its model by itself, or adds to it, and a setup only has \
                       instructions. Move the text to `AGENTS.md`, and export again";
@@ -57,7 +58,7 @@ pub fn skills(scope: Scope) -> String {
 }
 
 /// All files with instructions, the one that counts most first. In a project, they are not in the folder of Pi.
-pub fn all_instructions(scope: Scope) -> [String; 3] {
+pub fn all_instructions(scope: Scope) -> [String; 5] {
     INSTRUCTIONS.map(|name| match scope {
         Scope::Project => name.to_owned(),
         Scope::Home => inner(scope, name),
@@ -66,14 +67,14 @@ pub fn all_instructions(scope: Scope) -> [String; 3] {
 
 /// The one that a setup writes to.
 pub fn instructions(scope: Scope) -> String {
-    let [_, path, _] = all_instructions(scope);
+    let [_, path, ..] = all_instructions(scope);
 
     path
 }
 
 pub fn hiding() -> Vec<Hiding> {
     let of = |scope| {
-        let [path, hides, _] = all_instructions(scope);
+        let [path, hides, ..] = all_instructions(scope);
         let why = "Pi reads only that one in this folder, also when it is empty".to_owned();
 
         Hiding { scope, path, hides, why }

@@ -67,10 +67,8 @@ impl Writer {
     fn server(&mut self, server: &Block) -> Result<(), String> {
         let Block { name, .. } = server;
 
-        // The names of its tools have `_` for both, so Pi takes only the first one. See
-        // <https://docs.earendil.com/pi/latest/mcp#configuration-rules>.
-        let is_same =
-            |other: &&String| *other != name && other.replace('-', "_") == name.replace('-', "_");
+        // One server can be in several setups.
+        let is_same = |other: &&String| *other != name && servers::is_same(other, name);
 
         if let Some(other) = self.servers.iter().find(is_same) {
             return Err(format!(

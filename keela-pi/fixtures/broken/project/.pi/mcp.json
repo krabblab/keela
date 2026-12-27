@@ -4,6 +4,8 @@
     "both": { "command": "a", "url": "https://both.example.com" },
     "runs": { "url": "https://runs.example.com", "headers": { "Authorization": "!echo Bearer $(gh auth token)" } },
     "small": { "command": "small", "env": { "KEY": "$home" } },
+    "nu-ll": { "command": "a", "enabled": null },
+    "slow": { "command": "slow", "timeout": 0 },
     "words": { "command": "words", "enabled": "yes" },
     "stars": { "command": "stars", "toolExposure": { "a*": "direct", "*b": "hidden" } },
     "later": { "command": "later", "toolExposure": { "a": "deferred" } },

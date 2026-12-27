@@ -20,6 +20,8 @@ pub struct Skills<'s> {
     pub title: &'s str,
     /// The folder with one for each skill, with a `/` at the end.
     pub folder: &'s str,
+    /// Whether it goes by the name in the file, also when the folder has another one.
+    pub goes_by_field: bool,
     /// The names of folders that it never looks into.
     pub skipped: &'s [&'s str],
     /// Folders in which it or another agent looks for more than the skill, when somebody works in there.
@@ -122,6 +124,15 @@ impl Skills<'_> {
             return Err(format!("{} does not look into a folder with this name", self.title));
         }
 
+        let is_group =
+            !files.contains_key(MAIN) && files.keys().any(|path| path.ends_with("/SKILL.md"));
+
+        if is_group {
+            return Err("it is a folder with several skills, and each skill of a setup has one of its own. Move them out \
+                        of it, and export again"
+                .to_owned());
+        }
+
         for path in files.keys().filter(|path| **path != MAIN) {
             if let Some(why) = self.out_of_place(path) {
                 return Err(format!("it has a file `{path}`, and {why}"));
@@ -143,10 +154,15 @@ impl Skills<'_> {
         let own = own(&found)?;
 
         if get(&found, "name").is_some_and(|other| other.as_text() != Some(name)) {
-            left.push((
-                format!("{MAIN}, `name`"),
-                "in Keela, a skill has the name of its folder".to_owned(),
-            ));
+            let why = "in Keela, a skill has the name of its folder";
+
+            let why = if self.goes_by_field {
+                format!("{} calls it by this one, and {why}", self.title)
+            } else {
+                why.to_owned()
+            };
+
+            left.push((format!("{MAIN}, `name`"), why));
         }
 
         let description = match get(&found, "description").map(Value::as_text) {
@@ -204,6 +220,7 @@ mod tests {
     const DESK: Skills = Skills {
         title: "Desk",
         folder: ".desk/skills/",
+        goes_by_field: true,
         skipped: &["node_modules"],
         loaded: &[".desk"],
     };

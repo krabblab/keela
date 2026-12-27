@@ -2,7 +2,7 @@
 //!
 //! See <https://docs.earendil.com/pi/latest/settings>.
 
-use keela_target::values::{entries, field, get, option, text, texts};
+use keela_target::values::{entries, field, get, list, option, text, texts};
 use keela_target::{Block, Field, Scope, Value, options};
 
 use crate::describe::NAME;
@@ -31,6 +31,9 @@ const KNOWN_TOOLS: [&str; 10] = [
 
 const RUNS: &str = "it names a program that Pi runs, and a setup only has those of servers";
 const LOADS: &str = "it names programs that Pi loads, and a setup has nothing for them";
+
+/// Those that Pi begins with when nobody says anything else.
+const FIRST_TOOLS: [&str; 4] = ["read", "bash", "edit", "write"];
 
 /// Settings that no setup has for a reason that is not obvious.
 const REASONS: [(&str, &str); 16] = [
@@ -74,6 +77,13 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, S
     check_tools(scope, &tools).map_err(|why| format!("the setup `{}`: {why}", setup.name))?;
 
     found.extend(options::write(scope, &SETTINGS, setup)?);
+
+    // With an empty list at home and a project that takes one tool away, Pi would begin with the others again.
+    let is_none = option(setup, NAME, TOOLS.name).is_some() && tools.is_empty();
+
+    for (_, value) in found.iter_mut().filter(|(key, _)| is_none && key[..] == [TOOLS.key]) {
+        *value = list(FIRST_TOOLS.iter().map(|tool| format!("-{tool}")));
+    }
 
     Ok(found)
 }

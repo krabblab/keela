@@ -5,23 +5,38 @@
 use std::collections::BTreeMap;
 
 use keela_target::skills::Skills;
-use keela_target::values::part;
+use keela_target::values::{entries, part};
 use keela_target::{Block, Existing, Output, Scope, Value, options};
 
 use crate::describe::{NAME, TITLE};
 use crate::options::SKILL;
 use crate::places;
 
+/// Files with names that Pi skips, which count for the skill that they are in, too.
+pub const IGNORES: [&str; 3] = [".gitignore", ".ignore", ".fdignore"];
+
+const IGNORED: &str = "Pi skips the skills and files that it names, and maybe this whole skill";
+
 fn all(folder: &str) -> Skills<'_> {
     Skills {
         title: TITLE,
         folder,
+        goes_by_field: true,
         skipped: &["node_modules"],
         loaded: &[".pi", ".agents", ".claude", ".codex"],
     }
 }
 
 pub fn write(scope: Scope, skill: &Block) -> Result<Vec<Output>, String> {
+    let files = skill.field("files").map(|field| entries(&field.value)).unwrap_or_default();
+
+    if let Some((path, _)) = files.iter().find(|(path, _)| IGNORES.contains(&path.as_str())) {
+        return Err(format!(
+            "the skill `{}` has a file `{path}`, and {IGNORED}. Take it out",
+            skill.name
+        ));
+    }
+
     let own = options::write(scope, &SKILL, skill)?;
 
     let own = own.into_iter().map(|(key, value)| (key.join("."), value));
@@ -36,6 +51,10 @@ pub fn read(
     files: &BTreeMap<&str, &Existing>,
     left: &mut Vec<(String, String)>,
 ) -> Result<Block, String> {
+    if let Some(path) = IGNORES.iter().find(|path| files.contains_key(*path)) {
+        return Err(format!("it has a file `{path}`, and {IGNORED}"));
+    }
+
     let known = SKILL.map(|own| own.key);
 
     let own = |found: &Value| {

@@ -126,13 +126,16 @@ pub setup shop {
 On Windows, `~` is `%USERPROFILE%`. If you moved the folder with `PI_CODING_AGENT_DIR`, `--home` does not find it: a plugin never sees that
 variable. In `AGENTS.md` and both `.json` files, Keela only changes its own part. Everything else stays as it is.
 
-- **Pi reads one file with instructions in each folder:** `AGENTS.override.md`, or else `AGENTS.md`, or else `CLAUDE.md`. So a new `AGENTS.md`
+- **Pi reads one file with instructions in each folder:** `AGENTS.override.md`, or else `AGENTS.md`, or else `CLAUDE.md`. The last two can end
+  with `.MD`, too. So a new `AGENTS.md`
   hides a `CLAUDE.md` beside it. Move its text to `AGENTS.md`, or into the setup. `keela plan` warns you about an `AGENTS.override.md`.
 - **Other agents read `AGENTS.md`, too.** With several of them in `targets`, one can find the same text twice.
-- **A project counts only after you trust it.** Pi asks once, and until then, it reads nothing in `.pi/`. `pi -p` cannot ask, and leaves it out
+- **A project counts only after you trust it.** Pi asks once, and until then, it takes nothing from `.pi/` but the folder for conversations. `pi -p` cannot ask, and leaves it out
   without a word. Start it with `--approve`, or say yes with `/trust`. Pi always reads `AGENTS.md`, also without trust.
-- **A server of a project takes the place of yours with the same name,** with everything that yours has, such as tools that you hide. So
-  look at the servers in `keela plan` before you apply a setup of somebody else.
+- **A server or a skill of a project takes the place of yours with the same name.** For a server, that is everything that yours has, such as
+  tools that you hide. So look at both in `keela plan` before you apply a setup of somebody else.
+- **The model of a project counts more than yours,** and with it its provider, which gets the conversation. `keela plan` only names the
+  setting, so look into the setup.
 - **Pi changes these files, too.** When you save another model with `/model`, or turn off a server with `/mcp`, `keela plan` shows it as your
   change, and keeps it until you decide.
 
@@ -155,6 +158,8 @@ says the same: what keeps Pi away from something is only what it cannot reach. W
 
 - **Give it fewer tools.** At home, `tools = ["read", "grep", "find", "ls"]` lets it read, and not change or run anything. In a project, `tools`
   can only take some away, as in `["-bash", "-edit", "-write"]`. This is what Pi begins with: people can turn a tool on again while they work.
+- **For no tools at all,** write `tools = []` at home. Keela writes it as `["-read", "-bash", "-edit", "-write"]`. An empty `defaultTools` that you
+  write yourself does not hold: when a project takes one tool away, Pi begins with its usual ones again.
 - **Hide tools of a server** with `hidden_tools`, or all but some with `exposure = "hidden"` and `direct_tools`.
 - **Run it in a container** or as another user of the computer. [Pi says how](https://docs.earendil.com/pi/latest/containerization).
 
@@ -213,7 +218,8 @@ These go into a block `pi { ... }` inside of the block that they are for. Most h
 | `mcp` | `direct_tools` | `List<String>` | The tools of it that the model gets at once, whatever `exposure` says, as in `search` or `get_*` |
 | `mcp` | `hidden_tools` | `List<String>` | The tools of it that nobody can use, as in `delete` or `delete_*` |
 
-A setup of a project counts more than what people have for themselves, so it can only be more careful with them than Pi is.
+A setup of a project counts more than what people have for themselves. So it cannot have the options that could make Pi less careful with
+them than they chose. It can still choose the model, and how much that thinks.
 
 ## What An Export Leaves Out
 
@@ -222,11 +228,13 @@ An export says each of these with its reason. Nothing of it is changed.
 - Settings that no option has, each by its name. Among them are `packages`, `extensions`, `shellPath`, and `httpProxy`.
 - A file that is no plain JSON. Pi takes no comments, and reads nothing of a file with one.
 - `oauth`, `auth`, and `cwd` of a server. A server with `auth` comes along, and cannot sign in without it.
+- The second of two servers that Pi takes for one, such as `my-notes` and `my_notes`, and every server that Pi refuses.
 - Servers with a command for a value, as in `!gh auth token`, with a variable whose name has small letters, or of the type `sse`, and those with
   other words than `direct` and `hidden` for a single tool.
 - What a project changes in a server of yours, such as `"enabled": false` without an address.
 - Extensions, prompts, themes, `SYSTEM.md`, and `APPEND_SYSTEM.md`.
-- Skills in `.agents/skills/`, and those without a folder of their own.
+- Skills in `.agents/skills/`, those without a folder of their own, and those in a group of several. What a `.gitignore` beside them names comes
+  along, although Pi skips it.
 - A skill with another skill inside, with a folder that an agent loads by itself, such as `.pi`, or with a Git repository, which can name
   commands that Git runs.
 
