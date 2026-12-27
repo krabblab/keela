@@ -212,7 +212,7 @@ fn only_those_who_are_named_can_give_a_command() {
 
     assert_eq!(
         left(
-            json!({ "allowFrom": { "*": ["1"], "telegram": ["9"] }, "ownerAllowFrom": ["telegram:9"] })
+            json!({ "allowFrom": { "*": ["1"], "telegram": ["1", "9"] }, "ownerAllowFrom": ["telegram:9"] })
         ),
         ["allowFrom.*", "allowFrom.telegram", "ownerAllowFrom"]
             .map(|key| format!(".openclaw/openclaw.json, `commands.{key}`"))
@@ -378,6 +378,7 @@ fn an_export_never_lets_in_more_people_than_before() {
         json!({ "dmPolicy": "allowlist", "allowFrom": ["1"], "groupPolicy": "open" }),
         json!({ "dmPolicy": "allowlist", "allowFrom": ["1"], "groups": { "*": {} } }),
         json!({ "dmPolicy": "allowlist", "allowFrom": ["1"], "dm": { "enabled": false } }),
+        json!({ "dmPolicy": "allowlist", "allowFrom": ["1"], "actions": { "sendMessage": false } }),
         json!({ "dmPolicy": "allowlist", "allowFrom": ["1"], "direct": { "1": { "enabled": false } } }),
         json!({ "dmPolicy": "allowlist", "allowFrom": ["1"], "accounts": { "b": {} } }),
         json!({ "dmPolicy": "allowlist", "allowFrom": ["1"], "enabled": false }),
@@ -387,6 +388,31 @@ fn an_export_never_lets_in_more_people_than_before() {
         assert_eq!(export.blocks, [], "{channel}");
         assert_eq!(export.left.len(), 1, "{channel}: {:?}", export.left);
     }
+}
+
+#[test]
+fn what_stands_beside_a_channel_holds_people_back_too() {
+    let telegram =
+        json!({ "dmPolicy": "allowlist", "allowFrom": ["1", "2"], "groupPolicy": "disabled" });
+
+    for commands in [json!({ "telegram": ["1"] }), json!({ "*": ["1"] }), json!({ "telegram": [] })]
+    {
+        let export = exported(
+            &json!({ "commands": { "allowFrom": commands }, "channels": { "telegram": telegram } }),
+        );
+
+        assert_eq!(export.blocks, [], "{commands}");
+    }
+
+    let discord = json!({ "dmPolicy": "disabled", "guilds": { "1": {} } });
+
+    let blocks = |defaults: Json| {
+        exported(&json!({ "channels": { "defaults": defaults, "discord": discord } })).blocks
+    };
+
+    assert_eq!(blocks(json!({}))[0].listed("channels").count(), 1);
+    assert_eq!(blocks(json!({ "groupPolicy": "disabled" })), [], "nobody gets an answer there");
+    assert_eq!(blocks(json!({ "contextVisibility": "allowlist" })), []);
 }
 
 #[test]

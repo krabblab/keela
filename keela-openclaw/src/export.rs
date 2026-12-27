@@ -144,17 +144,23 @@ impl Reader {
     fn channels(&mut self, all: &Value) -> Vec<Block> {
         let found = get(all, channels::KEY);
 
-        if found.is_some_and(|found| get(found, "defaults").is_some()) {
+        if found.is_some_and(|found| get(found, channels::DEFAULTS).is_some()) {
             self.draft.leave(&at("channels.defaults"), channels::NOTHING);
         }
 
-        let named = found.map(|found| {
-            let named = entries(found).iter().filter(|(name, _)| name != "defaults");
+        let read = |name: &str, channel: &Value, left: &mut Vec<(String, String)>| {
+            let read = channels::read(name, channel, left)?;
 
-            Value::Map(named.cloned().collect())
-        });
+            if channels::holds_back(all, name, &read) {
+                return Err("`commands.allowFrom` lets only some of its people give a command, and in a setup all of them \
+                            can"
+                    .to_owned());
+            }
 
-        self.each(channels::KEY, named.as_ref(), channels::read)
+            Ok(read)
+        };
+
+        self.each(channels::KEY, Some(&channels::effective(all)), read)
     }
 
     /// Reads all entries with a name at a place, each of which is a block.
