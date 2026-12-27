@@ -3,6 +3,7 @@
 use keela_host::{BlockNote, FieldNote, Literal};
 use keela_syntax::Span;
 use keela_syntax::tree::{Block, Expression, Field, ItemKind, Label, Slot};
+use keela_target::name_for;
 use keela_types::{Id, Type};
 use wasm_encoder::{Instruction, ValType};
 
@@ -248,7 +249,11 @@ impl<'p> Writer<'_, 'p> {
 
         match &block.label {
             Some(Label::Text(text)) => self.write(text, Some(&Type::Text)),
-            Some(Label::Name(name)) => self.literal(Literal::Text(name.text.clone()), span),
+
+            Some(Label::Name(name)) => {
+                self.literal(Literal::Text(name_for(&block.kind.text, &name.text)), span);
+            }
+
             None => self.literal(Literal::Text(String::new()), span),
         }
 

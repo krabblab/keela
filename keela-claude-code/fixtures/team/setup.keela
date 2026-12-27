@@ -21,7 +21,7 @@
 // - .claude/skills/release-notes/SKILL.md, `metadata`: a setup has nothing for this field of a skill
 // - .claude/agents/helper.md, `future`: a setup has nothing for this field of an agent
 
-const release_notes = skill "release-notes" {
+skill release_notes {
   description = "Writes the notes for a release. Use it when somebody asks what is new."
   instructions = """
     # Release Notes

@@ -635,3 +635,62 @@ fn a_setup_moves_from_claude_code_to_codex_and_krabb() {
     compare(&stored.join("check.txt"), &computer.told());
     a_source("moved", Scope::Project, &[&CODEX, &KRABB]);
 }
+
+/// Every agent finds a skill by the rules that they share, and one that was there before leaves nothing behind.
+#[test]
+fn a_skill_gets_a_name_that_every_agent_takes() {
+    let computer = Computer::new("skill-names", Scope::Project);
+
+    if computer.install().is_none() {
+        return;
+    }
+
+    let source = computer.root.join("work").join(SOURCE);
+
+    // The name in quotes is what each skill got before.
+    let write = |skill: &str| {
+        let text = format!(
+            "{skill} {{\n  description = \"When a release is done\"\n  instructions = \"Write its notes.\"\n}}\n\n\
+             pub setup team {{\n  targets = [claude_code, codex]\n  skills = [release_notes]\n}}\n"
+        );
+
+        fs::write(&source, text).unwrap();
+    };
+
+    let keela = |arguments: &[&str]| {
+        let (code, said) = computer.keela(arguments);
+
+        assert_eq!(code, 0, "{arguments:?}: {said}");
+    };
+
+    let skills = |name: &str| {
+        [".agents", ".claude"].map(|folder| format!("{folder}/skills/{name}/SKILL.md")).to_vec()
+    };
+
+    write("const release_notes = skill \"release_notes\"");
+    keela(&["apply", SOURCE, "--yes", "--allow"]);
+
+    assert_eq!(computer.files(), skills("release_notes"));
+
+    write("skill release_notes");
+    keela(&["apply", SOURCE, "--yes", "--allow"]);
+
+    assert_eq!(computer.files(), skills("release-notes"));
+
+    // An export finds both names, and the source that it writes means the same files.
+    for name in ["release-notes", "release_notes"] {
+        write(&format!("const release_notes = skill \"{name}\""));
+        keela(&["apply", SOURCE, "--yes", "--allow"]);
+
+        let _ = fs::remove_file(computer.root.join("work/exported.keela"));
+
+        keela(&["export", "codex", "--output", "exported.keela"]);
+
+        let exported = fs::read_to_string(computer.root.join("work/exported.keela")).unwrap();
+
+        let expected =
+            if name.contains('-') { "skill release_notes {" } else { "skill \"release_notes\" {" };
+
+        assert!(exported.contains(expected), "{exported}");
+    }
+}

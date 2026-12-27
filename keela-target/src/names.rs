@@ -16,6 +16,14 @@ pub fn is_name(name: &str) -> bool {
         && !is_device(name)
 }
 
+/// The name of a block that has a word of the language in front of its brace. Agents share the rules for the name of a skill,
+/// which can have a `-` and no `_`, and a word is the other way round: <https://agentskills.io/specification>.
+pub fn name_for(kind: &str, word: &str) -> String {
+    let parts: Vec<_> = word.split('_').filter(|part| !part.is_empty()).collect();
+
+    if kind == "skill" && !parts.is_empty() { parts.join("-") } else { word.to_owned() }
+}
+
 /// Whether Windows takes the name of a file for a device.
 fn is_device(file: &str) -> bool {
     let stem = file.split('.').next().unwrap_or_default().trim_end().to_ascii_lowercase();

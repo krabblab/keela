@@ -130,6 +130,10 @@ pub skill releases {
 | `instructions` | `String`, required | What to do then |
 | `files` | `Map<String, String>` | More files that belong to it, by their paths inside of the skill |
 
+A `skill release_notes` is called `release-notes` for the agent. The [rules that agents share](https://agentskills.io/specification) allow a `-` in the name of a skill and no
+`_`, and a word of the language is the other way round. In the source, it stays `release_notes`. A name in quotes stays as you write it, as in `skill "release_notes"`, and
+an export keeps the name that a skill has.
+
 ```keela rejected
 pub skill releases { instructions = "Publish it." }
 ```

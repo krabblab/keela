@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
 
 use crate::answers::KEYWORDS;
-use crate::names::is_hidden;
+use crate::names::{is_hidden, name_for};
 use crate::setup::{Block, Field, Part, Value};
 use crate::verify::is_permission;
 
@@ -175,7 +175,7 @@ impl Writer<'_> {
 
         let kind = &block.kind;
 
-        let mut text = if *name == block.name {
+        let mut text = if name_for(kind, name) == block.name {
             format!("{public}{kind} {name} {{\n")
         } else {
             format!("{public}const {name} = {kind} {} {{\n", quoted(&block.name))
