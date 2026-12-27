@@ -171,7 +171,9 @@ These rules hold back less than they seem to:
 
 - **A limit for `read` does not hold back a search or a command.** `grep` finds what is in a file, and `cat` shows it. Deny those as well,
   with `rules = ["deny grep *"]` and a limit for `run`, or use a sandbox.
-- **A limit for `run` compares the text of a command.** Another way to write the same command is not the same text.
+- **A limit for `run` compares the text of a command.** OpenCode looks at each part of `make test && git push` by itself, but `git -C . push`
+  is another text than `git push`.
+- **A command that is allowed can write files,** also where `write` is denied: `echo text > file` counts as `echo`.
 - **A limit for `connect` is only for its tool that gets pages,** not for commands and servers. It compares the address as the model writes it.
 - **The rules count for the agents `plan` and `explore`, too,** and come after their own. So with an `allow` for
   `write`, both can change files, which OpenCode denies them without a setup, and with `otherwise = "ask"`, they can ask for it.
