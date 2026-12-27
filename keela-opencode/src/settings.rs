@@ -45,7 +45,7 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, S
     }
 
     for (_, value) in &found {
-        look_at(value, false).map_err(|why| format!("the setup `{}`: {why}", setup.name))?;
+        look_at(value).map_err(|why| format!("the setup `{}`: {why}", setup.name))?;
     }
 
     Ok(found)
@@ -84,21 +84,25 @@ pub fn read(
     if let Some(model) = get(settings, "model") {
         let known = model
             .as_text()
-            .filter(|model| check_model("", model).is_ok() && !model.contains('#'))
-            .filter(|_| look_at(model, false).is_ok());
+            .filter(|model| check_model("", model).is_ok())
+            .filter(|_| look_at(model).is_ok());
+
+        let mut leave = |why: &str| left.push(("model".to_owned(), why.to_owned()));
 
         match known {
+            Some(model) if model.contains('#') => {
+                leave("OpenCode only keeps the variant after a `#` for an agent. Take it out");
+            }
+
             Some(model) => fields.push(field("model", text(model))),
 
-            None => left.push((
-                "model".to_owned(),
-                "a setup only has a model with its provider, as in `anthropic/claude-sonnet-5-5`"
-                    .to_owned(),
-            )),
+            None => leave(
+                "a setup only has a model with its provider, as in `anthropic/claude-sonnet-5-5`",
+            ),
         }
     }
 
-    let is_plain = |value: &Value| look_at(value, false).is_ok();
+    let is_plain = |value: &Value| look_at(value).is_ok();
 
     let own = options::read(scope, &SETTINGS, settings, left);
 

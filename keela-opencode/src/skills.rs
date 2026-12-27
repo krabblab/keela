@@ -22,6 +22,9 @@ pub const NO_FIELD: &str = "a setup has nothing for this field of a skill";
 const LOADED: [&str; 6] =
     [".opencode", ".codex-plugin", ".claude-plugin", ".codex", ".agents", ".claude"];
 
+/// Folders that OpenCode never looks into, so a skill with such a name would not be there.
+const SKIPPED: [&str; 2] = ["node_modules", "venv"];
+
 /// The other key that says whether the model can choose it, and that counts more.
 const METADATA: &str = "metadata";
 const AUTOINVOKE: &str = "opencode/autoinvoke";
@@ -29,6 +32,13 @@ const AUTOINVOKE: &str = "opencode/autoinvoke";
 pub fn write(scope: Scope, skill: &Block) -> Result<Vec<Output>, String> {
     let Block { name, .. } = skill;
     let word = |name: &str| skill.field(name).and_then(|field| field.value.as_text());
+
+    if SKIPPED.contains(&name.as_str()) {
+        return Err(format!(
+            "OpenCode does not look into folders called `{name}`, so it would never find the skill `{name}`. Give \
+             it another name"
+        ));
+    }
 
     let folder = places::skills(scope);
 

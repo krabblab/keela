@@ -33,16 +33,9 @@ pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
     }
 
     let map = |name: &str| {
-        let found = server.field(name).map(|field| entries(&field.value)).unwrap_or_default();
+        let value = &server.field(name)?.value;
 
-        let filled = |value: &Value| match scope {
-            Scope::Project => with_variables(value),
-            Scope::Home => value.clone(),
-        };
-
-        let found: Vec<_> = found.iter().map(|(key, value)| (key.clone(), filled(value))).collect();
-
-        (!found.is_empty()).then_some(Value::Map(found))
+        (!entries(value).is_empty()).then(|| value.clone())
     };
 
     let mut value = Vec::new();
@@ -70,9 +63,13 @@ pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
 
     let value = Value::Map(value);
 
-    look_at(&value, true).map_err(|why| format!("the server `{name}`: {why}"))?;
+    // Before the names of secrets are in there, which only these may have.
+    look_at(&value).map_err(|why| format!("the server `{name}`: {why}"))?;
 
-    Ok(value)
+    Ok(match scope {
+        Scope::Project => with_variables(&value),
+        Scope::Home => value,
+    })
 }
 
 /// Reads one server. What it has beside a block goes to `left`, as its key and the reason.
@@ -91,8 +88,6 @@ pub fn read(
             "it is in the form of OpenCode 1, with `enabled` instead of `disabled`".to_owned()
         );
     }
-
-    look_at(server, true)?;
 
     let word = |key: &str| get(server, key).and_then(Value::as_text);
 
@@ -119,6 +114,8 @@ pub fn read(
 
         _ => return Err("it is no server that OpenCode can start or reach".to_owned()),
     };
+
+    fields.iter().try_for_each(|field| look_at(&field.value))?;
 
     let own = keela_target::options::read(scope, &SERVER, server, left);
 

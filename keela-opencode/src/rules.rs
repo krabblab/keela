@@ -498,7 +498,7 @@ fn narrower<'p>(one: &'p str, other: &'p str) -> Option<&'p str> {
 }
 
 /// Whether a whole text fits to a pattern, in which `*` stands for any letters and `?` for one.
-fn fits(pattern: &str, text: &str) -> bool {
+pub fn fits(pattern: &str, text: &str) -> bool {
     let pattern: Vec<_> = pattern.chars().collect();
     let mut reached = vec![false; pattern.len() + 1];
 

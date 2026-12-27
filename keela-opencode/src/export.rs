@@ -192,11 +192,16 @@ impl Reader {
             None => Vec::new(),
         };
 
-        for one in named.iter().filter(|one| !instructions::is_own(self.scope, one)) {
-            self.draft.leave(
-                &format!("{what}, `{one}`"),
-                "it is a file or an address somewhere else. Put its text into the `instructions` of the setup",
-            );
+        for one in &named {
+            let why = if !instructions::is_own(self.scope, one) {
+                "it is a file or an address somewhere else. Put its text into the `instructions` of the setup"
+            } else if !instructions::has_file(self.scope, one, files) {
+                "there is no such file"
+            } else {
+                continue;
+            };
+
+            self.draft.leave(&format!("{what}, `{one}`"), why);
         }
 
         let mut main = Vec::new();
@@ -277,7 +282,7 @@ impl Reader {
         let mut rules = Vec::new();
 
         if let Some(value) = get(&all, rules::KEY) {
-            let known = rules::of_values(value).filter(|_| config::look_at(value, false).is_ok());
+            let known = rules::of_values(value).filter(|_| config::look_at(value).is_ok());
 
             if let Some(known) = known {
                 let (shared, others) = rules::read(&known);

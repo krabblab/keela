@@ -6,6 +6,7 @@
 use keela_target::{Block, Existing, Output, Scope, is_name};
 
 use crate::places;
+use crate::rules::fits;
 
 /// Where the list with the files stands in a configuration.
 pub const KEY: &str = "instructions";
@@ -44,16 +45,26 @@ pub fn setup_of<'f>(
         return Some(Err("no setup can have the name of this file"));
     };
 
-    if all.contains(&named(scope, &file.path)) {
+    if all.iter().any(|one| fits(plain(one), &named(scope, &file.path))) {
         Some(Ok(stem))
     } else {
         Some(Err("no configuration names it, so OpenCode does not read it"))
     }
 }
 
-/// Whether an entry of the list is a file that an export looks at by itself.
+/// The same path without the `./` that somebody can write before it.
+fn plain(one: &str) -> &str {
+    one.strip_prefix("./").unwrap_or(one)
+}
+
+/// Whether an entry of the list is about files that an export looks at by itself.
 pub fn is_own(scope: Scope, one: &str) -> bool {
-    one.starts_with(&named(scope, &places::instructions(scope))) && !one.contains(['*', '?'])
+    plain(one).starts_with(&named(scope, &places::instructions(scope)))
+}
+
+/// Whether an entry of the list has a file. OpenCode does not say a word when it has none.
+pub fn has_file(scope: Scope, one: &str, files: &[Existing]) -> bool {
+    files.iter().any(|file| fits(plain(one), &named(scope, &file.path)))
 }
 
 /// The text of a file, when it has one.

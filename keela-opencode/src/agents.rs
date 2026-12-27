@@ -17,6 +17,9 @@ const DEFAULT: &str = "subagent";
 /// What OpenCode takes a file for that says nothing.
 const UNSAID: &str = "primary";
 
+/// Those that come with OpenCode. A file with one of these names changes that one, and says only what it changes.
+const SHIPPED: [&str; 4] = ["build", "plan", "general", "explore"];
+
 /// The file of an agent. The files of what it needs are for others to write.
 ///
 /// `shared` are the rules of the setups, and `servers` the names of all servers there.
@@ -36,7 +39,11 @@ pub fn write(
         add("description", text(description));
     }
 
-    add("mode", MODE.of(scope, agent)?.cloned().unwrap_or_else(|| text(DEFAULT)));
+    let default = (!is_shipped(name)).then(|| text(DEFAULT));
+
+    if let Some(mode) = MODE.of(scope, agent)?.cloned().or(default) {
+        add("mode", mode);
+    }
 
     if let Some(model) = word("model") {
         settings::check_model(&format!("the agent `{name}`"), model)?;
@@ -78,6 +85,10 @@ pub fn write(
     }
 
     Ok(frontmatter::write(&fields, word("instructions").unwrap_or_default()))
+}
+
+fn is_shipped(name: &str) -> bool {
+    SHIPPED.contains(&name)
 }
 
 /// OpenCode would leave the whole file out for a value that it does not take.
@@ -153,14 +164,28 @@ pub fn read(
         fields.push(field("instructions", text(body)));
     }
 
-    if let Some(model) = word("model")? {
-        settings::check_model("it", model)?;
-        fields.push(field("model", text(model)));
+    let name = word("name")?.unwrap_or(stem);
+    let model = word("model")?;
+
+    // OpenCode puts the two together.
+    let variant = word("variant")?.filter(|_| model.is_some_and(|model| !model.contains('#')));
+
+    if let Some(model) = model {
+        let model =
+            variant.map_or_else(|| model.to_owned(), |variant| format!("{model}#{variant}"));
+
+        settings::check_model("it", &model)?;
+        fields.push(field("model", text(&model)));
     }
 
-    let mode = text(word("mode")?.unwrap_or(UNSAID));
+    let mode = match word("mode")? {
+        Some(mode) if mode == DEFAULT && !is_shipped(name) => None,
+        None if is_shipped(name) => None,
 
-    if mode.as_text() != Some(DEFAULT) {
+        mode => Some(text(mode.unwrap_or(UNSAID))),
+    };
+
+    if let Some(mode) = mode {
         own.push(MODE.read(scope, &mode).map_err(|_| "its `mode` is none that OpenCode has")?);
     }
 
@@ -207,6 +232,7 @@ pub fn read(
         let is_read =
             matches!(key.as_str(), "name" | "description" | "model" | "mode" | "disabled")
                 || key == rules::KEY
+                || key == "variant" && variant.is_some()
                 || AGENT.iter().any(|own| own.key == key);
 
         if !is_read {
@@ -222,5 +248,5 @@ pub fn read(
 
     fields.extend(part(NAME, own));
 
-    Ok(block("agent", word("name")?.unwrap_or(stem), fields))
+    Ok(block("agent", name, fields))
 }

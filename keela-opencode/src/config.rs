@@ -9,8 +9,8 @@ use keela_target::{Part, Value};
 const VARIABLE: &str = "{env:";
 const FILE: &str = "{file:";
 
-/// Reads a configuration. What is wrong with it is told without anything from the file. An entry with a `null` goes
-/// to `left`, by its name.
+/// Reads a configuration. What is wrong with it is told without anything from the file. Each entry with a `null` goes
+/// to `left`, by the names that lead to it.
 pub fn read(text: &str, left: &mut Vec<String>) -> Result<Value, String> {
     let entries = match serde_json::from_str(&plain(text)) {
         Ok(serde_json::Value::Object(entries)) => entries,
@@ -25,16 +25,32 @@ pub fn read(text: &str, left: &mut Vec<String>) -> Result<Value, String> {
         }
     };
 
+    Ok(without_nulls("", entries, left))
+}
+
+/// Only the entry itself is left out, and not what is around it. A list is one entry, because its order can count.
+fn without_nulls(
+    before: &str,
+    entries: serde_json::Map<String, serde_json::Value>,
+    left: &mut Vec<String>,
+) -> Value {
     let mut found = Vec::new();
 
     for (name, value) in entries {
-        match from_json(&value) {
-            Some(value) => found.push((name, value)),
-            None => left.push(name),
+        let place = format!("{before}{name}");
+
+        match (from_json(&value), value) {
+            (Some(value), _) => found.push((name, value)),
+
+            (None, serde_json::Value::Object(inner)) => {
+                found.push((name, without_nulls(&format!("{place}."), inner, left)));
+            }
+
+            (None, _) => left.push(place),
         }
     }
 
-    Ok(Value::Map(found))
+    Value::Map(found)
 }
 
 /// The text without its comments and without a comma after the last entry. Everything else stays on its line and in
@@ -109,31 +125,35 @@ fn plain(text: &str) -> String {
     plain
 }
 
-/// Looks for what OpenCode would replace in a text. Nobody would see that it takes in a file from somewhere else.
-pub fn look_at(value: &Value, can_have_variables: bool) -> Result<(), String> {
+/// Looks for what OpenCode would replace in a text. Nobody would see that it takes in a file from somewhere else, or
+/// sends a variable away that no secret names.
+pub fn look_at(value: &Value) -> Result<(), String> {
     match value {
-        Value::Text(text) => look_at_text(text, can_have_variables),
+        Value::Text(text) => look_at_text(text),
 
-        Value::Secret(parts) => parts.iter().try_for_each(|part| match part {
-            Part::Text(text) => look_at_text(text, can_have_variables),
-            Part::Secret(_) => Ok(()),
-        }),
+        // OpenCode puts in the variables first, and one of them can be empty. So what is around them counts together.
+        Value::Secret(parts) => {
+            let texts = parts.iter().map(|part| match part {
+                Part::Text(text) => text.as_str(),
+                Part::Secret(_) => "",
+            });
 
-        Value::List(items) => items.iter().try_for_each(|item| look_at(item, can_have_variables)),
+            look_at_text(&texts.collect::<String>())
+        }
+
+        Value::List(items) => items.iter().try_for_each(look_at),
 
         Value::Map(entries) => entries.iter().try_for_each(|(name, value)| {
-            look_at_text(name, false)?;
-            look_at(value, can_have_variables)
+            look_at_text(name)?;
+            look_at(value)
         }),
 
         _ => Ok(()),
     }
 }
 
-fn look_at_text(text: &str, can_have_variables: bool) -> Result<(), String> {
-    let marks = if can_have_variables { &[FILE][..] } else { &[FILE, VARIABLE] };
-
-    match marks.iter().find(|mark| text.contains(**mark)) {
+fn look_at_text(text: &str) -> Result<(), String> {
+    match [FILE, VARIABLE].into_iter().find(|mark| text.contains(mark)) {
         None => Ok(()),
 
         Some(mark) => Err(format!(
@@ -175,8 +195,16 @@ pub fn with_secrets(text: &str) -> Value {
 
 /// The same the other way round, for a file that others get too.
 pub fn with_variables(value: &Value) -> Value {
-    let Value::Secret(parts) = value else {
-        return value.clone();
+    let parts = match value {
+        Value::Secret(parts) => parts,
+
+        Value::Map(entries) => {
+            let entry = |(name, value): &(String, Value)| (name.clone(), with_variables(value));
+
+            return Value::Map(entries.iter().map(entry).collect());
+        }
+
+        other => return other.clone(),
     };
 
     let shown = parts.iter().map(|part| match part {
@@ -228,8 +256,11 @@ mod tests {
             assert!(read(broken, &mut left).is_err(), "{broken}");
         }
 
-        assert!(read("{ \"a\": null, \"b\": 1 }", &mut left).is_ok());
-        assert_eq!(left, ["a"]);
+        let text = r#"{ "a": null, "b": { "c": { "d": null, "e": 1 }, "f": [{ "g": null }] } }"#;
+        let wanted = serde_json::json!({ "b": { "c": { "e": 1 } } });
+
+        assert_eq!(read(text, &mut left).unwrap(), from_json(&wanted).unwrap());
+        assert_eq!(left, ["a", "b.c.d", "b.f"]);
     }
 
     #[test]

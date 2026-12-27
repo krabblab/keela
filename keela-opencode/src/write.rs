@@ -27,7 +27,7 @@ pub fn write(scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, String> {
     if !rules.is_empty() {
         let value = rules::values(&rules);
 
-        config::look_at(&value, false).map_err(|why| format!("the rules of the setup: {why}"))?;
+        config::look_at(&value).map_err(|why| format!("the rules of the setup: {why}"))?;
         writer.entry(vec![rules::KEY.to_owned()], value)?;
     }
 

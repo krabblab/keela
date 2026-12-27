@@ -475,9 +475,21 @@ fn what_opencode_would_not_do_is_refused() {
                 .to_owned(),
         ),
         (
+            inner("mcp", "mcp", "a", json!([text("url", "https://a.example/{env:KEY}")])),
+            "the server `a`: a text has `{env:` in it, and OpenCode would put something else in its place. Take it \
+             out"
+                .to_owned(),
+        ),
+        (
             inner("mcp", "mcp", "external", json!([run()])),
             "OpenCode has tools of its own that begin with `external_`, and a rule for the server `external` would \
              count for them too. Give it another name"
+                .to_owned(),
+        ),
+        (
+            inner("skills", "skill", "venv", json!([text("description", "x")])),
+            "OpenCode does not look into folders called `venv`, so it would never find the skill `venv`. Give it \
+             another name"
                 .to_owned(),
         ),
         (
@@ -550,6 +562,37 @@ fn the_files_of_a_project_get_no_secret() {
     }
 }
 
+/// OpenCode puts in the variables before the files, and a variable can be empty.
+#[test]
+fn a_secret_hides_no_file() {
+    let parts = json!([{ "text": "{fi" }, { "secret": "EMPTY" }, { "text": "le:~/key}" }]);
+
+    let headers = json!({ "name": "headers", "value": { "map": [["X-Id", { "secret": parts }]] } });
+    let server = inner("mcp", "mcp", "a", json!([text("url", "https://a.example"), headers]));
+
+    for scope in [Scope::Project, Scope::Home] {
+        let why = refused(scope, json!([server]));
+
+        assert!(why.starts_with("the server `a`: a text has `{file:` in it"), "{why}");
+    }
+}
+
+/// A variable that no secret names would go somewhere without a word in the plan.
+#[test]
+fn a_server_with_a_variable_that_no_secret_can_have_is_left_out() {
+    for server in [
+        r#"{ "type": "remote", "url": "https://a.example/{env:KEY}" }"#,
+        r#"{ "type": "local", "command": ["x", "{env:KEY}"] }"#,
+        r#"{ "type": "local", "command": ["x"], "environment": { "A": "{env:key}" } }"#,
+    ] {
+        let config = format!(r#"{{ "mcp": {{ "servers": {{ "a": {server} }} }} }}"#);
+        let left = left(".opencode/opencode.json", &config);
+
+        assert_eq!(left.len(), 1, "{server}");
+        assert!(left[0].contains("a text has `{env:` in it"), "{left:?}");
+    }
+}
+
 /// An update by OpenCode would take the version away that the setup names.
 #[test]
 fn a_version_turns_the_updates_of_opencode_off() {
@@ -573,6 +616,102 @@ fn left(path: &str, text: &str) -> Vec<String> {
     let export = OpenCode.export(Scope::Project, &[existing(path, text)]).unwrap();
 
     export.left.iter().map(|left| format!("{}: {}", left.what, left.why)).collect()
+}
+
+/// The agent of a file, as an export has it.
+fn exported(name: &str, fields: &str) -> Block {
+    let file = existing(
+        &format!(".opencode/agents/{name}.md"),
+        &format!("---\ndescription: x\n{fields}---\n\nx\n"),
+    );
+
+    let export = OpenCode.export(Scope::Project, &[file]).unwrap();
+
+    assert_eq!(export.left, [], "{name} {fields}");
+
+    export.blocks.into_iter().next().unwrap()
+}
+
+/// Its main agent would stop to be one.
+#[test]
+fn a_shipped_agent_keeps_its_mode() {
+    for (name, fields, option, written) in [
+        ("build", "", None, None),
+        ("explore", "mode: subagent\n", Some("subagent"), Some("subagent")),
+        ("helper", "mode: subagent\n", None, Some("subagent")),
+        ("helper", "", Some("primary"), Some("primary")),
+    ] {
+        let agent = exported(name, fields);
+        let mode =
+            keela_target::values::option(&agent, NAME, "mode").and_then(|mode| mode.as_text());
+
+        assert_eq!(mode, option, "{name} {fields}");
+
+        let outputs = OpenCode.write(Scope::Project, &[agent]).unwrap().outputs;
+        let file = self::agent(&outputs, name);
+        let found = file.lines().find_map(|line| line.strip_prefix("mode: "));
+
+        assert_eq!(found, written, "{name} {fields}");
+    }
+}
+
+#[test]
+fn a_variant_is_a_part_of_the_model() {
+    let agent = exported("a", "model: a/b\nvariant: high\n");
+
+    assert_eq!(agent.field("model").unwrap().value.as_text(), Some("a/b#high"));
+}
+
+#[test]
+fn a_file_with_instructions_counts_however_it_is_named() {
+    let file = existing(".opencode/instructions/style.md", "Be brief.");
+
+    let export = |named: &str| {
+        let config = format!(r#"{{ "instructions": ["{named}"] }}"#);
+        let config = existing(".opencode/opencode.json", &config);
+
+        OpenCode.export(Scope::Project, &[config, file.clone()]).unwrap()
+    };
+
+    for named in [
+        ".opencode/instructions/style.md",
+        "./.opencode/instructions/style.md",
+        ".opencode/instructions/*.md",
+    ] {
+        let found = export(named);
+
+        assert_eq!((found.blocks.len(), found.left), (1, Vec::new()), "{named}");
+    }
+
+    let found = export(".opencode/instructions/gone.md");
+
+    let left: Vec<_> = found.left.iter().map(|left| left.why.as_str()).collect();
+
+    assert_eq!(
+        left,
+        ["there is no such file", "no configuration names it, so OpenCode does not read it"]
+    );
+}
+
+#[test]
+fn a_null_takes_nothing_else_along() {
+    let config = r#"{ "model": "a/b#high", "mcp": { "servers": {
+        "a": { "type": "local", "command": ["x"], "cwd": null },
+        "b": { "type": "local", "command": ["y"] }
+    } } }"#;
+
+    let export =
+        OpenCode.export(Scope::Project, &[existing(".opencode/opencode.json", config)]).unwrap();
+
+    assert_eq!(export.blocks[0].listed("mcp").count(), 2);
+
+    assert_eq!(
+        left(".opencode/opencode.json", config),
+        [
+            ".opencode/opencode.json, `mcp.servers.a.cwd`: it has a `null`, which says nothing",
+            ".opencode/opencode.json, `model`: OpenCode only keeps the variant after a `#` for an agent. Take it out",
+        ]
+    );
 }
 
 /// An agent that loses its limits on the way would do more than before.
@@ -642,7 +781,12 @@ fn several_configurations_are_one() {
 
     assert_eq!(block.field("model").unwrap().value.as_text(), Some("a/last"));
     assert_eq!(block.listed("mcp").next().unwrap().words("run").collect::<Vec<_>>(), ["last"]);
-    assert_eq!(rules(&[block.clone()]), ["allow shell x *", "ask shell x *", "deny shell x *"]);
+
+    assert_eq!(
+        rules(std::slice::from_ref(block)),
+        ["allow shell x *", "ask shell x *", "deny shell x *"]
+    );
+
     assert_eq!(export.left, []);
 }
 

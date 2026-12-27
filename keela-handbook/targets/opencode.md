@@ -148,8 +148,8 @@ can take back what a setup says**, also a limit. `keela plan` does not see that.
 | In a project | The name, as in `{env:TICKETS_TOKEN}`. The variable has to be there when OpenCode starts |
 | At home | The value itself, in a file that only you can read |
 
-OpenCode also replaces `{env:NAME}` and `{file:PATH}` in every other text of its configuration. Keela refuses both, because nobody would see
-that a setup takes in a file from somewhere else. Write `secret("NAME")` for a server instead.
+OpenCode replaces `{env:NAME}` and `{file:PATH}` in every text of its configuration. Keela refuses both when a setup has them, because nobody
+would see that a file or a variable goes somewhere. Write `secret("NAME")` for a server, and `keela plan` shows who gets it.
 
 ## Permissions
 
@@ -174,17 +174,28 @@ These rules hold back less than they seem to:
 - **A limit for `run` compares the text of a command.** OpenCode looks at each part of `make test && git push` by itself, but `git -C . push`
   is another text than `git push`.
 - **A command that is allowed can write files,** also where `write` is denied: `echo text > file` counts as `echo`.
+- **A limit for a whole path does not count inside of the project.** There, OpenCode compares paths from the project on. So
+  `read = ["~/shop/keys"]` holds nothing back when somebody starts OpenCode in `~/shop`. Name `keys` as well.
 - **A limit for `connect` is only for its tool that gets pages,** not for commands and servers. It compares the address as the model writes it.
+  When an allowed host leads to another one, OpenCode follows without a question, unless that one is denied.
 - **The rules count for the agents `plan` and `explore`, too,** and come after their own. So with an `allow` for
   `write`, both can change files, which OpenCode denies them without a setup, and with `otherwise = "ask"`, they can ask for it.
+
+An `allow` for a path outside of the project has to be a folder. For a single file there, OpenCode also needs a rule for the folder that it is
+in, as in `rules = ["allow external_directory ~/lists/*"]`.
+
+With `otherwise = "deny"`, servers, skills, and agents need a rule, too, as in `rules = ["allow docs_* *"]` for the server `docs`. A limit in
+the option `rules` is weaker than one in `deny`: what any setup allows or confirms comes after it, and so do the `rules` of a later setup.
+Limits in `deny` always stay.
 
 `*` and `?` stand for other letters in a rule, and Keela refuses them in these fields. The option `rules` takes them.
 
 ### An Agent With `tools`
 
 It can do nothing but what its `tools` say: `read` is reading files, `search` is searching, `edit` is changing files, `run` is
-commands, `fetch` is getting pages, and `web_search` is searching the web. Its own `skills`, `mcp`, and `agents` come on top. The limits of the setups stay, and nothing that a
-setup allows gives it another tool.
+commands, `fetch` is getting pages, and `web_search` is searching the web. Its own `skills`, `mcp`, and `agents` come on top. The limits of the setups that Keela writes in the same place stay, and nothing
+that a setup allows gives it another tool. **Limits from other files end for its tools:** for OpenCode, the rules of an agent count more than those of
+every configuration. So a limit of your own, in `~/.config/opencode/`, does not hold for an agent of a project that has `run` in its `tools`.
 
 ## What Each Field Means
 
@@ -193,7 +204,7 @@ setup allows gives it another tool.
 | `model` | A provider and a name, as in `anthropic/claude-sonnet-5-5`. For an agent, it can end with a variant, as in `#high` |
 | `skills` and `mcp` of an agent | Files and entries for the whole conversation. Only `tools` keep an agent to its own |
 | `files` of a skill | Files beside it. OpenCode finds no skill inside of another one, so none of them can be a `SKILL.md` |
-| An agent called `build`, `plan`, `general`, or `explore` | A change to the one that comes with OpenCode |
+| An agent called `build`, `plan`, `general`, or `explore` | A change to the one that comes with OpenCode. It keeps its `mode` when the setup has none |
 
 [What Each Target Has](features.md) compares the targets, field by field.
 
@@ -244,7 +255,7 @@ An export says each of these with its reason. Nothing of it is changed.
 - `update`, which Keela writes itself when a setup has a `version`.
 
 It reads the folder of the project and `.opencode/` in it, and says nothing about those in a folder below, or about skills in `.claude/skills/` and
-`.agents/skills/`, although OpenCode finds them. It never looks at your keys and conversations in `~/.local/share/opencode/`.
+`.agents/skills/`, although OpenCode finds them. It also says nothing about a `CLAUDE.md`, which OpenCode reads where no `AGENTS.md` is. It never looks at your keys and conversations in `~/.local/share/opencode/`.
 
 ## Sources
 
