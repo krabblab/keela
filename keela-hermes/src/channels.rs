@@ -194,8 +194,9 @@ pub fn write(channel: &Block) -> Result<Written, String> {
         let has_to_mention =
             !matches!(channel.field("mention").map(|field| &field.value), Some(Value::Bool(false)));
 
-        add(MENTION, if has_to_mention { "true" } else { "false" });
+        let word = if has_to_mention { "true" } else { "false" };
 
+        add(MENTION, word);
     }
 
     match (channel.field("token"), kind.token()) {
