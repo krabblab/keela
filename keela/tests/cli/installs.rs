@@ -1032,9 +1032,9 @@ fn a_node_that_fails_is_named_with_what_is_needed() {
 #[test]
 fn a_script_never_runs_the_node_of_a_project() {
     let place = with_node("install-node-project", "22.0.0");
-    let (code, said, errors) = place.apply(&[]);
+    let (code, _, errors) = place.apply(&[]);
 
-    assert_eq!(code, 0, "{said}{errors}");
+    assert_eq!(code, 0, "{errors}");
 
     let project = place.path("project");
 
@@ -1058,9 +1058,9 @@ fn a_script_never_runs_the_node_of_a_project() {
 
     assert_eq!(call(folders).1.trim(), "0.74.1");
 
-    let (code, said, errors) = call(system.into_os_string());
+    let (code, text, errors) = call(system.into_os_string());
 
-    assert_eq!((code, &*said), (1, ""), "{errors}");
+    assert_eq!((code, &*text), (1, ""), "{errors}");
     assert!(errors.contains("There is no Node.js in the folders of PATH"), "{errors}");
 }
 
