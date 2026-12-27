@@ -93,7 +93,7 @@ fn all_options() -> Vec<OptionField> {
             "A command that prints the line below the prompt",
         ),
         limit(
-            Limits::Any,
+            Limits::NotEmpty,
             text_list("agent", "other_tools", "More of the only tools it has, by their names"),
         ),
         options::describe(

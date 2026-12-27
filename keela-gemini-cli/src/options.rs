@@ -150,7 +150,7 @@ pub const OTHER_TOOLS: Own = own(
     Takes::List,
     "More tools that it has beside `tools`, by the names of Gemini CLI, such as `mcp_docs_*`",
 )
-.limit(Limit::Any)
+.limit(Limit::NotEmpty)
 .example("write_todos");
 
 /// What a hook has beside its command: <https://geminicli.com/docs/hooks/reference#configuration-schema>.
