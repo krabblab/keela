@@ -203,6 +203,29 @@ fn every_name_of_a_file_with_instructions_counts() {
     }
 }
 
+/// Some disks take small and large letters for one, and then each file comes with both names.
+#[test]
+fn one_file_with_two_names_is_named_once() {
+    let left = |files: &[(&str, &str)]| {
+        let file = |(path, text): &(&str, &str)| Existing {
+            path: (*path).to_owned(),
+            text: (*text).to_owned(),
+            is_executable: false,
+        };
+
+        let files: Vec<_> = files.iter().map(file).collect();
+        let left = Pi.export(Scope::Project, &files).unwrap().left;
+
+        left.into_iter().map(|left| left.what).collect::<Vec<_>>()
+    };
+
+    let first = ("AGENTS.override.md", "a");
+
+    assert_eq!(left(&[first, ("AGENTS.md", "b"), ("AGENTS.MD", "b")]), ["AGENTS.md"]);
+    assert_eq!(left(&[first, ("AGENTS.md", "b"), ("AGENTS.MD", "c")]), ["AGENTS.md", "AGENTS.MD"]);
+    assert_eq!(left(&[("CLAUDE.md", "b"), ("CLAUDE.MD", "b")]), [""; 0]);
+}
+
 #[test]
 fn what_only_a_person_can_choose_is_in_no_project() {
     for (name, value) in [
