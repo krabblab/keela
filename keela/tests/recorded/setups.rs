@@ -483,7 +483,7 @@ fn a_person_with_openclaw() {
 #[test]
 fn a_person_with_hermes() {
     let edit =
-        Edit { file: ".hermes/config.yaml", from: "\"mode\": \"manual\"", to: "\"mode\": \"off\"" };
+        Edit { file: ".hermes/config.yaml", from: "mode: \"manual\"", to: "mode: \"off\"" };
 
     a_fixture(
         &Fixture { package: "keela-hermes", name: "person", target: "hermes", scope: Scope::Home },
