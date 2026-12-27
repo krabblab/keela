@@ -1,0 +1,282 @@
+$ keela export openclaw --output setup.keela --reviewed --home
+Left out .openclaw/openclaw.json, `commands`: it says who can do more than others, and a setup has nothing for it
+Left out .openclaw/openclaw.json, `gateway.auth`: it says how somebody reaches the Gateway, and can have a password
+Left out .openclaw/openclaw.json, `gateway.port`: it says how somebody reaches the Gateway, and can have a password
+Left out .openclaw/openclaw.json, `plugins.entries`: it names programs that OpenClaw loads, and a setup has nothing for them
+Left out .openclaw/openclaw.json, `mcp.servers.calendar`, `cwd`: a setup cannot say in which folder a server starts
+Left out .openclaw/openclaw.json, `mcp.servers.older`: it answers in the older way `sse`, and a setup only has servers with `streamable-http`. If it can do that, write it as its `transport`, and export again
+Left out .openclaw/openclaw.json, `channels.discord`: it gives strangers a code to get in, and a setup names everybody who can write to it. Set its `dmPolicy` to `allowlist`, and export again
+Left out .openclaw/openclaw.json, `channels.slack`: a setup has nothing for this platform
+Left out .openclaw/openclaw.json, `channels.telegram`, `groups.-100200301`: only some people or rooms there get an answer, and in a group of a setup everybody does
+Left out .openclaw/openclaw.json, `channels.telegram`, `streaming`: a setup has nothing for this part of a channel
+Left out .agents/skills/shared/: a setup writes skills to `.openclaw/skills/`. Move it there, and export again
+Left out .openclaw/hooks/gate/: it is a program that OpenClaw loads, and a setup cannot hold it. Share it on its own
+Left out .openclaw/workspace/SOUL.md: it says who the agent is, and a setup only has instructions. Move the text to `AGENTS.md`, and export again
+Left out .openclaw/workspace/schedules/night.md: the time and the place for the answer are in the database of OpenClaw. `openclaw automations list` shows them
+Left out .openclaw/openclaw.json, `agents.defaults.model.fallbacks`: a setup has nothing for this setting
+Left out .openclaw/openclaw.json, `meta`: OpenClaw keeps it there for itself
+Left out .openclaw/openclaw.json, `tools.exec.node`: a setup has nothing for this setting
+Exported 1 part of the setup of OpenClaw into setup.keela.
+It is not all of it. The file says what is missing, too.
+It has no value of an `environment` or of `headers`. Whoever uses it needs one for `CALENDAR_KEY`, `FAMILY_TOKEN`, `NOTES_TOKEN`.
+Read it before you share it: only you know what is private in it.
+
+$ keela check setup.keela
+No mistakes in 1 file.
+
+$ keela build setup.keela --home
+  openclaw/.openclaw/openclaw.json  (shared)
+  openclaw/.openclaw/skills/notes/SKILL.md
+  openclaw/.openclaw/workspace/AGENTS.md  (shared)
+Built 3 files into build. No agent reads them there.
+Copy what is in build/openclaw into your home folder for OpenClaw.
+A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
+build/openclaw/.openclaw/openclaw.json needs the value of `CALENDAR_KEY` where it says `${CALENDAR_KEY}`.
+build/openclaw/.openclaw/openclaw.json needs the value of `FAMILY_TOKEN` where it says `${FAMILY_TOKEN}`.
+build/openclaw/.openclaw/openclaw.json needs the value of `NOTES_TOKEN` where it says `${NOTES_TOKEN}`.
+
+# build/openclaw/.openclaw/openclaw.json
+{
+  "agents": {
+    "defaults": {
+      "model": "anthropic/claude-opus-5-5",
+      "thinkingDefault": "high",
+      "userTimezone": "Europe/Rome"
+    }
+  },
+  "plugins": {
+    "slots": {
+      "memory": "none"
+    }
+  },
+  "gateway": {
+    "mode": "local"
+  },
+  "tools": {
+    "profile": "messaging",
+    "alsoAllow": [
+      "read",
+      "group:web"
+    ],
+    "deny": [
+      "browser"
+    ],
+    "fs": {
+      "workspaceOnly": true
+    },
+    "exec": {
+      "mode": "ask"
+    }
+  },
+  "session": {
+    "dmScope": "per-peer"
+  },
+  "mcp": {
+    "servers": {
+      "calendar": {
+        "command": "~/bin/calendar-server",
+        "args": [
+          "--price",
+          "$${PRICE}"
+        ],
+        "env": {
+          "CALENDAR_KEY": "${CALENDAR_KEY}"
+        },
+        "requestTimeoutMs": 30000
+      },
+      "notes": {
+        "url": "https://notes.example.com/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${NOTES_TOKEN}"
+        },
+        "enabled": false,
+        "toolFilter": {
+          "include": [
+            "find"
+          ],
+          "exclude": [
+            "delete"
+          ]
+        }
+      }
+    }
+  },
+  "channels": {
+    "telegram": {
+      "enabled": true,
+      "botToken": "${FAMILY_TOKEN}",
+      "configWrites": false,
+      "dmPolicy": "allowlist",
+      "allowFrom": [
+        "12345678",
+        "23456789"
+      ],
+      "groupPolicy": "allowlist",
+      "groups": {
+        "-100200300": {
+          "requireMention": false,
+          "groupPolicy": "open"
+        }
+      }
+    }
+  }
+}
+
+# build/openclaw/.openclaw/skills/notes/SKILL.md
+---
+name: notes
+description: Finds a note
+user-invocable: false
+---
+
+Look in `~/notes`.
+
+# build/openclaw/.openclaw/workspace/AGENTS.md
+Answer in one paragraph.
+
+$ keela plan setup.keela --home
+In /home/ada
+  + add     .openclaw/openclaw.json, `agents.defaults.model`  for openclaw
+  + add     .openclaw/openclaw.json, `plugins.slots.memory`  for openclaw
+  + add     .openclaw/openclaw.json, `gateway.mode`  for openclaw
+  + add     .openclaw/openclaw.json, `tools.profile`  for openclaw
+  + add     .openclaw/openclaw.json, `tools.alsoAllow`  for openclaw
+  + add     .openclaw/openclaw.json, `tools.deny`  for openclaw
+  + add     .openclaw/openclaw.json, `tools.fs.workspaceOnly`  for openclaw
+  + add     .openclaw/openclaw.json, `tools.exec.mode`  for openclaw
+  + add     .openclaw/openclaw.json, `agents.defaults.thinkingDefault`  for openclaw
+  + add     .openclaw/openclaw.json, `agents.defaults.userTimezone`  for openclaw
+  + add     .openclaw/openclaw.json, `session.dmScope`  for openclaw
+  + add     .openclaw/openclaw.json, `mcp.servers.calendar`  for openclaw, gets `CALENDAR_KEY`
+  + add     .openclaw/openclaw.json, `mcp.servers.notes`  for openclaw, gets `NOTES_TOKEN`
+  + add     .openclaw/openclaw.json, `channels.telegram`  for openclaw, gets `FAMILY_TOKEN`
+  + add     .openclaw/skills/notes/SKILL.md  for openclaw
+  + add     .openclaw/workspace/AGENTS.md, section `setup`  for openclaw
+What it can do then
+  + add     server calendar: runs `~/bin/calendar-server --price ${PRICE}`, where `CALENDAR_KEY` is `${CALENDAR_KEY}`  for openclaw
+  + add     server notes: connects to `https://notes.example.com/mcp`, where `Authorization` is `Bearer ${NOTES_TOKEN}`  for openclaw
+  + add     channel telegram: answers on `telegram`: `12345678`, `23456789`, and everybody in the groups `-100200300`, also when nobody names it. It gets `${FAMILY_TOKEN}`  for openclaw
+  + add     permission setup personal, memory: false  for openclaw
+  + add     option mcp calendar timeout: 30000  for openclaw
+  + add     option mcp notes enabled: false  for openclaw
+  + add     option mcp notes hidden_tools: `delete`  for openclaw
+  + add     option mcp notes tools: `find`  for openclaw
+  + add     option setup personal denied_tools: `browser`  for openclaw
+  + add     option setup personal dm_scope: `per-peer`  for openclaw
+  + add     option setup personal exec_mode: `ask`  for openclaw
+  + add     option setup personal gateway_mode: `local`  for openclaw
+  + add     option setup personal more_tools: `read`, `group:web`  for openclaw
+  + add     option setup personal thinking: `high`  for openclaw
+  + add     option setup personal timezone: `Europe/Rome`  for openclaw
+  + add     option setup personal tools_profile: `messaging`  for openclaw
+  + add     option setup personal workspace_only: true  for openclaw
+  + add     option skill notes user_invocable: false  for openclaw
+16 to add, 0 to change, 0 to remove. Nothing is changed yet.
+
+$ keela apply setup.keela --yes --allow --home
+In /home/ada
+  + add     .openclaw/openclaw.json, `agents.defaults.model`  for openclaw
+  + add     .openclaw/openclaw.json, `plugins.slots.memory`  for openclaw
+  + add     .openclaw/openclaw.json, `gateway.mode`  for openclaw
+  + add     .openclaw/openclaw.json, `tools.profile`  for openclaw
+  + add     .openclaw/openclaw.json, `tools.alsoAllow`  for openclaw
+  + add     .openclaw/openclaw.json, `tools.deny`  for openclaw
+  + add     .openclaw/openclaw.json, `tools.fs.workspaceOnly`  for openclaw
+  + add     .openclaw/openclaw.json, `tools.exec.mode`  for openclaw
+  + add     .openclaw/openclaw.json, `agents.defaults.thinkingDefault`  for openclaw
+  + add     .openclaw/openclaw.json, `agents.defaults.userTimezone`  for openclaw
+  + add     .openclaw/openclaw.json, `session.dmScope`  for openclaw
+  + add     .openclaw/openclaw.json, `mcp.servers.calendar`  for openclaw, gets `CALENDAR_KEY`
+  + add     .openclaw/openclaw.json, `mcp.servers.notes`  for openclaw, gets `NOTES_TOKEN`
+  + add     .openclaw/openclaw.json, `channels.telegram`  for openclaw, gets `FAMILY_TOKEN`
+  + add     .openclaw/skills/notes/SKILL.md  for openclaw
+  + add     .openclaw/workspace/AGENTS.md, section `setup`  for openclaw
+What it can do then
+  + add     server calendar: runs `~/bin/calendar-server --price ${PRICE}`, where `CALENDAR_KEY` is `${CALENDAR_KEY}`  for openclaw
+  + add     server notes: connects to `https://notes.example.com/mcp`, where `Authorization` is `Bearer ${NOTES_TOKEN}`  for openclaw
+  + add     channel telegram: answers on `telegram`: `12345678`, `23456789`, and everybody in the groups `-100200300`, also when nobody names it. It gets `${FAMILY_TOKEN}`  for openclaw
+  + add     permission setup personal, memory: false  for openclaw
+  + add     option mcp calendar timeout: 30000  for openclaw
+  + add     option mcp notes enabled: false  for openclaw
+  + add     option mcp notes hidden_tools: `delete`  for openclaw
+  + add     option mcp notes tools: `find`  for openclaw
+  + add     option setup personal denied_tools: `browser`  for openclaw
+  + add     option setup personal dm_scope: `per-peer`  for openclaw
+  + add     option setup personal exec_mode: `ask`  for openclaw
+  + add     option setup personal gateway_mode: `local`  for openclaw
+  + add     option setup personal more_tools: `read`, `group:web`  for openclaw
+  + add     option setup personal thinking: `high`  for openclaw
+  + add     option setup personal timezone: `Europe/Rome`  for openclaw
+  + add     option setup personal tools_profile: `messaging`  for openclaw
+  + add     option setup personal workspace_only: true  for openclaw
+  + add     option skill notes user_invocable: false  for openclaw
+Done: 16 added, 0 changed, 0 removed.
+
+# Files After The Apply
+.openclaw/openclaw.json
+.openclaw/skills/notes/SKILL.md
+.openclaw/workspace/AGENTS.md
+
+$ keela plan setup.keela --check --home
+Nothing to change.
+
+# Somebody Edits .openclaw/openclaw.json
+- "mode": "ask"
++ "mode": "full"
+
+$ keela plan setup.keela --check --home
+In /home/ada
+  ! drift   .openclaw/openclaw.json, `tools.exec.mode`  for openclaw, and stays
+      - mode = "full"
+      + mode = "ask"
+      To write what the setup has, add `--overwrite .openclaw/openclaw.json:tools.exec.mode`.
+.openclaw/openclaw.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
+(exit code 4)
+
+$ keela apply setup.keela --yes --allow --overwrite .openclaw/openclaw.json:tools.exec.mode --home
+In /home/ada
+  ~ change  .openclaw/openclaw.json, `tools.exec.mode`  for openclaw
+  ! drift   .openclaw/openclaw.json, `tools.exec.mode`  for openclaw, and is overwritten
+      - mode = "full"
+      + mode = "ask"
+Done: 0 added, 1 changed, 0 removed.
+
+$ keela remove setup.keela --yes --home
+In /home/ada
+  - remove  .openclaw/openclaw.json, `agents.defaults.model`  for openclaw
+  - remove  .openclaw/openclaw.json, `plugins.slots.memory`  for openclaw
+  - remove  .openclaw/openclaw.json, `gateway.mode`  for openclaw
+  - remove  .openclaw/openclaw.json, `tools.profile`  for openclaw
+  - remove  .openclaw/openclaw.json, `tools.alsoAllow`  for openclaw
+  - remove  .openclaw/openclaw.json, `tools.deny`  for openclaw
+  - remove  .openclaw/openclaw.json, `tools.fs.workspaceOnly`  for openclaw
+  - remove  .openclaw/openclaw.json, `tools.exec.mode`  for openclaw
+  - remove  .openclaw/openclaw.json, `agents.defaults.thinkingDefault`  for openclaw
+  - remove  .openclaw/openclaw.json, `agents.defaults.userTimezone`  for openclaw
+  - remove  .openclaw/openclaw.json, `session.dmScope`  for openclaw
+  - remove  .openclaw/openclaw.json, `mcp.servers.calendar`  for openclaw
+  - remove  .openclaw/openclaw.json, `mcp.servers.notes`  for openclaw
+  - remove  .openclaw/openclaw.json, `channels.telegram`  for openclaw
+  - remove  .openclaw/skills/notes/SKILL.md  for openclaw
+  - remove  .openclaw/workspace/AGENTS.md, section `setup`  for openclaw
+What it can do then
+  - remove  server calendar: runs `~/bin/calendar-server --price ${PRICE}`, where `CALENDAR_KEY` is `${CALENDAR_KEY}`  for openclaw
+  - remove  server notes: connects to `https://notes.example.com/mcp`, where `Authorization` is `Bearer ${NOTES_TOKEN}`  for openclaw
+  - remove  channel telegram: answers on `telegram`: `12345678`, `23456789`, and everybody in the groups `-100200300`, also when nobody names it. It gets `${FAMILY_TOKEN}`  for openclaw
+  - remove  permission setup personal, memory: false  for openclaw
+  - remove  option mcp calendar timeout: 30000  for openclaw
+  - remove  option mcp notes enabled: false  for openclaw
+  - remove  option mcp notes hidden_tools: `delete`  for openclaw
+  - remove  option mcp notes tools: `find`  for openclaw
+  - remove  option setup personal denied_tools: `browser`  for openclaw
+  - remove  option setup personal dm_scope: `per-peer`  for openclaw
+  - remove  option setup personal exec_mode: `ask`  for openclaw
+  - remove  option setup personal gateway_mode: `local`  for openclaw
+  - remove  option setup personal more_tools: `read`, `group:web`  for openclaw
+  - remove  option setup personal thinking: `high`  for openclaw
+  - remove  option setup personal timezone: `Europe/Rome`  for openclaw
+  - remove  option setup personal tools_profile: `messaging`  for openclaw
+  - remove  option setup personal workspace_only: true  for openclaw
+  - remove  option skill notes user_invocable: false  for openclaw
+Done: 0 added, 0 changed, 16 removed.

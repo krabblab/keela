@@ -18,6 +18,7 @@ example, and every example runs as a test.
 | [Codex](targets/codex.md) | The same for Codex, with profiles, secrets, and what a project cannot choose |
 | [Gemini CLI](targets/gemini-cli.md) | The same for Gemini CLI, with what its rules cover, and why a project has none |
 | [OpenCode](targets/opencode.md) | The same for OpenCode, with how its rules count, and what they do not hold back |
+| [OpenClaw](targets/openclaw.md) | The same for OpenClaw, with who can write to it, and what it does at some time |
 | [Pi](targets/pi.md) | The same for Pi, with why it has no permissions, and what to do about it |
 | [Krabb](targets/krabb.md) | The same for Krabb, with what an import takes away, and how to get it back |
 | [What Each Target Has](targets/features.md) | One table for each kind of block, made from what the plugins say about themselves |

@@ -1,0 +1,400 @@
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "agents",
+          "defaults",
+          "model"
+        ],
+        "value": {
+          "text": "anthropic/claude-opus-5-5"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "plugins",
+          "slots",
+          "memory"
+        ],
+        "value": {
+          "text": "none"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "gateway",
+          "mode"
+        ],
+        "value": {
+          "text": "local"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "tools",
+          "profile"
+        ],
+        "value": {
+          "text": "messaging"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "tools",
+          "alsoAllow"
+        ],
+        "value": {
+          "list": [
+            {
+              "text": "read"
+            },
+            {
+              "text": "group:web"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "tools",
+          "deny"
+        ],
+        "value": {
+          "list": [
+            {
+              "text": "browser"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "tools",
+          "fs",
+          "workspaceOnly"
+        ],
+        "value": {
+          "bool": true
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "tools",
+          "exec",
+          "mode"
+        ],
+        "value": {
+          "text": "ask"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "agents",
+          "defaults",
+          "thinkingDefault"
+        ],
+        "value": {
+          "text": "high"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "agents",
+          "defaults",
+          "userTimezone"
+        ],
+        "value": {
+          "text": "Europe/Rome"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "session",
+          "dmScope"
+        ],
+        "value": {
+          "text": "per-peer"
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".openclaw/skills/notes/SKILL.md",
+        "text": "---\nname: notes\ndescription: Finds a note\nuser-invocable: false\n---\n\nLook in `~/notes`.\n"
+      }
+    },
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "mcp",
+          "servers",
+          "calendar"
+        ],
+        "value": {
+          "map": [
+            [
+              "command",
+              {
+                "text": "~/bin/calendar-server"
+              }
+            ],
+            [
+              "args",
+              {
+                "list": [
+                  {
+                    "text": "--price"
+                  },
+                  {
+                    "text": "$${PRICE}"
+                  }
+                ]
+              }
+            ],
+            [
+              "env",
+              {
+                "map": [
+                  [
+                    "CALENDAR_KEY",
+                    {
+                      "secret": [
+                        {
+                          "secret": "CALENDAR_KEY"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "requestTimeoutMs",
+              {
+                "int": 30000
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "mcp",
+          "servers",
+          "notes"
+        ],
+        "value": {
+          "map": [
+            [
+              "url",
+              {
+                "text": "https://notes.example.com/mcp"
+              }
+            ],
+            [
+              "transport",
+              {
+                "text": "streamable-http"
+              }
+            ],
+            [
+              "headers",
+              {
+                "map": [
+                  [
+                    "Authorization",
+                    {
+                      "secret": [
+                        {
+                          "text": "Bearer "
+                        },
+                        {
+                          "secret": "NOTES_TOKEN"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "enabled",
+              {
+                "bool": false
+              }
+            ],
+            [
+              "toolFilter",
+              {
+                "map": [
+                  [
+                    "include",
+                    {
+                      "list": [
+                        {
+                          "text": "find"
+                        }
+                      ]
+                    }
+                  ],
+                  [
+                    "exclude",
+                    {
+                      "list": [
+                        {
+                          "text": "delete"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "channels",
+          "telegram"
+        ],
+        "value": {
+          "map": [
+            [
+              "enabled",
+              {
+                "bool": true
+              }
+            ],
+            [
+              "botToken",
+              {
+                "secret": [
+                  {
+                    "secret": "FAMILY_TOKEN"
+                  }
+                ]
+              }
+            ],
+            [
+              "configWrites",
+              {
+                "bool": false
+              }
+            ],
+            [
+              "dmPolicy",
+              {
+                "text": "allowlist"
+              }
+            ],
+            [
+              "allowFrom",
+              {
+                "list": [
+                  {
+                    "text": "12345678"
+                  },
+                  {
+                    "text": "23456789"
+                  }
+                ]
+              }
+            ],
+            [
+              "groupPolicy",
+              {
+                "text": "allowlist"
+              }
+            ],
+            [
+              "groups",
+              {
+                "map": [
+                  [
+                    "-100200300",
+                    {
+                      "map": [
+                        [
+                          "requireMention",
+                          {
+                            "bool": false
+                          }
+                        ],
+                        [
+                          "groupPolicy",
+                          {
+                            "text": "open"
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "section": {
+        "path": ".openclaw/workspace/AGENTS.md",
+        "text": "Answer in one paragraph.\n"
+      }
+    }
+  ]
+}

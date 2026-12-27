@@ -15,7 +15,7 @@ have, install them, and ship the same declaration to other machines and other ag
 It belongs to no single vendor. Krabb, Claude Code, Codex, and others are equal targets,
 and each one is a plugin. [Claude Code](keela-handbook/targets/claude-code.md),
 [Codex](keela-handbook/targets/codex.md), [Gemini CLI](keela-handbook/targets/gemini-cli.md),
-[OpenCode](keela-handbook/targets/opencode.md), [Pi](keela-handbook/targets/pi.md), and
+[OpenCode](keela-handbook/targets/opencode.md), [OpenClaw](keela-handbook/targets/openclaw.md), [Pi](keela-handbook/targets/pi.md), and
 [Krabb](keela-handbook/targets/krabb.md) work today.
 [What Each Target Has](keela-handbook/targets/features.md) compares them.
 

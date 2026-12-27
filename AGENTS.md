@@ -19,6 +19,7 @@ an agent comes next:
 | `keela-codex/` | The same for Codex. Its rules come from the documentation of Codex, and from its source where that leaves something open |
 | `keela-gemini-cli/` | The same for Gemini CLI. Its rules come from the documentation of Gemini CLI, and from its source where that leaves something open |
 | `keela-opencode/` | The same for OpenCode 2. Its rules come from the documentation of OpenCode, and from its source where that leaves something open |
+| `keela-openclaw/` | The same for OpenClaw, only for a person. Its rules come from the documentation of OpenClaw, and from the program itself where that leaves something open |
 | `keela-pi/` | The same for Pi. Its rules come from the documentation of Pi, and from its source where that leaves something open |
 | `keela-krabb/` | The same for Krabb, which imports the file that Keela writes. Its rules and its fixtures come from the documentation of Krabb 0.1.4, and from its source where that leaves something open |
 | `keela-fuzz/` | The search for source that breaks Keela, outside of the workspace |

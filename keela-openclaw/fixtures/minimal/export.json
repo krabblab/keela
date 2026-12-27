@@ -1,0 +1,27 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "openclaw",
+          "value": {
+            "block": {
+              "kind": "openclaw",
+              "fields": [
+                {
+                  "name": "exec_mode",
+                  "value": {
+                    "text": "deny"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": []
+}
