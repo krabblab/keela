@@ -147,6 +147,7 @@ fn what_would_make_programs_give_up_on_the_file_is_refused() {
         "a: -_\n",
         "a: ._1\n",
         "a: 2026-01-02 10:00:00 +24\n",
+        "a: 2026-01-02 10:00:00 +23:99\n",
         "a: {:b: 1}\n",
         "a: [:b]\n",
         "2026-13-45: a\n",
