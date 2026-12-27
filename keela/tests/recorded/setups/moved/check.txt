@@ -62,7 +62,9 @@ Write `hooks = optional(...)` if the setup is fine without it there, or remove i
 `codex` leaves out `claude_code.deny_rules` of the setup `project`, which is a limit.
 `codex` leaves out `claude_code.sandbox` of the setup `project`, which is a limit.
 `codex` leaves out `claude_code.disable_model_invocation` of the skill `release-notes`, which is a limit.
+`codex` leaves out `claude_code.other_tools` of the agent `helper`, which is a limit.
 `codex` leaves out `claude_code.permission_mode` of the agent `planner`, which is a limit.
+`codex` leaves out `claude_code.other_tools` of the agent `reviewer`, which is a limit.
 `codex` leaves out `claude_code.disallowed_tools` of the agent `reviewer`, which is a limit.
 `codex` leaves out `claude_code.permission_mode` of the agent `reviewer`, which is a limit.
 12 mistakes. Read about K604 on https://github.com/krabblab/keela/blob/main/keela-handbook/errors.md#k604
@@ -181,7 +183,9 @@ Write `hooks = optional(...)` if the setup is fine without it there, or remove i
 
 `krabb` leaves out `claude_code.deny_rules` of the setup `project`, which is a limit.
 `krabb` leaves out `claude_code.sandbox` of the setup `project`, which is a limit.
+`krabb` leaves out `claude_code.other_tools` of the agent `helper`, which is a limit.
 `krabb` leaves out `claude_code.permission_mode` of the agent `planner`, which is a limit.
+`krabb` leaves out `claude_code.other_tools` of the agent `reviewer`, which is a limit.
 `krabb` leaves out `claude_code.disallowed_tools` of the agent `reviewer`, which is a limit.
 `krabb` leaves out `claude_code.permission_mode` of the agent `reviewer`, which is a limit.
 22 mistakes. Read about K604 on https://github.com/krabblab/keela/blob/main/keela-handbook/errors.md#k604

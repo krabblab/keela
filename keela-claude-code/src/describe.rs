@@ -60,8 +60,14 @@ fn all_options() -> Vec<OptionField> {
             "allow_rules",
             "What it does without a question, as rules of Claude Code",
         ),
-        limit(text_list("setup", "ask_rules", "What it does once somebody agrees, as rules")),
-        limit(text_list("setup", "deny_rules", "What it never does, as rules of Claude Code")),
+        limit(
+            Limits::NotEmpty,
+            text_list("setup", "ask_rules", "What it does once somebody agrees, as rules"),
+        ),
+        limit(
+            Limits::NotEmpty,
+            text_list("setup", "deny_rules", "What it never does, as rules of Claude Code"),
+        ),
         text_list("setup", "additional_directories", "More folders to work in"),
         text_list(
             "setup",
@@ -86,7 +92,10 @@ fn all_options() -> Vec<OptionField> {
             OptionType::Text,
             "A command that prints the line below the prompt",
         ),
-        text_list("agent", "other_tools", "More of the only tools it has, by their names"),
+        limit(
+            Limits::Any,
+            text_list("agent", "other_tools", "More of the only tools it has, by their names"),
+        ),
         options::describe(
             "hook",
             "matcher",
@@ -115,6 +124,6 @@ fn all_options() -> Vec<OptionField> {
     all
 }
 
-fn limit(option: OptionField) -> OptionField {
-    OptionField { limits: Some(Limits::Any), ..option }
+fn limit(limits: Limits, option: OptionField) -> OptionField {
+    OptionField { limits: Some(limits), ..option }
 }

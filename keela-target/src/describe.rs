@@ -87,28 +87,40 @@ pub struct OptionField {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Limits {
-    /// Each one that is not empty.
+    /// Each one, also an empty list, such as one of the only tools.
     Any,
+    /// Each one that is not empty, such as a list of tools that it never gets.
+    NotEmpty,
     /// Those that are one of these words, or begin with one of them, such as `deny edit *` with `deny`.
     Words(Vec<String>),
 }
 
 impl Limits {
     fn has(&self, value: &Value) -> bool {
-        let is_one = |text: &str| match self {
-            Self::Any => !text.is_empty(),
+        match self {
+            Self::Any => true,
+
+            Self::NotEmpty => match value {
+                Value::Text(text) => !text.is_empty(),
+                Value::List(items) => !items.is_empty(),
+                Value::Map(entries) => !entries.is_empty(),
+                _ => true,
+            },
 
             Self::Words(words) => {
-                text.split(' ').next().is_some_and(|first| words.iter().any(|word| word == first))
-            }
-        };
+                let is_one = |text: &str| {
+                    let first = text.split(' ').next().unwrap_or_default();
 
-        match value {
-            Value::Bool(is_on) => is_one(if *is_on { "true" } else { "false" }),
-            Value::Text(text) => is_one(text),
-            Value::List(items) => items.iter().filter_map(Value::as_text).any(is_one),
-            Value::Map(entries) => matches!(self, Self::Any) && !entries.is_empty(),
-            _ => matches!(self, Self::Any),
+                    words.iter().any(|word| word == first)
+                };
+
+                match value {
+                    Value::Bool(is_on) => is_one(if *is_on { "true" } else { "false" }),
+                    Value::Text(text) => is_one(text),
+                    Value::List(items) => items.iter().filter_map(Value::as_text).any(is_one),
+                    _ => false,
+                }
+            }
         }
     }
 }

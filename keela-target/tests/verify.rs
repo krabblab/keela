@@ -527,12 +527,14 @@ fn a_limit_that_another_target_does_not_read_is_named() {
 
     for (at, name, limits) in [
         (0, "color", words(&["red"])),
-        (0, "turns", Limits::Any),
+        (0, "turns", Limits::NotEmpty),
         (1, "rules", words(&["deny"])),
         (1, "silent", words(&["true"])),
+        (1, "never", Limits::NotEmpty),
+        (1, "only", Limits::Any),
     ] {
         if at == 1 {
-            let takes = if name == "rules" { json!("text_list") } else { json!("bool") };
+            let takes = if name == "silent" { json!("bool") } else { json!("text_list") };
 
             let option =
                 json!({ "of": "agent", "name": name, "takes": takes, "note": "For a test" });
@@ -576,6 +578,20 @@ fn a_limit_that_another_target_does_not_read_is_named() {
     assert_eq!(lost(0, &[("phone", &rules("deny edit *"))]), [limit("phone.rules")]);
     assert_eq!(lost(0, &[("phone", &rules("denying"))]), [""; 0]);
     assert_eq!(lost(0, &[("phone", &[("silent", no)])]), [""; 0]);
+
+    // Without any of the only tools, it has none. Without any of those that it never gets, it has all.
+
+    assert_eq!(lost(0, &[("phone", &[("only", texts(&[]))])]), [limit("phone.only")]);
+    assert_eq!(lost(0, &[("phone", &[("never", texts(&[]))])]), [""; 0]);
+
+    // The same without one target that somebody chose.
+    let options = inside(block("desk", "", &red));
+    let both = block("agent", "a", &[("targets", texts(&["desk", "phone"])), ("desk", options)]);
+    let found = verify(&[from_value(both).unwrap()], &all).omitted;
+
+    let found: Vec<_> = found.iter().map(|one| (one.target.as_str(), &one.what)).collect();
+
+    assert_eq!(found, [("phone", &limit("desk.color")), ("phone", &limit("desk.turns"))]);
 
     // Somebody who wrote a limit for both has thought of it.
 

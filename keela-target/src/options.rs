@@ -41,8 +41,8 @@ pub struct Own {
     ///
     /// Somebody who applies the setup of a project would choose for everyone else there, without them.
     risky: Option<(&'static [&'static str], &'static str)>,
-    /// The values that keep the target from something. Without any word, each one does.
-    limits: Option<&'static [&'static str]>,
+    /// The values that keep the target from something.
+    limit: Option<Limit>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -55,6 +55,24 @@ pub enum Takes {
     /// `off` or `on`, for a file that has `false` or `true`. Unlike a `Bool`, a project can be kept from one of
     /// both.
     Switch,
+}
+
+/// The same as [`Limits`], for a constant.
+#[derive(Clone, Copy, Debug)]
+pub enum Limit {
+    Any,
+    NotEmpty,
+    Words(&'static [&'static str]),
+}
+
+impl From<Limit> for Limits {
+    fn from(limit: Limit) -> Self {
+        match limit {
+            Limit::Any => Self::Any,
+            Limit::NotEmpty => Self::NotEmpty,
+            Limit::Words(words) => Self::Words(words.iter().map(ToString::to_string).collect()),
+        }
+    }
 }
 
 impl Own {
@@ -74,7 +92,7 @@ impl Own {
             example: None,
             only_home: None,
             risky: None,
-            limits: None,
+            limit: None,
         }
     }
 
@@ -96,16 +114,10 @@ impl Own {
         self
     }
 
-    /// Marks an option that keeps the target from something, whatever its value is.
+    /// Says which values keep the target from something.
     #[must_use]
-    pub const fn limit(self) -> Self {
-        self.limit_with(&[])
-    }
-
-    /// Marks the values that keep the target from something, by their first words.
-    #[must_use]
-    pub const fn limit_with(mut self, words: &'static [&'static str]) -> Self {
-        self.limits = Some(words);
+    pub const fn limit(mut self, limit: Limit) -> Self {
+        self.limit = Some(limit);
         self
     }
 
@@ -135,7 +147,7 @@ impl Own {
             note: self.note.to_owned(),
             example: self.example.map(str::to_owned),
             scope: self.only_home.map(|_| Scope::Home),
-            limits: self.limits.map(limits),
+            limits: self.limit.map(Limits::from),
         }
     }
 
@@ -223,15 +235,6 @@ impl Own {
             Takes::Switch => Value::Bool(value.as_text() == Some(ON)),
             _ => value.clone(),
         }
-    }
-}
-
-/// How a description says which values are limits. Without any word, each one is.
-pub fn limits(words: &[&str]) -> Limits {
-    if words.is_empty() {
-        Limits::Any
-    } else {
-        Limits::Words(words.iter().map(ToString::to_string).collect())
     }
 }
 

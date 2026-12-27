@@ -2320,6 +2320,13 @@ fn somebody_is_asked_about_each_edit() {
 
     assert!(shown.contains("1 changed, 0 removed. .paper/"), "{shown}");
     assert!(folder.read(".paper/reviewer.md").contains("bugs"));
+
+    // What gets lost has to be there before the answer, and once is enough.
+    let (before, after) = shown.split_once("Make these changes?").unwrap();
+    let left_out = "`paper` leaves out `hooks` of the agent `reviewer`.";
+
+    assert!(before.contains(left_out) && !after.contains(left_out), "{shown}");
+
     assert!(folder.read(".paper/settings.json").contains("pasted by hand"));
 
     let shown = in_terminal(&folder, &["remove"], "y\ny\n");

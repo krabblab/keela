@@ -164,7 +164,8 @@ Somebody who moves a setup to another agent has to hear which limits do not come
 { "of": "setup", "name": "mode", "takes": { "choice": ["ask", "free"] }, "note": "What it asks about", "limits": { "words": ["ask"] } }
 ```
 
-- `"any"` is for each value that is not empty, such as a list of tools that the agent never gets.
+- `"any"` is for each value, also an empty list, such as one of the only tools that the agent has.
+- `"not_empty"` is for each value that is not empty, such as a list of tools that the agent never gets.
 - `{ "words": [...] }` is for those that are one of these words, or begin with one, as `deny edit *` does with `deny`. For a `bool`, the word is `true` or `false`.
 
 A limit is about what the agent can reach, what it does without a question, and who can write to it. How long it works, what it costs, and how it looks are none. When a setup with one goes to a target that does not read it, Keela names it, unless the setup has a limit for that target in the same block.

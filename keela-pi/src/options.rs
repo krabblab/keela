@@ -5,7 +5,7 @@
 
 use keela_target::OptionField;
 pub use keela_target::options::Own;
-use keela_target::options::Takes;
+use keela_target::options::{Limit, Takes};
 
 use crate::describe::PI;
 
@@ -15,7 +15,7 @@ pub const TOOLS: Own = own(
     "defaultTools",
     Takes::List,
     "The tools that it begins with, such as `read`, or a change to them, such as `-bash`. A project can only take some away",
-).limit()
+).limit(Limit::Any)
 .example("-bash");
 
 const NOT_READ: &str = "Pi does not take it from a project";
@@ -79,7 +79,7 @@ pub const SETTINGS: [Own; 16] = [
         "images.blockImages",
         Takes::Switch,
         "Whether no picture goes to a model. A project cannot turn it off",
-    ).limit_with(&["on"])
+    ).limit(Limit::Words(&["on"]))
     .risky(&["off"], "it takes away what somebody chose for themselves"),
     own(
         "extra_usage_warning",
@@ -100,7 +100,7 @@ pub const SETTINGS: [Own; 16] = [
         "defaultProjectTrust",
         Takes::Choice(&["ask", "never", "always"]),
         "What happens with the setup of a project that nobody decided about. Only with --home",
-    ).limit_with(&["ask", "never"])
+    ).limit(Limit::Words(&["ask", "never"]))
     .only_home(NOT_READ),
     own(
         "share_destination",
@@ -125,11 +125,11 @@ pub const SKILL: [Own; 1] = [own(
     Takes::Bool,
     "Whether only people can use it, with its command",
 )
-.limit_with(&["true"])];
+.limit(Limit::Words(&["true"]))];
 
 /// The parts of a server with one value: <https://docs.earendil.com/pi/latest/mcp#configure-servers>.
 pub const SERVER: [Own; 4] = [
-    own("enabled", "enabled", Takes::Bool, "Whether Pi uses it. Without it, yes"),
+    own("enabled", "enabled", Takes::Bool, "Whether Pi uses it. Without it, yes").limit(Limit::Words(&["false"])),
     own("description", "description", Takes::Text, "What it offers, in one sentence for the model"),
     own("timeout", "timeout", Takes::Int, "How many seconds it has to answer. Without it, 60"),
     own(
@@ -137,7 +137,7 @@ pub const SERVER: [Own; 4] = [
         "exposure",
         Takes::Choice(&["codemode", "deferred", "direct", "hidden"]),
         "How the model gets its tools: from programs that it writes, when it looks for them, at once, or not at all",
-    ).limit_with(&["hidden"]),
+    ).limit(Limit::Words(&["hidden"])),
 ];
 
 /// Tools of a server that are not like its others: <https://docs.earendil.com/pi/latest/mcp#control-tool-exposure>.
@@ -155,7 +155,7 @@ pub const HIDDEN_TOOLS: Own = own(
     Takes::List,
     "The tools of it that nobody can use, as in `delete` or `delete_*`",
 )
-.limit()
+.limit(Limit::NotEmpty)
 .example("delete");
 
 pub fn all() -> Vec<OptionField> {
