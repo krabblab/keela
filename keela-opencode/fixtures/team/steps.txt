@@ -7,7 +7,7 @@ Left out .opencode/opencode.jsonc, `instructions`, `docs/*.md`: it is a file or 
 Left out .opencode/instructions/lost.md: no configuration names it, so OpenCode does not read it
 Left out .opencode/opencode.jsonc, `mcp.servers.docs`, `oauth`: it says how OpenCode signs in there, and can have a secret or run a command
 Left out .opencode/skills/flat.md: a skill of a setup has a folder of its own
-Left out .opencode/skills/release-notes/SKILL.md, `name`: in Keela, a skill has the name of its folder, which is also what OpenCode calls it
+Left out .opencode/skills/release-notes/SKILL.md, `name`: in Keela, a skill has the name of its folder
 Left out .opencode/agents/old.md: its `tools` is in the form of OpenCode 1. Write it as `permissions`
 Left out .opencode/commands/release.md: a setup has nothing for a command. Make a skill of it first
 Left out .opencode/plugins/notify.js: it is a program that OpenCode loads, and a setup cannot hold it. Share it on its own

@@ -1,0 +1,51 @@
+// Exported from Pi by its plugin 0.1.0.
+//
+// This is only a part of the setup. It leaves out:
+// - .pi/settings.json, `sessionDir`: no setup for a project can have it, because it would say where the conversations of others are kept, also before anybody trusts the project
+// - .pi/settings.json, `packages`: it names programs that Pi loads, and a setup has nothing for them
+// - .pi/mcp.json, `mcpServers.company`: it changes a server that each person has for themselves, and a setup has nothing for that
+// - .pi/mcp.json, `mcpServers.stock`, `cwd`: a setup cannot say in which folder a server starts
+// - .pi/APPEND_SYSTEM.md: it takes the place of what Pi tells its model by itself, or adds to it, and a setup only has instructions. Move the text to `AGENTS.md`, and export again
+// - .pi/prompts/review.md: a setup has nothing for a command. Make a skill of it first
+// - .pi/settings.json, `images.autoResize`: a setup has nothing for this setting
+// - .pi/skills/release-notes/SKILL.md, `license`: a setup has nothing for this field of a skill
+
+const release_notes = skill "release-notes" {
+  description = "Writes the notes for a release"
+  instructions = "Read `git log` since the last tag, and run `scripts/list.sh`."
+  files = { "scripts/list.sh" = """
+    #!/bin/sh
+    git log --oneline
+
+    """ }
+}
+
+mcp stock {
+  run = ["npx", "-y", "@example/stock@1.4.0"]
+  environment = { "STOCK_KEY" = secret("STOCK_KEY"), "STOCK_PRICE" = secret("STOCK_PRICE"), "STOCK_STAGE" = secret("STOCK_STAGE") }
+}
+
+mcp tickets {
+  url = "https://tickets.example.com/mcp"
+  headers = { "Authorization" = "Bearer {secret("TICKETS_KEY")}" }
+  pi {
+    description = "The tickets of the shop"
+    exposure = "deferred"
+    direct_tools = ["search"]
+    hidden_tools = ["delete_*"]
+  }
+}
+
+pub setup project {
+  targets = [pi]
+  instructions = "Run `make check` before each commit."
+  model = "anthropic/claude-sonnet-5-5"
+  skills = [release_notes]
+  mcp = [stock, tickets]
+  pi {
+    tools = ["-bash"]
+    thinking_level = "high"
+    enabled_models = ["anthropic/*"]
+    block_images = "on"
+  }
+}

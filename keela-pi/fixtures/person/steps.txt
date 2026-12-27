@@ -1,0 +1,223 @@
+$ keela export pi --output setup.keela --reviewed --home
+Left out .pi/agent/settings.json, `shellPath`: it names a program that Pi runs, and a setup only has those of servers
+Left out .pi/agent/mcp.json, `mcpServers.notes`, `auth`: it says how Pi signs in there, and a setup has nothing for it
+Left out .agents/skills/shared/: other agents read it too, and a setup writes skills to the folder of Pi. Move it there, and export again
+Left out .pi/agent/extensions/gate.ts: it is a program that Pi loads, and a setup cannot hold it. Share it on its own
+Left out .pi/agent/settings.json, `compaction.reserveTokens`: a setup has nothing for this setting
+Left out .pi/agent/settings.json, `lastChangelogVersion`: Pi keeps it there for itself
+Left out .pi/agent/mcp.json, `autoEnableCodemode`: a setup has nothing for this setting
+Exported 1 part of the setup of Pi into setup.keela.
+It is not all of it. The file says what is missing, too.
+It has no value of an `environment` or of `headers`. Whoever uses it needs one for `CALENDAR_KEY`, `CALENDAR_ZONE`.
+Read it before you share it: only you know what is private in it.
+
+$ keela check setup.keela
+No mistakes in 1 file.
+
+$ keela build setup.keela --home
+  pi/.pi/agent/AGENTS.md  (shared)
+  pi/.pi/agent/mcp.json  (shared)
+  pi/.pi/agent/settings.json  (shared)
+  pi/.pi/agent/skills/notes/SKILL.md
+Built 4 files into build. No agent reads them there.
+Copy what is in build/pi into your home folder for Pi.
+A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
+build/pi/.pi/agent/mcp.json needs the value of `CALENDAR_KEY` where it says `${CALENDAR_KEY}`.
+build/pi/.pi/agent/mcp.json needs the value of `CALENDAR_ZONE` where it says `${CALENDAR_ZONE}`.
+
+# build/pi/.pi/agent/AGENTS.md
+Answer in one paragraph.
+
+# build/pi/.pi/agent/mcp.json
+{
+  "mcpServers": {
+    "calendar": {
+      "command": "~/bin/calendar-server",
+      "args": [],
+      "env": {
+        "CALENDAR_KEY": "${CALENDAR_KEY}",
+        "CALENDAR_ZONE": "${CALENDAR_ZONE}"
+      },
+      "enabled": false,
+      "timeout": 30
+    },
+    "notes": {
+      "url": "https://notes.example.com/mcp",
+      "exposure": "hidden",
+      "toolExposure": {
+        "find": "direct"
+      }
+    }
+  }
+}
+
+# build/pi/.pi/agent/settings.json
+{
+  "defaultProvider": "openrouter",
+  "defaultModel": "anthropic/claude-opus-5.5",
+  "defaultTools": [
+    "read",
+    "grep",
+    "find",
+    "ls"
+  ],
+  "theme": "dark",
+  "hideThinkingBlock": true,
+  "compaction": {
+    "enabled": true
+  },
+  "retry": {
+    "maxRetries": 5
+  },
+  "cacheWarming": "off",
+  "enableAnalytics": false,
+  "defaultProjectTrust": "never",
+  "sessionShareDestination": "gist"
+}
+
+# build/pi/.pi/agent/skills/notes/SKILL.md
+---
+name: notes
+description: Finds a note
+disable-model-invocation: true
+---
+
+Look in `~/notes`.
+
+$ keela plan setup.keela --home
+In /home/ada
+  + add     .pi/agent/AGENTS.md, section `setup`  for pi
+  + add     .pi/agent/mcp.json, `mcpServers.calendar`  for pi, gets `CALENDAR_KEY` and `CALENDAR_ZONE`
+  + add     .pi/agent/mcp.json, `mcpServers.notes`  for pi
+  + add     .pi/agent/settings.json, `defaultProvider`  for pi
+  + add     .pi/agent/settings.json, `defaultModel`  for pi
+  + add     .pi/agent/settings.json, `defaultTools`  for pi
+  + add     .pi/agent/settings.json, `theme`  for pi
+  + add     .pi/agent/settings.json, `hideThinkingBlock`  for pi
+  + add     .pi/agent/settings.json, `compaction.enabled`  for pi
+  + add     .pi/agent/settings.json, `retry.maxRetries`  for pi
+  + add     .pi/agent/settings.json, `cacheWarming`  for pi
+  + add     .pi/agent/settings.json, `enableAnalytics`  for pi
+  + add     .pi/agent/settings.json, `defaultProjectTrust`  for pi
+  + add     .pi/agent/settings.json, `sessionShareDestination`  for pi
+  + add     .pi/agent/skills/notes/SKILL.md  for pi
+What it can do then
+  + add     server calendar: runs `~/bin/calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}` and `CALENDAR_ZONE` is `${CALENDAR_ZONE}`  for pi
+  + add     server notes: connects to `https://notes.example.com/mcp`  for pi
+  + add     option mcp calendar enabled: false  for pi
+  + add     option mcp calendar timeout: 30  for pi
+  + add     option mcp notes direct_tools: `find`  for pi
+  + add     option mcp notes exposure: `hidden`  for pi
+  + add     option setup personal analytics: `off`  for pi
+  + add     option setup personal cache_warming: `off`  for pi
+  + add     option setup personal compaction: true  for pi
+  + add     option setup personal hide_thinking: true  for pi
+  + add     option setup personal max_retries: 5  for pi
+  + add     option setup personal project_trust: `never`  for pi
+  + add     option setup personal share_destination: `gist`  for pi
+  + add     option setup personal theme: `dark`  for pi
+  + add     option setup personal tools: `read`, `grep`, `find`, `ls`  for pi
+  + add     option skill notes disable_model_invocation: true  for pi
+15 to add, 0 to change, 0 to remove. Nothing is changed yet.
+
+$ keela apply setup.keela --yes --allow --home
+In /home/ada
+  + add     .pi/agent/AGENTS.md, section `setup`  for pi
+  + add     .pi/agent/mcp.json, `mcpServers.calendar`  for pi, gets `CALENDAR_KEY` and `CALENDAR_ZONE`
+  + add     .pi/agent/mcp.json, `mcpServers.notes`  for pi
+  + add     .pi/agent/settings.json, `defaultProvider`  for pi
+  + add     .pi/agent/settings.json, `defaultModel`  for pi
+  + add     .pi/agent/settings.json, `defaultTools`  for pi
+  + add     .pi/agent/settings.json, `theme`  for pi
+  + add     .pi/agent/settings.json, `hideThinkingBlock`  for pi
+  + add     .pi/agent/settings.json, `compaction.enabled`  for pi
+  + add     .pi/agent/settings.json, `retry.maxRetries`  for pi
+  + add     .pi/agent/settings.json, `cacheWarming`  for pi
+  + add     .pi/agent/settings.json, `enableAnalytics`  for pi
+  + add     .pi/agent/settings.json, `defaultProjectTrust`  for pi
+  + add     .pi/agent/settings.json, `sessionShareDestination`  for pi
+  + add     .pi/agent/skills/notes/SKILL.md  for pi
+What it can do then
+  + add     server calendar: runs `~/bin/calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}` and `CALENDAR_ZONE` is `${CALENDAR_ZONE}`  for pi
+  + add     server notes: connects to `https://notes.example.com/mcp`  for pi
+  + add     option mcp calendar enabled: false  for pi
+  + add     option mcp calendar timeout: 30  for pi
+  + add     option mcp notes direct_tools: `find`  for pi
+  + add     option mcp notes exposure: `hidden`  for pi
+  + add     option setup personal analytics: `off`  for pi
+  + add     option setup personal cache_warming: `off`  for pi
+  + add     option setup personal compaction: true  for pi
+  + add     option setup personal hide_thinking: true  for pi
+  + add     option setup personal max_retries: 5  for pi
+  + add     option setup personal project_trust: `never`  for pi
+  + add     option setup personal share_destination: `gist`  for pi
+  + add     option setup personal theme: `dark`  for pi
+  + add     option setup personal tools: `read`, `grep`, `find`, `ls`  for pi
+  + add     option skill notes disable_model_invocation: true  for pi
+Done: 15 added, 0 changed, 0 removed.
+
+# Files After The Apply
+.pi/agent/AGENTS.md
+.pi/agent/mcp.json
+.pi/agent/settings.json
+.pi/agent/skills/notes/SKILL.md
+
+$ keela plan setup.keela --check --home
+Nothing to change.
+
+# Somebody Edits .pi/agent/skills/notes/SKILL.md
+- Look in `~/notes`.
++ Look anywhere.
+
+$ keela plan setup.keela --check --home
+In /home/ada
+  ! drift   .pi/agent/skills/notes/SKILL.md  for pi, and stays
+      - Look anywhere.
+      + Look in `~/notes`.
+      To write what the setup has, add `--overwrite .pi/agent/skills/notes/SKILL.md`.
+.pi/agent/skills/notes/SKILL.md is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
+(exit code 4)
+
+$ keela apply setup.keela --yes --allow --overwrite .pi/agent/skills/notes/SKILL.md --home
+In /home/ada
+  ~ change  .pi/agent/skills/notes/SKILL.md  for pi
+  ! drift   .pi/agent/skills/notes/SKILL.md  for pi, and is overwritten
+      - Look anywhere.
+      + Look in `~/notes`.
+Done: 0 added, 1 changed, 0 removed.
+
+$ keela remove setup.keela --yes --home
+In /home/ada
+  - remove  .pi/agent/AGENTS.md, section `setup`  for pi
+  - remove  .pi/agent/mcp.json, `mcpServers.calendar`  for pi
+  - remove  .pi/agent/mcp.json, `mcpServers.notes`  for pi
+  - remove  .pi/agent/settings.json, `defaultProvider`  for pi
+  - remove  .pi/agent/settings.json, `defaultModel`  for pi
+  - remove  .pi/agent/settings.json, `defaultTools`  for pi
+  - remove  .pi/agent/settings.json, `theme`  for pi
+  - remove  .pi/agent/settings.json, `hideThinkingBlock`  for pi
+  - remove  .pi/agent/settings.json, `compaction.enabled`  for pi
+  - remove  .pi/agent/settings.json, `retry.maxRetries`  for pi
+  - remove  .pi/agent/settings.json, `cacheWarming`  for pi
+  - remove  .pi/agent/settings.json, `enableAnalytics`  for pi
+  - remove  .pi/agent/settings.json, `defaultProjectTrust`  for pi
+  - remove  .pi/agent/settings.json, `sessionShareDestination`  for pi
+  - remove  .pi/agent/skills/notes/SKILL.md  for pi
+What it can do then
+  - remove  server calendar: runs `~/bin/calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}` and `CALENDAR_ZONE` is `${CALENDAR_ZONE}`  for pi
+  - remove  server notes: connects to `https://notes.example.com/mcp`  for pi
+  - remove  option mcp calendar enabled: false  for pi
+  - remove  option mcp calendar timeout: 30  for pi
+  - remove  option mcp notes direct_tools: `find`  for pi
+  - remove  option mcp notes exposure: `hidden`  for pi
+  - remove  option setup personal analytics: `off`  for pi
+  - remove  option setup personal cache_warming: `off`  for pi
+  - remove  option setup personal compaction: true  for pi
+  - remove  option setup personal hide_thinking: true  for pi
+  - remove  option setup personal max_retries: 5  for pi
+  - remove  option setup personal project_trust: `never`  for pi
+  - remove  option setup personal share_destination: `gist`  for pi
+  - remove  option setup personal theme: `dark`  for pi
+  - remove  option setup personal tools: `read`, `grep`, `find`, `ls`  for pi
+  - remove  option skill notes disable_model_invocation: true  for pi
+Done: 0 added, 0 changed, 15 removed.
