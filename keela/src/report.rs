@@ -6,7 +6,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anstyle::{AnsiColor, Style};
-use keela_host::{Action, Hidden, Installed, Note, Part, Recovered, Requirement, STATE, printable};
+
+use keela_host::{
+    Action, Exposed, Exposure, Hidden, Installed, Note, Part, Recovered, Requirement, STATE,
+    printable,
+};
+
 use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
 
 use keela_target::{Ability, Command, Description, Left, Omission, PROTOCOL, Stands, Suspect};
@@ -221,6 +226,7 @@ struct JsonPlan<'a> {
     unchanged: usize,
     left: Vec<Left>,
     hidden: Vec<JsonHidden<'a>>,
+    exposed: Vec<JsonExposed<'a>>,
     commands: Vec<JsonCommand<'a>>,
     conflicts: Vec<Left>,
     missing: Vec<&'a str>,
@@ -232,6 +238,12 @@ struct JsonPlan<'a> {
     installs: Vec<JsonStep<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     file: Option<String>,
+}
+
+#[derive(Serialize)]
+struct JsonExposed<'a> {
+    path: &'a str,
+    to: &'static str,
 }
 
 #[derive(Serialize)]
@@ -533,6 +545,15 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             JsonHidden { target, path, by, why, setup: setup.as_deref() }
         });
 
+        let exposed = planned.exposed.iter().map(|Exposed { path, to }| JsonExposed {
+            path,
+            to: match to {
+                Exposure::Tracked => "git",
+                Exposure::Unignored => "next_commit",
+                Exposure::Readable => "computer",
+            },
+        });
+
         let commands = worked.commands().map(|(left, due)| JsonCommand {
             target: &left.target,
             command: left.command.as_ref(),
@@ -551,6 +572,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             unchanged: planned.unchanged,
             left: notes(&planned.notes),
             hidden: hidden.collect(),
+            exposed: exposed.collect(),
             commands: commands.collect(),
             conflicts: notes(&planned.conflicts),
             missing: planned.missing.iter().map(String::as_str).collect(),

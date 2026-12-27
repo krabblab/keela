@@ -30,6 +30,9 @@ impl Folder {
 
         fs::create_dir_all(&folder.0).unwrap();
 
+        // Keela warns about a secret that others can read, and not every computer has the same folders above this one.
+        folder.set_mode("", 0o700);
+
         for (file, text) in files {
             let path = folder.0.join(file);
 
@@ -80,6 +83,16 @@ impl Folder {
     fn read(&self, file: &str) -> String {
         fs::read_to_string(self.0.join(file)).unwrap()
     }
+
+    #[cfg(unix)]
+    fn set_mode(&self, file: &str, mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+
+        fs::set_permissions(self.0.join(file), fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    #[cfg(not(unix))]
+    fn set_mode(&self, _file: &str, _mode: u32) {}
 }
 
 impl Drop for Folder {
@@ -3133,6 +3146,153 @@ fn no_command_is_due_while_something_is_in_the_way() {
     let json: serde_json::Value = serde_json::from_str(&json).unwrap();
 
     assert_eq!(json["planned"]["commands"][0]["due"], false);
+}
+
+/// The warnings of a command, each without its color.
+fn warnings(folder: &Folder, arguments: &[&str]) -> Vec<String> {
+    let (_, result, errors) = with_secret(folder, arguments);
+
+    assert!(!result.contains("s3cret"), "{result}");
+    assert!(!errors.contains("s3cret"), "{errors}");
+
+    let lines = result.lines().filter_map(|line| line.strip_prefix("Warning: "));
+
+    lines.map(str::to_owned).collect()
+}
+
+#[test]
+fn a_secret_in_a_file_that_git_sees_is_a_warning() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new("seen-by-git", &[("main.keela", TEAM)]);
+
+    let git = |arguments: &[&str]| {
+        let mut command = Command::new("git");
+
+        command.args(arguments).current_dir(&folder.0).env("GIT_CONFIG_GLOBAL", "/dev/null");
+
+        for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
+            command.env_remove(name);
+        }
+
+        assert!(command.output().unwrap().status.success(), "{arguments:?}");
+    };
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    git(&["init", "--quiet"]);
+
+    let unignored = "Git does not ignore .paper/settings.json, and a secret of this setup goes there. Write \
+                     `/.paper/settings.json` into the `.gitignore` of this folder, so that nobody commits it.";
+
+    // It is said before, and each time after, also when nothing changes.
+    for arguments in [&["plan"][..], &["apply", "--yes", "--allow"], &["plan"]] {
+        assert_eq!(warnings(&folder, arguments), [unignored]);
+    }
+
+    let (code, result, _) = with_secret(&folder, &["plan", "--check", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&result).unwrap();
+
+    assert_eq!(code, 0, "{result}");
+
+    assert_eq!(
+        json["planned"]["exposed"],
+        serde_json::json!([{ "path": ".paper/settings.json", "to": "next_commit" }])
+    );
+
+    git(&["add", "--force", ".paper/settings.json"]);
+    fs::write(folder.0.join(".gitignore"), "/.paper/settings.json\n").unwrap();
+
+    let [tracked] = &warnings(&folder, &["plan"])[..] else { panic!("Git has it still") };
+
+    assert!(tracked.contains("`git rm --cached .paper/settings.json`"), "{tracked}");
+
+    git(&["rm", "--quiet", "--cached", ".paper/settings.json"]);
+
+    assert_eq!(warnings(&folder, &["plan"]), [""; 0]);
+
+    // Without the file, Git still knows what it would do with it.
+
+    assert_eq!(warnings(&folder, &["remove", "--yes"]), [""; 0]);
+    assert_eq!(warnings(&folder, &["plan"]), [""; 0]);
+}
+
+/// A repository that did not come from Git can have settings that start a program.
+#[cfg(unix)]
+#[test]
+fn no_repository_runs_a_program_with_a_plan() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new("hostile-git", &[("main.keela", TEAM)]);
+
+    let marker = folder.0.join("it-ran");
+
+    let git = |arguments: &[&str]| {
+        assert!(
+            Command::new("git").args(arguments).current_dir(&folder.0).status().unwrap().success()
+        );
+    };
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    git(&["init", "--quiet"]);
+    git(&["add", "main.keela"]);
+    git(&["config", "core.fsmonitor", &format!("touch '{}'; false", marker.display())]);
+
+    // The test is worth nothing when Git does not run it by itself.
+    let _ = Command::new("git").arg("status").current_dir(&folder.0).output().unwrap();
+
+    assert!(marker.exists());
+
+    fs::remove_file(&marker).unwrap();
+
+    assert_eq!(warnings(&folder, &["plan"]).len(), 1);
+    assert!(!marker.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_secret_in_a_file_that_others_can_read_is_a_warning() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new(
+        "read-by-others",
+        &[("main.keela", TEAM), (".paper/settings.json", "{ \"mine\": 1 }\n")],
+    );
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let is_said = || !warnings(&folder, &["plan"]).is_empty();
+
+    folder.set_mode(".paper/settings.json", 0o644);
+
+    // Nobody else gets through the folder above.
+
+    assert!(!is_said());
+
+    folder.set_mode("", 0o755);
+    folder.set_mode(".paper", 0o755);
+
+    let is_reachable = folder.0.ancestors().all(|above| {
+        use std::os::unix::fs::PermissionsExt;
+
+        above.metadata().unwrap().permissions().mode() & 0o001 != 0
+    });
+
+    // On a computer where the home is closed, nobody gets here in any case.
+
+    assert_eq!(is_said(), is_reachable);
+
+    let expected = "Others on this computer can read .paper/settings.json, and a secret of this setup goes there. Close it \
+                    with `chmod go-r .paper/settings.json`.";
+
+    if is_reachable {
+        assert_eq!(warnings(&folder, &["apply", "--yes", "--allow"]), [expected]);
+    }
+
+    folder.set_mode(".paper/settings.json", 0o600);
+
+    assert!(!is_said());
 }
 
 #[test]

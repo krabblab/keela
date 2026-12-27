@@ -15,6 +15,7 @@ use keela_target::{
 };
 
 use crate::drift::{self, Beyond, Diff, Drift};
+use crate::exposed::{self, Exposed};
 use crate::ownership::{Able, Locks, Made, Owned, Ownership, Part, Unended};
 use crate::shared::{self, Edited};
 
@@ -142,6 +143,8 @@ pub struct Plan {
     pub notes: Vec<Note>,
     /// What the setup writes, and an agent does not read. It holds nothing up.
     pub hidden: Vec<Hidden>,
+    /// The files with a secret that more people can get to. It holds nothing up.
+    pub exposed: Vec<Exposed>,
     pub commands: Vec<Left>,
     /// What somebody changed of other setups, or of other targets, in the files of this one.
     pub elsewhere: BTreeSet<Elsewhere>,
@@ -270,6 +273,8 @@ pub fn plan(
     planner.plan.hidden = planner.hidden(request.wanted);
 
     let mut plan = planner.plan;
+
+    plan.exposed = exposed::exposed(request.root, request.source, &plan);
 
     if plan.conflicts.is_empty() && !Ownership::is_possible(&plan.owned, &plan.made, &plan.able) {
         plan.conflicts.push(Note {

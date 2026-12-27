@@ -27,6 +27,7 @@ Semantic Versioning.
 - Build the files of a setup with `keela build`, into a folder that no agent reads. Secrets stay names, and Keela tells you where their values belong.
 - Write the setup that you have as Keela source with `keela export`. Keys of servers become names, and Keela asks when other text looks like a secret.
 - See what a setup would change with `keela plan`: every file and entry, what could run then, and which of it gets a secret. It changes nothing.
+- Get a warning when a secret goes into a file that Git has or does not ignore, or that others on your computer can read, with what to do about it.
 - See everything of yours in the way with one `keela plan`, with advice for each entry: remove what the setup has already, or bring over what it lacks.
 - Find out in a script whether anything is not as a setup says, with `keela plan --check` or the field `differs`. The last line of `keela plan` and `keela apply` says so, too, also when somebody deleted something.
 - See which commands are left to you after a plan and an apply, each with its reason. `keela plan --commands` shows them again. `keela target add` says which programs a plugin can name for that.

@@ -68,9 +68,11 @@ impl Importer {
         fs::write(self.folder.0.join(name), text).unwrap();
     }
 
-    /// From here on, nothing may call Git.
+    /// From here on, nothing may call Git in a way that lets it reach another computer.
     fn go_offline(&self) {
-        self.repositories.set_git(&format!("touch '{}'", self.folder.0.join("called").display()));
+        let called = self.folder.0.join("called");
+
+        self.repositories.set_git(&format!("[ -z \"$allowed\" ] || touch '{}'", called.display()));
     }
 
     fn is_offline(&self) -> bool {
