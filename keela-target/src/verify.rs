@@ -644,7 +644,7 @@ fn is_limit(of: &str, field: &Field) -> bool {
     let is_off = field.value == Value::Bool(false);
 
     match (of, field.name.as_str()) {
-        (_, "tools") | ("channel", "people" | "groups") | ("schedule", "to") => true,
+        (_, "tools") | ("channel", "people" | "groups") => true,
         ("channel", "mention") => !is_off,
         ("setup", "memory") => is_off,
         _ => of.ends_with(".deny") || of.ends_with(".confirm"),

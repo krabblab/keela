@@ -480,3 +480,26 @@ fn a_target_says_which_chats_it_has() {
         ["Phone has nothing like `channels` for this setup"]
     );
 }
+
+/// Without a channel, the answer stays with the target, so nobody hears more than before.
+#[test]
+fn a_target_that_answers_nowhere_can_still_have_the_schedule() {
+    let mut less = targets().remove(0);
+
+    less.features.retain(|feature| {
+        feature.of != "schedule" || !matches!(feature.field.as_str(), "channels" | "to")
+    });
+
+    let one = schedule(&[("?channels", list(&[channel("family", &[])])), ("?to", text("1"))]);
+
+    let home = block(
+        "setup",
+        "home",
+        &[("channels", list(&[channel("family", &[])])), ("schedules", list(&[one]))],
+    );
+
+    let found = keela_target::verify_for(&[from_value(home).unwrap()], &less, None);
+
+    assert_eq!(found.mistakes.len(), 0, "{:?}", found.mistakes);
+    assert_eq!(found.omitted.len(), 2);
+}
