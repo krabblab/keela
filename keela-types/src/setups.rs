@@ -67,6 +67,22 @@ fn event() -> Type {
     Type::Word(Words::Event)
 }
 
+fn yes_or_no() -> Type {
+    Type::Bool
+}
+
+fn secret() -> Type {
+    Type::Secret
+}
+
+fn channels() -> Type {
+    Type::list(Type::Block(Kind::Channel))
+}
+
+fn schedules() -> Type {
+    Type::list(Type::Block(Kind::Schedule))
+}
+
 fn agents() -> Type {
     Type::list(Type::Block(Kind::Agent))
 }
@@ -104,6 +120,9 @@ const SETUP: &[BlockField] = &[
     field("mcp", servers, "The servers that give it more tools"),
     field("hooks", hooks, "Commands that run whenever something happens"),
     field("agents", agents, "The agents that work can be handed to"),
+    field("channels", channels, "Where people write to it, such as a chat"),
+    field("schedules", schedules, "What it does by itself at some time"),
+    field("memory", yes_or_no, "Whether it remembers things from one conversation to the next"),
 ];
 
 const SKILL: &[BlockField] = &[
@@ -130,6 +149,26 @@ const MCP: &[BlockField] = &[
     field("headers", secrets, "What is sent to that address each time, such as a key"),
 ];
 
+const CHANNEL: &[BlockField] = &[
+    needed("platform", text, "Which chat it is, by the name that the target uses"),
+    field("token", secret, "The secret that the platform gives for it"),
+    field("people", texts, "Who can write to it alone, by their IDs there"),
+    field("groups", texts, "The groups where everybody can write to it, by their IDs there"),
+    field(
+        "mention",
+        yes_or_no,
+        "Whether somebody in a group has to name it to get an answer. Without this they have to",
+    ),
+];
+
+const SCHEDULE: &[BlockField] = &[
+    needed("cron", text, "When it runs: minute, hour, day, month, and day of the week"),
+    needed("instructions", text, "What to do then"),
+    field("timezone", text, "Where the time is that one, such as `Europe/Rome`"),
+    field("channels", channels, "Where the answer goes. Without one it stays with the target"),
+    field("to", text, "Who gets the answer there: a person or a group, by its ID"),
+];
+
 const PERMISSION: &[BlockField] = &[
     field("read", texts, "Files and folders to read"),
     field("write", texts, "Files and folders to write and change"),
@@ -144,6 +183,8 @@ pub fn fields_of(kind: Kind) -> &'static [BlockField] {
         Kind::Skill => SKILL,
         Kind::Hook => HOOK,
         Kind::Mcp => MCP,
+        Kind::Channel => CHANNEL,
+        Kind::Schedule => SCHEDULE,
     }
 }
 

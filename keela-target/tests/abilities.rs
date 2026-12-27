@@ -21,6 +21,15 @@ fn target() -> Description {
         ("mcp", "run"),
         ("mcp", "url"),
         ("mcp", "environment"),
+        ("setup", "channels"),
+        ("setup", "schedules"),
+        ("channel", "platform"),
+        ("channel", "people"),
+        ("channel", "groups"),
+        ("schedule", "cron"),
+        ("schedule", "instructions"),
+        ("schedule", "channels"),
+        ("schedule", "to"),
     ];
 
     let description = json!({
@@ -156,6 +165,44 @@ fn what_changes_a_command_is_there_too() {
             "skill lint: brings `check.sh`",
             "server a: runs `node a.js`, where `NODE_OPTIONS` is `--require x`, and elsewhere runs \
              `node a.js`, where `NODE_OPTIONS` is hidden, because it looks like a secret",
+        ]
+    );
+}
+
+#[test]
+fn whoever_agrees_reads_who_gets_an_answer() {
+    let text = |text: &str| json!({ "text": text });
+    let listed = |block: &Value| json!({ "list": [{ "block": block }] });
+
+    let family = block(
+        "channel",
+        "family",
+        &[
+            ("platform", text("telegram")),
+            ("people", texts(&["1", "2"])),
+            ("groups", texts(&["-3"])),
+        ],
+    );
+
+    let morning = block(
+        "schedule",
+        "morning",
+        &[
+            ("cron", text("0 8 * * *")),
+            ("instructions", text("Say hello.")),
+            ("channels", listed(&family)),
+            ("to", text("1")),
+        ],
+    );
+
+    let setup =
+        block("setup", "home", &[("channels", listed(&family)), ("schedules", listed(&morning))]);
+
+    assert_eq!(
+        found(&[setup]),
+        [
+            "channel family: answers on `telegram`: `1`, `2`, and everybody in the groups `-3`",
+            "schedule morning: begins by itself at `0 8 * * *`, and answers in `family` to `1`: `Say hello.`",
         ]
     );
 }

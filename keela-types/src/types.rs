@@ -61,6 +61,10 @@ pub enum Kind {
     Skill,
     Hook,
     Mcp,
+    /// Where people write to an agent, such as a chat.
+    Channel,
+    /// Work that begins by itself at some time.
+    Schedule,
 }
 
 /// Words that stand by themselves wherever one of them is expected.
@@ -90,7 +94,15 @@ pub struct Signature {
 }
 
 impl Kind {
-    pub const ALL: [Self; 5] = [Self::Agent, Self::Setup, Self::Skill, Self::Hook, Self::Mcp];
+    pub const ALL: [Self; 7] = [
+        Self::Agent,
+        Self::Setup,
+        Self::Skill,
+        Self::Hook,
+        Self::Mcp,
+        Self::Channel,
+        Self::Schedule,
+    ];
 
     /// The word before the block.
     pub fn word(self) -> &'static str {
@@ -100,6 +112,8 @@ impl Kind {
             Self::Skill => "skill",
             Self::Hook => "hook",
             Self::Mcp => "mcp",
+            Self::Channel => "channel",
+            Self::Schedule => "schedule",
         }
     }
 
@@ -110,6 +124,8 @@ impl Kind {
             Self::Skill => "Skill",
             Self::Hook => "Hook",
             Self::Mcp => "Mcp",
+            Self::Channel => "Channel",
+            Self::Schedule => "Schedule",
         }
     }
 }

@@ -766,9 +766,9 @@ agent a { hooks = [optional(1)] }
 const b = optional(1)
 =>
 2:29: expected a Tool, found a String. The program has its own `read`, which comes first. Rename that
-5:31: expected a String, found a Secret. Its value is not known here. Only `environment` and `headers` of an `mcp` take it
+5:31: expected a String, found a Secret. Its value is not known here. Only `environment` and `headers` of an `mcp`, and `token` of a `channel`, take it
 7:28: expected a List<String>, found a List<Secret>. Change one of the two
-8:18: expected an Any, found a Secret. Its value is not known here. Only `environment` and `headers` of an `mcp` take it
+8:18: expected an Any, found a Secret. Its value is not known here. Only `environment` and `headers` of an `mcp`, and `token` of a `channel`, take it
 9:14: two values cannot be compared as List<Secret>. Compare something in them
 10:13: a secret is named by one text that is written out, so that everybody can see it. Write it as in `secret("API_TOKEN")`
 11:20: a secret is named by one text that is written out, so that everybody can see it. Write it as in `secret("API_TOKEN")`

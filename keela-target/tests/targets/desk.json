@@ -202,6 +202,62 @@
     {
       "of": "setup.deny",
       "field": "connect"
+    },
+    {
+      "of": "setup",
+      "field": "channels"
+    },
+    {
+      "of": "setup",
+      "field": "schedules"
+    },
+    {
+      "of": "setup",
+      "field": "memory"
+    },
+    {
+      "of": "channel",
+      "field": "platform",
+      "words": [
+        "telegram",
+        "signal"
+      ]
+    },
+    {
+      "of": "channel",
+      "field": "token"
+    },
+    {
+      "of": "channel",
+      "field": "people"
+    },
+    {
+      "of": "channel",
+      "field": "groups"
+    },
+    {
+      "of": "channel",
+      "field": "mention"
+    },
+    {
+      "of": "schedule",
+      "field": "cron"
+    },
+    {
+      "of": "schedule",
+      "field": "instructions"
+    },
+    {
+      "of": "schedule",
+      "field": "timezone"
+    },
+    {
+      "of": "schedule",
+      "field": "channels"
+    },
+    {
+      "of": "schedule",
+      "field": "to"
     }
   ],
   "options": [

@@ -147,5 +147,7 @@ fn about(kind: Kind) -> &'static str {
         Kind::Skill => "Something to look up when a task needs it",
         Kind::Hook => "A command that runs whenever something happens",
         Kind::Mcp => "A server that gives an agent more tools",
+        Kind::Channel => "Where people write to an agent, such as a chat",
+        Kind::Schedule => "Work that begins by itself at some time",
     }
 }

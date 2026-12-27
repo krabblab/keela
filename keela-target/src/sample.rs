@@ -36,16 +36,17 @@ pub fn differences(target: &Description) -> impl Iterator<Item = (String, Vec<Bl
         let Feature { of, field, .. } = feature;
 
         let blocks = if is_needed(of, field) {
-            let other = other_event(target);
-
-            if field == "on" && other.is_none() {
-                return None;
-            }
+            let other = match field.as_str() {
+                "on" => Some(other_event(target)?.to_owned()),
+                "platform" => Some(other_platform(feature)?),
+                "cron" => Some("5 9 * * *".to_owned()),
+                _ => None,
+            };
 
             let mut blocks = whole.clone();
 
             for block in &mut blocks {
-                change(block, of, field, other.unwrap_or_default());
+                change(block, of, field, other.as_deref());
             }
 
             blocks
@@ -76,25 +77,22 @@ pub fn differences(target: &Description) -> impl Iterator<Item = (String, Vec<Bl
 }
 
 /// Gives a field another value in every block of a kind.
-fn change(block: &mut Block, kind: &str, name: &str, event: &str) {
+fn change(block: &mut Block, kind: &str, name: &str, other: Option<&str>) {
     let is_kind = block.kind == kind;
 
     for field in &mut block.fields {
         match &mut field.value {
-            Value::Text(text) if is_kind && field.name == name => {
-                if name == "on" {
-                    event.clone_into(text);
-                } else {
-                    text.push_str("/other");
-                }
-            }
+            Value::Text(text) if is_kind && field.name == name => match other {
+                Some(other) => other.clone_into(text),
+                None => text.push_str("/other"),
+            },
 
             Value::List(items) if is_kind && field.name == name => items.push(text("--other")),
 
             Value::List(items) => {
                 for item in items {
                     if let Value::Block(inner) = item {
-                        change(inner, kind, name, event);
+                        change(inner, kind, name, other);
                     }
                 }
             }
@@ -123,6 +121,14 @@ fn other_event(target: &Description) -> Option<&str> {
     let is_free = target.feature("hook", "tools").is_none();
 
     events.get(1).copied().filter(|event| is_free || event.ends_with("_tool"))
+}
+
+/// Another platform, when the target has more than one.
+fn other_platform(feature: &Feature) -> Option<String> {
+    match &feature.words {
+        Some(words) => words.get(1).cloned(),
+        None => Some("other-chat".to_owned()),
+    }
 }
 
 fn sample(target: &Description, kind: &str, name: &str) -> Block {
@@ -223,6 +229,40 @@ fn value(
         }
 
         ("setup", "agents") => listed("agent"),
+        ("setup", "schedules") => listed("schedule"),
+        ("setup", "memory") | ("channel", "mention") => Value::Bool(true),
+
+        // A schedule answers only where the setup is.
+        ("setup", "channels")
+            if target.feature("setup", "schedules").is_some()
+                && target.feature("schedule", "channels").is_some() =>
+        {
+            let of = [of.to_owned(), format!("{of}-schedule")];
+
+            let channels =
+                of.map(|of| Value::Block(sample(target, "channel", &format!("{of}-channel"))));
+
+            Value::List(channels.into())
+        }
+
+        ("setup", "channels") => listed("channel"),
+        ("schedule", "channels") if target.feature("setup", "channels").is_none() => return None,
+        ("schedule", "channels") => listed("channel"),
+
+        ("schedule", "to")
+            if target.feature("setup", "channels").is_none()
+                || target.feature("schedule", "channels").is_none() =>
+        {
+            return None;
+        }
+
+        ("schedule", "to") => text("12345"),
+        ("schedule", "cron") => text("0 8 * * 1-5"),
+        ("schedule", "timezone") => text("Europe/Rome"),
+        ("channel", "people") => Value::List(vec![text("12345")]),
+        ("channel", "groups") => Value::List(vec![text("67890")]),
+        ("channel", "platform") => word("chat"),
+        ("channel", "token") => Value::Secret(vec![Part::Secret("SAMPLE_CHAT_TOKEN".to_owned())]),
 
         // A server is in one place. By itself it is one that starts here, where the target can do that.
         ("mcp", "url" | "headers") if has("run") => return None,

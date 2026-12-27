@@ -180,6 +180,13 @@ fn hide_in(block: &mut Block, around: &str, target: &str, hidden: &mut Hidden) {
     for field in &mut block.fields {
         let is_header = field.name == "headers";
 
+        if block.kind == "channel" && field.name == "token" {
+            let wanted = format!("{around}_TOKEN");
+
+            hide_value(&mut field.value, false, |text| hidden.name(&wanted, around, text));
+            continue;
+        }
+
         match &mut field.value {
             Value::Map(entries) if is_header || is_option || field.name == "environment" => {
                 for (key, value) in entries {

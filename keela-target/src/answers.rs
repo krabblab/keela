@@ -10,7 +10,7 @@ use crate::setup::{Block, Part, Value};
 use crate::verify::{PERMISSIONS, verify_for};
 
 /// The fields of each kind of block. The checker gives them their types.
-pub const FIELDS: [(&str, &[&str]); 5] = [
+pub const FIELDS: [(&str, &[&str]); 7] = [
     (
         "agent",
         &[
@@ -25,10 +25,27 @@ pub const FIELDS: [(&str, &[&str]); 5] = [
             "agents",
         ],
     ),
-    ("setup", &["targets", "instructions", "model", "tools", "skills", "mcp", "hooks", "agents"]),
+    (
+        "setup",
+        &[
+            "targets",
+            "instructions",
+            "model",
+            "tools",
+            "skills",
+            "mcp",
+            "hooks",
+            "agents",
+            "channels",
+            "schedules",
+            "memory",
+        ],
+    ),
     ("skill", &["description", "instructions", "files"]),
     ("hook", &["on", "run", "tools", "timeout"]),
     ("mcp", &["run", "environment", "url", "headers"]),
+    ("channel", &["platform", "token", "people", "groups", "mention"]),
+    ("schedule", &["cron", "instructions", "timezone", "channels", "to"]),
 ];
 
 /// The fields of `allow`, `confirm`, and `deny`.
@@ -369,7 +386,9 @@ impl Description {
                         && others.iter().all(|item| is_plain(item, deeper) && !has_secret(item))
                 }
 
-                // Only a server gets secrets.
+                // Only a channel and a server get secrets.
+                value if kind == "channel" && field.name == "token" => is_plain(value, deeper),
+
                 Value::Map(_) if matches!(&*field.name, "environment" | "headers") => {
                     is_plain(&field.value, deeper)
                 }
@@ -443,7 +462,7 @@ fn fields_of(of: &str) -> Option<&'static [&'static str]> {
 /// The kind of the blocks that a field lists.
 fn kind_in(field: &str) -> &str {
     match field {
-        "agents" | "skills" | "hooks" => &field[..field.len() - 1],
+        "agents" | "skills" | "hooks" | "channels" | "schedules" => &field[..field.len() - 1],
         _ => field,
     }
 }
