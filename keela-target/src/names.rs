@@ -17,11 +17,16 @@ pub fn is_name(name: &str) -> bool {
 }
 
 /// The name of a block that has a word of the language in front of its brace. Agents share the rules for the name of a skill,
-/// which can have a `-` and no `_`, and a word is the other way round: <https://agentskills.io/specification>.
+/// which can have a `-`, and neither a `_` nor a capital letter. A word is the other way round:
+/// <https://agentskills.io/specification>.
 pub fn name_for(kind: &str, word: &str) -> String {
     let parts: Vec<_> = word.split('_').filter(|part| !part.is_empty()).collect();
 
-    if kind == "skill" && !parts.is_empty() { parts.join("-") } else { word.to_owned() }
+    if kind == "skill" && !parts.is_empty() {
+        parts.join("-").to_ascii_lowercase()
+    } else {
+        word.to_owned()
+    }
 }
 
 /// Whether Windows takes the name of a file for a device.
