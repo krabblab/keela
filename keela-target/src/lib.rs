@@ -9,6 +9,7 @@ mod describe;
 mod draft;
 pub mod frontmatter;
 mod install;
+pub mod json;
 mod names;
 pub mod options;
 mod outputs;
