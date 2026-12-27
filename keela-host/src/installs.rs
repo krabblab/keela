@@ -45,7 +45,7 @@ const NODE: &str = "node";
 /// How a script on Windows finds Node.js. By its name alone, the one of a project somebody is in would come first, and a
 /// project could run a program of its own that way.
 #[cfg(not(unix))]
-const FIND_NODE: &str = "@setlocal\r\n\
+const FIND_NODE: &str = "@setlocal DisableDelayedExpansion\r\n\
     @set \"KEELA_NODE=\"\r\n\
     @for %%I in (node.exe node.com node.cmd node.bat) do @if not defined KEELA_NODE set \"KEELA_NODE=%%~$PATH:I\"\r\n\
     @if not defined KEELA_NODE (echo There is no Node.js in the folders of PATH. Install it first.>&2& exit /b 1)\r\n";
