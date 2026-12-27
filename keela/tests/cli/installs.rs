@@ -1008,12 +1008,70 @@ fn a_script_comes_only_where_its_node_is() {
 }
 
 #[test]
+fn a_node_that_fails_is_named_with_what_is_needed() {
+    let place = with_node("install-node-broken", "22.0.0");
+
+    let (file, text) = if cfg!(windows) {
+        ("node.cmd", "@exit /b 3\r\n")
+    } else {
+        ("node", "#!/bin/sh\nexit 3\n")
+    };
+
+    fs::write(place.path("bin").join(file), text).unwrap();
+
+    let (code, _, errors) = place.run(&["plan", "--home"]);
+
+    assert_ne!(code, 0);
+    assert!(errors.contains("it needs Node.js 20.0.0 or newer, and "), "{errors}");
+    assert!(errors.contains("`node` ended with 3"), "{errors}");
+    assert!(errors.contains("Try `node --version`"), "{errors}");
+}
+
+/// A project can have a program with the name of Node.js, and nobody agreed to run that.
+#[cfg(windows)]
+#[test]
+fn a_script_never_runs_the_node_of_a_project() {
+    let place = with_node("install-node-project", "22.0.0");
+    let (code, said, errors) = place.apply(&[]);
+
+    assert_eq!(code, 0, "{said}{errors}");
+
+    let project = place.path("project");
+
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join("node.cmd"), "@echo of the project\r\n").unwrap();
+
+    let call = |path: std::ffi::OsString| {
+        let mut call = Command::new(place.at("gemini"));
+
+        call.args(["--model", "a b"])
+            .current_dir(&project)
+            .env("LOCALAPPDATA", place.path(".cache"))
+            .env("PATH", path)
+            .env_remove("NoDefaultCurrentDirectoryInExePath");
+
+        said(call)
+    };
+
+    let system = Path::new(&std::env::var_os("SystemRoot").unwrap()).join("System32");
+    let folders = std::env::join_paths([place.path("bin"), system.clone()]).unwrap();
+
+    assert_eq!(call(folders).1.trim(), "0.74.1");
+
+    let (code, said, errors) = call(system.into_os_string());
+
+    assert_eq!((code, &*said), (1, ""), "{errors}");
+    assert!(errors.contains("There is no Node.js in the folders of PATH"), "{errors}");
+}
+
+#[test]
 fn a_script_is_a_command_like_any_other() {
     let place = with_node("install-node", "22.0.0");
     let (code, said, errors) = place.apply(&[]);
 
     assert_eq!(code, 0, "{said}{errors}");
     assert!(said.contains("1 program installed."), "{said}");
+    assert!(said.contains("It runs with Node.js, which is "), "{said}");
     assert!(place.at("gemini").exists());
 
     let settings = place.0.read(".cache/.gemini/settings.json");

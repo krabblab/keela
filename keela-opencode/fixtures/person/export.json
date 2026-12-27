@@ -225,7 +225,7 @@
   "left": [
     {
       "what": ".config/opencode/opencode.json, `update`",
-      "why": "Keela writes it when the setup has a `version`"
+      "why": "a setup can only turn it off, and does so when it has a `version`"
     },
     {
       "what": ".config/opencode/opencode.json, `mcp.servers.calendar`, `cwd`",
