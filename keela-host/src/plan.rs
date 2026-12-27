@@ -199,10 +199,13 @@ pub fn plan(
         planner.fill(output, &value_of);
     }
 
-    // What a plugin says now takes the place of what it said before.
+    // What a plugin says now takes the place of what it said before. Where it writes no more, the old lock is still held
+    // while Keela's last part there goes.
     for wanted in request.wanted {
-        for locks in planner.plan.locks.values_mut() {
-            locks.remove(&wanted.target);
+        for (path, locks) in &mut planner.plan.locks {
+            if wanted.outputs.iter().any(|output| output.path() == path) {
+                locks.remove(&wanted.target);
+            }
         }
 
         for Lock { path, lock, .. } in &wanted.locks {
@@ -574,8 +577,10 @@ impl<'w> Planner<'w> {
         let edited: Vec<_> = self.dropped.iter().map(|owned| owned.part.clone()).collect();
         let past = Past { edited: &edited, removed: &removed };
 
+        let mut records = Vec::new();
+
         match clean(&mut file, &was_there, staying.iter().chain(&coming), &past) {
-            Ok(records) => self.name_records(path, &records),
+            Ok(gone) => records.extend(gone),
             Err(why) => whys.push(why),
         }
 
@@ -622,10 +627,13 @@ impl<'w> Planner<'w> {
                 || !coming.iter().any(|part| is_under(part, made))
         });
 
-        let records = clean(&mut file, known, owned.iter().copied(), &past);
+        records.extend(
+            clean(&mut file, known, owned.iter().copied(), &past).map_err(|why| vec![why])?,
+        );
+
         let is_shared = owned.iter().any(|part| !matches!(part, Part::File { .. }));
 
-        self.name_records(path, &records.map_err(|why| vec![why])?);
+        self.name_records(path, &records);
 
         self.end(&mut file, before.as_deref(), is_shared);
 
@@ -1765,8 +1773,11 @@ fn clean<'k>(
         // A record goes with what its program wrote into it. When nothing of Keela was left in there, somebody made
         // something else of it.
         if let Some(format) = format.filter(|_| is_record(&made)) {
-            let is_alone =
-                shared::is_alone(text, format, &made).map_err(|error| error.to_string())?;
+            let is_alone = match shared::is_alone(text, format, &made) {
+                // Somebody made something else of the list, and then no record is in it.
+                Err(shared::SharedError::NoList(_) | shared::SharedError::NoTable(_)) => continue,
+                is_alone => is_alone.map_err(|error| error.to_string())?,
+            };
 
             if !is_alone && !past.removed.iter().any(|part| is_under(part, &made)) {
                 continue;
