@@ -404,6 +404,13 @@ fn what_stands_beside_a_channel_holds_people_back_too() {
         assert_eq!(export.blocks, [], "{commands}");
     }
 
+    let export = exported(&json!({
+        "commands": { "allowFrom": { "telegram": ["telegram:1", "user:2"] } },
+        "channels": { "telegram": telegram },
+    }));
+
+    assert_eq!(export.blocks[0].listed("channels").count(), 1);
+
     let discord = json!({ "dmPolicy": "disabled", "guilds": { "1": {} } });
 
     let blocks = |defaults: Json| {

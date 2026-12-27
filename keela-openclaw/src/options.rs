@@ -65,7 +65,7 @@ pub const SETTINGS: [Own; 9] = [
         "exec_mode",
         "tools.exec.mode",
         Takes::Choice(&["deny", "allowlist", "ask", "auto", "full"]),
-        "What happens with a command: nothing runs, only what is on a list, a person says yes, a model does, or all of it runs. Without it, all of it",
+        "What happens with a command: nothing runs, only what is on a list, a person decides about the rest, a model does, or all of it runs. Without it, all of it",
     ),
     own(
         "thinking",

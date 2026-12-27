@@ -216,6 +216,15 @@ pub fn holds_back(settings: &Value, name: &str, channel: &Block) -> bool {
     allowed.is_some_and(|allowed| {
         let allowed = texts(allowed).unwrap_or_default();
 
+        // OpenClaw also takes these with a word in front.
+        let bare = |id: &str| {
+            let id = id.strip_prefix(name).and_then(|id| id.strip_prefix(':')).unwrap_or(id);
+
+            id.strip_prefix("user:").unwrap_or(id).to_owned()
+        };
+
+        let allowed: Vec<_> = allowed.iter().map(|id| bare(id)).collect();
+
         !allowed.iter().any(|id| id == "*")
             && !channel.words("people").all(|person| allowed.iter().any(|id| id == person))
     })

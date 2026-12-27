@@ -130,7 +130,7 @@ Only those who are named get an answer:
 - **A channel is one entry,** with everything that is in it. When you have one for the same platform already, it is in the way until you take it out.
 - **Only `people` can give it a command,** such as `/new`, also in a group. Each of them can give every one that is not only for its owner. Keela writes them into `commands.allowFrom`, because OpenClaw also takes commands on Telegram from
   whomever that list names. An owner in your `commands.ownerAllowFrom` gets no answer there either, unless `people` names them.
-- **On WhatsApp, you can also write to your own number** from the phone that it belongs to, without a name in `people`.
+- **On WhatsApp, you can also write to your own number** from the phone that it belongs to, without a name in `people`, as long as the channel has `people` at all.
 - **No message changes who gets an answer,** because Keela turns `configWrites` off for a channel.
 - **There is one bot for each platform.** Two channels for the same one are a mistake.
 - **An ID that is none is refused,** such as `@ada`, or `accessGroup:friends`, which stands for a list that is somewhere else.
@@ -149,7 +149,8 @@ Also think about what a message could make it do. By itself, OpenClaw has all to
 with `more_tools` for what it needs beside that, and `denied_tools = ["exec"]`, so that it runs no command at all. [Its documentation](https://docs.openclaw.ai/tools/exec-approvals)
 names this as the way to block them for good.
 
-With `exec_mode = "ask"`, it runs a command only after somebody agreed. That is an owner in `commands.ownerAllowFrom`, whom a setup cannot name. Without one, it runs none for a message.
+`exec_mode = "ask"` is weaker. What is on its list of allowed commands still runs without a question, and so do a few that only read, such as `head`. For everything else, somebody has to agree: on Telegram and Discord
+an owner in `commands.ownerAllowFrom`, whom a setup cannot name. On WhatsApp, it can be the same person who wrote the message.
 
 Take a `tools.allow` of your own out of the file before you use `more_tools`. OpenClaw refuses both together, and `allow` alone takes tools away: with `messaging` and only `read` in it,
 nothing is left. To search in what it remembers, `messaging` needs `group:memory`, too.
@@ -202,7 +203,7 @@ These go into a block `openclaw { ... }` inside of the block that they are for.
 | `setup` | `denied_tools` | `List<String>` | Tools that it never has, also when something else gives them to it |
 | `setup` | `gateway_mode` | `"local"`, `"remote"` | Where its Gateway runs. It does not start without this, which `openclaw onboard` writes, too |
 | `setup` | `workspace_only` | `Bool` | Whether its tools for files stay in its workspace. Without it, they reach every file of yours |
-| `setup` | `exec_mode` | `"deny"`, `"allowlist"`, `"ask"`, `"auto"`, `"full"` | What happens with a command: nothing runs, only what is on a list, a person says yes, a model does, or all of it runs. Without it, all of it |
+| `setup` | `exec_mode` | `"deny"`, `"allowlist"`, `"ask"`, `"auto"`, `"full"` | What happens with a command: nothing runs, only what is on a list, a person decides about the rest, a model does, or all of it runs. Without it, all of it |
 | `setup` | `thinking` | `"off"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"adaptive"`, `"max"`, `"ultra"` | How much a model thinks before it answers |
 | `setup` | `timezone` | `String` | Where you are, so that it knows your time, such as `Europe/Rome` |
 | `setup` | `dm_scope` | `"main"`, `"per-peer"`, `"per-channel-peer"`, `"per-account-channel-peer"` | Whether people who write to it alone share one conversation, `main`, or each have their own. With more than one person, without it, `per-channel-peer` |
