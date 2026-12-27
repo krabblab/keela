@@ -5,7 +5,7 @@
 //! settings. One without a value counts as if it was not there, so a list of nobody needs a word that is no ID.
 
 use keela_target::values::{block, field, list, text};
-use keela_target::{Block, Field, Value};
+use keela_target::{Block, Field, Part, Value};
 
 /// What stands for no room and no role.
 const NOWHERE: &str = "none";
@@ -18,77 +18,77 @@ const SILENCE: &str = "ignore";
 const CODES: &str =
     "it gives strangers a code to get in, and a setup names everybody who can write to it";
 
-/// One that Hermes has a channel for.
+/// People whom Hermes lets in on every platform, beside those of the platform itself.
+const PEOPLE_ANYWHERE: &str = "GATEWAY_ALLOWED_USERS";
+
+/// One that Hermes has a channel for, with its variables.
 struct Platform {
     name: &'static str,
     kind: Kind,
+    token: Option<&'static str>,
+    people: &'static str,
+    everybody: &'static str,
+    /// What has to be there beside the people, so that nothing else lets more of them in.
+    rules: &'static [(&'static str, &'static str)],
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
-    /// <https://hermes-agent.nousresearch.com/docs/user-guide/messaging/telegram>
     Telegram,
-    /// <https://hermes-agent.nousresearch.com/docs/user-guide/messaging/discord>
     Discord,
-    /// <https://hermes-agent.nousresearch.com/docs/user-guide/messaging/whatsapp>
     Whatsapp,
 }
 
 /// Slack is not one of them, because a bot there needs two tokens, and a channel of a setup has one. Signal needs a server
 /// and the phone number of the bot, which a channel of a setup has no field for.
 const PLATFORMS: [Platform; 3] = [
-    Platform { name: "telegram", kind: Kind::Telegram },
-    Platform { name: "discord", kind: Kind::Discord },
-    Platform { name: "whatsapp", kind: Kind::Whatsapp },
+    // <https://hermes-agent.nousresearch.com/docs/user-guide/messaging/telegram>
+    Platform {
+        name: "telegram",
+        kind: Kind::Telegram,
+        token: Some("TELEGRAM_BOT_TOKEN"),
+        people: "TELEGRAM_ALLOWED_USERS",
+        everybody: "TELEGRAM_ALLOW_ALL_USERS",
+        // The guest mode goes around the list of groups.
+        rules: &[
+            (PEOPLE_ANYWHERE, NOWHERE),
+            ("TELEGRAM_GUEST_MODE", "false"),
+            ("TELEGRAM_ALLOW_BOTS", NOWHERE),
+        ],
+    },
+    // <https://hermes-agent.nousresearch.com/docs/user-guide/messaging/discord>
+    Platform {
+        name: "discord",
+        kind: Kind::Discord,
+        token: Some("DISCORD_BOT_TOKEN"),
+        people: "DISCORD_ALLOWED_USERS",
+        everybody: "DISCORD_ALLOW_ALL_USERS",
+        // Without the last one, a named person gets an answer in each room, where others read it.
+        rules: &[
+            (PEOPLE_ANYWHERE, NOWHERE),
+            ("DISCORD_ALLOWED_ROLES", NOWHERE),
+            ("DISCORD_ALLOW_BOTS", NOWHERE),
+            ("DISCORD_ALLOWED_CHANNELS", NOWHERE),
+        ],
+    },
+    // <https://hermes-agent.nousresearch.com/docs/user-guide/messaging/whatsapp>
+    Platform {
+        name: "whatsapp",
+        kind: Kind::Whatsapp,
+        token: None,
+        people: "WHATSAPP_ALLOWED_USERS",
+        everybody: "WHATSAPP_ALLOW_ALL_USERS",
+        rules: &[
+            (PEOPLE_ANYWHERE, NOWHERE),
+            ("WHATSAPP_ENABLED", "true"),
+            ("WHATSAPP_MODE", "bot"),
+            ("WHATSAPP_DM_POLICY", "allowlist"),
+            ("WHATSAPP_GROUP_POLICY", "disabled"),
+        ],
+    },
 ];
 
 impl Kind {
-    fn token(self) -> Option<&'static str> {
-        match self {
-            Self::Telegram => Some("TELEGRAM_BOT_TOKEN"),
-            Self::Discord => Some("DISCORD_BOT_TOKEN"),
-            Self::Whatsapp => None,
-        }
-    }
-
-    fn people(self) -> &'static str {
-        match self {
-            Self::Telegram => "TELEGRAM_ALLOWED_USERS",
-            Self::Discord => "DISCORD_ALLOWED_USERS",
-            Self::Whatsapp => "WHATSAPP_ALLOWED_USERS",
-        }
-    }
-
-    fn everybody(self) -> &'static str {
-        match self {
-            Self::Telegram => "TELEGRAM_ALLOW_ALL_USERS",
-            Self::Discord => "DISCORD_ALLOW_ALL_USERS",
-            Self::Whatsapp => "WHATSAPP_ALLOW_ALL_USERS",
-        }
-    }
-
-    /// What has to be there beside the people, so that nothing else lets more of them in.
-    fn rules(self) -> &'static [(&'static str, &'static str)] {
-        match self {
-            // The guest mode goes around the list of groups.
-            Self::Telegram => &[("TELEGRAM_GUEST_MODE", "false"), ("TELEGRAM_ALLOW_BOTS", NOWHERE)],
-
-            // Without the last one, a named person gets an answer in each room, where others read it.
-            Self::Discord => &[
-                ("DISCORD_ALLOWED_ROLES", NOWHERE),
-                ("DISCORD_ALLOW_BOTS", NOWHERE),
-                ("DISCORD_ALLOWED_CHANNELS", NOWHERE),
-            ],
-
-            Self::Whatsapp => &[
-                ("WHATSAPP_ENABLED", "true"),
-                ("WHATSAPP_MODE", "bot"),
-                ("WHATSAPP_DM_POLICY", "allowlist"),
-                ("WHATSAPP_GROUP_POLICY", "disabled"),
-            ],
-        }
-    }
-
     /// Whether this is the ID of one person or of one group, and nothing that stands for others.
     fn is_id(self, id: &str, is_group: bool) -> bool {
         let is_number =
@@ -116,9 +116,25 @@ pub fn is_platform(key: &str) -> bool {
     PLATFORMS.iter().any(|platform| platform.name == key)
 }
 
-/// Whether a setting of `config.yaml` is written with a channel.
+/// The setting for strangers. The same one behind only the name of the platform loses against this one:
+/// `gateway/config_loader.py`.
+fn strangers(platform: &str) -> [&str; 4] {
+    ["platforms", platform, "extra", STRANGERS]
+}
+
+/// Whether a setting of `config.yaml` says what a setup says with a channel.
 pub fn reads(key: &str) -> bool {
-    key.split_once('.').is_some_and(|(platform, key)| is_platform(platform) && key == STRANGERS)
+    PLATFORMS.iter().any(|Platform { name, .. }| {
+        key == strangers(name).join(".") || key == format!("{name}.{STRANGERS}")
+    })
+}
+
+/// Whether such a setting is further inside of this one.
+pub fn leads(key: &str) -> bool {
+    let inner = format!("{key}.");
+
+    is_platform(key)
+        || PLATFORMS.iter().any(|platform| strangers(platform.name).join(".").starts_with(&inner))
 }
 
 fn platform_of(channel: &Block) -> Result<&'static Platform, String> {
@@ -142,7 +158,8 @@ pub struct Written {
 pub fn write(channel: &Block) -> Result<Written, String> {
     let name = &channel.name;
 
-    let Platform { name: platform, kind } = platform_of(channel)?;
+    let Platform { name: platform, kind, token, people: named, everybody, rules } =
+        platform_of(channel)?;
 
     let people: Vec<_> = channel.words("people").collect();
     let groups: Vec<_> = channel.words("groups").collect();
@@ -177,10 +194,10 @@ pub fn write(channel: &Block) -> Result<Written, String> {
     // It takes the numbers without the sign.
     let people: Vec<_> = people.iter().map(|id| id.trim_start_matches('+')).collect();
 
-    add(kind.people(), &people.join(","));
-    add(kind.everybody(), "false");
+    add(*named, &people.join(","));
+    add(*everybody, "false");
 
-    for (name, value) in kind.rules() {
+    for (name, value) in *rules {
         add(name, value);
     }
 
@@ -199,7 +216,7 @@ pub fn write(channel: &Block) -> Result<Written, String> {
         add(MENTION, word);
     }
 
-    match (channel.field("token"), kind.token()) {
+    match (channel.field("token"), token) {
         (Some(token), Some(name)) => variables.push((name, token.value.clone())),
         // Hermes also takes one from the environment that it runs in.
         (None, _) => {}
@@ -212,7 +229,7 @@ pub fn write(channel: &Block) -> Result<Written, String> {
         }
     }
 
-    let setting = (vec![(*platform).to_owned(), STRANGERS.to_owned()], text(SILENCE));
+    let setting = (strangers(platform).map(str::to_owned).into(), text(SILENCE));
 
     Ok(Written { platform, variables, setting })
 }
@@ -256,15 +273,13 @@ pub fn receiver_of<'c>(deliver: &'c str, channels: &'c [Block]) -> Option<(&'c B
 
 /// Whether a variable has the token of a channel or one of its rules.
 pub fn is_known(name: &str) -> bool {
-    is_rule(name) || PLATFORMS.iter().any(|platform| platform.kind.token() == Some(name))
+    is_rule(name) || PLATFORMS.iter().any(|platform| platform.token == Some(name))
 }
 
 /// Whether a variable says who can write to Hermes, or where.
 pub fn is_rule(name: &str) -> bool {
-    PLATFORMS.iter().any(|Platform { kind, .. }| {
-        kind.people() == name
-            || kind.everybody() == name
-            || kind.rules().iter().any(|(rule, _)| *rule == name)
+    PLATFORMS.iter().any(|Platform { people, everybody, rules, .. }| {
+        [*people, *everybody].contains(&name) || rules.iter().any(|(rule, _)| *rule == name)
     }) || GROUPS.contains(&name)
         || [MENTION, GROUP_PEOPLE].contains(&name)
 }
@@ -276,7 +291,7 @@ pub fn read<'v>(
     value_of: &impl Fn(&str) -> Option<&'v str>,
     left: &mut Vec<(String, String)>,
 ) -> Vec<(&'static str, Result<Block, String>)> {
-    let is_there = |platform: &&Platform| match platform.kind.token() {
+    let is_there = |platform: &&Platform| match platform.token {
         Some(token) => value_of(token).is_some(),
         None => value_of("WHATSAPP_ENABLED").is_some_and(is_on),
     };
@@ -298,10 +313,16 @@ fn one<'v>(
     value_of: &impl Fn(&str) -> Option<&'v str>,
     left: &mut Vec<(String, String)>,
 ) -> Result<Block, String> {
-    let Platform { name, kind } = platform;
+    let Platform { name, kind, token, people, everybody, rules } = platform;
 
-    if value_of(kind.everybody()).is_some_and(is_on) {
+    if value_of(everybody).is_some_and(is_on) {
         return Err("everybody can write to it, and a setup names each one".to_owned());
+    }
+
+    if value_of(PEOPLE_ANYWHERE).is_some_and(is_a_rule) {
+        return Err(format!(
+            "`{PEOPLE_ANYWHERE}` lets people in on every platform. Put them into `{people}`, take it out, and export again"
+        ));
     }
 
     let ids = |variable: &str, is_group: bool| {
@@ -321,21 +342,21 @@ fn one<'v>(
         all.map(id).collect::<Result<Vec<_>, _>>()
     };
 
-    let people = ids(kind.people(), false)?;
+    let named = ids(people, false)?;
 
-    if people.is_empty() {
-        return Err(format!("{CODES}. Put them into `{}`, and export again", kind.people()));
+    if named.is_empty() {
+        return Err(format!("{CODES}. Put them into `{people}`, and export again"));
     }
 
     let mut fields = vec![field("platform", text(*name))];
 
-    if let Some(token) = kind.token() {
-        let secret = keela_target::Part::Secret(token.to_owned());
+    if let Some(token) = token {
+        let secret = Part::Secret((*token).to_owned());
 
         fields.push(field("token", Value::Secret(vec![secret])));
     }
 
-    fields.push(field("people", list(people)));
+    fields.push(field("people", list(named)));
 
     if *kind == Kind::Telegram {
         let gate = value_of(GROUPS[1]).map(|_| ids(GROUPS[1], true)).transpose()?;
@@ -352,7 +373,18 @@ fn one<'v>(
             )),
         }
 
-        fields.extend(groups(&all, value_of(MENTION).is_some_and(is_on)));
+        // The settings can say it, too, and nobody should get more answers than before.
+        let has_to_mention = value_of(MENTION).map(is_on);
+
+        if has_to_mention.is_none() && !all.is_empty() {
+            left.push((
+                MENTION.to_owned(),
+                "without it, Hermes can answer each message in a group, and a setup only does so with `mention = false`"
+                    .to_owned(),
+            ));
+        }
+
+        fields.extend(groups(&all, has_to_mention));
 
         if value_of(GROUP_PEOPLE).is_some() {
             left.push((
@@ -363,7 +395,7 @@ fn one<'v>(
         }
     }
 
-    for (variable, usual) in kind.rules() {
+    for (variable, usual) in *rules {
         let is_other = |value: &str| {
             value != *usual && !(["false", NOWHERE].contains(usual) && !is_a_rule(value))
         };
@@ -381,13 +413,12 @@ fn is_a_rule(value: &str) -> bool {
     !["", "false", "0", "no", "off", NOWHERE].contains(&value.trim().to_ascii_lowercase().as_str())
 }
 
-fn groups(groups: &[String], has_to_mention: bool) -> Vec<Field> {
+fn groups(groups: &[String], has_to_mention: Option<bool>) -> Vec<Field> {
     if groups.is_empty() {
         return Vec::new();
     }
 
-    vec![
-        field("groups", list(groups.iter().cloned())),
-        field("mention", Value::Bool(has_to_mention)),
-    ]
+    let mention = has_to_mention.map(|yes| field("mention", Value::Bool(yes)));
+
+    [field("groups", list(groups.iter().cloned()))].into_iter().chain(mention).collect()
 }

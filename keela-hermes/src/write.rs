@@ -27,7 +27,7 @@ pub fn write(scope: Scope, blocks: &[Block]) -> Result<Proposal, String> {
     for name in std::mem::take(&mut writer.secrets) {
         let value = Value::Secret(vec![Part::Secret(name.clone())]);
 
-        writer.variable(&name, value)?;
+        writer.variable(&variables::variable(&name), value)?;
     }
 
     if let Some(text) = section::write(places::INSTRUCTIONS, &writer.instructions)? {

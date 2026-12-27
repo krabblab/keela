@@ -202,7 +202,7 @@
                   [
                     "CALENDAR_KEY",
                     {
-                      "text": "${CALENDAR_KEY}"
+                      "text": "${KEELA_CALENDAR_KEY}"
                     }
                   ]
                 ]
@@ -241,7 +241,7 @@
                   [
                     "Authorization",
                     {
-                      "text": "Bearer ${NOTES_TOKEN}"
+                      "text": "Bearer ${KEELA_NOTES_TOKEN}"
                     }
                   ]
                 ]
@@ -295,6 +295,18 @@
         ],
         "value": {
           "text": "false"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".hermes/.env",
+        "format": "env",
+        "key": [
+          "GATEWAY_ALLOWED_USERS"
+        ],
+        "value": {
+          "text": "none"
         }
       }
     },
@@ -379,7 +391,9 @@
         "path": ".hermes/config.yaml",
         "format": "yaml",
         "key": [
+          "platforms",
           "telegram",
+          "extra",
           "unauthorized_dm_behavior"
         ],
         "value": {
@@ -393,7 +407,7 @@
         "format": "json",
         "key": [
           "jobs",
-          "[id=keela-morning-digest]",
+          "[id=keela-morning-digest-138710d6]",
           "name"
         ],
         "value": {
@@ -407,7 +421,7 @@
         "format": "json",
         "key": [
           "jobs",
-          "[id=keela-morning-digest]",
+          "[id=keela-morning-digest-138710d6]",
           "prompt"
         ],
         "value": {
@@ -421,7 +435,7 @@
         "format": "json",
         "key": [
           "jobs",
-          "[id=keela-morning-digest]",
+          "[id=keela-morning-digest-138710d6]",
           "schedule"
         ],
         "value": {
@@ -454,7 +468,7 @@
         "format": "json",
         "key": [
           "jobs",
-          "[id=keela-morning-digest]",
+          "[id=keela-morning-digest-138710d6]",
           "schedule_display"
         ],
         "value": {
@@ -468,7 +482,7 @@
         "format": "json",
         "key": [
           "jobs",
-          "[id=keela-morning-digest]",
+          "[id=keela-morning-digest-138710d6]",
           "deliver"
         ],
         "value": {
@@ -482,7 +496,7 @@
         "format": "json",
         "key": [
           "jobs",
-          "[id=keela-morning-digest]",
+          "[id=keela-morning-digest-138710d6]",
           "timezone"
         ],
         "value": {
@@ -495,7 +509,7 @@
         "path": ".hermes/.env",
         "format": "env",
         "key": [
-          "CALENDAR_KEY"
+          "KEELA_CALENDAR_KEY"
         ],
         "value": {
           "secret": [
@@ -511,7 +525,7 @@
         "path": ".hermes/.env",
         "format": "env",
         "key": [
-          "NOTES_TOKEN"
+          "KEELA_NOTES_TOKEN"
         ],
         "value": {
           "secret": [

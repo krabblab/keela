@@ -111,15 +111,14 @@ each of these files but those of a skill, Keela only changes its own part.
 
 ### Secrets
 
-In `config.yaml`, there is only the name of a secret, as in `${CALENDAR_KEY}`. The value is in `.env` under the same name, and Keela makes that file for you alone. **The value of a secret
+In `config.yaml`, there is only the name of a secret, with `KEELA_` before it, as in `${KEELA_CALENDAR_KEY}`. The value is in `.env` under that name, and Keela makes that file for you alone. So a secret of yours never becomes a variable that means something to Hermes, such as one that starts a channel. **The value of a secret
 cannot have `${` in it,** because Hermes would put a variable in its place. The same is so for every text in the settings, and Keela refuses it.
 
-A secret cannot have the name of a variable that decides how Hermes runs or who can write to it, such as `HERMES_HOME`. If you have a variable with the same name in `.env`
-already, it is in the way until you take it out, or give the secret another name.
+The token of a channel stands under the name that Hermes looks for, such as `TELEGRAM_BOT_TOKEN`.
 
 ## Who Can Write To It
 
-By itself, Hermes gives a stranger who writes to it a code, and lets them in once somebody types it into `hermes pairing approve`. With a channel of Keela, strangers hear nothing.
+By itself, Hermes gives a stranger who writes to it a code, and lets them in once somebody types it into `hermes pairing approve`. With a channel of Keela, strangers hear nothing there.
 Only those who are named get an answer:
 
 | Platform | Its `token` | `people` | `groups` |
@@ -129,15 +128,21 @@ Only those who are named get an answer:
 | `whatsapp` | None | A phone number, as in `+391234567890` | Not possible |
 
 - **A channel needs somebody in `people`.** Without a list of people, a setting for all platforms decides, and that can let in everybody.
-- **On Telegram, everybody in a group of `groups` gets an answer,** also who joins it later. They have to name it, unless you write `mention = false`. In every other group, it answers nobody,
+- **On Telegram, everybody in a group of `groups` gets an answer,** also who joins it later. They have to name it or answer one of its messages, unless you write `mention = false`. In every other group, it answers nobody,
   not even `people`.
 - **On Discord and WhatsApp, it answers only alone.** Hermes looks at each person in a group there, so a group for everybody in it cannot be written next to a list of people.
 - **Whoever was let in with a code before stays in,** because Hermes keeps them in a list of its own. `hermes pairing list` shows them, and
   `hermes pairing revoke` takes one out.
 - **Each value of a list is written out.** Where nobody is meant, the file says `none`, because Hermes takes an empty value for one that is not there.
+- **People for every platform are not possible next to a channel.** Hermes adds those of `GATEWAY_ALLOWED_USERS` to each list, so Keela writes `none` there. When you have that
+  variable already, it is in the way. Put its people into a channel, or into the list of the platform that they are for.
+- **That `none` counts for platforms that you set up by yourself, too,** such as Slack. One without a list of people in `.env` answers nobody new there, gives no codes, and does not look
+  at `GATEWAY_ALLOW_ALL_USERS` any more. Give it a list of its own there.
 - **There is one bot for each platform.** Two channels for the same one are a mistake.
 - **An ID that is none is refused,** such as `@ada`, or `*`, which stands for everybody.
-- **`platforms` in your `config.yaml` can still turn a channel off,** and `keela plan` does not see that.
+- **Other settings of yours still count.** `platforms` in your `config.yaml` can turn a channel off, and `free_response_chats` names groups in which nobody has to name it. With `allow_from` for WhatsApp, only people who are in both
+  lists get an answer. `keela plan`
+  does not see that.
 
 WhatsApp has no token. After the apply, sign in with your phone:
 
@@ -153,17 +158,22 @@ says how to run it in a container.
 
 ## Schedules
 
-A schedule is a job of Hermes, with an ID that begins with `keela-`. Hermes keeps when it ran in the same record. Keela changes only the time, the
+A schedule is a job of Hermes, with an ID such as `keela-morning-1a2b3c4d`. Hermes keeps when it ran in the same record. Keela changes only the time, the
 instructions, the name, the time zone, and the receiver.
 
 - **Hermes looks at the file each minute,** so a new schedule needs no command. It runs while the Gateway does.
 - **Keela waits for Hermes, and Hermes for Keela.** Both hold the same lock while they change the file. When it is held for more than five seconds, `keela apply` ends without a change.
+- **Another `cron` or `timezone` makes another job.** Hermes would wait for the old time once more, which can be weeks away. So the end of the ID stands for the time, and the plan
+  shows one job less and a new one.
 - **When you take a schedule out of a setup,** its job goes, with what Hermes wrote about it.
 - **Without `to`, nobody gets the answer.** It is in `~/.hermes/cron/output/`.
 - **An answer goes only to Telegram,** to one of `people` or `groups` of the channel. For the other platforms, Hermes has no safe way to name one person.
-- **Without `timezone`,** the time is that of the machine, or the one of the option `timezone`.
-- **Hermes and its agent can change a job, too.** `keela plan` shows it as your change.
-- **In a job, nobody is there to agree.** A command that looks dangerous does not run.
+- **Without `timezone`,** the time is that of the machine, or the one of the option `timezone`. When that one changes, the next run can still be at the old time.
+- **Hermes and its agent can change a job, too.** `keela plan` shows that for what the setup says, and not for what somebody adds, such as a `script` or another model, and not when it is paused with
+  `hermes cron pause`. `hermes cron list` shows all of it.
+- **After `hermes cron edit` with another time,** you can have the one of the setup back with `keela apply`. Hermes still waits for the other time once. `hermes cron run` with the ID runs the
+  job now, and it is back on its time after that.
+- **In a job, nobody is there to agree.** A command that looks dangerous does not run, unless you have `approvals = "off"`, or `approvals.cron_mode: approve` in your own settings.
 
 ## What Each Field Means
 
@@ -200,7 +210,6 @@ These go into a block `hermes { ... }` inside of the block that they are for.
 | `mcp` | `tools` | `List<String>` | The only ones of its tools that a model gets, by their names there |
 | `mcp` | `hidden_tools` | `List<String>` | Those of its tools that no model gets, by their names there |
 | `mcp` | `timeout` | `Int` | How many seconds a tool of it has to answer |
-| `mcp` | `connect_timeout` | `Int` | How many seconds it has until it is there |
 | `mcp` | `trust` | `"full"`, `"untrusted"` | With `untrusted`, a person agrees to each use of a tool. Without it, `full` |
 
 ## What An Export Leaves Out

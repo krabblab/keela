@@ -212,7 +212,7 @@ many there are, because a project cannot have all of them.
 | Claude Code | 53 | 53 |
 | Codex | 30 | 33 |
 | Gemini CLI | 24 | 29 |
-| Hermes | None | 15 |
+| Hermes | None | 14 |
 | Krabb | 44 | 47 |
 | OpenClaw | None | 16 |
 | OpenCode | 14 | 14 |

@@ -1,5 +1,7 @@
 //! What the plugin answers for each fixture, and what it refuses.
 
+use std::collections::BTreeSet;
+
 use std::path::Path;
 
 use keela_host::gather;
@@ -120,6 +122,7 @@ fn only_those_who_are_named_get_an_answer() {
         [
             "TELEGRAM_ALLOWED_USERS=1,2",
             "TELEGRAM_ALLOW_ALL_USERS=false",
+            "GATEWAY_ALLOWED_USERS=none",
             "TELEGRAM_GUEST_MODE=false",
             "TELEGRAM_ALLOW_BOTS=none",
             "TELEGRAM_GROUP_ALLOWED_CHATS=none",
@@ -128,7 +131,10 @@ fn only_those_who_are_named_get_an_answer() {
         ]
     );
 
-    assert_eq!(entry(&telegram, &["telegram", "unauthorized_dm_behavior"]), Some(&text("ignore")));
+    assert_eq!(
+        entry(&telegram, &["platforms", "telegram", "extra", "unauthorized_dm_behavior"]),
+        Some(&text("ignore"))
+    );
 
     let groups = vec![
         ids("people", &["1"]),
@@ -137,7 +143,7 @@ fn only_those_who_are_named_get_an_answer() {
     ];
 
     assert_eq!(
-        variables(&written(channel("telegram", groups)).unwrap())[4..],
+        variables(&written(channel("telegram", groups)).unwrap())[5..],
         [
             "TELEGRAM_GROUP_ALLOWED_CHATS=-1,-2",
             "TELEGRAM_ALLOWED_CHATS=-1,-2",
@@ -150,6 +156,7 @@ fn only_those_who_are_named_get_an_answer() {
         [
             "DISCORD_ALLOWED_USERS=1",
             "DISCORD_ALLOW_ALL_USERS=false",
+            "GATEWAY_ALLOWED_USERS=none",
             "DISCORD_ALLOWED_ROLES=none",
             "DISCORD_ALLOW_BOTS=none",
             "DISCORD_ALLOWED_CHANNELS=none",
@@ -163,6 +170,7 @@ fn only_those_who_are_named_get_an_answer() {
         [
             "WHATSAPP_ALLOWED_USERS=391",
             "WHATSAPP_ALLOW_ALL_USERS=false",
+            "GATEWAY_ALLOWED_USERS=none",
             "WHATSAPP_ENABLED=true",
             "WHATSAPP_MODE=bot",
             "WHATSAPP_DM_POLICY=allowlist",
@@ -227,14 +235,17 @@ fn a_secret_stands_beside_the_settings() {
 
     let environment = &server_there.iter().find(|(name, _)| name == "env").unwrap().1;
 
-    assert_eq!(*environment, Value::Map(vec![("KEY".to_owned(), text("${CALENDAR_KEY}"))]));
+    assert_eq!(*environment, Value::Map(vec![("KEY".to_owned(), text("${KEELA_CALENDAR_KEY}"))]));
 
     let secret = Value::Secret(vec![Part::Secret("CALENDAR_KEY".to_owned())]);
 
-    assert_eq!(entry(&proposal, &["CALENDAR_KEY"]), Some(&secret));
+    assert_eq!(entry(&proposal, &["KEELA_CALENDAR_KEY"]), Some(&secret));
 
-    for name in ["PATH", "GATEWAY_ALLOW_ALL_USERS", "SLACK_ALLOWED_USERS", "TELEGRAM_GUEST_MODE"] {
-        assert!(written(server(name)).unwrap_err().contains("Give it another name"), "{name}");
+    // It never becomes a variable that means something to Hermes, such as one that starts a channel.
+    for name in ["PATH", "GATEWAY_ALLOW_ALL_USERS", "TELEGRAM_BOT_TOKEN", "API_SERVER_KEY"] {
+        let proposal = written(server(name)).unwrap();
+
+        assert_eq!(entry(&proposal, &[name]), None);
     }
 }
 
@@ -254,7 +265,7 @@ fn a_schedule_is_a_record_that_keela_can_know_again() {
         block("schedule", "morning", fields.into_iter().chain(channel).chain(to).collect())
     };
 
-    let at = |part: &'static str| ["jobs", "[id=keela-morning]", part];
+    let at = |part: &'static str| ["jobs", "[id=keela-morning-6fb95c70]", part];
     let alone = written(schedule(None, None)).unwrap();
 
     assert_eq!(entry(&alone, &at("deliver")), Some(&text("local")));
@@ -269,6 +280,42 @@ fn a_schedule_is_a_record_that_keela_can_know_again() {
     let why = written(schedule(Some(discord), Some("1"))).unwrap_err();
 
     assert!(why.contains("only has a way to name one person or group on Telegram"), "{why}");
+}
+
+/// Hermes would keep the next time of the old job.
+#[test]
+fn another_time_makes_another_job() {
+    let id = |cron: &str, zone: Option<&str>| {
+        let zone = zone.map(|zone| field("timezone", text(zone)));
+        let fields = [field("cron", text(cron)), field("instructions", text("Do it."))];
+
+        let proposal =
+            written(block("schedule", "morning", fields.into_iter().chain(zone).collect()))
+                .unwrap();
+
+        let keys: Vec<_> = proposal
+            .outputs
+            .iter()
+            .filter_map(|output| match output {
+                Output::Entry { key, .. } if key[0] == "jobs" => Some(key[1].clone()),
+                _ => None,
+            })
+            .collect();
+
+        assert!(keys.iter().all(|key| *key == keys[0]), "{keys:?}");
+
+        keys[0].clone()
+    };
+
+    let ids = BTreeSet::from([
+        id("0 8 * * *", None),
+        id("0 9 * * *", None),
+        id("0 8 * * *", Some("Europe/Rome")),
+        id("0 8 * * *", Some("Asia/Tokyo")),
+    ]);
+
+    assert_eq!(ids.len(), 4);
+    assert_eq!(id("0 8 * * *", None), id("0 8 * * *", None));
 }
 
 #[test]
@@ -316,6 +363,8 @@ fn an_export_never_lets_in_more_people_than_before() {
         "TELEGRAM_BOT_TOKEN=a\nTELEGRAM_ALLOWED_USERS=1\nTELEGRAM_ALLOW_ALL_USERS=yes",
         "TELEGRAM_BOT_TOKEN=a\nTELEGRAM_ALLOWED_USERS=1\nTELEGRAM_GROUP_ALLOWED_CHATS=*",
         "TELEGRAM_BOT_TOKEN=a\nTELEGRAM_ALLOWED_USERS=1\nnothing",
+        "TELEGRAM_BOT_TOKEN=a\nTELEGRAM_ALLOWED_USERS=1\nGATEWAY_ALLOWED_USERS=*",
+        "TELEGRAM_BOT_TOKEN=a\nTELEGRAM_ALLOWED_USERS=1\nGATEWAY_ALLOWED_USERS=2",
         "WHATSAPP_ENABLED=true\nWHATSAPP_ALLOWED_USERS=*",
     ] {
         let export = exported(&[(places::VARIABLES, variables)]);
@@ -333,6 +382,10 @@ fn an_export_never_lets_in_more_people_than_before() {
     let channel = export.blocks[0].listed("channels").next().unwrap();
 
     assert_eq!(channel.words("groups").collect::<Vec<_>>(), ["-2"]);
+
+    // Nothing says whether somebody has to name it, so a setup does not say that nobody has to.
+
+    assert!(channel.field("mention").is_none());
 }
 
 /// The file has the passwords of a person, so an export says nothing of what is in it.
@@ -386,10 +439,17 @@ fn a_job_that_is_no_schedule_is_left_out() {
 
     assert!(fine.left[0].why.contains("`hermes cron remove a`"), "{:?}", fine.left);
 
-    let own = job(r#""id": "a""#, r#""id": "keela-a""#);
+    for id in ["keela-a", "keela-a-0123abcd"] {
+        let own = job(r#""id": "a""#, &format!(r#""id": "{id}""#));
 
-    assert_eq!(own.blocks, fine.blocks);
-    assert_eq!(own.left, []);
+        assert_eq!(own.blocks, fine.blocks);
+        assert_eq!(own.left, []);
+    }
+
+    let limited = job(r#""times": null"#, r#""times": 5"#);
+
+    assert_eq!(limited.blocks, fine.blocks);
+    assert!(limited.left.iter().any(|left| left.why.contains("only runs some times")));
 
     for (from, to) in [
         (r#""enabled": true"#, r#""enabled": false"#),
@@ -405,4 +465,19 @@ fn a_job_that_is_no_schedule_is_left_out() {
         assert_eq!(export.blocks, [], "{to}");
         assert_eq!(export.left.len(), 1, "{to}: {:?}", export.left);
     }
+}
+
+/// Both are on each platform, and the rule for all of them is there once.
+#[test]
+fn two_channels_share_the_rule_for_every_platform() {
+    let telegram = channel("telegram", vec![ids("people", &["1"])]);
+
+    let mut discord = channel("discord", vec![ids("people", &["2"])]);
+
+    discord.name = "friends".to_owned();
+
+    let proposal = Hermes.write(Scope::Home, &[setup(vec![telegram, discord])]).unwrap();
+    let all = variables(&proposal);
+
+    assert_eq!(all.iter().filter(|line| *line == "GATEWAY_ALLOWED_USERS=none").count(), 1);
 }

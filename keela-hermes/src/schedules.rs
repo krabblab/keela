@@ -2,7 +2,8 @@
 //!
 //! It keeps a definition and what became of it in one record, and reads the file each minute:
 //! <https://hermes-agent.nousresearch.com/docs/user-guide/features/cron>. Keela owns only the definition. A record without
-//! `next_run_at` gets its next time from Hermes, and one with another `expr` a new one: `cron/jobs.py`.
+//! `next_run_at` gets its next time from Hermes. One that has it keeps it until then, whatever its `expr` says by now
+//! (`_evaluate_due_job` in `cron/jobs.py`), so another time makes another record.
 
 use keela_target::values::{block, entries, field, get, text};
 use keela_target::{Block, Value, is_name, json};
@@ -14,6 +15,9 @@ const JOBS: &str = "jobs";
 
 /// Before the name of a schedule in the ID of its job, so that Keela never changes one of somebody else.
 const OWNER: &str = "keela-";
+
+/// How many letters the mark of a time has at the end of an ID, after a `-`.
+const MARK: usize = 8;
 
 /// Where the answer goes when nobody gets it: into a file, which `hermes cron runs` names.
 const LOCAL: &str = "local";
@@ -41,6 +45,30 @@ const LOST: [&str; 13] = [
     "wrap_response",
 ];
 
+/// The ID of the job for a schedule, with a mark of its time.
+fn id_of(name: &str, cron: &str, zone: &str) -> String {
+    format!("{OWNER}{name}-{:08x}", mark(&format!("{cron}\n{zone}")))
+}
+
+/// The hash FNV-1a. It has to be the same in each version of Keela, and keeps nothing secret.
+fn mark(text: &str) -> u32 {
+    text.bytes().fold(0x811c_9dc5, |hash, byte| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193))
+}
+
+/// The name of the schedule that Keela made a job for.
+fn schedule_of(id: &str) -> Option<&str> {
+    let name = id.strip_prefix(OWNER)?;
+
+    let is_mark = |end: &str| {
+        end.len() == MARK && end.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    };
+
+    match name.rsplit_once('-') {
+        Some((name, end)) if is_mark(end) => Some(name),
+        _ => Some(name),
+    }
+}
+
 /// The parts of a job, each with the names that lead to it.
 pub fn write(schedule: &Block) -> Result<Vec<(Vec<String>, Value)>, String> {
     let Block { name, .. } = schedule;
@@ -66,7 +94,8 @@ pub fn write(schedule: &Block) -> Result<Vec<(Vec<String>, Value)>, String> {
 
     parts.extend(word("timezone").map(|zone| ("timezone", text(zone))));
 
-    let key = |part: &str| vec![JOBS.to_owned(), format!("[id={OWNER}{name}]"), part.to_owned()];
+    let id = id_of(name, cron, word("timezone").unwrap_or_default());
+    let key = |part: &str| vec![JOBS.to_owned(), format!("[id={id}]"), part.to_owned()];
 
     Ok(parts.into_iter().map(|(part, value)| (key(part), value)).collect())
 }
@@ -175,6 +204,16 @@ pub fn read(
 
     left.extend(lost.map(|(key, _)| (key.clone(), NOTHING.to_owned())));
 
+    let times = get(job, "repeat").and_then(|repeat| get(repeat, "times"));
+
+    if times.is_some() {
+        left.push((
+            "repeat".to_owned(),
+            "it only runs some times, and a schedule of a setup runs until you take it out"
+                .to_owned(),
+        ));
+    }
+
     Ok(block("schedule", &name_of(job, name), fields))
 }
 
@@ -189,7 +228,7 @@ pub fn other_id(job: &Value) -> Option<&str> {
 fn name_of(job: &Value, name: &str) -> String {
     let id = get(job, "id").and_then(Value::as_text);
 
-    if let Some(own) = id.and_then(|id| id.strip_prefix(OWNER)) {
+    if let Some(own) = id.and_then(schedule_of) {
         return own.to_owned();
     }
 

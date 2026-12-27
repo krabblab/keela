@@ -106,7 +106,7 @@ fn the_examples_in_the_handbook_can_be_written() {
     let [home] = <[_; 1]>::try_from(examples.collect::<Vec<_>>()).unwrap();
     let proposal = plugin.write(&description, Scope::Home, &home).unwrap();
 
-    assert_eq!(proposal.outputs.len(), 23);
+    assert_eq!(proposal.outputs.len(), 24);
     assert!(page.contains(&format!("```text\n{}\n```", proposal.commands[0].line())));
 
     for option in &description.options {

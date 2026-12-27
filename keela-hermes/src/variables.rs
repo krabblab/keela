@@ -1,25 +1,27 @@
 //! What Hermes puts in the place of a text in its settings, and the file with the values.
 //!
 //! `${NAME}` is a variable, and nothing keeps one as it is. The values stand in the `.env` beside the settings, so a secret of
-//! a setup goes there, and the settings only have its name:
+//! a setup goes there under a name of its own, and the settings only have that name:
 //! <https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference#environment-variable-references>.
 
 use std::collections::BTreeSet;
 
 use keela_target::{Part, Value};
 
-use crate::channels;
+/// Before the name of a secret in both files. Without it, one could be a variable that starts a channel, or lets in
+/// everybody.
+const OWNER: &str = "KEELA_";
 
-/// Names that decide how Hermes runs, or who can write to it. One of them could let in everybody.
-const TAKEN: [&str; 3] = ["PATH", "HOME", "NODE_OPTIONS"];
-const TAKEN_STARTS: [&str; 5] = ["HERMES_", "GATEWAY_", "LD_", "DYLD_", "PYTHON"];
-const TAKEN_PART: &str = "_ALLOW";
+/// The variable of a secret.
+pub fn variable(secret: &str) -> String {
+    format!("{OWNER}{secret}")
+}
 
 /// A value of a setup as it stands in the settings. The names of its secrets go to `secrets`.
 ///
 /// # Errors
 ///
-/// Fails for a text that Hermes would change, and for a name that means something else to it.
+/// Fails for a text that Hermes would change.
 pub fn write(value: Value, secrets: &mut BTreeSet<String>) -> Result<Value, String> {
     let plain = |text: String| {
         if text.contains("${") {
@@ -55,9 +57,7 @@ pub fn write(value: Value, secrets: &mut BTreeSet<String>) -> Result<Value, Stri
                     Part::Text(more) => text.push_str(&plain(more)?),
 
                     Part::Secret(name) => {
-                        check(&name)?;
-
-                        text.push_str(&format!("${{{name}}}"));
+                        text.push_str(&format!("${{{}}}", variable(&name)));
                         secrets.insert(name);
                     }
                 }
@@ -68,22 +68,6 @@ pub fn write(value: Value, secrets: &mut BTreeSet<String>) -> Result<Value, Stri
 
         other => other,
     })
-}
-
-fn check(name: &str) -> Result<(), String> {
-    let is_taken = TAKEN.contains(&name)
-        || TAKEN_STARTS.iter().any(|start| name.starts_with(start))
-        || name.contains(TAKEN_PART)
-        || channels::is_rule(name);
-
-    if is_taken {
-        Err(format!(
-            "the secret `{name}` would be the variable `{name}` of Hermes, which means something else there. Give it another \
-             name"
-        ))
-    } else {
-        Ok(())
-    }
 }
 
 /// A text of the settings, as a setup has it.
@@ -99,6 +83,7 @@ pub fn read(text: &str) -> Result<Value, String> {
     while let Some((before, inner)) = rest.split_once("${") {
         let (name, after) = inner.split_once('}').ok_or("it has a `${` without an end")?;
         let name = name.strip_prefix("env:").unwrap_or(name);
+        let name = name.strip_prefix(OWNER).unwrap_or(name);
 
         if !is_name(name) {
             return Err(format!(
@@ -163,8 +148,9 @@ mod tests {
         let mut secrets = BTreeSet::new();
         let found = write(both.clone(), &mut secrets).unwrap();
 
-        assert_eq!(found, Value::Text("Bearer ${TOKEN}!".to_owned()));
+        assert_eq!(found, Value::Text("Bearer ${KEELA_TOKEN}!".to_owned()));
         assert_eq!(secrets, BTreeSet::from(["TOKEN".to_owned()]));
+        assert_eq!(read("Bearer ${KEELA_TOKEN}!").unwrap(), both);
         assert_eq!(read("Bearer ${TOKEN}!").unwrap(), both);
         assert_eq!(read("Bearer ${env:TOKEN}!").unwrap(), both);
     }
@@ -176,8 +162,6 @@ mod tests {
         for bad in [
             Value::Text("a ${HOME}".to_owned()),
             Value::List(vec![Value::Text("${".to_owned())]),
-            Value::Secret(vec![Part::Secret("PATH".to_owned())]),
-            Value::Secret(vec![Part::Secret("GATEWAY_ALLOW_ALL_USERS".to_owned())]),
             Value::Secret(vec![Part::Text("${A}".to_owned()), Part::Secret("B".to_owned())]),
             Value::Secret(vec![Part::Secret("B".to_owned()), Part::Text("${A}".to_owned())]),
         ] {

@@ -39,14 +39,15 @@ build/hermes/.hermes/.env needs the value of `TELEGRAM_BOT_TOKEN` where it says 
 # build/hermes/.hermes/.env
 TELEGRAM_ALLOWED_USERS=12345678,23456789
 TELEGRAM_ALLOW_ALL_USERS=false
+GATEWAY_ALLOWED_USERS=none
 TELEGRAM_GUEST_MODE=false
 TELEGRAM_ALLOW_BOTS=none
 TELEGRAM_GROUP_ALLOWED_CHATS=-100200300
 TELEGRAM_ALLOWED_CHATS=-100200300
 TELEGRAM_REQUIRE_MENTION=true
 TELEGRAM_BOT_TOKEN="${TELEGRAM_BOT_TOKEN}"
-CALENDAR_KEY="${CALENDAR_KEY}"
-NOTES_TOKEN="${NOTES_TOKEN}"
+KEELA_CALENDAR_KEY="${CALENDAR_KEY}"
+KEELA_NOTES_TOKEN="${NOTES_TOKEN}"
 
 # build/hermes/.hermes/SOUL.md
 You are Hermes, a calm assistant. Answer in one paragraph.
@@ -77,24 +78,26 @@ mcp_servers:
       - "--days"
       - "7"
     env:
-      CALENDAR_KEY: "${CALENDAR_KEY}"
+      CALENDAR_KEY: "${KEELA_CALENDAR_KEY}"
     timeout: 30
   notes:
     url: "https://notes.example.com/mcp"
     headers:
-      Authorization: "Bearer ${NOTES_TOKEN}"
+      Authorization: "Bearer ${KEELA_NOTES_TOKEN}"
     enabled: false
     tools:
       include:
         - "find"
-telegram:
-  unauthorized_dm_behavior: "ignore"
+platforms:
+  telegram:
+    extra:
+      unauthorized_dm_behavior: "ignore"
 
 # build/hermes/.hermes/cron/jobs.json
 {
   "jobs": [
     {
-      "id": "keela-morning-digest",
+      "id": "keela-morning-digest-138710d6",
       "name": "morning-digest",
       "prompt": "Tell me what is in my calendar today, in three lines.",
       "schedule": {
@@ -128,14 +131,15 @@ $ keela plan setup.keela --home
 In /home/ada
   + add     .hermes/.env, `TELEGRAM_ALLOWED_USERS`  for hermes
   + add     .hermes/.env, `TELEGRAM_ALLOW_ALL_USERS`  for hermes
+  + add     .hermes/.env, `GATEWAY_ALLOWED_USERS`  for hermes
   + add     .hermes/.env, `TELEGRAM_GUEST_MODE`  for hermes
   + add     .hermes/.env, `TELEGRAM_ALLOW_BOTS`  for hermes
   + add     .hermes/.env, `TELEGRAM_GROUP_ALLOWED_CHATS`  for hermes
   + add     .hermes/.env, `TELEGRAM_ALLOWED_CHATS`  for hermes
   + add     .hermes/.env, `TELEGRAM_REQUIRE_MENTION`  for hermes
   + add     .hermes/.env, `TELEGRAM_BOT_TOKEN`  for hermes, gets `TELEGRAM_BOT_TOKEN`
-  + add     .hermes/.env, `CALENDAR_KEY`  for hermes, gets `CALENDAR_KEY`
-  + add     .hermes/.env, `NOTES_TOKEN`  for hermes, gets `NOTES_TOKEN`
+  + add     .hermes/.env, `KEELA_CALENDAR_KEY`  for hermes, gets `CALENDAR_KEY`
+  + add     .hermes/.env, `KEELA_NOTES_TOKEN`  for hermes, gets `NOTES_TOKEN`
   + add     .hermes/SOUL.md, section `setup`  for hermes
   + add     .hermes/config.yaml, `model.default`  for hermes
   + add     .hermes/config.yaml, `memory.memory_enabled`  for hermes
@@ -150,13 +154,13 @@ In /home/ada
   + add     .hermes/config.yaml, `agent.max_turns`  for hermes
   + add     .hermes/config.yaml, `mcp_servers.calendar`  for hermes
   + add     .hermes/config.yaml, `mcp_servers.notes`  for hermes
-  + add     .hermes/config.yaml, `telegram.unauthorized_dm_behavior`  for hermes
-  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].name`  for hermes
-  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].prompt`  for hermes
-  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].schedule`  for hermes
-  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].schedule_display`  for hermes
-  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].deliver`  for hermes
-  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].timezone`  for hermes
+  + add     .hermes/config.yaml, `platforms.telegram.extra.unauthorized_dm_behavior`  for hermes
+  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].name`  for hermes
+  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].prompt`  for hermes
+  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].schedule`  for hermes
+  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].schedule_display`  for hermes
+  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].deliver`  for hermes
+  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].timezone`  for hermes
   + add     .hermes/skills/notes/SKILL.md  for hermes
   + add     .hermes/skills/notes/scripts/find.sh  for hermes
 What it can do then
@@ -183,20 +187,21 @@ A command can take a whole file, also what others wrote into .hermes/.env and .h
   hermes gateway restart
       When: When a channel or a token is new, and the Gateway runs already
       Why: The Gateway only finds a new channel or token when it starts
-33 to add, 0 to change, 0 to remove. Nothing is changed yet.
+34 to add, 0 to change, 0 to remove. Nothing is changed yet.
 
 $ keela apply setup.keela --yes --allow --home
 In /home/ada
   + add     .hermes/.env, `TELEGRAM_ALLOWED_USERS`  for hermes
   + add     .hermes/.env, `TELEGRAM_ALLOW_ALL_USERS`  for hermes
+  + add     .hermes/.env, `GATEWAY_ALLOWED_USERS`  for hermes
   + add     .hermes/.env, `TELEGRAM_GUEST_MODE`  for hermes
   + add     .hermes/.env, `TELEGRAM_ALLOW_BOTS`  for hermes
   + add     .hermes/.env, `TELEGRAM_GROUP_ALLOWED_CHATS`  for hermes
   + add     .hermes/.env, `TELEGRAM_ALLOWED_CHATS`  for hermes
   + add     .hermes/.env, `TELEGRAM_REQUIRE_MENTION`  for hermes
   + add     .hermes/.env, `TELEGRAM_BOT_TOKEN`  for hermes, gets `TELEGRAM_BOT_TOKEN`
-  + add     .hermes/.env, `CALENDAR_KEY`  for hermes, gets `CALENDAR_KEY`
-  + add     .hermes/.env, `NOTES_TOKEN`  for hermes, gets `NOTES_TOKEN`
+  + add     .hermes/.env, `KEELA_CALENDAR_KEY`  for hermes, gets `CALENDAR_KEY`
+  + add     .hermes/.env, `KEELA_NOTES_TOKEN`  for hermes, gets `NOTES_TOKEN`
   + add     .hermes/SOUL.md, section `setup`  for hermes
   + add     .hermes/config.yaml, `model.default`  for hermes
   + add     .hermes/config.yaml, `memory.memory_enabled`  for hermes
@@ -211,13 +216,13 @@ In /home/ada
   + add     .hermes/config.yaml, `agent.max_turns`  for hermes
   + add     .hermes/config.yaml, `mcp_servers.calendar`  for hermes
   + add     .hermes/config.yaml, `mcp_servers.notes`  for hermes
-  + add     .hermes/config.yaml, `telegram.unauthorized_dm_behavior`  for hermes
-  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].name`  for hermes
-  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].prompt`  for hermes
-  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].schedule`  for hermes
-  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].schedule_display`  for hermes
-  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].deliver`  for hermes
-  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].timezone`  for hermes
+  + add     .hermes/config.yaml, `platforms.telegram.extra.unauthorized_dm_behavior`  for hermes
+  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].name`  for hermes
+  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].prompt`  for hermes
+  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].schedule`  for hermes
+  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].schedule_display`  for hermes
+  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].deliver`  for hermes
+  + add     .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].timezone`  for hermes
   + add     .hermes/skills/notes/SKILL.md  for hermes
   + add     .hermes/skills/notes/scripts/find.sh  for hermes
 What it can do then
@@ -244,7 +249,7 @@ A command can take a whole file, also what others wrote into .hermes/.env and .h
   hermes gateway restart
       When: When a channel or a token is new, and the Gateway runs already
       Why: The Gateway only finds a new channel or token when it starts
-Done: 33 added, 0 changed, 0 removed.
+Done: 34 added, 0 changed, 0 removed.
 
 # Files After The Apply
 .hermes/.env
@@ -287,14 +292,15 @@ $ keela remove setup.keela --yes --home
 In /home/ada
   - remove  .hermes/.env, `TELEGRAM_ALLOWED_USERS`  for hermes
   - remove  .hermes/.env, `TELEGRAM_ALLOW_ALL_USERS`  for hermes
+  - remove  .hermes/.env, `GATEWAY_ALLOWED_USERS`  for hermes
   - remove  .hermes/.env, `TELEGRAM_GUEST_MODE`  for hermes
   - remove  .hermes/.env, `TELEGRAM_ALLOW_BOTS`  for hermes
   - remove  .hermes/.env, `TELEGRAM_GROUP_ALLOWED_CHATS`  for hermes
   - remove  .hermes/.env, `TELEGRAM_ALLOWED_CHATS`  for hermes
   - remove  .hermes/.env, `TELEGRAM_REQUIRE_MENTION`  for hermes
   - remove  .hermes/.env, `TELEGRAM_BOT_TOKEN`  for hermes
-  - remove  .hermes/.env, `CALENDAR_KEY`  for hermes
-  - remove  .hermes/.env, `NOTES_TOKEN`  for hermes
+  - remove  .hermes/.env, `KEELA_CALENDAR_KEY`  for hermes
+  - remove  .hermes/.env, `KEELA_NOTES_TOKEN`  for hermes
   - remove  .hermes/SOUL.md, section `setup`  for hermes
   - remove  .hermes/config.yaml, `model.default`  for hermes
   - remove  .hermes/config.yaml, `memory.memory_enabled`  for hermes
@@ -309,13 +315,13 @@ In /home/ada
   - remove  .hermes/config.yaml, `agent.max_turns`  for hermes
   - remove  .hermes/config.yaml, `mcp_servers.calendar`  for hermes
   - remove  .hermes/config.yaml, `mcp_servers.notes`  for hermes
-  - remove  .hermes/config.yaml, `telegram.unauthorized_dm_behavior`  for hermes
-  - remove  .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].name`  for hermes
-  - remove  .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].prompt`  for hermes
-  - remove  .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].schedule`  for hermes
-  - remove  .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].schedule_display`  for hermes
-  - remove  .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].deliver`  for hermes
-  - remove  .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest].timezone`  for hermes
+  - remove  .hermes/config.yaml, `platforms.telegram.extra.unauthorized_dm_behavior`  for hermes
+  - remove  .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].name`  for hermes
+  - remove  .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].prompt`  for hermes
+  - remove  .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].schedule`  for hermes
+  - remove  .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].schedule_display`  for hermes
+  - remove  .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].deliver`  for hermes
+  - remove  .hermes/cron/jobs.json, `jobs.[id=keela-morning-digest-138710d6].timezone`  for hermes
   - remove  .hermes/skills/notes/SKILL.md  for hermes
   - remove  .hermes/skills/notes/scripts/find.sh  for hermes
 What it can do then
@@ -337,4 +343,4 @@ What it can do then
   - remove  option setup personal reasoning_effort: `high`  for hermes
   - remove  option setup personal timezone: `Europe/Rome`  for hermes
   - remove  option skill notes platforms: `linux`, `macos`  for hermes
-Done: 0 added, 0 changed, 33 removed.
+Done: 0 added, 0 changed, 34 removed.

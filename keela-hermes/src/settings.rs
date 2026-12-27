@@ -159,7 +159,7 @@ fn unknown(before: &str, settings: &Value, left: &mut Vec<(String, String)>) {
             continue;
         }
 
-        if (leads || channels::is_platform(&key)) && matches!(value, Value::Map(_)) {
+        if (leads || channels::leads(&key)) && matches!(value, Value::Map(_)) {
             unknown(&inner, value, left);
             continue;
         }

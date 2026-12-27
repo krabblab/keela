@@ -74,17 +74,11 @@ pub const SKILL: [Own; 1] = [own(
 .example("linux")];
 
 /// The parts of a server with one value: <https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference>.
-pub const SERVER: [Own; 6] = [
+pub const SERVER: [Own; 5] = [
     own("enabled", "enabled", Takes::Bool, "Whether Hermes uses it. Without it, yes"),
     TOOLS,
     HIDDEN_TOOLS,
     own("timeout", "timeout", Takes::Int, "How many seconds a tool of it has to answer"),
-    own(
-        "connect_timeout",
-        "connect_timeout",
-        Takes::Int,
-        "How many seconds it has until it is there",
-    ),
     own(
         "trust",
         "trust",
