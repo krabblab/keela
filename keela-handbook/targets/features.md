@@ -69,18 +69,21 @@ The fields of [`setup`](../language/setups.md#setups).
 | `mcp` | Yes | Yes | Yes | No | Yes | Yes |
 | `hooks` | Yes | Yes | Yes | No | No | No |
 | `agents` | Yes | Yes | Yes | Yes | Yes | No |
+| `channels` | No | No | No | In part | No | No |
+| `schedules` | No | No | No | No | No | No |
+| `memory` | No | No | No | No | No | No |
 | `allow` | Yes | No | In part | No | Yes | No |
 | `confirm` | Yes | No | In part | No | Yes | No |
 | `deny` | Yes | No | In part | No | Yes | No |
 
 The same in words:
 
-- Claude Code has nothing for `tools`.
-- Codex has nothing for `tools`, `allow`, `confirm`, and `deny`.
-- Gemini CLI has nothing for `tools`. Of `allow`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`. Of `confirm`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`. Of `deny`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`.
-- Krabb has nothing for `instructions`, `tools`, `skills`, `mcp`, `hooks`, `allow`, `confirm`, and `deny`.
-- OpenCode has nothing for `tools` and `hooks`.
-- Pi has nothing for `tools`, `hooks`, `agents`, `allow`, `confirm`, and `deny`.
+- Claude Code has nothing for `tools`, `channels`, `schedules`, and `memory`.
+- Codex has nothing for `tools`, `channels`, `schedules`, `memory`, `allow`, `confirm`, and `deny`.
+- Gemini CLI has nothing for `tools`, `channels`, `schedules`, and `memory`. Of `allow`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`. Of `confirm`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`. Of `deny`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`.
+- Krabb has nothing for `instructions`, `tools`, `skills`, `mcp`, `hooks`, `schedules`, `memory`, `allow`, `confirm`, and `deny`. Of `channels`, it has all only at home.
+- OpenCode has nothing for `tools`, `hooks`, `channels`, `schedules`, and `memory`.
+- Pi has nothing for `tools`, `hooks`, `agents`, `channels`, `schedules`, `memory`, `allow`, `confirm`, and `deny`.
 
 ## Skills
 
@@ -140,6 +143,48 @@ The same in words:
 - Krabb has nothing for any of it.
 - OpenCode has all of it.
 - Pi has all of it.
+
+## Channels
+
+The fields of [`channel`](../language/setups.md#channels).
+
+| Field | Claude Code | Codex | Gemini CLI | Krabb | OpenCode | Pi |
+| --- | --- | --- | --- | --- | --- | --- |
+| `platform` | No | No | No | In part | No | No |
+| `token` | No | No | No | No | No | No |
+| `people` | No | No | No | In part | No | No |
+| `groups` | No | No | No | No | No | No |
+| `mention` | No | No | No | No | No | No |
+
+The same in words:
+
+- Claude Code has nothing for any of it.
+- Codex has nothing for any of it.
+- Gemini CLI has nothing for any of it.
+- Krabb has nothing for `token`, `groups`, and `mention`. Of `platform`, only at home, it has `telegram`, `discord`, `slack`, `signal`, and `whatsapp`. Of `people`, it has all only at home.
+- OpenCode has nothing for any of it.
+- Pi has nothing for any of it.
+
+## Schedules
+
+The fields of [`schedule`](../language/setups.md#schedules).
+
+| Field | Claude Code | Codex | Gemini CLI | Krabb | OpenCode | Pi |
+| --- | --- | --- | --- | --- | --- | --- |
+| `cron` | No | No | No | No | No | No |
+| `instructions` | No | No | No | No | No | No |
+| `timezone` | No | No | No | No | No | No |
+| `channels` | No | No | No | No | No | No |
+| `to` | No | No | No | No | No | No |
+
+The same in words:
+
+- Claude Code has nothing for any of it.
+- Codex has nothing for any of it.
+- Gemini CLI has nothing for any of it.
+- Krabb has nothing for any of it.
+- OpenCode has nothing for any of it.
+- Pi has nothing for any of it.
 
 ## Options Of One Target
 
