@@ -3335,13 +3335,10 @@ fn a_secret_in_a_file_that_others_can_read_is_a_warning() {
         above.metadata().unwrap().permissions().mode() & 0o001 != 0
     });
 
-    // On a computer where the home is closed, nobody gets here in any case.
-
-    assert_eq!(is_said(), is_reachable);
-
     let expected = "Others on this computer can read .paper/settings.json, and a secret of this setup goes there. In this \
                     folder, close it with `chmod go-r .paper/settings.json`.";
 
+    // Where a folder above is closed to others, a group can still have a way through it, as on a Mac.
     if is_reachable {
         assert_eq!(warnings(&folder, &["apply", "--yes", "--allow"]), [expected]);
     }
