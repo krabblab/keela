@@ -112,7 +112,8 @@ each of these files but those of a skill, Keela only changes its own part.
 ### Secrets
 
 In `config.yaml`, there is only the name of a variable, such as `${HERMES_CUSTOM_KEELA_CALENDAR_KEY_API_KEY}` for `secret("CALENDAR_KEY")`. The value is in `.env` under that name, and Keela makes that file for you
-alone. So a secret never becomes a variable that means something to Hermes, such as one that starts a channel. Hermes also takes a variable with such a name away from each command that its agent runs, and only the server gets it. **The value of a secret
+alone. So a secret never becomes a variable that means something to Hermes, such as one that starts a channel. Hermes also takes a variable with such a name away from each command that its agent runs, and only the server gets it. It also takes
+each letter that is not ASCII, such as an `é`, out of such a value, so a secret of a server cannot have one. **The value of a secret
 cannot have `${` in it,** because Hermes would put a variable in its place. The same is so for every text in the settings, and Keela refuses it.
 
 The token of a channel stands under the name that Hermes looks for, such as `TELEGRAM_BOT_TOKEN`.
