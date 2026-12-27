@@ -92,6 +92,12 @@ impl Reader {
             return None;
         }
 
+        if let Err(why) = instructions::check_imports(&text) {
+            self.draft.leave(path, &why);
+
+            return None;
+        }
+
         if instructions::has_import(&text) {
             self.draft.leave(
                 &format!("{path}, `@`"),
@@ -216,6 +222,7 @@ impl Reader {
         }
 
         let mut found = Vec::new();
+        let mut is_losing_limit = false;
 
         for file in files.iter().filter(|file| file.path.starts_with(POLICIES)) {
             // It looks for no others, and in no folder below.
@@ -241,8 +248,15 @@ impl Reader {
                     continue;
                 };
 
+                // Another list is one of programs that look at each call, which is a limit, too.
                 if key != rules::KEY {
                     self.draft.leave(&what, "a setup only has rules");
+                    is_losing_limit = true;
+                    continue;
+                }
+
+                if !rules.iter().all(rules::is_valid) {
+                    self.draft.leave(&what, "one of them has no tool, or no decision or priority that Gemini CLI takes, so it reads none of the file");
                     continue;
                 }
 
@@ -251,11 +265,21 @@ impl Reader {
                         Ok(rule) => found.push(rule),
 
                         Err(why) => {
+                            is_losing_limit |= rules::is_limit(rule);
                             self.draft.leave(&format!("{what}, number {}", index + 1), &why);
                         }
                     }
                 }
             }
+        }
+
+        if is_losing_limit && !found.is_empty() {
+            self.draft.leave(
+                &format!("{POLICIES}, all rules"),
+                "a setup cannot have one of the limits, and what is allowed would count without it",
+            );
+
+            return (Vec::new(), Vec::new());
         }
 
         if !rules::are_in_order(&found) {
@@ -335,6 +359,10 @@ impl Reader {
             match agents::read(self.scope, &file.text, &mut left) {
                 Ok(agent) => {
                     if let Some(agent) = self.draft.take(&file.path, agent) {
+                        if name.strip_suffix(".md") != Some(agent.name.as_str()) {
+                            left.push(("name".to_owned(), format!("a setup writes this agent to `{AGENTS}{}.md`. Move this file away before", agent.name)));
+                        }
+
                         self.draft.leave_all(&file.path, quoted(left));
                         found.push(agent);
                     }

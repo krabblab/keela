@@ -78,19 +78,6 @@
         "path": ".gemini/settings.json",
         "format": "json",
         "key": [
-          "tools",
-          "sandbox"
-        ],
-        "value": {
-          "text": "docker"
-        }
-      }
-    },
-    {
-      "entry": {
-        "path": ".gemini/settings.json",
-        "format": "json",
-        "key": [
           "security",
           "disableYoloMode"
         ],

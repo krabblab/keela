@@ -4,7 +4,8 @@
 //! its value is written by the module for its block.
 
 use keela_target::OptionField;
-use keela_target::options::{Own, Takes};
+pub use keela_target::options::Own;
+use keela_target::options::Takes;
 
 use crate::describe::GEMINI_CLI;
 
@@ -13,16 +14,13 @@ pub const CONTEXT_FILES: Own = own(
     "context_files",
     "context.fileName",
     Takes::List,
-    "The files with instructions that it reads in each folder. Without it, only GEMINI.md",
+    "The files with instructions that it reads in each folder and in ~/.gemini, all with .md at the end. Without it, only GEMINI.md",
 )
 .example("GEMINI.md");
 
 /// Rules for tools by their names: <https://geminicli.com/docs/reference/policy-engine>.
-pub const TOOL_RULES: [Own; 3] = [
+pub const TOOL_RULES: [Own; 2] = [
     own("allow_tools", "", Takes::List, "Tools that it uses without a question. Only with --home")
-        .example("read_file")
-        .only_home(NO_RULES),
-    own("confirm_tools", "", Takes::List, "Tools that it always asks about. Only with --home")
         .example("read_file")
         .only_home(NO_RULES),
     own("deny_tools", "", Takes::List, "Tools that it never uses. Only with --home")
@@ -33,21 +31,22 @@ pub const TOOL_RULES: [Own; 3] = [
 const NO_RULES: &str = "Gemini CLI reads no rules of a project";
 
 /// Settings with one value: <https://geminicli.com/docs/reference/configuration>.
-pub const SETTINGS: [Own; 16] = [
+pub const SETTINGS: [Own; 15] = [
     CONTEXT_FILES,
     own(
         "approval_mode",
         "general.defaultApprovalMode",
-        Takes::Choice(&["default", "auto_edit", "plan"]),
-        "Whether it asks before each change, changes files at once, or only plans. A project cannot choose auto_edit",
+        Takes::Choice(&["plan", "default", "auto_edit"]),
+        "Whether it only plans, asks before each change, or changes files at once. A project can only choose plan",
     )
-    .risky(&["auto_edit"], "it would change files there without a question to anybody"),
+    .risky(&["default", "auto_edit"], "it would do more there than somebody chose for themselves"),
     own(
         "checkpointing",
         "general.checkpointing.enabled",
-        Takes::Bool,
-        "Whether it keeps a copy before it changes a file, for `/restore`",
-    ),
+        Takes::Switch,
+        "Whether it keeps a copy before it changes a file, for `/restore`. A project cannot turn it off",
+    )
+    .risky(&["off"], "it takes away what somebody chose for themselves"),
     own(
         "enable_notifications",
         "general.enableNotifications",
@@ -84,16 +83,10 @@ pub const SETTINGS: [Own; 16] = [
     own(
         "sandbox",
         "tools.sandbox",
-        Takes::Choice(&["docker", "podman", "sandbox-exec", "runsc", "lxc"]),
-        "What it runs in, so that it reaches less of the computer",
-    ),
-    own(
-        "sandbox_network_access",
-        "tools.sandboxNetworkAccess",
-        Takes::Switch,
-        "Whether the sandbox reaches the network. A project cannot turn it on",
+        Takes::Choice(&["docker", "podman", "sandbox-exec", "runsc", "lxc", "windows-native"]),
+        "What it runs in, so that it reaches less of the computer. The network stays open. Only with --home",
     )
-    .risky(&["on"], "it opens the sandbox"),
+    .only_home("it would take the place of a sandbox that somebody chose for themselves"),
     own(
         "tool_sandboxing",
         "security.toolSandboxing",

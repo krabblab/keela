@@ -7,7 +7,7 @@ use keela_target::values::{block, entries, field, get, list, option, part, text,
 use keela_target::{Block, Scope, Value, frontmatter};
 
 use crate::describe::NAME;
-use crate::options::{AGENT, OTHER_TOOLS};
+use crate::options::{AGENT, OTHER_TOOLS, Own};
 use crate::tools;
 
 pub const NOTHING: &str = "a setup has nothing for this field of an agent";
@@ -15,6 +15,9 @@ pub const NOTHING: &str = "a setup has nothing for this field of an agent";
 /// Its own servers. In a file for one agent, Gemini CLI takes no variable whose name looks like a secret, so Keela gives
 /// servers to the settings.
 const SERVERS: &str = "mcp_servers";
+
+/// Agents that come with Gemini CLI. Each is there first, and another one with its name is left out.
+const TAKEN: [&str; 4] = ["browser_agent", "cli_help", "codebase_investigator", "generalist"];
 
 const ONLY_FOR_ONE: &str = "only this agent has them, and a setup gives its servers to everybody. Move them to the settings";
 
@@ -25,9 +28,15 @@ pub fn write(scope: Scope, agent: &Block) -> Result<String, String> {
     let Block { name, .. } = agent;
     let word = |field: &str| agent.field(field).and_then(|field| field.value.as_text());
 
-    if name.chars().any(|letter| letter.is_ascii_uppercase()) {
+    let instructions = word("instructions").unwrap_or_default();
+
+    check_name(name)
+        .map_err(|why| format!("Gemini CLI does not take the agent `{name}`: {why}"))?;
+
+    if let Some(found) = placeholder(instructions) {
         return Err(format!(
-            "Gemini CLI refuses the agent `{name}`, because its name has a large letter. Write it with small ones"
+            "the instructions of the agent `{name}` have `{found}` in them, and Gemini CLI would look for a value for \
+             it and not start the agent. Write it without the `{{` and `}}`"
         ));
     }
 
@@ -51,8 +60,7 @@ pub fn write(scope: Scope, agent: &Block) -> Result<String, String> {
     for (key, value) in options::write(scope, &AGENT, agent)? {
         if matches!(value, Value::Int(0)) {
             return Err(format!(
-                "the agent `{name}` has {} for `{}`, and Gemini CLI refuses that. Take it out, or write 1 or more",
-                0,
+                "the agent `{name}` has 0 for `{}`, and Gemini CLI refuses that. Take it out, or write 1 or more",
                 key.join(".")
             ));
         }
@@ -60,7 +68,32 @@ pub fn write(scope: Scope, agent: &Block) -> Result<String, String> {
         fields.push((key.join("."), value));
     }
 
-    Ok(frontmatter::write(&fields, word("instructions").unwrap_or_default()))
+    Ok(frontmatter::write(&fields, instructions))
+}
+
+fn check_name(name: &str) -> Result<(), &'static str> {
+    if name.chars().any(|letter| letter.is_ascii_uppercase()) {
+        return Err("its name has a large letter. Write it with small ones");
+    }
+
+    if TAKEN.contains(&name) {
+        return Err(
+            "it has one of its own with this name, and uses that. Give this one another name",
+        );
+    }
+
+    Ok(())
+}
+
+/// A name in `${ }`, for which an agent gets a value when it starts.
+fn placeholder(instructions: &str) -> Option<&str> {
+    instructions.match_indices("${").find_map(|(at, _)| {
+        let end = at + instructions[at..].find('}')?;
+        let name = &instructions[at + 2..end];
+        let is_name = name.chars().all(|letter| letter.is_ascii_alphanumeric() || letter == '_');
+
+        (is_name && !name.is_empty()).then(|| &instructions[at..=end])
+    })
 }
 
 /// The tools of an agent that does not have all of them.
@@ -110,7 +143,19 @@ pub fn read(scope: Scope, file: &str, left: &mut Vec<(String, String)>) -> Resul
         return Err("it runs somewhere else, and a setup only has agents that run here".to_owned());
     }
 
+    // One key that it does not know is enough for Gemini CLI to refuse the file.
+    let is_known = |key: &str| {
+        matches!(key, "name" | "description" | "kind" | "model" | "tools" | "temperature" | SERVERS)
+            || AGENT.iter().any(|own| own.key == key)
+    };
+
+    if let Some((key, _)) = entries(&found).iter().find(|(key, _)| !is_known(key)) {
+        return Err(format!("it has `{key}`, so Gemini CLI refuses it"));
+    }
+
     let name = word("name")?.ok_or("it has no `name`, so Gemini CLI refuses it")?;
+
+    check_name(name)?;
 
     let description = word("description")?
         .filter(|text| !text.trim().is_empty())
@@ -120,6 +165,10 @@ pub fn read(scope: Scope, file: &str, left: &mut Vec<(String, String)>) -> Resul
     let mut own = Vec::new();
 
     let body = document.body.trim_matches('\n');
+
+    if let Some(found) = placeholder(body) {
+        return Err(format!("it has `{found}` in its instructions, which Gemini CLI fills in"));
+    }
 
     if !body.trim().is_empty() {
         fields.push(field("instructions", text(body)));
@@ -133,17 +182,14 @@ pub fn read(scope: Scope, file: &str, left: &mut Vec<(String, String)>) -> Resul
     if let Some(only) = get(&found, "tools") {
         let names = texts(only).ok_or("its `tools` are no list of names")?;
 
-        if names.is_empty() {
-            return Err("its `tools` are empty, and a setup would give it all of them".to_owned());
-        }
-
         if let Some(why) = names.iter().find_map(|name| tools::mistake_in(name)) {
             return Err(why);
         }
 
         let (words, rest) = tools::words(&names);
 
-        if !words.is_empty() {
+        // An empty list says that it has no tools at all.
+        if !words.is_empty() || rest.is_empty() {
             fields.push(field("tools", list(words)));
         }
 
@@ -156,19 +202,16 @@ pub fn read(scope: Scope, file: &str, left: &mut Vec<(String, String)>) -> Resul
 
     own.extend(options::read(scope, &AGENT, &found, &mut odd));
 
-    if let Some((key, _)) = odd.first() {
+    let is_zero = |own: &&Own| matches!(get(&found, own.key), Some(Value::Int(0)));
+    let zero = AGENT.iter().find(is_zero).map(|own| own.key);
+
+    if let Some(key) = odd.first().map(|(key, _)| key.as_str()).or(zero) {
         return Err(format!("its `{key}` is not what Gemini CLI takes there"));
     }
 
-    for (key, _) in entries(&found) {
-        let is_known =
-            matches!(key.as_str(), "name" | "description" | "kind" | "model" | "tools" | SERVERS)
-                || AGENT.iter().any(|own| own.key == key);
-
-        if !is_known {
-            let why = if key == SERVERS { ONLY_FOR_ONE } else { NOTHING };
-
-            left.push((key.clone(), why.to_owned()));
+    for (key, why) in [("temperature", NOTHING), (SERVERS, ONLY_FOR_ONE)] {
+        if get(&found, key).is_some() {
+            left.push((key.to_owned(), why.to_owned()));
         }
     }
 

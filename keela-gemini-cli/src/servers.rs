@@ -8,7 +8,7 @@ use keela_target::{Block, Field, Scope, Value};
 
 use crate::describe::NAME;
 use crate::options::SERVER;
-use crate::variables::{look_at, with_secrets, with_variables};
+use crate::variables::{look_at, look_at_expanded, with_secrets, with_variables};
 
 pub const NOTHING: &str = "a setup has nothing for this part of a server";
 /// The key for an address, before there was a `type`.
@@ -88,6 +88,7 @@ pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
             check_variables(&more).map_err(|why| format!("the server `{name}`: {why}"))?;
         }
 
+        look_at_expanded(&more).map_err(|why| format!("the server `{name}`: {why}"))?;
         add(key, more);
     }
 
@@ -142,6 +143,22 @@ pub fn read(
 
     let word = |key: &str| get(server, key).and_then(Value::as_text);
 
+    let is_elsewhere = word("url").or(word(OLD)).is_some();
+
+    if is_elsewhere && word("command").is_some() {
+        return Err(
+            "it has a `command` and an address, and Gemini CLI only uses the address. Take one out"
+                .to_owned(),
+        );
+    }
+
+    if is_elsewhere && word("type").is_none() && word(OLD).is_none() {
+        left.push((
+            "url".to_owned(),
+            "without a `type`, Gemini CLI also tries the older way `sse`, and a setup only has `http`".to_owned(),
+        ));
+    }
+
     let (mut fields, known) = match (word("command"), word("type"), word("url"), word(OLD)) {
         (Some(command), ..) => {
             let arguments = match get(server, "args") {
@@ -180,7 +197,13 @@ pub fn read(
         _ => return Err("it is no server that Gemini CLI can start or reach".to_owned()),
     };
 
-    fields.iter().try_for_each(|field| look_at(&field.value))?;
+    fields.iter().try_for_each(|field| {
+        if matches!(field.name.as_str(), "environment" | "headers") {
+            look_at_expanded(&field.value)
+        } else {
+            look_at(&field.value)
+        }
+    })?;
 
     let mut odd = Vec::new();
     let own = options::read(scope, &SERVER, server, &mut odd);

@@ -348,19 +348,13 @@
                 {
                   "name": "checkpointing",
                   "value": {
-                    "bool": true
+                    "text": "on"
                   }
                 },
                 {
                   "name": "max_session_turns",
                   "value": {
                     "int": 80
-                  }
-                },
-                {
-                  "name": "sandbox",
-                  "value": {
-                    "text": "docker"
                   }
                 },
                 {
@@ -497,8 +491,8 @@
       "why": "no setup for a project can have it, because it opens folders outside of the project"
     },
     {
-      "what": ".gemini/settings.json, `tools.sandboxNetworkAccess`",
-      "why": "no setup for a project can have \"on\" there, because it opens the sandbox"
+      "what": ".gemini/settings.json, `tools.sandbox`",
+      "why": "no setup for a project can have it, because it would take the place of a sandbox that somebody chose for themselves"
     },
     {
       "what": ".gemini/settings.json, `security.folderTrust`",
@@ -521,6 +515,10 @@
       "why": "it runs somewhere else, and a setup only has agents that run here"
     },
     {
+      "what": ".gemini/agents/planner.md, `mcp_servers`",
+      "why": "only this agent has them, and a setup gives its servers to everybody. Move them to the settings"
+    },
+    {
       "what": ".gemini/commands/release.toml",
       "why": "a setup has nothing for a command. Make a skill of it first"
     },
@@ -534,6 +532,10 @@
     },
     {
       "what": ".gemini/settings.json, `model.compressionThreshold`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".gemini/settings.json, `tools.sandboxNetworkAccess`",
       "why": "a setup has nothing for this setting"
     },
     {

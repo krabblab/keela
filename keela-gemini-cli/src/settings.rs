@@ -71,7 +71,7 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, S
 
     let files = option(setup, NAME, CONTEXT_FILES.name).and_then(texts).unwrap_or_default();
 
-    check_files(scope, &files).map_err(|why| format!("the setup `{}`: {why}", setup.name))?;
+    check_files(&files).map_err(|why| format!("the setup `{}`: {why}", setup.name))?;
 
     for (_, value) in &all {
         look_at(value).map_err(|why| format!("the setup `{}`: {why}", setup.name))?;
@@ -80,15 +80,14 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, S
     Ok(all)
 }
 
-/// Gemini CLI reads these by itself in every folder, and sends them to its model.
-fn check_files(scope: Scope, files: &[String]) -> Result<(), String> {
-    let leaves = |file: &&String| {
-        file.starts_with(['/', '\\', '~']) || file.contains(':') || file.contains("..")
-    };
+/// Gemini CLI reads each of these by itself, also in `~/.gemini`, and sends it to its model. That folder has files with keys.
+fn check_files(files: &[String]) -> Result<(), String> {
+    let is_plain = |file: &&String| file.ends_with(".md") && !file.contains(['/', '\\', ':']);
 
-    match files.iter().find(leaves).filter(|_| scope == Scope::Project) {
+    match files.iter().find(|file| !is_plain(file)) {
         Some(file) => Err(format!(
-            "no project can have {file:?} in `{}`, because it can be a file outside of the project. Take it out",
+            "`{}` cannot have {file:?}, because Gemini CLI would send a file with this name to its model, also from \
+             `~/.gemini`. Use a name that ends in `.md`, without a folder",
             CONTEXT_FILES.name
         )),
 
@@ -130,7 +129,7 @@ pub fn read(
     let check = |field: &Field| {
         let files = texts(&field.value).filter(|_| field.name == CONTEXT_FILES.name);
 
-        check_files(scope, &files.unwrap_or_default())?;
+        check_files(&files.unwrap_or_default())?;
         look_at(&field.value)
     };
 

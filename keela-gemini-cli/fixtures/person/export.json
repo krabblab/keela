@@ -262,6 +262,30 @@
           }
         }
       ]
+    },
+    {
+      "kind": "agent",
+      "name": "quiet",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Thinks, and does nothing else"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Answer from what you know."
+          }
+        },
+        {
+          "name": "tools",
+          "value": {
+            "list": []
+          }
+        }
+      ]
     }
   ],
   "left": [

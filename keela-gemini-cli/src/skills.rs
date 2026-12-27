@@ -118,7 +118,9 @@ pub fn read(
     let found = Value::Map(document.fields);
     let body = document.body.trim_matches('\n');
 
-    if get(&found, "name").is_some_and(|other| other.as_text() != Some(name)) {
+    let called = get(&found, "name").and_then(Value::as_text);
+
+    if called.ok_or("it has no `name`, so Gemini CLI skips it")? != name {
         left.push((
             format!("{MAIN}, `name`"),
             "Gemini CLI calls it by this one, and in Keela, a skill has the name of its folder"

@@ -127,7 +127,6 @@ fn a_limit_counts_more_than_what_is_allowed() {
         inside("confirm", json!([list("run", &["git push"])])),
         own(json!([
             list("allow_tools", &["mcp_docs_*"]),
-            list("confirm_tools", &["web_fetch"]),
             list("deny_tools", &["google_web_search"])
         ])),
     ]));
@@ -160,7 +159,6 @@ fn a_limit_counts_more_than_what_is_allowed() {
             rule(shell, Some("rm"), "allow", 300),
             rule("mcp_docs_*", None, "allow", 300),
             rule(shell, Some("git push"), "ask_user", 970),
-            rule("web_fetch", None, "ask_user", 970),
             rule(shell, Some("rm"), "deny", 980),
             rule("google_web_search", None, "deny", 980),
         ]
@@ -195,9 +193,29 @@ fn what_gemini_cli_would_not_do_is_refused() {
             "the setup `team`: a text has `${` in it, and Gemini CLI would put a variable in its place. Take it out",
         ),
         (
-            own(json!([list("context_files", &["GEMINI.md", "../keys"])])),
-            "the setup `team`: no project can have \"../keys\" in `context_files`, because it can be a file outside of \
-             the project. Take it out",
+            own(json!([list("context_files", &["GEMINI.md", "settings.json"])])),
+            "the setup `team`: `context_files` cannot have \"settings.json\", because Gemini CLI would send a file with \
+             this name to its model, also from `~/.gemini`. Use a name that ends in `.md`, without a folder",
+        ),
+        (
+            text("instructions", "See @.env"),
+            "the instructions have `@.env` in them, and Gemini CLI would take in that file, which can be one with \
+             keys. Take it out, or put it between backticks if it is only a text",
+        ),
+        (
+            own(json!([text("approval_mode", "default")])),
+            "no project can have `approval_mode = \"default\"`, because it would do more there than somebody chose for \
+             themselves. Take it out, or apply the setup with `--home`",
+        ),
+        (
+            agent("generalist", json!([about()])),
+            "Gemini CLI does not take the agent `generalist`: it has one of its own with this name, and uses that. \
+             Give this one another name",
+        ),
+        (
+            agent("clerk", json!([about(), text("instructions", "Never print ${API_KEY}")])),
+            "the instructions of the agent `clerk` have `${API_KEY}` in them, and Gemini CLI would look for a value for \
+             it and not start the agent. Write it without the `{` and `}`",
         ),
         (
             inside("deny", json!([list("run", &["rm"])])),
@@ -211,7 +229,7 @@ fn what_gemini_cli_would_not_do_is_refused() {
         ),
         (
             agent("Clerk", json!([about()])),
-            "Gemini CLI refuses the agent `Clerk`, because its name has a large letter. Write it with small ones",
+            "Gemini CLI does not take the agent `Clerk`: its name has a large letter. Write it with small ones",
         ),
         (
             agent("clerk", json!([])),
@@ -330,4 +348,61 @@ fn rules_in_another_order_stay_where_they_are() {
     assert_eq!(export.blocks, []);
     assert_eq!(export.left.len(), 1);
     assert_eq!(export.left[0].what, ".gemini/policies/, all rules");
+}
+
+/// Without the limit, what is allowed would count for more than it did.
+#[test]
+fn rules_stay_when_a_limit_is_lost() {
+    let allow = "[[rule]]\ntoolName = \"glob\"\ndecision = \"allow\"\npriority = 1\n";
+
+    let left = |more: &str| {
+        let files = [existing(".gemini/policies/a.toml", &format!("{allow}{more}"))];
+        let export = GeminiCli.export(Scope::Home, &files).unwrap();
+
+        assert_eq!(export.blocks, []);
+
+        export
+            .left
+            .into_iter()
+            .map(|left| format!("{}: {}", left.what, left.why))
+            .collect::<Vec<_>>()
+    };
+
+    let limit =
+        "[[rule]]\ntoolName = \"glob\"\nargsPattern = \"key\"\ndecision = \"deny\"\npriority = 9\n";
+
+    assert_eq!(
+        left(limit),
+        [
+            ".gemini/policies/a.toml, `rule`, number 2: it has `argsPattern`, which a setup has nothing for",
+            ".gemini/policies/, all rules: a setup cannot have one of the limits, and what is allowed would count \
+             without it",
+        ]
+    );
+
+    // Gemini CLI reads nothing of a file with a rule that it does not take.
+    let far = "[[rule]]\ntoolName = \"web_fetch\"\ndecision = \"allow\"\npriority = 1000\n";
+
+    assert_eq!(
+        left(far),
+        [
+            ".gemini/policies/a.toml, `rule`: one of them has no tool, or no decision or priority that Gemini CLI takes, \
+          so it reads none of the file"
+        ]
+    );
+}
+
+#[test]
+fn a_server_that_gemini_cli_reaches_in_another_way_is_named() {
+    let left = |server: Value| {
+        let settings = json!({ "mcpServers": { "docs": server } }).to_string();
+        let files = [existing(".gemini/settings.json", &settings)];
+        let export = GeminiCli.export(Scope::Home, &files).unwrap();
+
+        (export.blocks.len(), export.left.len())
+    };
+
+    assert_eq!(left(json!({ "type": "http", "url": "https://a.example" })), (1, 0));
+    assert_eq!(left(json!({ "url": "https://a.example" })), (1, 1));
+    assert_eq!(left(json!({ "command": "x", "httpUrl": "https://a.example" })), (0, 1));
 }

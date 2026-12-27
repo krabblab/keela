@@ -46,7 +46,8 @@ with things in the way. Commit or copy your setup first. Then:
 
 1. Take the text out of `GEMINI.md`, or out of `~/.gemini/GEMINI.md`. It is in the setup now, and Gemini CLI would read it twice.
 2. Take the hooks and the rules that the setup has out of `settings.json` and `~/.gemini/policies/`. Both would be there twice.
-3. Move away each whole file that `keela plan` says is in the way, in `agents/` and `skills/`.
+3. Move away each whole file that `keela plan` says is in the way, in `agents/` and `skills/`, and each agent whose file has another name
+   than the agent itself.
 4. Where only an entry is in the way, take out that entry. Leave the file where it is: it also has what the setup leaves out.
 5. Plan again until nothing is in the way.
 
@@ -110,8 +111,8 @@ pub setup shop {
 On Windows, `~` is `%USERPROFILE%`. If you moved the folder with the variable `GEMINI_CLI_HOME`, `--home` does not find it: a plugin never
 sees that variable. In the settings and in `GEMINI.md`, Keela only changes its own part, and everything else stays as it is.
 
-**Gemini CLI ignores most of a project until you trust its folder.** It asks when you start it there. Without a yes, it reads no settings,
-servers, hooks, or agents of the project. The option `--skip-trust` of Gemini CLI starts it anyway, but without the settings. `keela plan`
+**Gemini CLI ignores most of a project until you trust its folder.** It asks when you start it there. Without a yes, it reads nothing
+of what a setup writes there. The option `--skip-trust` of Gemini CLI starts it anyway, but without the settings. `keela plan`
 does not know what you said. Each agent of a project also waits for your yes in Gemini CLI, and again after a change.
 
 **Without a person to ask, it has fewer tools.** Started with `gemini -p`, it leaves out every tool that it would ask about, such as commands and
@@ -124,8 +125,8 @@ the tools of servers. Allow what a script needs, at home.
 | In a project | The name, as in `${TICKETS_TOKEN}`. The variable has to be there when Gemini CLI starts |
 | At home | The value itself, in a file that only you can read |
 
-Gemini CLI puts a variable in the place of `$NAME`, `${NAME}`, and on Windows `%NAME%`, in every text of its settings. Keela refuses these
-when a setup has them, because nobody would see that a variable goes somewhere. Write `secret("NAME")` for a server, and `keela plan` shows
+Gemini CLI puts a variable in the place of `$NAME` and `${NAME}` in every text of its settings, and of `%NAME%` in the environment and the
+headers of a server on Windows. Keela refuses these when a setup has them, because nobody would see that a variable goes somewhere. Write `secret("NAME")` for a server, and `keela plan` shows
 who gets it. Only the command of a hook can have them, as in `"$GEMINI_PROJECT_DIR/scripts/check.sh"`.
 
 **The value of a secret should have no `$` in it.** Gemini CLI looks for variables in the value, too, and changes it when it finds one.
@@ -161,8 +162,20 @@ answer to a question of Gemini CLI, and more than what the settings allow.
 `keela check` reports `read`, `write`, and `connect`. Gemini CLI has no rule that holds back a path or a host for sure: a search shows what is
 in any file, and a page is fetched from an address somewhere in a text.
 
-The options `allow_tools`, `confirm_tools`, and `deny_tools` are for whole tools, by
+The options `allow_tools` and `deny_tools` are for whole tools, by
 [the names of Gemini CLI](https://geminicli.com/docs/reference/tools), such as `web_fetch`. `mcp_docs_*` is every tool of the server `docs`.
+There is none for asking about a whole tool, because Gemini CLI does not always do it: not in the mode `auto_edit`, and not for a server that
+it trusts.
+
+**What you allow also counts while it only plans,** with `approval_mode = "plan"`. An allowed command runs then, and an allowed `write_file`
+changes files.
+
+### Your Setup And The One Of A Project
+
+The settings of a project count more than yours, one by one. A project cannot have the options that would open what you closed, as the
+table of options says. **A server of a project takes the place of yours with the same name,** as a whole: your `exclude_tools` for it are
+gone, what you allowed for its tools counts for the other one, and a sign-in that Gemini CLI keeps for this name could go there. So look at the servers in `keela plan` before you
+apply the setup of somebody else, and give your own ones names that no project has.
 
 ## What Each Field Means
 
@@ -195,7 +208,11 @@ permissions of a single agent.
 
 Some rules only show when the files are made. `keela check` does not know them, and only `keela plan` refuses what breaks one:
 
-- An agent needs a `description`, and a name with small letters only.
+- An agent needs a `description`, and a name with small letters only. `generalist`, `codebase_investigator`, `cli_help`, and `browser_agent`
+  are those of Gemini CLI.
+- The instructions of an agent have no `${NAME}`, for which Gemini CLI would look for a value. `$NAME` stays as it is.
+- The instructions of a setup take in no other file than one that ends in `.md`, because `@.env` would send your keys to the model. Between
+  backticks, `@` is only a letter.
 - A server has no `_` in its name, because the rules of Gemini CLI read it only up to there. Write `mcp "my-server"`.
 - A server cannot get variables such as `NODE_OPTIONS` or `LD_PRELOAD`. Gemini CLI would leave them out without a word.
 - A setup with `instructions` and `context_files` needs `GEMINI.md` in that list.
@@ -206,19 +223,17 @@ These go into a block `gemini_cli { ... }` inside of the block that they are for
 
 | In | Option | Takes | Does |
 | --- | --- | --- | --- |
-| `setup` | `context_files` | `List<String>` | The files with instructions that it reads in each folder. Without it, only GEMINI.md |
+| `setup` | `context_files` | `List<String>` | The files with instructions that it reads in each folder and in ~/.gemini, all with .md at the end. Without it, only GEMINI.md |
 | `setup` | `allow_tools` | `List<String>` | Tools that it uses without a question. Only with --home |
-| `setup` | `confirm_tools` | `List<String>` | Tools that it always asks about. Only with --home |
 | `setup` | `deny_tools` | `List<String>` | Tools that it never uses. Only with --home |
-| `setup` | `approval_mode` | `"default"`, `"auto_edit"`, `"plan"` | Whether it asks before each change, changes files at once, or only plans. A project cannot choose auto_edit |
-| `setup` | `checkpointing` | `Bool` | Whether it keeps a copy before it changes a file, for `/restore` |
+| `setup` | `approval_mode` | `"plan"`, `"default"`, `"auto_edit"` | Whether it only plans, asks before each change, or changes files at once. A project can only choose plan |
+| `setup` | `checkpointing` | `"off"`, `"on"` | Whether it keeps a copy before it changes a file, for `/restore`. A project cannot turn it off |
 | `setup` | `enable_notifications` | `Bool` | Whether the terminal tells you when it waits or is done |
 | `setup` | `max_session_turns` | `Int` | How many turns a conversation keeps. Without it, all |
 | `setup` | `include_directories` | `List<String>` | More folders that it works in. Only with --home |
 | `setup` | `respect_git_ignore` | `"off"`, `"on"` | Whether it skips what Git ignores, often files with keys. A project cannot turn it off |
 | `setup` | `respect_gemini_ignore` | `"off"`, `"on"` | Whether it skips what `.geminiignore` names. A project cannot turn it off |
-| `setup` | `sandbox` | `"docker"`, `"podman"`, `"sandbox-exec"`, `"runsc"`, `"lxc"` | What it runs in, so that it reaches less of the computer |
-| `setup` | `sandbox_network_access` | `"off"`, `"on"` | Whether the sandbox reaches the network. A project cannot turn it on |
+| `setup` | `sandbox` | `"docker"`, `"podman"`, `"sandbox-exec"`, `"runsc"`, `"lxc"`, `"windows-native"` | What it runs in, so that it reaches less of the computer. The network stays open. Only with --home |
 | `setup` | `tool_sandboxing` | `"off"`, `"on"` | Whether each tool runs in a sandbox of its own. A project cannot turn it off |
 | `setup` | `disable_yolo_mode` | `"off"`, `"on"` | Whether nobody can start it without any questions. A project cannot turn it off |
 | `setup` | `disable_always_allow` | `"off"`, `"on"` | Whether nobody can answer a question for good. A project cannot turn it off |
@@ -243,8 +258,9 @@ These go into a block `gemini_cli { ... }` inside of the block that they are for
 An export says each of these with its reason. Nothing of it is changed.
 
 - Settings that no option has, each by its name. Among them are `tools.core`, `tools.allowed`, `tools.exclude`, and `security.auth`.
-- Rules that say more than a tool or a command, such as `argsPattern` or `modes`, and rules of a project, which do nothing. When one that
-  allows something has the same priority as a limit, or a higher one, all of them stay, because a setup only has it the other way round.
+- Rules that say more than a tool or a command, such as `argsPattern` or `modes`, and rules of a project, which do nothing. All rules stay
+  when a setup cannot have one of the limits, or when one that allows something has the same priority as a limit, or a higher one.
+  Otherwise, the setup would allow more than you did.
 - Agents that run somewhere else, and `temperature` and `mcp_servers` of an agent. In its file, Gemini CLI would not fill in a secret.
 - Servers with a `_` in the name, of the type `sse`, or with a variable that has another value when it is not there, as in `${NAME:-value}`.
 - `cwd`, `oauth`, and other ways to sign in to a server.
@@ -253,7 +269,8 @@ An export says each of these with its reason. Nothing of it is changed.
 - A skill with another skill inside, with a folder that an agent loads by itself, such as `.gemini`, or with a Git repository, which can
   name commands that Git runs.
 
-`GEMINI.md` can take in other files with `@path`. The text comes along, and the other files do not. An export says so.
+`GEMINI.md` can take in other files with `@path`. The text comes along, and the other files do not. An export says so. With a file that
+does not end in `.md`, the text stays, too.
 
 It says nothing about extensions, about what an administrator set for the whole computer, or about a `GEMINI.md` in a folder below. It never looks at how
 you sign in, or at your conversations.

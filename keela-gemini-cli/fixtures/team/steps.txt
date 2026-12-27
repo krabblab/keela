@@ -3,16 +3,18 @@ Left out .gemini/settings.json, `mcpServers.docs`, `oauth`: it says how Gemini C
 Left out .gemini/settings.json, `mcpServers.tickets`, `trust`: no setup for a project can have it, because its tools would run there without a question to anybody
 Left out .gemini/settings.json, `hooks`, BeforeModel: a setup has no event like this
 Left out .gemini/settings.json, `context.includeDirectories`: no setup for a project can have it, because it opens folders outside of the project
-Left out .gemini/settings.json, `tools.sandboxNetworkAccess`: no setup for a project can have "on" there, because it opens the sandbox
+Left out .gemini/settings.json, `tools.sandbox`: no setup for a project can have it, because it would take the place of a sandbox that somebody chose for themselves
 Left out .gemini/settings.json, `security.folderTrust`: it says whether people are asked before a project counts, and a setup cannot say it for them
 Left out .gemini/settings.json, `telemetry`: it says where records of the work go, and can have keys
 Left out .gemini/settings.json, `tools.exclude`: it has a say in what can run or what people are asked, and a setup has nothing for it. Rules in `.gemini/policies/` can say the same
 Left out GEMINI.md, `@`: it takes in other files, which do not come with it
 Left out .gemini/agents/far.md: it runs somewhere else, and a setup only has agents that run here
+Left out .gemini/agents/planner.md, `mcp_servers`: only this agent has them, and a setup gives its servers to everybody. Move them to the settings
 Left out .gemini/commands/release.toml: a setup has nothing for a command. Make a skill of it first
 Left out .gemini/policies/team.toml: Gemini CLI reads no rules of a project, so it does nothing there
 Left out .gemini/settings.json, `general.vimMode`: a setup has nothing for this setting
 Left out .gemini/settings.json, `model.compressionThreshold`: a setup has nothing for this setting
+Left out .gemini/settings.json, `tools.sandboxNetworkAccess`: a setup has nothing for this setting
 Left out .gemini/skills/release-notes/SKILL.md, `license`: a setup has nothing for this field of a skill
 Left out .gemini/agents/reviewer.md, `temperature`: a setup has nothing for this field of an agent
 Exported 3 parts of the setup of Gemini CLI into setup.keela.
@@ -78,9 +80,6 @@ Look for mistakes first, and for style last.
     "checkpointing": {
       "enabled": true
     }
-  },
-  "tools": {
-    "sandbox": "docker"
   },
   "security": {
     "disableYoloMode": true
@@ -179,7 +178,6 @@ In /home/ada/shop
   + add     .gemini/settings.json, `general.defaultApprovalMode`  for gemini_cli
   + add     .gemini/settings.json, `general.checkpointing.enabled`  for gemini_cli
   + add     .gemini/settings.json, `model.maxSessionTurns`  for gemini_cli
-  + add     .gemini/settings.json, `tools.sandbox`  for gemini_cli
   + add     .gemini/settings.json, `security.disableYoloMode`  for gemini_cli
   + add     .gemini/settings.json, `mcpServers.docs`  for gemini_cli
   + add     .gemini/settings.json, `mcpServers.tickets`  for gemini_cli
@@ -206,12 +204,11 @@ What it can do then
   + add     option mcp docs include_tools: `search`, `read`  for gemini_cli
   + add     option mcp tickets timeout: 20000  for gemini_cli
   + add     option setup project approval_mode: `plan`  for gemini_cli
-  + add     option setup project checkpointing: true  for gemini_cli
+  + add     option setup project checkpointing: `on`  for gemini_cli
   + add     option setup project context_files: `GEMINI.md`, `AGENTS.md`  for gemini_cli
   + add     option setup project disable_yolo_mode: `on`  for gemini_cli
   + add     option setup project max_session_turns: 80  for gemini_cli
-  + add     option setup project sandbox: `docker`  for gemini_cli
-17 to add, 0 to change, 0 to remove. Nothing is changed yet.
+16 to add, 0 to change, 0 to remove. Nothing is changed yet.
 
 $ keela apply setup.keela --yes --allow
 In /home/ada/shop
@@ -225,7 +222,6 @@ In /home/ada/shop
   + add     .gemini/settings.json, `general.defaultApprovalMode`  for gemini_cli
   + add     .gemini/settings.json, `general.checkpointing.enabled`  for gemini_cli
   + add     .gemini/settings.json, `model.maxSessionTurns`  for gemini_cli
-  + add     .gemini/settings.json, `tools.sandbox`  for gemini_cli
   + add     .gemini/settings.json, `security.disableYoloMode`  for gemini_cli
   + add     .gemini/settings.json, `mcpServers.docs`  for gemini_cli
   + add     .gemini/settings.json, `mcpServers.tickets`  for gemini_cli
@@ -252,12 +248,11 @@ What it can do then
   + add     option mcp docs include_tools: `search`, `read`  for gemini_cli
   + add     option mcp tickets timeout: 20000  for gemini_cli
   + add     option setup project approval_mode: `plan`  for gemini_cli
-  + add     option setup project checkpointing: true  for gemini_cli
+  + add     option setup project checkpointing: `on`  for gemini_cli
   + add     option setup project context_files: `GEMINI.md`, `AGENTS.md`  for gemini_cli
   + add     option setup project disable_yolo_mode: `on`  for gemini_cli
   + add     option setup project max_session_turns: 80  for gemini_cli
-  + add     option setup project sandbox: `docker`  for gemini_cli
-Done: 17 added, 0 changed, 0 removed.
+Done: 16 added, 0 changed, 0 removed.
 
 # Files After The Apply
 .gemini/agents/planner.md
@@ -300,7 +295,6 @@ In /home/ada/shop
   - remove  .gemini/settings.json, `general.defaultApprovalMode`  for gemini_cli
   - remove  .gemini/settings.json, `general.checkpointing.enabled`  for gemini_cli
   - remove  .gemini/settings.json, `model.maxSessionTurns`  for gemini_cli
-  - remove  .gemini/settings.json, `tools.sandbox`  for gemini_cli
   - remove  .gemini/settings.json, `security.disableYoloMode`  for gemini_cli
   - remove  .gemini/settings.json, `mcpServers.docs`  for gemini_cli
   - remove  .gemini/settings.json, `mcpServers.tickets`  for gemini_cli
@@ -330,9 +324,8 @@ What it can do then
   - remove  option mcp docs include_tools: `search`, `read`  for gemini_cli
   - remove  option mcp tickets timeout: 20000  for gemini_cli
   - remove  option setup project approval_mode: `plan`  for gemini_cli
-  - remove  option setup project checkpointing: true  for gemini_cli
+  - remove  option setup project checkpointing: `on`  for gemini_cli
   - remove  option setup project context_files: `GEMINI.md`, `AGENTS.md`  for gemini_cli
   - remove  option setup project disable_yolo_mode: `on`  for gemini_cli
   - remove  option setup project max_session_turns: 80  for gemini_cli
-  - remove  option setup project sandbox: `docker`  for gemini_cli
-Done: 0 added, 0 changed, 17 removed.
+Done: 0 added, 0 changed, 16 removed.

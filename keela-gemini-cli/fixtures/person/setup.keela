@@ -50,3 +50,10 @@ pub agent clerk {
     other_tools = ["mcp_calendar_*"]
   }
 }
+
+pub agent quiet {
+  targets = [gemini_cli]
+  description = "Thinks, and does nothing else"
+  instructions = "Answer from what you know."
+  tools = []
+}

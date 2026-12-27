@@ -5,16 +5,18 @@
 // - .gemini/settings.json, `mcpServers.tickets`, `trust`: no setup for a project can have it, because its tools would run there without a question to anybody
 // - .gemini/settings.json, `hooks`, BeforeModel: a setup has no event like this
 // - .gemini/settings.json, `context.includeDirectories`: no setup for a project can have it, because it opens folders outside of the project
-// - .gemini/settings.json, `tools.sandboxNetworkAccess`: no setup for a project can have "on" there, because it opens the sandbox
+// - .gemini/settings.json, `tools.sandbox`: no setup for a project can have it, because it would take the place of a sandbox that somebody chose for themselves
 // - .gemini/settings.json, `security.folderTrust`: it says whether people are asked before a project counts, and a setup cannot say it for them
 // - .gemini/settings.json, `telemetry`: it says where records of the work go, and can have keys
 // - .gemini/settings.json, `tools.exclude`: it has a say in what can run or what people are asked, and a setup has nothing for it. Rules in `.gemini/policies/` can say the same
 // - GEMINI.md, `@`: it takes in other files, which do not come with it
 // - .gemini/agents/far.md: it runs somewhere else, and a setup only has agents that run here
+// - .gemini/agents/planner.md, `mcp_servers`: only this agent has them, and a setup gives its servers to everybody. Move them to the settings
 // - .gemini/commands/release.toml: a setup has nothing for a command. Make a skill of it first
 // - .gemini/policies/team.toml: Gemini CLI reads no rules of a project, so it does nothing there
 // - .gemini/settings.json, `general.vimMode`: a setup has nothing for this setting
 // - .gemini/settings.json, `model.compressionThreshold`: a setup has nothing for this setting
+// - .gemini/settings.json, `tools.sandboxNetworkAccess`: a setup has nothing for this setting
 // - .gemini/skills/release-notes/SKILL.md, `license`: a setup has nothing for this field of a skill
 // - .gemini/agents/reviewer.md, `temperature`: a setup has nothing for this field of an agent
 
@@ -88,9 +90,8 @@ pub setup project {
   gemini_cli {
     context_files = ["GEMINI.md", "AGENTS.md"]
     approval_mode = "plan"
-    checkpointing = true
+    checkpointing = "on"
     max_session_turns = 80
-    sandbox = "docker"
     disable_yolo_mode = "on"
   }
 }

@@ -5,11 +5,9 @@
 
 use keela_target::{Part, Value};
 
-/// Whether a text has something in it that Gemini CLI would take for a variable, on any system.
+/// A text that Gemini CLI would take for a variable.
 fn variable(text: &str) -> Option<String> {
-    let is_word = |letter: char| letter.is_alphanumeric() || letter == '_';
-
-    let dollar = text.match_indices('$').find_map(|(at, _)| {
+    text.match_indices('$').find_map(|(at, _)| {
         let rest = &text[at + 1..];
 
         if rest.starts_with('{') {
@@ -19,26 +17,47 @@ fn variable(text: &str) -> Option<String> {
         let end = rest.find(|letter| !is_word(letter)).unwrap_or(rest.len());
 
         (end > 0).then(|| format!("${}", &rest[..end]))
-    });
-
-    dollar.or_else(|| {
-        // Only on Windows, and what another computer does with a setup should be the same.
-        // Nothing closes the last one.
-        let (names, _) = text.split_once('%')?.1.rsplit_once('%')?;
-
-        let is_name = |name: &&str| {
-            name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
-                && name.chars().all(is_word)
-        };
-
-        names.split('%').find(is_name).map(|name| format!("%{name}%"))
     })
+}
+
+/// One as Windows writes it. Only there, and what another computer does with a setup should be the same.
+fn variable_of_windows(text: &str) -> Option<String> {
+    // Nothing closes the last one.
+    let (names, _) = text.split_once('%')?.1.rsplit_once('%')?;
+
+    let is_name = |name: &&str| {
+        name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
+            && name.chars().all(is_word)
+    };
+
+    names.split('%').find(is_name).map(|name| format!("%{name}%"))
+}
+
+fn is_word(letter: char) -> bool {
+    letter.is_alphanumeric() || letter == '_'
 }
 
 /// Looks for a variable that no secret names. Nobody would see that it goes somewhere.
 pub fn look_at(value: &Value) -> Result<(), String> {
+    each_text(value, variable)
+}
+
+/// The same for the `env` and the `headers` of a server, where Gemini CLI looks for those of Windows, too.
+pub fn look_at_expanded(values: &Value) -> Result<(), String> {
+    each_text(values, |text| variable(text).or_else(|| variable_of_windows(text)))
+}
+
+fn each_text(value: &Value, find: fn(&str) -> Option<String>) -> Result<(), String> {
+    let look = |text: &str| match find(text) {
+        None => Ok(()),
+
+        Some(found) => Err(format!(
+            "a text has `{found}` in it, and Gemini CLI would put a variable in its place. Take it out"
+        )),
+    };
+
     match value {
-        Value::Text(text) => look_at_text(text),
+        Value::Text(text) => look(text),
 
         // A letter in the place of each value finds a `$` right before it.
         Value::Secret(parts) => {
@@ -47,27 +66,17 @@ pub fn look_at(value: &Value) -> Result<(), String> {
                 Part::Secret(_) => "x",
             });
 
-            look_at_text(&texts.collect::<String>())
+            look(&texts.collect::<String>())
         }
 
-        Value::List(items) => items.iter().try_for_each(look_at),
+        Value::List(items) => items.iter().try_for_each(|item| each_text(item, find)),
 
         Value::Map(entries) => entries.iter().try_for_each(|(name, value)| {
-            look_at_text(name)?;
-            look_at(value)
+            look(name)?;
+            each_text(value, find)
         }),
 
         _ => Ok(()),
-    }
-}
-
-fn look_at_text(text: &str) -> Result<(), String> {
-    match variable(text) {
-        None => Ok(()),
-
-        Some(found) => Err(format!(
-            "a text has `{found}` in it, and Gemini CLI would put a variable in its place. Take it out"
-        )),
     }
 }
 
@@ -165,13 +174,16 @@ mod tests {
             ("a ${KEY:-b}", Some("${")),
             ("costs $5", Some("$5")),
             ("$$x", Some("$x")),
-            ("%USERPROFILE%/a", Some("%USERPROFILE%")),
-            ("5% of a % b", None),
-            ("a%20b%20c", None),
             ("$ and $.", None),
             ("plain", None),
         ] {
             assert_eq!(variable(text).as_deref(), wanted, "{text}");
+        }
+
+        for (text, wanted) in
+            [("%USERPROFILE%/a", Some("%USERPROFILE%")), ("5% of a % b", None), ("a%20b%20c", None)]
+        {
+            assert_eq!(variable_of_windows(text).as_deref(), wanted, "{text}");
         }
     }
 

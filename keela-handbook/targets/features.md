@@ -144,12 +144,12 @@ many there are, because a project cannot have all of them.
 | --- | --- | --- |
 | Claude Code | 53 | 53 |
 | Codex | 30 | 33 |
-| Gemini CLI | 26 | 31 |
+| Gemini CLI | 24 | 29 |
 | Krabb | 44 | 47 |
 | OpenCode | 14 | 14 |
 
 Only at home:
 
 - Codex: `network_access`, `profile`, and `writable_roots`.
-- Gemini CLI: `allow_tools`, `confirm_tools`, `deny_tools`, `include_directories`, and `trust`.
+- Gemini CLI: `allow_tools`, `deny_tools`, `include_directories`, `sandbox`, and `trust`.
 - Krabb: `admin`, `member`, and `owner`.

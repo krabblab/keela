@@ -19,8 +19,14 @@
     },
     {
       "file": {
-        "path": ".gemini/agents/fine.md",
-        "text": "---\nname: fine\ndescription: x\n---\n\nx\n"
+        "path": ".gemini/agents/elsewhere.md",
+        "text": "---\nname: elsewhere\ndescription: x\n---\n\nx\n"
+      }
+    },
+    {
+      "file": {
+        "path": ".gemini/agents/none.md",
+        "text": "---\nname: none\ndescription: x\ntools: []\n---\n\nx\n"
       }
     },
     {

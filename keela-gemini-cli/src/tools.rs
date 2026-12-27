@@ -11,6 +11,32 @@ const TOOLS: [(&str, &[&str]); 6] = [
     ("web_search", &["google_web_search"]),
 ];
 
+/// Those that no word has. See
+/// <https://github.com/google-gemini/gemini-cli/blob/v0.74.1/packages/core/src/tools/tool-names.ts>.
+const OTHERS: [&str; 18] = [
+    SKILL,
+    "ask_user",
+    "complete_task",
+    "enter_plan_mode",
+    "exit_plan_mode",
+    "get_internal_docs",
+    "invoke_agent",
+    "list_mcp_resources",
+    "read_mcp_resource",
+    "search_file_content",
+    "tracker_add_dependency",
+    "tracker_create_task",
+    "tracker_get_task",
+    "tracker_list_tasks",
+    "tracker_update_task",
+    "tracker_visualize",
+    "update_topic",
+    "write_todos",
+];
+
+/// How those begin that a command of the settings names.
+const DISCOVERED: &str = "discovered_tool_";
+
 pub const SHELL: &str = "run_shell_command";
 /// It loads a skill.
 pub const SKILL: &str = "activate_skill";
@@ -49,31 +75,38 @@ pub fn words(all: &[String]) -> (Vec<String>, Vec<String>) {
     (found.into_iter().map(|(_, word)| word).collect(), rest)
 }
 
-/// What is wrong with the name of a tool, for which Gemini CLI would leave out a whole file or never find the tool.
+/// What is wrong with the name of a tool. Gemini CLI would leave out a whole agent for it, or never find what a rule means.
 pub fn mistake_in(name: &str) -> Option<String> {
     let is_letter = |letter: char| letter.is_ascii_alphanumeric() || "_-.:".contains(letter);
 
-    // A `*` stands for all tools, for those of all servers, or for those of one.
-    let plain = match name.strip_suffix('*') {
-        Some("" | SERVERS) => return None,
+    let is_of_server = |rest: &str| {
+        // One of the names that it reads up to the first `_`.
+        let Some((server, tool)) = rest.split_once('_') else {
+            return rest == "*";
+        };
 
-        Some(start) => {
-            let server = start.strip_prefix(SERVERS).and_then(|server| server.strip_suffix('_'));
+        let is_tool = tool == "*" || tool.chars().all(is_letter) && tool.contains(|c| c != '_');
 
-            server.filter(|server| !server.is_empty() && !server.contains('_'))
-        }
-
-        None => Some(name).filter(|name| !name.is_empty() && *name != SERVERS),
+        !server.is_empty() && server.chars().all(is_letter) && is_tool
     };
 
-    if plain.is_some_and(|plain| plain.chars().all(is_letter) && !plain.contains("__")) {
-        return None;
-    }
+    let is_known = match name.strip_prefix(SERVERS) {
+        Some(rest) => is_of_server(rest),
 
-    Some(format!(
-        "{name:?} is no name of a tool for Gemini CLI. Write one such as `read_file`, `mcp_docs_search`, `mcp_docs_*` \
-         for all tools of the server `docs`, or `*` for all"
-    ))
+        None => {
+            name == "*"
+                || name.starts_with(DISCOVERED)
+                || OTHERS.contains(&name)
+                || TOOLS.iter().any(|(_, names)| names.contains(&name))
+        }
+    };
+
+    (!is_known).then(|| {
+        format!(
+            "{name:?} is no name of a tool for Gemini CLI. Write one such as `read_file`, `mcp_docs_search`, \
+             `mcp_docs_*` for all tools of the server `docs`, or `*` for all"
+        )
+    })
 }
 
 #[cfg(test)]
@@ -92,13 +125,32 @@ mod tests {
 
     #[test]
     fn a_name_that_finds_nothing_is_told() {
-        for good in ["read_file", "*", "mcp_*", "mcp_docs_*", "mcp_my-docs_find", "invoke_agent"] {
+        for good in [
+            "read_file",
+            "*",
+            "mcp_*",
+            "mcp_docs_*",
+            "mcp_my-docs_find",
+            "mcp_docs_a__b",
+            "invoke_agent",
+        ] {
             assert_eq!(mistake_in(good), None, "{good}");
         }
 
-        for bad in
-            ["", "read_*", "mcp_", "mcp__*", "mcp_my_docs_*", "mcp__docs__find", "a b", "run(ls)"]
-        {
+        for bad in [
+            "",
+            "read_*",
+            "WebFetch",
+            "shell",
+            "mcp_docs",
+            "mcp_docs__",
+            "mcp_",
+            "mcp__*",
+            "mcp_my_docs_*",
+            "mcp__docs__find",
+            "a b",
+            "run(ls)",
+        ] {
             assert!(mistake_in(bad).is_some(), "{bad}");
         }
     }

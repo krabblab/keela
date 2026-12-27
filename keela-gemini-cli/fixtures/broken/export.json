@@ -28,7 +28,7 @@
     },
     {
       "kind": "agent",
-      "name": "fine",
+      "name": "elsewhere",
       "fields": [
         {
           "name": "description",
@@ -40,6 +40,30 @@
           "name": "instructions",
           "value": {
             "text": "x"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "none",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "x"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "x"
+          }
+        },
+        {
+          "name": "tools",
+          "value": {
+            "list": []
           }
         }
       ]
@@ -141,16 +165,36 @@
       "why": "Gemini CLI does not read it as an agent"
     },
     {
+      "what": ".gemini/agents/filled.md",
+      "why": "it has `${API_KEY}` in its instructions, which Gemini CLI fills in"
+    },
+    {
+      "what": ".gemini/agents/fine.md",
+      "why": "it has `unknown`, so Gemini CLI refuses it"
+    },
+    {
+      "what": ".gemini/agents/generalist.md",
+      "why": "it has one of its own with this name, and uses that. Give this one another name"
+    },
+    {
+      "what": ".gemini/agents/large.md",
+      "why": "its name has a large letter. Write it with small ones"
+    },
+    {
+      "what": ".gemini/agents/moved.md, `name`",
+      "why": "a setup writes this agent to `.gemini/agents/elsewhere.md`. Move this file away before"
+    },
+    {
       "what": ".gemini/agents/name.md",
       "why": "it has no `name`, so Gemini CLI refuses it"
     },
     {
-      "what": ".gemini/agents/none.md",
-      "why": "its `tools` are empty, and a setup would give it all of them"
-    },
-    {
       "what": ".gemini/agents/nothing.md",
       "why": "it has no `description`, so Gemini CLI refuses it"
+    },
+    {
+      "what": ".gemini/agents/secret.md, `mcp_servers`",
+      "why": "only this agent has them, and a setup gives its servers to everybody. Move them to the settings"
     },
     {
       "what": ".gemini/agents/turns.md",
@@ -161,12 +205,12 @@
       "why": "its `tools` are no list of names"
     },
     {
-      "what": ".gemini/settings.json, `model`",
-      "why": "a setup has nothing for this setting"
+      "what": ".gemini/agents/zero.md",
+      "why": "its `max_turns` is not what Gemini CLI takes there"
     },
     {
-      "what": ".gemini/agents/fine.md, `unknown`",
-      "why": "a setup has nothing for this field of an agent"
+      "what": ".gemini/settings.json, `model`",
+      "why": "a setup has nothing for this setting"
     }
   ]
 }
