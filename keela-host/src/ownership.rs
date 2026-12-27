@@ -132,9 +132,9 @@ struct Record {
 /// as it was. A single line could be a short secret that somebody finds by trying, and the whole file is not.
 pub type Unended = BTreeMap<String, String>;
 
-/// The files that an agent changes, too, each with the one that it locks for that. A setup can go when its plugin is
-/// no longer there to say it.
-pub type Locks = BTreeMap<String, String>;
+/// The files that agents change, too, each with the ones that they lock for that, by their targets. A setup can go when its
+/// plugin is no longer there to say it.
+pub type Locks = BTreeMap<String, BTreeMap<String, String>>;
 
 /// What Keela owns in one folder. No other Keela can change anything there until this is dropped.
 #[derive(Debug)]
@@ -278,7 +278,11 @@ impl Ownership {
         folders: &[String],
     ) -> Result<Next, OwnershipError> {
         unended.retain(|path, _| is_shared(&owned, path));
-        locks.retain(|path, _| is_owned(&owned, path));
+
+        locks.retain(|path, locks| {
+            locks.retain(|target, _| is_owned_by(&owned, path, target));
+            !locks.is_empty()
+        });
 
         let is_needed = |folder: &&String| owned.iter().any(|one| is_in(one.part.path(), folder));
         let folders =
@@ -521,8 +525,11 @@ fn is_around(owned: &[Owned], made: &BTreeSet<Made>) -> bool {
     made.iter().all(|made| around.contains(&(made.path.as_str(), made.key.as_slice())))
 }
 
-fn is_owned(owned: &[Owned], path: &str) -> bool {
-    owned.iter().any(|one| one.part.path() == path)
+/// Whether a target has a part of a file.
+fn is_owned_by(owned: &[Owned], path: &str, target: &str) -> bool {
+    owned.iter().any(|one| {
+        one.part.path() == path && (one.target == target || one.shared_with.contains(target))
+    })
 }
 
 /// Whether Keela has a part of a file, and not the whole of it.
@@ -533,6 +540,7 @@ fn is_shared(owned: &[Owned], path: &str) -> bool {
 /// Removes the incomplete files of one record. Nobody writes one as long as its lock is held.
 fn remove_parts(folder: &Path, record: &Path) {
     let name = record.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+
     let files = fs::read_dir(folder).into_iter().flatten().flatten();
 
     for file in files {
@@ -640,7 +648,11 @@ impl Record {
             && self.owned.iter().all(is_known)
             && self.unended.keys().all(|path| is_shared(&self.owned, path))
             && self.unended.values().all(|print| is_checksum(print))
-            && self.locks.iter().all(|(path, lock)| is_owned(&self.owned, path) && is_inside(lock))
+            && self.locks.iter().all(|(path, locks)| {
+                locks
+                    .iter()
+                    .all(|(target, lock)| is_owned_by(&self.owned, path, target) && is_inside(lock))
+            })
             && is_around(&self.owned, &self.made)
             && is_of(&self.owned, &self.able)
             && is_together(&self.owned)

@@ -105,6 +105,11 @@ impl Description {
         found
     }
 
+    /// What its agent locks in one scope.
+    pub fn locks_in(&self, scope: Scope) -> Vec<Lock> {
+        self.locks.iter().filter(|one| one.scope == scope).cloned().collect()
+    }
+
     /// What it has in the place of one kind of block. The version of its program is one of Keela itself.
     pub fn options_of<'d>(&'d self, of: &'d str) -> impl Iterator<Item = &'d OptionField> {
         let version = self.install.as_ref().map(|_| &*install::OPTION);

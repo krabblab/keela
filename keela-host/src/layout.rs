@@ -179,8 +179,19 @@ pub(crate) fn step<'n>(
     let name = &key[depth];
 
     match (&node.kind, record_in(name)) {
-        (Kind::Object(entries), _) => Ok(entries.iter().find(|entry| entry.key == *name)),
-        (Kind::Array(items), Some(id)) => Ok(items.iter().find(|item| item.value.is_record(id))),
+        (Kind::Object(entries), None) => Ok(entries.iter().find(|entry| entry.key == *name)),
+
+        (Kind::Array(items), Some(id)) => {
+            let mut records = items.iter().filter(|item| item.value.is_record(id));
+            let record = records.next();
+
+            // Nobody could say which of them is meant.
+            if records.next().is_some() {
+                return Err(SharedError::Twice(id.to_owned()));
+            }
+
+            Ok(record)
+        }
 
         (_, Some(_)) => Err(SharedError::NoList(key[..depth].join("."))),
         _ => Err(SharedError::NoTable(key[..depth].join("."))),

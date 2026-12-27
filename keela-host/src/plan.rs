@@ -11,7 +11,7 @@ use cap_std::fs::Dir;
 
 use keela_target::{
     Ability, Command, Format, Hiding, Lock, Output, Part as TextPart, Value, is_inside, is_name,
-    is_variable,
+    is_variable, record_in,
 };
 
 use crate::drift::{self, Beyond, Diff, Drift};
@@ -199,9 +199,18 @@ pub fn plan(
         planner.fill(output, &value_of);
     }
 
-    let locks = request.wanted.iter().flat_map(|wanted| &wanted.locks);
+    // What a plugin says now takes the place of what it said before.
+    for wanted in request.wanted {
+        for locks in planner.plan.locks.values_mut() {
+            locks.remove(&wanted.target);
+        }
 
-    planner.plan.locks.extend(locks.map(|one| (one.path.clone(), one.lock.clone())));
+        for Lock { path, lock, .. } in &wanted.locks {
+            let locks = planner.plan.locks.entry(path.clone()).or_default();
+
+            locks.insert(wanted.target.clone(), lock.clone());
+        }
+    }
 
     let (mine, others) = planner.sides_of(ownership.owned(), request);
 
@@ -490,12 +499,15 @@ impl<'w> Planner<'w> {
             .into_iter()
             .partition(|owned| wanted.iter().any(|(_, output)| self.is_for(&owned.part, output)));
 
+        let mut removed = Vec::new();
+
         // First, because an item of Keela's own entry is not one that somebody else put there.
         for owned in &gone {
             match self.remove(&mut file, owned) {
                 Ok(false) => {}
 
                 Ok(true) => {
+                    removed.push(&owned.part);
                     self.change(Action::Remove, &owned.target, &owned.part, BTreeSet::new());
                     continue;
                 }
@@ -526,7 +538,7 @@ impl<'w> Planner<'w> {
 
         for owned in &old {
             match self.remove(&mut file, owned) {
-                Ok(true) => {}
+                Ok(true) => removed.push(&owned.part),
                 Ok(false) => continue,
 
                 Err(why) => {
@@ -560,9 +572,11 @@ impl<'w> Planner<'w> {
         let was_there: Vec<_> = mine.iter().chain(&others).map(|owned| &owned.part).collect();
 
         let edited: Vec<_> = self.dropped.iter().map(|owned| owned.part.clone()).collect();
+        let past = Past { edited: &edited, removed: &removed };
 
-        if let Err(why) = clean(&mut file, &was_there, staying.iter().chain(&coming), &edited) {
-            whys.push(why);
+        match clean(&mut file, &was_there, staying.iter().chain(&coming), &past) {
+            Ok(records) => self.name_records(path, &records),
+            Err(why) => whys.push(why),
         }
 
         for item in new {
@@ -601,9 +615,17 @@ impl<'w> Planner<'w> {
         let now: Vec<_> = owned.iter().copied().chain(&coming).collect();
         let known = if now.is_empty() { &was_there } else { &now };
 
-        clean(&mut file, known, owned.iter().copied(), &edited).map_err(|why| vec![why])?;
+        // What the setup wants is there already, and from somebody else, so the record around it is theirs, too.
+        file.made.retain(|made| {
+            !is_record(made)
+                || owned.iter().any(|part| is_under(part, made))
+                || !coming.iter().any(|part| is_under(part, made))
+        });
 
+        let records = clean(&mut file, known, owned.iter().copied(), &past);
         let is_shared = owned.iter().any(|part| !matches!(part, Part::File { .. }));
+
+        self.name_records(path, &records.map_err(|why| vec![why])?);
 
         self.end(&mut file, before.as_deref(), is_shared);
 
@@ -1184,7 +1206,11 @@ impl<'w> Planner<'w> {
 
             // With something else on the way, the entry is gone.
             Part::Entry { format, key, .. } => {
-                let print = shared::entry(&text, *format, key, self.salt).ok().flatten();
+                let print = match shared::entry(&text, *format, key, self.salt) {
+                    Err(error @ shared::SharedError::Twice(_)) => return Err(failed(error)),
+                    print => print.ok().flatten(),
+                };
+
                 let Some(print) = print else { return Ok(false) };
 
                 let may_remove = self.may_remove(owned, &print, |planner| {
@@ -1531,6 +1557,15 @@ impl<'w> Planner<'w> {
         found
     }
 
+    /// Says which records go with more in them than what was Keela's.
+    fn name_records(&mut self, path: &str, records: &[String]) {
+        for record in records {
+            let why = format!("`{record}` goes as a whole, with what its agent keeps in there");
+
+            self.note(path, &why);
+        }
+    }
+
     fn note(&mut self, path: &str, why: &str) {
         self.plan.notes.push(Note { path: path.to_owned(), why: why.to_owned() });
     }
@@ -1641,14 +1676,31 @@ fn format_of(part: &Part) -> Option<Format> {
     }
 }
 
+/// What became of the parts of Keela that a setup does not have any more.
+struct Past<'p> {
+    /// Somebody changed them, so they stay.
+    edited: &'p [Part],
+    /// They were as Keela wrote them, and are gone.
+    removed: &'p [&'p Part],
+}
+
+fn is_record(key: &[String]) -> bool {
+    key.last().is_some_and(|name| record_in(name).is_some())
+}
+
+/// Whether a part is an entry or an item at a key, or further inside.
+fn is_under(part: &Part, key: &[String]) -> bool {
+    matches!(part, Part::Entry { key: inner, .. } | Part::Item { key: inner, .. } if inner.starts_with(key))
+}
+
 /// Takes away what Keela made around its parts, once nothing needs it and nothing is in there. `known`
-/// says what the file is, and which of its keys are lists. What was `edited` stays, and is not Keela's any more.
+/// says what the file is, and which of its keys are lists. The records that go with more in them come back.
 fn clean<'k>(
     file: &mut Working<'_>,
     known: &[&Part],
     needed: impl Iterator<Item = &'k Part>,
-    edited: &[Part],
-) -> Result<(), String> {
+    past: &Past<'_>,
+) -> Result<Vec<String>, String> {
     let format = known.iter().copied().find_map(format_of);
 
     let needs: Vec<_> = needed
@@ -1691,21 +1743,39 @@ fn clean<'k>(
         })
     };
 
+    let is_edited = |made: &[String]| {
+        past.edited.iter().any(|part| part.path() == file.path && is_under(part, made))
+    };
+
+    // With an edit in it, a record is not only Keela's, also when it is still needed now.
+    file.made.retain(|made| !is_record(made) || !is_edited(made));
+
+    let mut records = Vec::new();
+
     // From the inside out, because a table is empty once the one in it is gone.
     for made in file.made.clone().into_iter().rev().filter(|made| !is_needed(made)) {
         file.made.remove(&made);
 
-        // A record goes with all that is in it, and not while something of somebody is in there.
-        let is_edited = |part: &Part| {
-            part.path() == file.path
-                && matches!(part, Part::Entry { key, .. } if key.starts_with(&made))
-        };
-
-        if edited.iter().any(is_edited) {
+        if is_edited(&made) {
             continue;
         }
 
         let Some(text) = &file.text else { continue };
+
+        // A record goes with what its program wrote into it. When nothing of Keela was left in there, somebody made
+        // something else of it.
+        if let Some(format) = format.filter(|_| is_record(&made)) {
+            let is_alone =
+                shared::is_alone(text, format, &made).map_err(|error| error.to_string())?;
+
+            if !is_alone && !past.removed.iter().any(|part| is_under(part, &made)) {
+                continue;
+            }
+
+            if !is_alone {
+                records.push(made.join("."));
+            }
+        }
 
         let left = match format {
             Some(format) => {
@@ -1723,7 +1793,7 @@ fn clean<'k>(
         }
     }
 
-    Ok(())
+    Ok(records)
 }
 
 /// Reads a file that is in the folder itself, and not somewhere a link leads.

@@ -218,8 +218,14 @@ impl Description {
 
             let what = format!("{lock:?}, the lock of {path:?},");
 
-            if !is_inside(lock) || path.eq_ignore_ascii_case(lock) {
-                found.push(format!("{what} is no other file inside of its folder"));
+            if !is_inside(lock) {
+                found.push(format!("{what} is no file inside of its folder"));
+            }
+
+            let is_path = |one: &Lock| one.scope == *scope && one.path.eq_ignore_ascii_case(lock);
+
+            if self.locks.iter().any(is_path) {
+                found.push(format!("{what} is a file that a setup writes"));
             }
 
             if !is_inside(path) || !self.owns(*scope, path) {
@@ -264,6 +270,16 @@ impl Description {
 
             if !is_inside(path) || !self.owns(scope, path) {
                 found.push(format!("{path:?} is in no place of this target"));
+            }
+
+            if self
+                .locks
+                .iter()
+                .any(|one| one.scope == scope && one.lock.eq_ignore_ascii_case(path))
+            {
+                found.push(format!(
+                    "{path:?} is a lock, and Keela cannot hold one that it replaces"
+                ));
             }
 
             if let Some(other) = together.clash(path) {
