@@ -306,6 +306,8 @@ Krabb has two sets of rules. Without any preset or role, tools and commands are 
   Krabb cannot tell them apart. Name people with `owner`, `admin`, or `member`, and Krabb answers nobody else.
 - **The IDs in `owner`, `admin`, and `member` are of real people**, so they only work with `--home`. An ID that is empty or has a space around
   it is refused, because Krabb gives an empty one to a message without a sender.
+- **A [`channel`](../language/setups.md#channels) of a setup works too, with `--home`.** Everybody in its `people` is a member there. For an
+  owner and admins, use the options.
 - **Secrets have no place here.** A token goes into `krabb ID setup`, and Krabb keeps it encrypted.
 - **Without any preset or role, Krabb goes by its older rules**, which do not hold the shell to a folder. Give one setup a `preset`.
 
@@ -332,6 +334,9 @@ Krabb explains presets and roles in [Access](https://github.com/krabblab/krabb/b
 | --- | --- |
 | `instructions` of a setup | Krabb keeps them in its own home, in `KRAB.md` and `KLAW.md`. Change them with `krabb hatch` |
 | `description` of an agent | Krabb has only its name |
+| `groups` and `mention` of a channel | Once a channel names somebody, Krabb answers nobody else, also not in a group. Its own `mention` is a word that a message needs. Use the options `allow` and `mention` |
+| `token` of a channel | Krabb takes it with `krabb ID setup`, and keeps it encrypted |
+| `schedules` and `memory` | Krabb keeps both in its own home |
 | `mcp`, `skills`, and `hooks` | Servers are a setting of a plugin, and Krabb has no skills or hooks of a setup |
 | `tools`, `allow`, `confirm`, and `deny` | Presets and roles say what Krabb can do. Use the options |
 

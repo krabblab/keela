@@ -136,6 +136,8 @@ impl Writer {
             }
         }
 
+        setup.listed("channels").try_for_each(|channel| self.people(channel))?;
+
         self.settings(&main, &options::write(self.scope, &MAIN, setup)?)?;
 
         if let Some((id, plugin)) = plugins::write(self.scope, setup)? {
@@ -149,6 +151,28 @@ impl Writer {
         }
 
         setup.listed("agents").try_for_each(|agent| self.block(agent))
+    }
+
+    /// Whom a channel answers. A member is the least that somebody with a name can be.
+    fn people(&mut self, channel: &Block) -> Result<(), String> {
+        if self.scope == Scope::Project {
+            return Err(format!(
+                "the channel `{}` names people, and whoever imports the file of a project would hand their Krabb to \
+                 them. Use it with `--home`",
+                channel.name
+            ));
+        }
+
+        let platform = channel.field("platform").and_then(|field| field.value.as_text());
+
+        let (Some(platform), Some(people)) = (platform, channel.field("people")) else {
+            return Err(format!("the channel `{}` names nobody", channel.name));
+        };
+
+        let place = key(&["config", "channels", platform]);
+
+        self.tables.push(place.clone());
+        self.settings(&place, &[(key(&["member"]), people.value.clone())])
     }
 
     fn settings(&mut self, place: &[String], settings: &[(Key, Value)]) -> Result<(), String> {

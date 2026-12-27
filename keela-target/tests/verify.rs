@@ -441,7 +441,7 @@ fn a_schedule_answers_only_where_the_setup_is() {
 
     let to = |channels: &[Value]| schedule(&[("channels", list(channels)), ("to", text("1"))]);
 
-    assert_eq!(home("desk", &both, &[to(&[family.clone()])]), [""; 0]);
+    assert_eq!(home("desk", &both, &[to(&both[..1])]), [""; 0]);
     assert_eq!(home("desk", &both, &[to(&both)]), ["nothing says on which channel this is"]);
     assert_eq!(home("desk", &both, &[to(&[])]), ["nothing says on which channel this is"]);
     assert_eq!(home("desk", &[family], &[to(&[work])]), ["the setup `home` has no channel `work`"]);

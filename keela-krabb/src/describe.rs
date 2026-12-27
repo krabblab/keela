@@ -1,7 +1,8 @@
 //! What Krabb has for the fields of Keela, and what only it has.
 
-use keela_target::{Description, Feature, OptionField};
+use keela_target::{Description, Feature, OptionField, Scope};
 
+use crate::whole::CHANNELS;
 use crate::{commands, install, options, places, takes};
 
 /// What a setup calls this target.
@@ -17,6 +18,13 @@ pub const TITLE: &str = "Krabb";
 const FEATURES: [(&str, &[&str]); 2] =
     [("agent", &["instructions", "model"]), ("setup", &["model", "agents"])];
 
+/// Who can write to Krabb. Those are real people, so it is not for a project.
+///
+/// It has nothing for `groups`: once somebody is named, nobody else gets an answer, also not in a group. And its
+/// `mention` is a word that a message needs.
+const FOR_PEOPLE: [(&str, &str); 3] =
+    [("setup", "channels"), ("channel", "platform"), ("channel", "people")];
+
 pub fn description() -> Description {
     let features = FEATURES.iter().flat_map(|(of, fields)| {
         fields.iter().map(move |field| Feature {
@@ -27,11 +35,18 @@ pub fn description() -> Description {
         })
     });
 
+    let for_people = FOR_PEOPLE.iter().map(|(of, field)| Feature {
+        of: (*of).to_owned(),
+        field: (*field).to_owned(),
+        words: (*field == "platform").then(|| CHANNELS.map(str::to_owned).to_vec()),
+        scope: Some(Scope::Home),
+    });
+
     Description {
         name: NAME.to_owned(),
         title: TITLE.to_owned(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
-        features: features.collect(),
+        features: features.chain(for_people).collect(),
         options: all_options(),
         places: places::written(),
         reads: places::read(),

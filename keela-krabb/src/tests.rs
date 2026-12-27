@@ -389,6 +389,43 @@ fn the_source_of_a_plugin_has_no_secret() {
     }
 }
 
+fn chat(platform: &str, people: &[&str]) -> Value {
+    let channel = json!({ "kind": "channel", "name": "family", "fields": [
+        text("platform", platform),
+        list("people", people),
+    ] });
+
+    json!({ "name": "channels", "value": { "list": [{ "block": channel }] } })
+}
+
+#[test]
+fn the_people_of_a_channel_are_members_there() {
+    let shell = own(json!([text("channel", "telegram"), text("shell", "off")]));
+
+    assert_eq!(
+        written(Scope::Home, &[setup(json!([chat("telegram", &["1", "2"]), shell]))]),
+        [
+            "version = 0.1",
+            "config.channels.telegram.shell = false",
+            "config.channels.telegram.member = [1, 2]",
+            "plugins = []",
+        ]
+    );
+}
+
+/// Nobody can hand the Krabb of somebody else to people, and no list wins in silence.
+#[test]
+fn the_people_of_a_channel_are_said_once_and_only_at_home() {
+    let family = setup(json!([chat("telegram", &["1"])]));
+    let refused = Krabb.write(Scope::Project, std::slice::from_ref(&family)).unwrap_err();
+
+    assert!(refused.contains("Use it with `--home`"), "{refused}");
+
+    let other = setup(json!([own(json!([text("channel", "telegram"), list("member", &["9"])]))]));
+
+    assert!(Krabb.write(Scope::Home, &[family, other]).is_err());
+}
+
 /// Everybody who finds a channel can write to it.
 #[test]
 fn a_channel_that_names_nobody_gets_no_tools() {
