@@ -418,8 +418,8 @@ fn mistakes_with(commands: Vec<Command>) -> Vec<String> {
 fn a_command_for_a_person_is_one_plain_command() {
     let program = "command 1 for a person does not begin with a program that the description names";
 
-    let two = "command 1 for a person has a word with something else than letters, digits, and `-_./:=@,+`, so \
-               it could be two commands";
+    let two = "command 1 for a person has a word with something else than letters, digits, and `-_./:=@,+`, or \
+               single blanks and `*` between them, so it could be two commands";
 
     for words in [
         vec![],
@@ -451,7 +451,18 @@ fn a_command_for_a_person_is_one_plain_command() {
 
     for word in [
         "",
-        "a b",
+        " ",
+        " a",
+        "a ",
+        "a  b",
+        "a\tb",
+        "--yes --force",
+        "a $HOME",
+        "a ; b",
+        "a \"b\"",
+        "* a*",
+        "a /*",
+        "*",
         "a;b",
         "a&b",
         "a|b",
@@ -485,6 +496,12 @@ fn a_command_for_a_person_is_one_plain_command() {
 
     assert_eq!(sound.line(), "paper import --path=./a_b/C:1 \"x@y,z\" \"=a\" +");
     assert_eq!(mistakes_with(vec![sound]), [""; 0]);
+
+    // Every shell takes these for one word, because they have quotes.
+    let phrase = command(&["paper", "--at", "0 8 * * 1-5", "Do what a/b.md says."], "So", "Now");
+
+    assert_eq!(phrase.line(), "paper --at \"0 8 * * 1-5\" \"Do what a/b.md says.\"");
+    assert_eq!(mistakes_with(vec![phrase]), [""; 0]);
 }
 
 #[test]
@@ -498,6 +515,8 @@ fn a_command_for_a_person_has_no_secret() {
         command(&["paper", "login", "--password=abc"], "So", "Now"),
         command(&["paper", "login", "TOKEN=abc"], "So", "Now"),
         command(&["paper", "login", key], "So", "Now"),
+        command(&["paper", "say", &format!("it is {key}")], "So", "Now"),
+        command(&["paper", "say", "with TOKEN=abc now"], "So", "Now"),
         command(&["paper", "login", &format!("desk.{key}")], "So", "Now"),
         command(&["paper", "open", "https://ada:hunter2@desk.example"], "So", "Now"),
         command(&plain, &format!("It needs {key}"), "Now"),
@@ -516,7 +535,7 @@ fn a_command_for_a_person_has_no_secret() {
 #[test]
 fn the_commands_for_a_person_stay_few_and_short() {
     let plain = |number: usize| command(&["paper", &number.to_string()], "So", "Now");
-    let long = "command 1 for a person is longer than 20 words or 200 characters";
+    let long = "command 1 for a person is longer than 20 words or 300 characters";
     let lines = "command 1 for a person needs one short line for why, and one for when";
     let longest = "a".repeat(200);
 
@@ -529,8 +548,8 @@ fn the_commands_for_a_person_stay_few_and_short() {
 
     assert_eq!(mistakes_with(vec![command(&["paper"; 20], &longest, &longest)]), [""; 0]);
     assert_eq!(mistakes_with(vec![command(&["paper"; 21], "So", "Now")]), [long]);
-    assert_eq!(mistakes_with(vec![command(&["paper", &"a".repeat(193)], "So", "Now")]), [""; 0]);
-    assert_eq!(mistakes_with(vec![command(&["paper", &"a".repeat(194)], "So", "Now")]), [long]);
+    assert_eq!(mistakes_with(vec![command(&["paper", &"a".repeat(293)], "So", "Now")]), [""; 0]);
+    assert_eq!(mistakes_with(vec![command(&["paper", &"a".repeat(294)], "So", "Now")]), [long]);
 
     for (why, when) in [("", "Now"), ("So", " "), ("a\nb", "Now"), ("So", "a\u{1b}[2Jb")] {
         assert_eq!(

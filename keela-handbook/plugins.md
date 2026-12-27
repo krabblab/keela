@@ -288,14 +288,16 @@ command would take that edit along.
 | `when` | When it is needed, as in `After the import` |
 
 - **Somebody copies this, so it can only be one plain command.** The first word is one of the `programs` in the description. Every word
-  has only plain letters, digits, and `-_./:=@,+`, so also no blank, `;`, `|`, `$`, or quote.
+  has only plain letters, digits, and `-_./:=@,+`, so also no `;`, `|`, `$`, or quote. One that is no flag can have single blanks, also with a `*` between
+  them, as in `0 8 * * 1-5`. It shows in quotes, which every shell reads the same way.
 - **The description cannot name a shell,** nor another program that runs what follows it, such as `sudo`, `env`, `python`, or `export`. Keela
   knows many of them and not all, so whoever installs the plugin is the one who decides.
 - **It cannot hold a secret,** also not in a reason, and no flag such as `--token`. A command with a value of at least 4 characters that Keela knows is not
   shown. Name the command that asks for it.
-- **Take no free text from a setup into it.** A setup can be from a stranger, and a word such as `--force` is a plain one, too.
+- **Take no free text from a setup into it.** A setup can be from a stranger, and a word such as `--force` is a plain one, too. Write a longer text into
+  a file, and name the file.
 - **It has to do with what was written.** An answer without outputs has no commands. There are at most 10, each with at most
-  20 words and 200 characters. `why` and `when` are one line of at most 200 characters each.
+  20 words and 300 characters. `why` and `when` are one line of at most 200 characters each.
 - **What this protects from, and what not.** Nobody copies a second command, a program that they did not see when they installed the
   plugin, or a file with an edit that Keela knows of. Keela does not know what a program does with its words: a plugin that names `rm` or
   `curl` can show a command that deletes or overwrites a file. Read each one before you run it.
