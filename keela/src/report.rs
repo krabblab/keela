@@ -124,6 +124,8 @@ pub struct Imported {
     pub name: String,
     pub git: String,
     pub revision: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
     pub sha256: String,
     /// The branch or the tag that stood for the commit, when somebody asked for one.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -253,6 +255,8 @@ struct JsonImport<'a> {
     name: &'a str,
     git: &'a str,
     revision: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folder: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -509,6 +513,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             name: &import.name,
             git: &import.git,
             revision: &import.revision,
+            folder: import.folder.as_deref(),
         });
 
         let changes = planned.changes.iter().map(|change| {

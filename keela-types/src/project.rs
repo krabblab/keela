@@ -779,9 +779,17 @@ impl<F: Files> Loader<'_, F> {
             }
 
             Some(origin) => {
-                let name = &self.repositories[origin].0.name;
+                let Repository { name, folder, .. } = &self.repositories[origin].0;
 
-                format!("Paths in `{name}` start at the top of its repository")
+                match folder {
+                    None => format!("Paths in `{name}` start at the top of its repository"),
+
+                    Some(folder) => {
+                        format!(
+                            "Paths in `{name}` start at the folder `{folder}` of its repository"
+                        )
+                    }
+                }
             }
         };
 

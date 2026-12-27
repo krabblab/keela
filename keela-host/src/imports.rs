@@ -1,6 +1,6 @@
 //! The files of repositories that somebody fetched.
 //!
-//! All files of one commit are in one file here. Its name is a checksum of the address, the commit, and the
+//! All files of one commit are in one file here. Its name is a checksum of the address, the commit, the folder, and the
 //! checksum of the files. So no name from a repository becomes a path on this computer, and what one
 //! repository gave never passes for what another one has.
 
@@ -54,6 +54,17 @@ pub struct Fetching<'a> {
 pub struct Changing<'a> {
     imports: &'a Imports,
     _lock: File,
+}
+
+/// Where files come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Place<'a> {
+    /// The address of a repository.
+    pub git: &'a str,
+    /// The whole ID of a commit.
+    pub revision: &'a str,
+    /// The folder in it where all paths start, instead of its top. Nothing outside of it counts.
+    pub folder: Option<&'a str>,
 }
 
 /// The files of a repository at one commit, by their paths.
@@ -112,12 +123,12 @@ impl Imports {
     /// # Errors
     ///
     /// Fails when somebody else could have written them, or they cannot be read.
-    pub fn texts(&self, git: &str, revision: &str, sha256: &str) -> Result<Kept, ImportsError> {
+    pub fn texts(&self, place: Place<'_>, sha256: &str) -> Result<Kept, ImportsError> {
         if !is_checksum(sha256) || !self.is_there()? {
             return Ok(Kept::Missing);
         }
 
-        let path = self.path(git, revision, sha256);
+        let path = self.path(place, sha256);
 
         let text = match read_up_to(&path, MOST_BYTES) {
             Ok(text) => text.unwrap_or_default(),
@@ -197,9 +208,11 @@ impl Imports {
         }
     }
 
-    fn path(&self, git: &str, revision: &str, sha256: &str) -> PathBuf {
-        // None of the three has a new line in it.
-        let name = checksum(format!("{git}\n{revision}\n{sha256}\n").as_bytes());
+    fn path(&self, Place { git, revision, folder }: Place<'_>, sha256: &str) -> PathBuf {
+        let folder = folder.map(|folder| format!("{folder}\n")).unwrap_or_default();
+
+        // None of them has a new line in it.
+        let name = checksum(format!("{git}\n{revision}\n{folder}{sha256}\n").as_bytes());
 
         self.folder.join(name).with_extension(ENDING)
     }
@@ -235,13 +248,8 @@ impl Fetching<'_> {
     /// # Errors
     ///
     /// Fails when they cannot be had, or are too many or too large.
-    pub fn fetch(
-        &self,
-        address: &str,
-        revision: &str,
-        take: &Take,
-    ) -> Result<Fetched, ImportsError> {
-        let Taken { texts, left } = self.with_git(|git| git.take(address, revision, take))?;
+    pub fn fetch(&self, place: Place<'_>, take: &Take) -> Result<Fetched, ImportsError> {
+        let Taken { texts, left } = self.with_git(|git| git.take(place, take))?;
 
         Ok(Fetched { sha256: sum_of(&texts), texts, left })
     }
@@ -276,8 +284,8 @@ impl Changing<'_> {
     /// # Errors
     ///
     /// Fails when they cannot be written.
-    pub fn keep(&self, git: &str, revision: &str, fetched: &Fetched) -> Result<(), ImportsError> {
-        let path = self.imports.path(git, revision, &fetched.sha256);
+    pub fn keep(&self, place: Place<'_>, fetched: &Fetched) -> Result<(), ImportsError> {
+        let path = self.imports.path(place, &fetched.sha256);
 
         serde_json::to_vec(&fetched.texts)
             .map_err(io::Error::from)

@@ -26,7 +26,7 @@ pub use project::{
 pub use keela_target::PERMISSIONS;
 
 pub use repositories::{
-    MAX_REPOSITORIES, Repository, is_revision, is_usable, repositories, wrong_address,
+    MAX_REPOSITORIES, Repository, is_revision, is_usable, repositories, wrong_address, wrong_folder,
 };
 
 pub use setups::{BlockField, WORDS, fields_of, permission_fields};

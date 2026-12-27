@@ -856,7 +856,7 @@ pub mcp tickets {
 ### K605
 
 An `import` names a repository in a way that Keela does not take. It needs a name, an address with `https://` or `ssh://`, and the whole ID
-of a commit, and only the main file can have one.
+of a commit. A `folder` is written from the top of the repository, as in `"setups/review"`. Only the main file can have an import.
 
 ```keela fails
 import ada {

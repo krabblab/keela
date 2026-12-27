@@ -322,12 +322,14 @@ enum ImportCommand {
     /// Add a repository to a project, at one commit.
     ///
     /// It looks up which commit a branch or a tag stands for, fetches its files, writes an `import` with the
-    /// whole ID into the source, and keeps their checksum in `keela.lock`.
+    /// whole ID into the source, and keeps their checksum in `keela.lock`. A server that asks for a login gets
+    /// the one that Git has saved for it.
     #[command(after_help = "\
 Examples:
   keela import add https://github.com/ada/setup                   Take what it has now
   keela import add https://github.com/ada/setup --revision v1.2   Take a tag, a branch, or a commit
-  keela import add ssh://git@github.com/ada/setup --name ada      Choose what stands before its files")]
+  keela import add ssh://git@github.com/ada/setup --name ada      Choose what stands before its files
+  keela import add https://github.com/ada/work --folder setups/review   Take only this folder")]
     Add {
         /// The address of the repository, with `https://` or `ssh://`.
         #[arg(value_name = "ADDRESS")]
@@ -342,7 +344,11 @@ Examples:
         #[arg(long, value_name = "NAME")]
         revision: Option<String>,
 
-        /// What `use` calls it, instead of the last part of the address.
+        /// A folder in the repository, from its top. Paths start there, and nothing else counts.
+        #[arg(long, value_name = "PATH")]
+        folder: Option<String>,
+
+        /// What `use` calls it, instead of the last part of the address or the folder.
         #[arg(long, value_name = "NAME")]
         name: Option<String>,
     },
@@ -529,8 +535,15 @@ fn main() -> ExitCode {
         Command::Run { file, memory, allow } => run::run(&file, memory as usize * 1_000_000, allow),
 
         Command::Import { command } => match command {
-            ImportCommand::Add { address, file, revision, name } => {
-                import::add(&address, &file, revision.as_deref(), name)
+            ImportCommand::Add { address, file, folder, revision, name } => {
+                let wanted = import::Wanted {
+                    address: &address,
+                    folder: folder.as_deref(),
+                    revision: revision.as_deref(),
+                    name,
+                };
+
+                import::add(wanted, &file)
             }
 
             ImportCommand::Update { name, file, revision } => {

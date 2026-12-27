@@ -195,14 +195,28 @@ pub const team = [reviewer]
 - **Every other command works with what is here.** It compares what is here with `keela.lock` each time. When something is missing, it says which
   command gets it. After you get a project from somebody else, that is `keela import fetch`.
 - **Nothing from the repository runs,** no hook and no filter. Git gets fixed settings, and yours do not count.
-- **It asks nobody for a password.** For a private repository, use its address with `ssh://` and a key that your agent has. Keela refuses an address
-  with a password or a token in it, and never shows it. A proxy comes from `HTTPS_PROXY`.
+- **It takes a folder, too:** `--folder setups/review` brings in only that one, and paths start there. The checksum covers the files in it, and
+  two folders of one repository are two imports.
+- **It asks nobody for a password,** and [a private repository](#a-private-repository) works with the login that Git has. A proxy comes from
+  `HTTPS_PROXY`.
 - **It has limits:** 1,000 Keela files with 8 MiB, 100 MB for the whole repository at that commit, 1 GB of memory for Git, and two minutes for each step.
 
 `keela plan` begins with the repositories that a setup uses. Read what [it can do then](#a-plan) as carefully as for a
 file that somebody sent you.
 
 [How Keela imports](decisions/imports.md) has the reasons.
+
+### A Private Repository
+
+- **With `https://`, Keela takes the login that Git has saved.** When `git ls-remote ADDRESS` works without a question, so does
+  `keela import`. Otherwise, set up a [credential helper](https://git-scm.com/doc/credential-helpers), such as the keychain of your system
+  or `gh auth setup-git`, and run that command once.
+- **Only a server that asks gets it.** Keela tries without a login first, so a public repository never hears who you are. Then it runs
+  `git credential fill` with your settings, and your helper decides what belongs to this address.
+- **Keela keeps and shows none.** The login stays in memory and goes to Git for this one command. It is in no file, no argument of a program, and
+  no error, also when a server sends it back. Your helper can still ask you to open the keychain.
+- **With `ssh://`, it takes a key that your agent has,** and a server that your computer knows already.
+- **An address with a password or a token is refused,** and never shown, because everybody who gets the source could read it.
 
 ## A Plan
 
@@ -480,7 +494,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
 | `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, whether something `differs` from [what the setup says](#in-a-script), the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, the `secrets` that each gets, and `deleted` when somebody deleted what is added again, what is `hidden` with its `target`, its `path`, the file that it is hidden `by`, `why`, and the `setup` that Keela wrote that file for, each file with a secret that is `exposed`, with its `path`, the `folder` whose repository it is about (empty for the one of `root` or around it), and `to` whom (`git` when the repository has it, `next_commit` when Git does not ignore it, `unknown` when Git cannot read the repository, `computer` when others there can read it), the `commands` [left to you](#what-is-left-to-you) with their `target`, `words`, `why`, `when`, the files that are `shared` with others, and whether they are `due` (one with the value of a secret has only its `target`), the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, the `programs` that [take a file](#programs-that-take-a-file), what `installs` with it, and the `file` that keeps the plan. Each of the `installs` has its `action`, `install`, `remove`, or `leave` for one that you update yourself, its `target`, and its `version`. One that comes has more in `install`: whether the setup wants the `latest`, its `sha256`, the host that it comes `from`, its `path`, its `commands`, the program `before` with its `path`, its `version`, and whether it is of `keela`, what `moves` aside, the setups that have it `shared`, whether it `may_go_back` because the one before is gone and could have been newer, and whether its folder is `found` in `PATH`. One that goes has `unsure` when nobody can say whether it runs. Each program has its `target`, what Keela `does` with it (`take`, `replace`, `settle` when only its note is missing, `restart`, `nothing`, `leave`, or `stop`), the reason `why` for the last two, how the `program` is, the `path` of the program itself, whether it `takes_over` and `from` which setup, the settings that become `different`, the `others` that the file does not name, the `edits` with the `name` that `--overwrite` takes, and the commands that it `runs` |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
-| `imported` | Only for `import`: each repository with its `name`, its address as `git`, its `revision`, and its `sha256`, the `reference` that somebody asked for, the commit `before`, whether it was `fetched` just now, its `files`, and what is `left` out. When nothing was fetched, `left` is not there |
+| `imported` | Only for `import`: each repository with its `name`, its address as `git`, its `revision`, its `folder` when it has one, and its `sha256`, the `reference` that somebody asked for, the commit `before`, whether it was `fetched` just now, its `files`, and what is `left` out. When nothing was fetched, `left` is not there |
 | `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` leaves out: what it has nothing for, although the setup is fine without it, and [limits of another target](language/setups.md#what-only-one-target-has) |
 | `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, the file it came `from`, the `programs` whose commands it can show, the commands that Keela `runs` for it, and what it `installs`, with the `commands`, where they come `from`, and the only `hosts` that Keela asks for them |
 | `replaced` | Only for `target add`: the same for the other version that it took the place of |
@@ -534,6 +548,6 @@ written in place instead, and so is one whose owner cannot be kept or whose fold
 Keela sends nothing anywhere and has no telemetry. A test runs the commands without a network, and
 the code may open a connection in one place only. Two things need the network:
 
-- `keela import` starts Git, which asks the address that you gave it.
+- `keela import` starts Git, which asks the address that you gave it. It sends [your login](#a-private-repository) only to a server that asks for one.
 - `keela plan` and `keela apply` ask the hosts of a plugin when a setup has a `version` that is not there yet, or `"latest"`. A host learns your address and which version you
   want, as with every download, and nothing about your setup.

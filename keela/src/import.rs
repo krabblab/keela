@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 
 use anstyle::Style;
 
-use keela_host::{Commit, Fetching, Imports, Kept, LOCK_FILE, Pins, Take, printable, shells};
+use keela_host::{
+    Commit, Fetching, Imports, Kept, LOCK_FILE, Pins, Place, Take, printable, shells,
+};
 
 use keela_syntax::tree::{Item, ItemKind};
 use keela_syntax::{MAX_SOURCE_BYTES, Source, parse};
@@ -17,7 +19,7 @@ use keela_target::{KEYWORDS, Left};
 use keela_types::{
     Files, Folder, MAX_FILES, MAX_PROJECT_BYTES, Project, ProjectError, ReadError, Repository,
     Unfetched, is_file_name, is_revision, is_usable, main_name, read_file, repositories,
-    wrong_address,
+    wrong_address, wrong_folder,
 };
 
 use crate::agree::Origin;
@@ -73,12 +75,11 @@ impl Files for Local {
             Unfetched { why, help: error.help(&again) }
         })?;
 
-        let Some(sha256) = pins.find(&wanted.git, &wanted.revision) else {
+        let Some(sha256) = pins.find(place(wanted)) else {
             return Err(not_here("is not fetched yet", run));
         };
 
-        let kept = Imports::open()
-            .and_then(|imports| imports.texts(&wanted.git, &wanted.revision, sha256));
+        let kept = Imports::open().and_then(|imports| imports.texts(place(wanted), sha256));
 
         match kept {
             Ok(Kept::Same(texts)) => Ok(Box::new(Texts(texts))),
@@ -162,9 +163,7 @@ impl Main {
             let parsed = parse(&source);
             let (found, wrong) = repositories(&parsed.file);
 
-            let same = |one: &Repository| {
-                one.name == wanted.name && one.git == wanted.git && one.revision == wanted.revision
-            };
+            let same = |one: &Repository| one.name == wanted.name && place(one) == place(wanted);
 
             let is_new = self.repositories.iter().all(|one| one.name != wanted.name);
 
@@ -208,15 +207,18 @@ impl Main {
         let (before, after) = text.split_at(at);
         let new_line = if text.contains("\r\n") { "\r\n" } else { "\n" };
 
-        let Repository { name, git, revision, .. } = repository;
+        let Repository { name, git, revision, folder, .. } = repository;
+        let folder = folder.as_ref().map(|folder| format!("  folder = \"{folder}\""));
 
         let block = [
-            format!("import {name} {{"),
-            format!("  git = \"{git}\""),
-            format!("  revision = \"{revision}\""),
-            "}".to_owned(),
-        ]
-        .join(new_line);
+            Some(format!("import {name} {{")),
+            Some(format!("  git = \"{git}\"")),
+            Some(format!("  revision = \"{revision}\"")),
+            folder,
+            Some("}".to_owned()),
+        ];
+
+        let block = block.into_iter().flatten().collect::<Vec<_>>().join(new_line);
 
         let is_close = after.lines().nth(1).is_some_and(|line| !line.trim().is_empty());
 
@@ -228,12 +230,24 @@ impl Main {
     }
 }
 
+/// What somebody wants to add.
+pub struct Wanted<'a> {
+    pub address: &'a str,
+    pub folder: Option<&'a str>,
+    /// A tag, a branch, or a commit.
+    pub revision: Option<&'a str>,
+    pub name: Option<String>,
+}
+
 /// Adds a repository to a project.
-pub fn add(address: &str, file: &Path, revision: Option<&str>, name: Option<String>) -> Report {
+pub fn add(wanted: Wanted<'_>, file: &Path) -> Report {
+    let Wanted { address, folder, revision, name } = wanted;
     let mut report = Report::new("import add");
 
     // Before anything shows it, because it can have a password in it.
-    if let Some((wrong, help)) = wrong_address(address) {
+    let wrong = wrong_address(address).or_else(|| folder.and_then(wrong_folder));
+
+    if let Some((wrong, help)) = wrong {
         report.stop(format!("{wrong}. {help}"));
 
         return report;
@@ -243,7 +257,7 @@ pub fn add(address: &str, file: &Path, revision: Option<&str>, name: Option<Stri
         return report;
     };
 
-    let added = named(address, name, &main).and_then(|name| {
+    let added = named(folder.unwrap_or(address), name, &main).and_then(|name| {
         let fetching = Fetcher::new(file)?;
         let commit = fetching.commit(address, revision)?;
 
@@ -251,6 +265,7 @@ pub fn add(address: &str, file: &Path, revision: Option<&str>, name: Option<Stri
             name,
             git: address.to_owned(),
             revision: commit.revision,
+            folder: folder.map(str::to_owned),
             span: keela_syntax::Span::default(),
             revision_span: keela_syntax::Span::default(),
         };
@@ -447,13 +462,15 @@ impl Fetcher {
     /// Makes sure that a repository is here with the checksum that the project knows, and lets the project
     /// know one that is new.
     fn bring(&self, repository: &Repository) -> Result<Imported, String> {
-        let Repository { name, git, revision, .. } = repository;
+        let Repository { name, git, revision, folder, .. } = repository;
+        let place = place(repository);
 
         let imported =
             |texts: BTreeMap<String, String>, sha256: String, left: Option<Vec<Left>>| Imported {
                 name: name.clone(),
                 git: git.clone(),
                 revision: revision.clone(),
+                folder: folder.clone(),
                 sha256,
                 reference: None,
                 before: None,
@@ -462,23 +479,23 @@ impl Fetcher {
                 left,
             };
 
-        if let Some(sha256) = pins(&self.file)?.find(git, revision)
-            && let Ok(Kept::Same(texts)) = self.imports.texts(git, revision, sha256)
+        if let Some(sha256) = pins(&self.file)?.find(place)
+            && let Ok(Kept::Same(texts)) = self.imports.texts(place, sha256)
         {
             return Ok(imported(texts, sha256.to_owned(), None));
         }
 
-        say(&format!("Fetching {git} at {revision}"));
+        say(&format!("Fetching {git} at {revision}{}", below(folder.as_deref())));
 
         let fetched = self
             .begin()?
-            .fetch(git, revision, &TAKE)
+            .fetch(place, &TAKE)
             .map_err(|error| format!("cannot fetch `{name}` from {git}: {error}"))?;
 
         // Another Keela can have written into the same file while Git was at work.
         let changing = self.imports.change().map_err(|error| error.to_string())?;
         let mut pins = pins(&self.file)?;
-        let known = pins.find(git, revision).map(str::to_owned);
+        let known = pins.find(place).map(str::to_owned);
 
         if let Some(known) = known.as_ref().filter(|known| **known != fetched.sha256) {
             return Err(format!(
@@ -498,15 +515,16 @@ impl Fetcher {
 
             return Err(format!(
                 "`{name}` has no Keela file that a `use` can name{}. Look whether this is the right \
-                 repository",
-                left.unwrap_or_default()
+                 {}",
+                left.unwrap_or_default(),
+                if folder.is_some() { "folder" } else { "repository" }
             ));
         }
 
-        changing.keep(git, revision, &fetched).map_err(|error| error.to_string())?;
+        changing.keep(place, &fetched).map_err(|error| error.to_string())?;
 
         if known.is_none() {
-            pins.add(git, revision, &fetched.sha256);
+            pins.add(place, &fetched.sha256);
 
             write(pins.path(), &pins.text())
                 .map_err(|error| format!("cannot write {}: {error}", pins.path().display()))?;
@@ -545,7 +563,7 @@ fn named(address: &str, name: Option<String>, main: &Main) -> Result<String, Str
                 printable(&name)
             )
         } else {
-            "the address gives no name for `use`. Choose one with `--name`".to_owned()
+            "its last part gives no name for `use`. Choose one with `--name`".to_owned()
         });
     }
 
@@ -571,7 +589,7 @@ fn named(address: &str, name: Option<String>, main: &Main) -> Result<String, Str
     Ok(name)
 }
 
-/// The last part of an address, in the letters that a name can have.
+/// The last part of an address or a folder, in the letters that a name can have.
 fn derived(address: &str) -> String {
     let last = address.trim_end_matches('/').rsplit('/').next().unwrap_or_default();
     let last = last.strip_suffix(".git").unwrap_or(last);
@@ -585,11 +603,22 @@ fn derived(address: &str) -> String {
     first.into_iter().chain(letters).collect()
 }
 
+/// The folder in a repository, after its commit.
+fn below(folder: Option<&str>) -> String {
+    folder.map(|folder| format!(" in `{folder}`")).unwrap_or_default()
+}
+
+fn place(repository: &Repository) -> Place<'_> {
+    let Repository { git, revision, folder, .. } = repository;
+
+    Place { git, revision, folder: folder.as_deref() }
+}
+
 /// Where a repository in the source comes from, for people.
 pub fn origin(repository: &Repository) -> String {
-    let Repository { name, git, revision, .. } = repository;
+    let Repository { name, git, revision, folder, .. } = repository;
 
-    format!("`{name}`, {git} at {revision}")
+    format!("`{name}`, {git} at {revision}{}", below(folder.as_deref()))
 }
 
 /// The repositories that the code of a program comes from, with the checksums that they have in the project.
@@ -604,7 +633,7 @@ pub fn origins(file: &Path, project: &Project) -> Result<Vec<Origin>, String> {
 
     let origins = repositories.map(|repository| Origin {
         shown: origin(repository),
-        sha256: pins.find(&repository.git, &repository.revision).unwrap_or_default().to_owned(),
+        sha256: pins.find(place(repository)).unwrap_or_default().to_owned(),
     });
 
     Ok(origins.collect())
@@ -612,7 +641,9 @@ pub fn origins(file: &Path, project: &Project) -> Result<Vec<Origin>, String> {
 
 /// A repository that is here, for people.
 pub fn shown(imported: &Imported, bold: Style, dim: Style) -> String {
-    let Imported { name, git, revision, sha256, reference, before, files, left, .. } = imported;
+    let Imported { name, git, revision, folder, sha256, reference, before, files, left, .. } =
+        imported;
+
     let mut text = String::new();
 
     let reference =
@@ -625,6 +656,11 @@ pub fn shown(imported: &Imported, bold: Style, dim: Style) -> String {
     }
 
     let _ = writeln!(text, "  revision {revision}{reference}");
+
+    if let Some(folder) = folder {
+        let _ = writeln!(text, "  folder   {folder}");
+    }
+
     let _ = writeln!(text, "  {dim}sha256   {sha256}{dim:#}");
 
     let some: Vec<_> = files.iter().take(MOST_SHOWN).map(String::as_str).collect();

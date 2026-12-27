@@ -16,11 +16,13 @@ use std::time::{Duration, Instant};
 
 use keela_target::Left;
 
+use crate::imports::Place;
+use crate::login::Login;
 use crate::process::{Ended, Limits, Running, Unended};
 use crate::stop::printable;
 
 /// How long one command can take. A slow connection still gets everything in this time.
-const PATIENCE: Duration = Duration::from_secs(120);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(120);
 
 /// How much a repository can take on the disk at one commit, as it comes from the network.
 const MOST_BYTES: u64 = 100_000_000;
@@ -131,6 +133,23 @@ pub enum GitError {
     Memory,
     #[error("it has no commit yet")]
     Empty,
+    #[error(
+        "it has no folder `{0}` at this commit. A link and another repository inside of it are none"
+    )]
+    Folder(String),
+    /// The server wants to know who asks.
+    #[error("it asks for a login")]
+    Login,
+    #[error(
+        "it is not public, or there is no repository at this address, and Git has no login saved for it. Set up \
+         a credential helper for Git, and log in once with `git ls-remote {0}`. Or use its address with `ssh://`"
+    )]
+    NoLogin(String),
+    #[error(
+        "it does not take the login that Git has saved. Log in again with `git ls-remote {0}`, and look whether \
+         you may read it"
+    )]
+    WrongLogin(String),
     #[error("Git says: {said}. {help}")]
     Failed { said: String, help: &'static str },
     #[error(
@@ -219,7 +238,7 @@ impl Git<'_> {
 
         arguments.extend(all.iter().map(String::as_str));
 
-        let answer = self.run(&arguments, Vec::new(), MOST_LIST_BYTES)?;
+        let answer = self.reach(address, &arguments, MOST_LIST_BYTES)?;
         let answer = String::from_utf8(answer).map_err(|_| GitError::Unreadable)?;
 
         // It also gives longer names with the same end.
@@ -244,7 +263,7 @@ impl Git<'_> {
 
     fn first(&self, address: &str) -> Result<Commit, GitError> {
         let arguments = ["ls-remote", "--quiet", "--symref", "--", address, "HEAD"];
-        let answer = self.run(&arguments, Vec::new(), MOST_LIST_BYTES)?;
+        let answer = self.reach(address, &arguments, MOST_LIST_BYTES)?;
         let answer = String::from_utf8(answer).map_err(|_| GitError::Unreadable)?;
 
         let mut revision = None;
@@ -266,11 +285,15 @@ impl Git<'_> {
         Ok(Commit { revision: revision.to_owned(), reference: shown(reference) })
     }
 
-    /// Gets the files of one commit. Nothing of them reaches the disk under its own name.
-    pub fn take(&self, address: &str, revision: &str, take: &Take) -> Result<Taken, GitError> {
+    /// Gets the files of one commit, or those of a folder in it. Nothing of them reaches the disk under its own
+    /// name.
+    pub fn take(&self, place: Place<'_>, take: &Take) -> Result<Taken, GitError> {
+        let Place { git: address, revision, folder } = place;
+
         self.run(&["init", "--quiet", "--bare", "--template=", "."], Vec::new(), 0)?;
 
-        self.run(
+        self.reach(
+            address,
             &[
                 "fetch",
                 "--quiet",
@@ -281,12 +304,16 @@ impl Git<'_> {
                 address,
                 revision,
             ],
-            Vec::new(),
             0,
         )?;
 
+        let tree = match folder {
+            None => revision.to_owned(),
+            Some(folder) => self.tree(revision, folder)?,
+        };
+
         let list = self.run(
-            &["ls-tree", "-r", "-z", "--long", "--full-tree", revision],
+            &["ls-tree", "-r", "-z", "--long", "--full-tree", &tree],
             Vec::new(),
             MOST_LIST_BYTES,
         );
@@ -323,7 +350,54 @@ impl Git<'_> {
         Ok(Taken { texts, left })
     }
 
+    /// The ID of a folder in a commit, whose files then have paths that start there.
+    fn tree(&self, revision: &str, folder: &str) -> Result<String, GitError> {
+        let missing = || GitError::Folder(shown(folder));
+
+        // One more line would ask for something else.
+        if folder.contains('\n') {
+            return Err(missing());
+        }
+
+        let wanted = format!("{revision}:{folder}\n").into_bytes();
+        let answer = self.run(&["cat-file", "--batch-check"], wanted, MOST_SAID_BYTES)?;
+        let answer = String::from_utf8(answer).map_err(|_| GitError::Unreadable)?;
+
+        // It says `ID TYPE SIZE`, or repeats the name and that it is missing.
+        match answer.trim_end().split(' ').collect::<Vec<_>>()[..] {
+            [id, "tree", _] => Ok(id.to_owned()),
+            _ => Err(missing()),
+        }
+    }
+
+    /// Runs a command that needs the server. Only a server that asks for a login gets the one that Git has
+    /// saved for it, so a public repository never hears who asks.
+    fn reach(&self, address: &str, arguments: &[&str], most: usize) -> Result<Vec<u8>, GitError> {
+        match self.run(arguments, Vec::new(), most) {
+            Err(GitError::Login) if address.starts_with("https://") => {}
+            answer => return answer,
+        }
+
+        let login = Login::saved(self.program, self.folder, address)?
+            .ok_or_else(|| GitError::NoLogin(address.to_owned()))?;
+
+        self.run_as(Some(&login), arguments, Vec::new(), most).map_err(|error| match error {
+            GitError::Login => GitError::WrongLogin(address.to_owned()),
+            error => error,
+        })
+    }
+
     fn run(&self, arguments: &[&str], input: Vec<u8>, most: usize) -> Result<Vec<u8>, GitError> {
+        self.run_as(None, arguments, input, most)
+    }
+
+    fn run_as(
+        &self,
+        login: Option<&Login>,
+        arguments: &[&str],
+        input: Vec<u8>,
+        most: usize,
+    ) -> Result<Vec<u8>, GitError> {
         let mut command = prepared(self.program, &SETTINGS, &ENVIRONMENT);
 
         // The folder of whoever runs Keela can be a repository itself, and is none of its business.
@@ -343,6 +417,10 @@ impl Git<'_> {
             command.env("GIT_CONFIG_NOSYSTEM", "1").env("HOME", self.folder);
         }
 
+        if let Some(login) = login {
+            login.give_to(&mut command);
+        }
+
         let limits = Limits {
             until: Instant::now() + PATIENCE,
             most_memory: Some(MOST_MEMORY),
@@ -354,7 +432,7 @@ impl Git<'_> {
         let is_small = || size_of(self.folder) <= MOST_BYTES;
         let Ended { status, output, said } = finished(&mut command, input, &limits, is_small)?;
 
-        if status.success() { Ok(output) } else { Err(failed(&said)) }
+        if status.success() { Ok(output) } else { Err(failed(&said, login)) }
     }
 }
 
@@ -447,7 +525,7 @@ fn text(content: &[u8]) -> Result<&str, &'static str> {
 }
 
 /// Why Git ended with a failure, and what somebody can do.
-fn failed(said: &[u8]) -> GitError {
+fn failed(said: &[u8], login: Option<&Login>) -> GitError {
     let said = String::from_utf8_lossy(said);
 
     let has = |words: &[&str]| words.iter().any(|word| said.contains(word));
@@ -456,14 +534,18 @@ fn failed(said: &[u8]) -> GitError {
         return GitError::Memory;
     }
 
-    let help = if has(&["could not read Username", "Authentication failed"]) {
-        "There is no public repository at this address. For a private one, use its address with `ssh://`"
-    } else if has(&["Host key verification failed"]) {
+    if has(&["could not read Username", "Authentication failed"]) {
+        return GitError::Login;
+    }
+
+    let help = if has(&["Host key verification failed"]) {
         "This computer does not know that one yet. Connect to it once with `ssh`, and compare its key"
     } else if has(&["Permission denied"]) {
         "Look whether your key for SSH is loaded, with `ssh-add -l`"
     } else if has(&["error: 301", "error: 302", "error: 307", "error: 308"]) {
         "The repository is elsewhere now. Open the address in a browser, and use the one it leads to"
+    } else if has(&["error: 403"]) {
+        "You may not read it. Look at what your login may do"
     } else if has(&["not our ref", "unadvertised object", "couldn't find remote ref"]) {
         "The repository has no such commit any more, or its server gives out only branches and tags"
     } else if has(&["over limit"]) {
@@ -481,6 +563,9 @@ fn failed(said: &[u8]) -> GitError {
         .or_else(|| lines.clone().find(|line| line.starts_with("ssh: ")))
         .or_else(|| lines.next())
         .unwrap_or("nothing");
+
+    // A server can send back what it got.
+    let cause = if login.is_some_and(|login| login.is_in(cause)) { "nothing" } else { cause };
 
     let line = cause.trim().trim_start_matches("fatal: ");
 

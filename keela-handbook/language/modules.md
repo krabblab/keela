@@ -111,7 +111,7 @@ use first
 ## Another Repository
 
 `import` brings in a Git repository at one commit, and gives it a name. Its files are used like those of a folder with
-that name, and their paths start at the top of the repository.
+that name, and their paths start at the top of the repository, or at the folder that you name.
 
 ```keela ada:team/reviewer.keela
 use team.style.rules
@@ -135,9 +135,12 @@ pub const team = [reviewer]
 ```
 
 - **`git` is the address,** with `https://` or `ssh://`. It has no password and no token, because everybody who gets the
-  source could read them. Both fields are strings without values in them.
+  source could read them. For a private repository, [Git has the login](../commands.md#a-private-repository). All fields are strings
+  without values in them.
 - **`revision` is the whole ID of a commit.** A branch or a tag can mean another commit tomorrow. `keela import`
   finds the ID and writes it here.
+- **`folder` is where paths start** instead of the top, for a setup in a larger repository. `folder = "setups/review"` makes
+  `setups/review/main.keela` to `use ada.main`. Nothing around that folder counts, so a file in it that uses one outside of it does not work.
 - **Nothing is fetched on the way.** Only [`keela import`](../commands.md#an-import) gets a repository. Every other command works
   with what it brought, after comparing it with the checksum in `keela.lock`.
 - **An imported file is checked and worked out like any other,** without files, network, environment, clock, or models.
@@ -166,13 +169,20 @@ import kim {
   git = "git@github.com:kim/setup.git"
   branch = "main"
 }
+
+import lee {
+  git = "https://github.com/lee/work"
+  revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b"
+  folder = "../setups"
+}
 ```
 
 ```text
-2:9: an address with a password or a token would give it to everybody who reads this. Take out what stands before the `@`, and make it invalid if you shared it. For a private repository, use its address with `ssh://`
+2:9: an address with a password or a token would give it to everybody who reads this. Take out what stands before the `@`, and make it invalid if you shared it. For a private repository, Keela asks Git for the login that it has saved
 8:14: a revision is the whole ID of a commit, with 40 digits from 0 to 9 and a to f. A branch, a tag, or a short ID can change its meaning. Remove this import, and let `keela import add https://github.com/bob/setup --name bob --revision NAME` find it
 12:9: an address begins with `https://` or `ssh://`. Write it as in `"https://github.com/ada/setup"`
-18:3: an import has no field `branch`. It has `git` and `revision`
+18:3: an import has no field `branch`. It has `git`, `revision`, and `folder`
+24:12: this is no folder that Keela can look for in a repository. Write it from the top of the repository, as in `"setups/review"`, with letters, digits, spaces, and `-_.+`. Without this field, paths start at the top
 ```
 
 ```keela ada.keela

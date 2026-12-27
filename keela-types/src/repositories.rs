@@ -28,6 +28,8 @@ pub struct Repository {
     pub git: String,
     /// The whole ID of a commit, because a name such as `main` can mean another one tomorrow.
     pub revision: String,
+    /// The folder in it where its paths start, instead of its top.
+    pub folder: Option<String>,
     /// Where its name stands.
     pub span: Span,
     /// Where its revision stands, with the quotes.
@@ -107,6 +109,7 @@ fn repository(block: &Block) -> Result<Repository, Diagnostic> {
 
     let mut git = None;
     let mut revision = None;
+    let mut folder = None;
 
     for field in &block.fields {
         let (field, value) = match field {
@@ -117,6 +120,7 @@ fn repository(block: &Block) -> Result<Repository, Diagnostic> {
         let place = match field.text.as_str() {
             "git" => &mut git,
             "revision" => &mut revision,
+            "folder" => &mut folder,
             _ => return Err(no_field(field)),
         };
 
@@ -140,9 +144,19 @@ fn repository(block: &Block) -> Result<Repository, Diagnostic> {
         return Err(mistake(git_span, message).with_help(help));
     }
 
+    let folder = match folder {
+        None => None,
+
+        Some((folder, span)) => match wrong_folder(&folder) {
+            None => Some(folder),
+            Some((message, help)) => return Err(mistake(span, message).with_help(help)),
+        },
+    };
+
     // Nothing else can put a commit where there is none yet.
     let to_find = format!(
-        "Remove this import, and let `keela import add {git} --name {} --revision NAME` find it",
+        "Remove this import, and let `keela import add {git}{} --name {} --revision NAME` find it",
+        folder.as_ref().map(|folder| format!(" --folder '{folder}'")).unwrap_or_default(),
         name.text
     );
 
@@ -164,7 +178,14 @@ fn repository(block: &Block) -> Result<Repository, Diagnostic> {
         .with_help(format!("A branch, a tag, or a short ID can change its meaning. {to_find}")));
     }
 
-    Ok(Repository { name: name.text.clone(), git, revision, span: name.span, revision_span })
+    Ok(Repository {
+        name: name.text.clone(),
+        git,
+        revision,
+        folder,
+        span: name.span,
+        revision_span,
+    })
 }
 
 /// A string without values in it, so that nothing has to run before the source is complete.
@@ -181,7 +202,7 @@ fn written_out(name: &Name, value: &Expression) -> Result<String, Diagnostic> {
 
 fn no_field(name: &Name) -> Diagnostic {
     mistake(name.span, format!("an import has no field `{}`", name.text))
-        .with_help("It has `git` and `revision`")
+        .with_help("It has `git`, `revision`, and `folder`")
 }
 
 fn mistake(span: Span, message: impl Into<String>) -> Diagnostic {
@@ -242,7 +263,7 @@ pub fn wrong_address(address: &str) -> Option<(&'static str, String)> {
             return Some((
                 "an address with a password or a token would give it to everybody who reads this",
                 "Take out what stands before the `@`, and make it invalid if you shared it. For a \
-                 private repository, use its address with `ssh://`"
+                 private repository, Keela asks Git for the login that it has saved"
                     .to_owned(),
             ));
         }
@@ -273,6 +294,29 @@ pub fn wrong_address(address: &str) -> Option<(&'static str, String)> {
     }
 
     None
+}
+
+/// What is wrong with the name of a folder in a repository, and what to do. Nothing else means the same one, so
+/// that one folder has one entry in `keela.lock`.
+pub fn wrong_folder(folder: &str) -> Option<(&'static str, String)> {
+    let is_known = |byte: u8| byte.is_ascii_alphanumeric() || b"/-_.+ ".contains(&byte);
+
+    let is_part = |part: &str| {
+        !matches!(part, "" | "." | "..") && !part.starts_with(' ') && !part.ends_with(' ')
+    };
+
+    let is_right = folder.len() <= MOST_ADDRESS_BYTES
+        && folder.bytes().all(is_known)
+        && folder.split('/').all(is_part);
+
+    (!is_right).then(|| {
+        (
+            "this is no folder that Keela can look for in a repository",
+            "Write it from the top of the repository, as in `\"setups/review\"`, with letters, digits, spaces, \
+             and `-_.+`. Without this field, paths start at the top"
+                .to_owned(),
+        )
+    })
 }
 
 /// Whether a part has only letters, digits, and these, and begins with neither of them. One that begins
