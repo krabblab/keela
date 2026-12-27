@@ -128,7 +128,7 @@ Only those who are named get an answer:
 - **Several people do not see what another one wrote.** With more than one of them, Keela sets `dm_scope` to `per-channel-peer`. By itself, OpenClaw has one conversation for all of them, which
   `dm_scope = "main"` brings back.
 - **A channel is one entry,** with everything that is in it. When you have one for the same platform already, it is in the way until you take it out.
-- **Only `people` can give it a command,** such as `/new`, also in a group. Keela writes them into `commands.allowFrom`, because OpenClaw also takes commands on Telegram from
+- **Only `people` can give it a command,** such as `/new`, also in a group. Each of them can give every one that is not only for its owner. Keela writes them into `commands.allowFrom`, because OpenClaw also takes commands on Telegram from
   whomever that list names. An owner in your `commands.ownerAllowFrom` gets no answer there either, unless `people` names them.
 - **On WhatsApp, you can also write to your own number** from the phone that it belongs to, without a name in `people`.
 - **No message changes who gets an answer,** because Keela turns `configWrites` off for a channel.
@@ -145,8 +145,11 @@ openclaw channels login --channel whatsapp
 
 Slack is not there yet, because its bot needs two tokens. Signal is not there yet either, because it needs the phone number of the bot.
 
-Also think about what a message could make it do. The careful way is `tools_profile = "messaging"`, with `more_tools` for what it needs beside that, and `exec_mode = "ask"` or `"deny"`. By itself,
-OpenClaw has all tools and runs every command without a question.
+Also think about what a message could make it do. By itself, OpenClaw has all tools and runs every command without a question. The careful way is `tools_profile = "messaging"`,
+with `more_tools` for what it needs beside that, and `denied_tools = ["exec"]`, so that it runs no command at all. [Its documentation](https://docs.openclaw.ai/tools/exec-approvals)
+names this as the way to block them for good.
+
+With `exec_mode = "ask"`, it runs a command only after somebody agreed. That is an owner in `commands.ownerAllowFrom`, whom a setup cannot name. Without one, it runs none for a message.
 
 Take a `tools.allow` of your own out of the file before you use `more_tools`. OpenClaw refuses both together, and `allow` alone takes tools away: with `messaging` and only `read` in it,
 nothing is left. To search in what it remembers, `messaging` needs `group:memory`, too.
@@ -217,7 +220,8 @@ An export says each of these with its reason. Nothing of it is changed.
 
 - Settings that no option has, each by its name. Among them are `gateway` without its `mode`, `env`, `auth`, `models`, `commands`, and `plugins`.
 - A channel that lets in people whom the file does not name: with codes, for everybody, or with a list from somewhere else. The same is so for one with
-  several accounts, one that is off, one with rules for single people (`direct` or `dm`), and one on another platform.
+  several accounts, one that is off, one that holds back people or what they can do (such as `direct`, `dm`, `actions`, or a shorter list in `commands.allowFrom`), and
+  one on another platform.
 - A group in which only some people or rooms get an answer, and one with settings that a setup has nothing for.
 - Other models to go on with when the first one does not answer.
 - Servers that answer with `sse`, that take a variable outside of `env` and `headers`, or whose filter for tools is not what a setup has for it. `cwd` and `oauth` of a server.

@@ -35,8 +35,13 @@ const KNOWN: [&str; 9] = [
     "accounts",
 ];
 
-/// The parts that can keep somebody out whom the others let in. Without them, there would be more people than before.
-const LESS: [&str; 2] = ["dm", "direct"];
+/// The parts that can hold back people, or what they can do and see, although the others let them in. Without them, that
+/// would be more than before.
+const LESS: [&str; 6] =
+    ["dm", "direct", "allowBots", "selfChatMode", "contextVisibility", "actions"];
+
+/// What a channel has from here when it says nothing itself.
+pub const DEFAULTS: &str = "defaults";
 
 /// What a group of a setup has. With anything else, only some people or rooms in it could get an answer.
 const OF_A_GROUP: [&str; 3] = ["requireMention", "groupPolicy", "enabled"];
@@ -181,6 +186,41 @@ pub fn commanders(platform: &str) -> [&str; 3] {
     ["commands", "allowFrom", platform]
 }
 
+/// The channels as they count, with what each of them has from the defaults.
+pub fn effective(settings: &Value) -> Value {
+    let all = get(settings, KEY).map(entries).unwrap_or_default();
+    let defaults = get(settings, KEY).and_then(|all| get(all, DEFAULTS));
+    let defaults = defaults.map(entries).unwrap_or_default();
+
+    let named = all.iter().filter(|(name, _)| name != DEFAULTS);
+
+    let whole = named.map(|(name, channel)| {
+        let Value::Map(own) = channel else { return (name.clone(), channel.clone()) };
+
+        let more = defaults.iter().filter(|(key, _)| {
+            ["groupPolicy", "contextVisibility"].contains(&key.as_str())
+                && get(channel, key).is_none()
+        });
+
+        (name.clone(), Value::Map(own.iter().chain(more).cloned().collect()))
+    });
+
+    Value::Map(whole.collect())
+}
+
+/// Whether somebody who can write to it cannot give it a command. In a setup, each of them can.
+pub fn holds_back(settings: &Value, name: &str, channel: &Block) -> bool {
+    let allowed = get(settings, "commands").and_then(|commands| get(commands, "allowFrom"));
+    let allowed = allowed.and_then(|all| get(all, name).or_else(|| get(all, "*")));
+
+    allowed.is_some_and(|allowed| {
+        let allowed = texts(allowed).unwrap_or_default();
+
+        !allowed.iter().any(|id| id == "*")
+            && !channel.words("people").all(|person| allowed.iter().any(|id| id == person))
+    })
+}
+
 /// Everybody who can give a command in the settings and beside the channel, as the keys and nothing more.
 ///
 /// The list that Keela writes says nothing new.
@@ -235,7 +275,7 @@ pub fn read(
 
     if let Some(key) = LESS.iter().find(|key| get(channel, key).is_some()) {
         return Err(format!(
-            "its `{key}` can hold back people whom the rest lets in, and a setup has nothing for it"
+            "its `{key}` can hold back people, or what they can do, and a setup has nothing for it"
         ));
     }
 
