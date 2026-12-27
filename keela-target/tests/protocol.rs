@@ -604,6 +604,7 @@ fn a_file_that_hides_another_is_named_once_and_in_its_own_scope() {
     let mut elsewhere = description();
 
     elsewhere.places.retain(|place| place.scope == Scope::Home);
+    elsewhere.locks.clear();
 
     assert_eq!(
         elsewhere.mistakes(),
