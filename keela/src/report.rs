@@ -648,7 +648,10 @@ impl<'a> From<&'a Installed> for JsonTarget<'a> {
             .iter()
             .map(|install| format!("{} {}", install.program, install.version.join(" ")));
 
-        let runs = asks.chain(runs).collect();
+        let needs = install.iter().filter_map(|install| install.needs.as_ref());
+        let node = needs.map(|_| "node --version".to_owned());
+
+        let runs = asks.chain(node).chain(runs).collect();
 
         let installs = install.as_ref().map(|install| JsonInstall {
             commands: install.commands.iter().map(|command| &*command.name).collect(),

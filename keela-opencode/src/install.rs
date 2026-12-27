@@ -44,6 +44,7 @@ pub fn install() -> Install {
         // Older ones do not know everything that a setup writes, and OpenCode 1 reads other files.
         oldest: Some("2.4.0".to_owned()),
         updates: Vec::new(),
+        needs: None,
         hosts: HOSTS.map(str::to_owned).into(),
         latest: Latest {
             at: format!("{RELEASES}/latest"),

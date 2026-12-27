@@ -41,6 +41,7 @@ pub fn install() -> Install {
         version: vec!["--version".to_owned()],
         oldest: None,
         updates: Vec::new(),
+        needs: None,
         hosts: vec![HOST.to_owned()],
         latest: Latest {
             at: format!("https://{HOST}/codex/channels/latest"),

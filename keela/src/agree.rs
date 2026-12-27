@@ -210,6 +210,13 @@ fn installing(description: &Description) -> impl Iterator<Item = String> {
             format!(", also when that leads to {others}")
         };
 
+        let node = install.needs.as_ref().map(|needs| {
+            format!(
+                "lets Keela run `node --version`, because it needs Node.js {} or newer",
+                needs.node
+            )
+        });
+
         [
             format!(
                 "lets Keela download {commands} from {}{on}, for a setup that names a version",
@@ -221,6 +228,8 @@ fn installing(description: &Description) -> impl Iterator<Item = String> {
                 install.version.join(" ")
             ),
         ]
+        .into_iter()
+        .chain(node)
     })
 }
 

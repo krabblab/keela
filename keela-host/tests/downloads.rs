@@ -107,6 +107,39 @@ fn file(folder: &Path, bytes: &[u8]) -> File {
 }
 
 #[test]
+fn a_release_of_github_says_the_checksum_of_each_file() {
+    let install = install(&json!("text"), &json!("release"));
+    let build = build_for(&install, System::Linux, Processor::X86_64).unwrap();
+    let sum = "0".repeat(64);
+
+    let asset = |name: &str, digest: serde_json::Value| json!({ "name": name, "digest": digest });
+    let own = asset("desk-1.4.0-linux", json!(format!("sha256:{sum}")));
+    let other = asset("desk-1.4.0-macos", json!(format!("sha256:{}", "1".repeat(64))));
+
+    let found = |said: &serde_json::Value| {
+        let hosts = Hosts::with(&[("https://desk.example/1.4.0/sums", says(&said.to_string()))]);
+
+        Downloads::new(&install, &hosts).sha256("1.4.0", build).map_err(|error| error.to_string())
+    };
+
+    assert_eq!(found(&json!({ "assets": [other, own] })), Ok(sum.clone()));
+
+    for wrong in [
+        json!({ "message": "Not here" }),
+        json!({ "assets": [other] }),
+        json!({ "assets": [own, own] }),
+        json!({ "assets": [asset("desk-1.4.0-linux", json!(null))] }),
+        json!({ "assets": [asset("desk-1.4.0-linux", json!(sum))] }),
+        json!({ "assets": [asset("desk-1.4.0-linux", json!(format!("sha512:{sum}")))] }),
+        json!({ "assets": [asset("desk-1.4.0-linux", json!("sha256:0"))] }),
+    ] {
+        let why = found(&wrong).unwrap_err();
+
+        assert!(why.contains("names no checksum for version 1.4.0"), "{wrong}: {why}");
+    }
+}
+
+#[test]
 fn the_newest_version_is_read_as_the_plugin_says() {
     let newest = |read, page| {
         let install = install(&read, &json!("listed"));

@@ -16,7 +16,14 @@ pub const NOTHING: &str = "a setup has nothing for this setting";
 const HOLDS_BACK: &str = "it has a say in what can run or what people are asked, and a setup has nothing for it. \
                           Rules in `.gemini/policies/` can say the same";
 
+/// Whether Gemini CLI looks for a newer version, and whether it installs it. Without npm around it, it takes itself for a
+/// program of npm, and would put another one beside the one of Keela.
+const UPDATES: [[&str; 2]; 2] =
+    [["general", "enableAutoUpdate"], ["general", "enableAutoUpdateNotification"]];
+
 const RUNS: &str = "it runs a command, and a setup only has those of hooks and servers";
+
+const UPDATED: &str = "Keela writes it when the setup has a `version`";
 
 const SIGN_IN: &str =
     "it says how people sign in or where their keys are, and a setup has nothing for it";
@@ -25,7 +32,7 @@ const EXTENSIONS: &str =
     "extensions can bring servers, hooks, and rules, and a setup has nothing for them";
 
 /// Settings that no setup has for a reason that is not obvious. Each also counts for what is in it.
-const REASONS: [(&str, &str); 24] = [
+const REASONS: [(&str, &str); 26] = [
     (
         "policyPaths",
         "it says where rules are, and Gemini CLI does not look into `.gemini/policies/` then",
@@ -41,6 +48,8 @@ const REASONS: [(&str, &str); 24] = [
     ("mcp.serverCommand", RUNS),
     ("mcp", HOLDS_BACK),
     ("general.preferredEditor", "it says which program opens files here"),
+    ("general.enableAutoUpdate", UPDATED),
+    ("general.enableAutoUpdateNotification", UPDATED),
     ("security.auth", SIGN_IN),
     (
         "security.folderTrust",
@@ -67,7 +76,12 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, S
         .field("model")
         .map(|field| (vec!["model".to_owned(), "name".to_owned()], field.value.clone()));
 
-    let all: Vec<_> = model.into_iter().chain(options::write(scope, &SETTINGS, setup)?).collect();
+    let mut all: Vec<_> =
+        model.into_iter().chain(options::write(scope, &SETTINGS, setup)?).collect();
+
+    if scope == Scope::Home && option(setup, NAME, "version").is_some() {
+        all.extend(UPDATES.map(|names| (names.map(str::to_owned).into(), Value::Bool(false))));
+    }
 
     let files = option(setup, NAME, CONTEXT_FILES.name).and_then(texts).unwrap_or_default();
 

@@ -113,6 +113,7 @@ fn install() -> Install {
         version: vec!["--version".to_owned()],
         oldest: Some("1.2.0".to_owned()),
         updates: Vec::new(),
+        needs: None,
         hosts: vec!["loom.example".to_owned()],
         latest: Latest {
             at: "https://loom.example/latest".to_owned(),

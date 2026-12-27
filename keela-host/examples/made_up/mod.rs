@@ -264,6 +264,7 @@ impl Plugin {
             version: vec!["--version".to_owned()],
             oldest: None,
             updates: vec!["renew".to_owned(), "{version}".to_owned()],
+            needs: None,
             hosts: vec![host.clone()],
             latest: Latest { at: at("latest"), read: Reading::Text, after: String::new() },
             checksums: at("{version}/SHA256SUMS"),

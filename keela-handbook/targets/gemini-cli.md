@@ -12,8 +12,28 @@ cargo build --release --package keela-gemini-cli
 keela target add target/release/keela-gemini-cli
 ```
 
-Keela does not install Gemini CLI itself yet. [Its documentation](https://geminicli.com/docs/get-started/installation) says how. It needs
-Node.js 20 or later.
+## Install Gemini CLI, Too
+
+With a `version` in the block of Gemini CLI, and with `--home`, Keela installs Gemini CLI itself, and moves it to another version when you change the number:
+
+```keela
+pub setup machine {
+  targets = [gemini_cli]
+  instructions = "Say what you did, and what is still open."
+
+  gemini_cli { version = "latest" }
+}
+```
+
+- **Node.js has to be there,** version 20 or newer. Gemini CLI is written for it, and Keela does not install it. Without it, `keela plan` says so.
+- **It comes from [its releases](https://github.com/google-gemini/gemini-cli/releases)** on GitHub, as one file for all systems. Keela compares it with the SHA-256 that GitHub has for it.
+  GitHub answers this question 60 times an hour for everybody at one address on the internet, so many computers behind one router may have to wait.
+- **It stays at the version that you name.** By itself, Gemini CLI would call `npm` and install another one beside it, so Keela turns that off in your settings. The settings of a project
+  can turn it on again there.
+- **The plugin knows 0.74.0 and newer.**
+
+[Commands](../commands.md#programs-that-a-setup-installs) says what happens to a Gemini CLI that is there already. Without `version`, Keela only sets it up.
+[Its documentation](https://geminicli.com/docs/get-started/installation) has the other ways to install it.
 
 ## Begin With What You Have
 
