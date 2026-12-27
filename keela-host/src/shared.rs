@@ -21,11 +21,11 @@ pub enum SharedError {
         "the marks of Keela for `{0}` are not complete, or there twice. Put them back, or remove them"
     )]
     Marks(String),
-    #[error("the value of {} has a line end or a `${{` in it, which a file like this cannot have. Choose another value", shown(.0))]
+    #[error("the value of {} has a line end or a `${{` in it, or ends with a `\\`, which a file like this cannot have. Choose another value", shown(.0))]
     Unfit(String),
     #[error("{} is no name for a variable, or its value has parts of its own, so a file with variables cannot have it", shown(.0))]
     NoVariable(String),
-    #[error("{} cannot be changed without changing something else in the file. Write what is around it in another way, and try again", shown(.0))]
+    #[error("{} cannot be changed without changing something else in the file. Write what is around it in another way, end the last line, and try again", shown(.0))]
     Entangled(String),
 }
 

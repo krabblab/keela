@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
-use keela_target::is_inside;
+use keela_target::{Format, is_inside};
 use serde::{Deserialize, Serialize};
 
+use crate::ownership::Part;
 use crate::ownership::{Ownership, OwnershipError};
 use crate::plan::{FileChange, Plan, read_in};
 
@@ -343,7 +344,10 @@ fn next_mode(
     ownership: &Ownership,
 ) -> Option<u32> {
     let mut changes = plan.changes.iter().filter(|change| change.part.path() == file.path);
-    let has_secret = changes.any(|change| !change.secrets.is_empty());
+
+    // People put their keys into a file with variables, also when this setup has none.
+    let is_env = |part: &Part| matches!(part, Part::Entry { format: Format::Env, .. });
+    let has_secret = changes.any(|change| !change.secrets.is_empty() || is_env(&change.part));
 
     let is_ours = || {
         let mut made = ownership.made().iter();

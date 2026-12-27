@@ -102,7 +102,7 @@ pub(crate) fn remove(text: &str, key: &[String]) -> Result<String, SharedError> 
 
     match place.node {
         Some(Node { kind: Kind::Map(layout, parts), .. }) if place.rest.is_empty() => {
-            let index = parts.iter().position(|part| part.key == *last);
+            let index = parts.iter().position(|part| part.is_named(last));
 
             Ok(index.map_or_else(
                 || text.to_owned(),
@@ -177,7 +177,7 @@ fn tree_of(node: &Node) -> Tree {
         Kind::Text(text) => Tree::Text(text.clone()),
 
         // Programs that write YAML do not keep the zeros at the end of 1.50.
-        Kind::Plain(word) if word.contains('.') && !word.contains(['e', 'E', ':', '-']) => {
+        Kind::Plain(word) if word.contains('.') && !word[1..].contains(['e', 'E', ':', '-']) => {
             let short = word.trim_end_matches('0').trim_end_matches('.');
 
             Tree::Plain(if short.is_empty() { "0" } else { short }.to_owned())
@@ -187,7 +187,13 @@ fn tree_of(node: &Node) -> Tree {
         Kind::List(_, parts) => Tree::List(parts.iter().map(|part| tree_of(&part.value)).collect()),
 
         Kind::Map(_, parts) => {
-            Tree::Map(parts.iter().map(|part| (part.key.clone(), tree_of(&part.value))).collect())
+            // A name that is no text is not the one that a setup can have.
+            let name = |part: &Part| match part.is_text {
+                true => part.key.clone(),
+                false => format!("\u{1}{}", part.key),
+            };
+
+            Tree::Map(parts.iter().map(|part| (name(part), tree_of(&part.value))).collect())
         }
     }
 }
@@ -214,7 +220,7 @@ impl<'n, 'k> Place<'n, 'k> {
                 return Err(SharedError::NoTable(key[..depth].join(".")));
             };
 
-            let Some(part) = parts.iter().find(|part| part.key == *name) else { break };
+            let Some(part) = parts.iter().find(|part| part.is_named(name)) else { break };
 
             place = Self {
                 name: Some(part),
@@ -412,7 +418,11 @@ fn bracketed(parts: &[Part]) -> Vec<layout::Part> {
 }
 
 fn line_start(text: &str, place: usize) -> usize {
-    text[..place].rfind('\n').map_or(0, |end| end + 1)
+    match text[..place].rfind('\n') {
+        Some(end) => end + 1,
+        None if text.starts_with('\u{feff}') => 3,
+        None => 0,
+    }
 }
 
 /// Where the next line begins.
