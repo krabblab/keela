@@ -1010,6 +1010,7 @@ fn together(lines: &[&str]) -> String {
 
         if index > 0 {
             text.push_str(&if empty == 0 { " ".to_owned() } else { "\n".repeat(empty) });
+
         }
 
         text.push_str(line);

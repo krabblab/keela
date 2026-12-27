@@ -526,6 +526,7 @@ fn quoted(text: &str) -> String {
             | '\u{2029}'
             | '\u{feff}'
             | '\u{fffe}'
+
             | '\u{ffff}' => {
                 whole.push_str(&format!("\\u{:04x}", u32::from(letter)));
             }

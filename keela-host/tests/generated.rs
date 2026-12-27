@@ -470,6 +470,24 @@ fn entries_become_one_json_file() {
 }
 
 #[test]
+fn entries_become_one_yaml_file_and_one_with_variables() {
+    let files = rendered(&json!([
+        { "entry": { "path": "a.yaml", "format": "yaml", "key": ["servers", "b.c"], "value": { "map": [
+            ["command", { "text": "run \"it\"" }]
+        ] } } },
+        { "item": { "path": "a.yaml", "format": "yaml", "key": ["hooks"], "value": { "map": [["at", { "int": 1 }]] } } },
+        { "entry": { "path": ".env", "format": "env", "key": ["KEY"], "value": { "secret": [{ "secret": "TOKEN" }] } } },
+        { "entry": { "path": ".env", "format": "env", "key": ["LEVEL"], "value": { "text": "low" } } }
+    ]));
+
+    assert_eq!(files[0].text, "KEY=\"${TOKEN}\"\nLEVEL=low\n");
+
+    let yaml = "servers:\n  \"b.c\":\n    command: \"run \\\"it\\\"\"\nhooks:\n  - at: 1\n";
+
+    assert_eq!(files[1].text, yaml);
+}
+
+#[test]
 fn entries_become_one_toml_file() {
     let files = rendered(&json!([
         { "entry": { "path": "a.toml", "format": "toml", "key": ["servers", "b.c"], "value": { "map": [
