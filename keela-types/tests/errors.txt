@@ -827,7 +827,7 @@ use ada.main
 4:1: this import has no `revision`. It names the commit to use. Remove this import, and let `keela import add https://example.com/ada --name ada --revision NAME` find it
 5:47: `git` is there already. Remove one of them
 6:20: `git` takes a string that is written out. Write it between quotes, without values in it
-7:14: an import has no field `codex`. It has `git` and `revision`
+7:14: an import has no field `codex`. It has `git`, `revision`, and `folder`
 ---
 import ada { git = "https://example.com/ada", revision = "3F2A91C04D5BE86F7A10C2D3E4F5061728394A5B" }
 =>
