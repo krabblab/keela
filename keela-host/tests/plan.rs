@@ -97,6 +97,7 @@ fn wanted(outputs: Value) -> Wanted {
         outputs,
         abilities: Vec::new(),
         hiding: Vec::new(),
+        locks: Vec::new(),
         commands: Vec::new(),
     }
 }
@@ -2272,4 +2273,71 @@ fn a_command_with_the_value_of_a_secret_is_covered() {
     let setup = Wanted { commands: commands[..1].to_vec(), ..wanted(json!([entry])) };
 
     assert_eq!(folder.plan(&[setup]).commands, [left(Some(commands[0].clone()))]);
+}
+
+/// A job in the list of a program, which writes there, too.
+fn job(fields: &[(&str, &str)]) -> Vec<Wanted> {
+    let entry = |(name, text): &(&str, &str)| {
+        json!({ "entry": {
+            "path": "jobs.json", "format": "json", "key": ["jobs", "[id=digest]", name],
+            "value": { "text": text }
+        } })
+    };
+
+    vec![wanted(fields.iter().map(entry).collect())]
+}
+
+#[test]
+fn a_record_shares_its_list_and_itself_with_the_program() {
+    let folder = Folder::new("records");
+    let mine = "{ \"jobs\": [{ \"id\": \"mine\" }] }\n";
+    let setup = job(&[("prompt", "Sum up."), ("model", "small")]);
+
+    folder.write("jobs.json", mine);
+    folder.apply(folder.plan(&setup));
+
+    // What the program notes about its run is no edit.
+    let text = folder.read("jobs.json").unwrap();
+    let used = text.replace("\"digest\",", "\"digest\", \"runs\": 3,");
+
+    assert_ne!(text, used);
+
+    folder.write("jobs.json", &used);
+
+    let plan = folder.plan(&setup);
+
+    assert_eq!((plan.files.len(), plan.drift.len(), plan.unchanged), (0, 0, 2));
+
+    // A field that the setup has no more goes alone.
+    folder.apply(folder.plan(&job(&[("prompt", "Sum it up.")])));
+
+    let text = folder.read("jobs.json").unwrap();
+
+    assert!(text.contains("\"runs\": 3") && text.contains("Sum it up."), "{text}");
+    assert!(!text.contains("small"), "{text}");
+
+    folder.apply(folder.plan(&[]));
+
+    assert_eq!(folder.read("jobs.json").as_deref(), Some(mine));
+}
+
+#[test]
+fn a_record_with_an_edit_in_it_stays() {
+    let folder = Folder::new("records-edited");
+
+    folder.apply(folder.plan(&job(&[("prompt", "Sum up."), ("model", "small")])));
+
+    let text = folder.read("jobs.json").unwrap();
+
+    folder.write("jobs.json", &text.replace("Sum up.", "Sum it up for Ada."));
+
+    let plan = folder.plan(&job(&[("prompt", "Sum up."), ("model", "small")]));
+
+    assert_eq!(drifts(&plan)[0].0, "jobs.json:jobs.[id=digest].prompt");
+
+    folder.apply(folder.plan(&[]));
+
+    let text = folder.read("jobs.json").unwrap();
+
+    assert!(text.contains("Sum it up for Ada.") && !text.contains("small"), "{text}");
 }

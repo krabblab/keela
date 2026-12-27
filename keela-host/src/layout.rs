@@ -2,6 +2,8 @@
 
 use std::ops::Range;
 
+use keela_target::record_in;
+
 use crate::shared::SharedError;
 
 /// What means nothing between two values. Other spaces are only in texts and comments.
@@ -24,6 +26,14 @@ impl Node {
 
             Kind::Text(_) | Kind::Plain => false,
         }
+    }
+
+    fn is_record(&self, id: &str) -> bool {
+        let is_id = |part: &Part| {
+            part.key == "id" && matches!(&part.value.kind, Kind::Text(text) if text == id)
+        };
+
+        matches!(&self.kind, Kind::Object(entries) if entries.iter().any(is_id))
     }
 }
 
@@ -150,18 +160,31 @@ pub(crate) fn without(text: &str, parts: &[Part], index: usize) -> String {
 pub(crate) fn at<'n>(root: &'n Node, key: &[String]) -> Result<Option<&'n Node>, SharedError> {
     let mut node = root;
 
-    for (depth, name) in key.iter().enumerate() {
-        let Kind::Object(entries) = &node.kind else {
-            return Err(SharedError::NoTable(key[..depth].join(".")));
-        };
-
-        match entries.iter().find(|entry| entry.key == *name) {
-            Some(entry) => node = &entry.value,
+    for depth in 0..key.len() {
+        match step(node, key, depth)? {
+            Some(part) => node = &part.value,
             None => return Ok(None),
         }
     }
 
     Ok(Some(node))
+}
+
+/// The part that one name of a key leads to: an entry of an object, or the record with an id in a list.
+pub(crate) fn step<'n>(
+    node: &'n Node,
+    key: &[String],
+    depth: usize,
+) -> Result<Option<&'n Part>, SharedError> {
+    let name = &key[depth];
+
+    match (&node.kind, record_in(name)) {
+        (Kind::Object(entries), _) => Ok(entries.iter().find(|entry| entry.key == *name)),
+        (Kind::Array(items), Some(id)) => Ok(items.iter().find(|item| item.value.is_record(id))),
+
+        (_, Some(_)) => Err(SharedError::NoList(key[..depth].join("."))),
+        _ => Err(SharedError::NoTable(key[..depth].join("."))),
+    }
 }
 
 /// How a file is laid out.

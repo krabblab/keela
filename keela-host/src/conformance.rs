@@ -184,7 +184,7 @@ fn uses(plugin: &Plugin, description: &Description) -> Result<(), String> {
     }
 }
 
-/// Looks for each file that another one hides, and each program for a person, in what the plugin writes. A person
+/// Looks for each file that another one hides or that has a lock, and each program for a person, in what the plugin writes. A person
 /// would never hear of a file that is not there, and trust more programs than there are commands for.
 fn names(plugin: &Plugin, description: &Description) -> Result<(), String> {
     let mut programs = description.programs.clone();
@@ -193,7 +193,15 @@ fn names(plugin: &Plugin, description: &Description) -> Result<(), String> {
         let here = description.in_scope(scope);
         let [_, whole] = samples(&here);
 
-        let mut left: Vec<_> = description.hiding.iter().filter(|one| one.scope == scope).collect();
+        let hiding = description.hiding.iter().filter(|one| one.scope == scope);
+        let locks = description.locks.iter().filter(|one| one.scope == scope);
+
+        let mut left: Vec<_> = hiding
+            .map(|one| (&one.hides, format!("{} hides {}", one.path, one.hides)))
+            .chain(
+                locks.map(|one| (&one.path, format!("{} is the lock of {}", one.lock, one.path))),
+            )
+            .collect();
 
         // With an option, a target can write something to another place, so each is left out once, too.
         let others = differences(&here).map(|(_, blocks)| blocks);
@@ -205,16 +213,15 @@ fn names(plugin: &Plugin, description: &Description) -> Result<(), String> {
 
             // It can need what is left out, and says so then.
             if let Ok(proposal) = plugin.write(description, scope, &blocks) {
-                left.retain(|one| proposal.outputs.iter().all(|out| out.path() != one.hides));
+                left.retain(|(path, _)| proposal.outputs.iter().all(|out| out.path() != *path));
                 programs
                     .retain(|one| proposal.commands.iter().all(|command| command.words[0] != *one));
             }
         }
 
-        if let Some(one) = left.first() {
+        if let Some((_, what)) = left.first() {
             return Err(format!(
-                "it says that {} hides {}, and writes no such file for any setup that was tried",
-                one.path, one.hides
+                "it says that {what}, and writes no such file for any setup that was tried"
             ));
         }
     }

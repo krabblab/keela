@@ -658,3 +658,69 @@ fn a_variable_comes_and_goes_alone() {
     assert!(error("TOKEN=1\nTOKEN=2\n", &plain).starts_with("line 2, column 1: this name is"));
     assert!(error("", &value(json!({ "list": [] }))).starts_with("`TOKEN` is no name"));
 }
+
+const DIGEST: &str = "jobs.[id=digest].prompt";
+
+/// Puts what a record of a list says.
+fn say(text: &str, prompt: &str) -> Result<Edited, SharedError> {
+    put_entry(text, Format::Json, &key(DIGEST), &value(json!({ "text": prompt })), &fill)
+}
+
+#[test]
+fn a_record_is_found_by_its_id_and_changed_alone() {
+    let mine = "{\n  \"jobs\": [\n    { \"id\": \"mine\", \"prompt\": \"Hello.\" } // Mine.\n  ],\n  \"at\": 1\n}\n";
+
+    let added = say(mine, "Sum up.").unwrap();
+
+    assert_eq!(
+        added.text,
+        "{\n  \"jobs\": [\n    { \"id\": \"mine\", \"prompt\": \"Hello.\" }, // Mine.\n    {\n      \
+         \"id\": \"digest\",\n      \"prompt\": \"Sum up.\"\n    }\n  ],\n  \"at\": 1\n}\n"
+    );
+
+    assert_eq!(added.made, [key("jobs.[id=digest]")]);
+
+    // The program writes what it knows about the record, too.
+    let used = added.text.replace("\"digest\"", "\"digest\", \"runs\": 3");
+    let changed = say(&used, "Sum it up.").unwrap();
+
+    assert_eq!(changed.text, used.replace("Sum up.", "Sum it up."));
+    assert_eq!(changed.made, Vec::<Vec<String>>::new());
+
+    let without = remove_entry(&changed.text, Format::Json, &key(DIGEST)).unwrap();
+
+    assert!(without.contains("\"runs\": 3") && !without.contains("Sum"), "{without}");
+
+    assert_eq!(
+        remove_empty(&without, Format::Json, &key("jobs.[id=digest]")).unwrap().as_deref(),
+        Some(mine)
+    );
+}
+
+#[test]
+fn the_first_record_makes_its_list() {
+    let first = say("", "Sum up.").unwrap();
+
+    assert_eq!(
+        first.text,
+        "{\n  \"jobs\": [\n    {\n      \"id\": \"digest\",\n      \"prompt\": \"Sum up.\"\n    }\n  ]\n}\n"
+    );
+
+    assert_eq!(first.made, [key("jobs"), key("jobs.[id=digest]")]);
+
+    // A map can have such a name, too.
+    let map = "{ \"jobs\": { \"[id=digest]\": { \"prompt\": \"a\" } } }";
+
+    assert_eq!(say(map, "b").unwrap().text, map.replace("\"a\"", "\"b\""));
+}
+
+#[test]
+fn a_record_that_nobody_can_name_stays_as_it_is() {
+    let twice = r#"{ "jobs": [{ "id": "digest" }, { "id": "digest" }] }"#;
+
+    assert_eq!(say(twice, "a"), Err(SharedError::Twice("digest".to_owned())));
+
+    for other in [r#"{ "jobs": "none" }"#, r#"{ "jobs": 1 }"#] {
+        assert_eq!(say(other, "a"), Err(SharedError::NoList("jobs".to_owned())));
+    }
+}

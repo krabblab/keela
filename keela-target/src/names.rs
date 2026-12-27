@@ -41,6 +41,11 @@ pub fn is_inside(path: &str) -> bool {
     path.chars().all(is_plain) && path.split('/').all(is_part)
 }
 
+/// The id in a part of a key such as `[id=paper-notes]`. It leads to one record in a list of a JSON file.
+pub fn record_in(part: &str) -> Option<&str> {
+    part.strip_prefix("[id=")?.strip_suffix(']').filter(|id| is_name(id))
+}
+
 pub fn is_variable(name: &str) -> bool {
     name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
         && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')

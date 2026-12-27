@@ -182,6 +182,7 @@ mod tests {
             places: Vec::new(),
             reads: Vec::new(),
             hiding: Vec::new(),
+            locks: Vec::new(),
             programs: Vec::new(),
             takes: None,
             install: None,

@@ -90,6 +90,9 @@ get.
           "why": "Paper reads only that one when it is there"
         }
       ],
+      "locks": [
+        { "scope": "project", "path": ".paper/settings.json", "lock": ".paper/settings.lock" }
+      ],
       "programs": ["paper"],
       "takes": {
         "program": "paper",
@@ -146,6 +149,7 @@ get.
 | `places` | The files and folders that a setup can change, in the folder of a `project` or in the `home` of a person. A folder ends with `/`. In a folder, one `*` in the name of a file stands for any letters, as in `.paper/*.paper.toml`, for a target that keeps files beside others that are none of its setup. Keela writes nowhere else for it |
 | `reads` | What an export needs to see, in the same form. Keep it narrow: the folder of an agent often holds keys and old conversations too. What Keela cannot read of a file or pattern named here is always listed, before all else that is left out |
 | `hiding` | The files that the agent reads instead of one that a setup writes: the `path` of each, the file that it `hides`, and `why`. See [Files That Hide Others](#files-that-hide-others) |
+| `locks` | What the agent locks while it changes a file that a setup writes, too: the `path` of that file, and its `lock`. See [Files That An Agent Changes, Too](#files-that-an-agent-changes-too) |
 | `programs` | The programs whose commands the plugin can [leave to a person](#what-is-left-to-a-person), at most 5, by their plain names. `keela target add` and `keela target list` show them |
 | `takes` | How a program [takes a file](#a-program-that-takes-a-file) that a setup wrote, when it keeps its settings itself |
 | `install` | [Where the program comes from](#where-the-program-comes-from), so that Keela can install it |
@@ -165,6 +169,17 @@ Warning: .paper/settings.mine.json hides .paper/settings.json. Paper reads only 
 
 `path` is one file in the folder of its `scope`, and `hides` one file in the `places`. Neither can look like a secret. List only what
 takes the place of the whole file. One that adds something, or changes a setting or two, would give a warning that people learn to skip.
+
+### Files That An Agent Changes, Too
+
+Some agents write into the file of a setup while they run, such as when a job of theirs ran last. An agent that locks another file
+for that can lose nothing to Keela, and Keela nothing to it: name both here, and Keela holds the `lock` while it reads and writes the
+file at `path`. It waits 5 seconds for it, and otherwise changes nothing and says so. It never makes the lock itself, because an agent
+that did not make it has written nothing yet. Keela remembers it, so it also holds the lock when the setup goes.
+
+`lock` is one file in the folder of its `scope`, and `path` one file in the `places`. Keela uses the lock of the system for a whole file:
+`flock` on Linux and macOS, and `LockFileEx` on Windows. When the agent uses another kind, do not name it here, because the two would not
+see each other.
 
 ## Write
 
@@ -248,6 +263,11 @@ takes the place of the whole file. One that adds something, or changes a setting
   begins and ends, as in `<!-- keela begin NAME -->`.
 - An `entry` is one place in a `json`, `toml`, `yaml`, or `env` file that other things share. Its `key` has the names that lead to it.
   An `env` file has lines such as `NAME=value`, so its key is one name, and its value is no list and no map. It cannot have items.
+- In a `json` file, a step of a `key` can lead to one record of a list, by the `id` in it: `["jobs", "[id=keela-digest]", "prompt"]` is the
+  `prompt` of the job with that `id`. Use it when the agent keeps its own fields in the same record. Keela makes the record when there is
+  none, behind the others, and owns only the fields that the setup has. When the setup goes, so does a record that Keela made, with what the
+  agent put into it, unless somebody changed a field of Keela's. Two records with one `id` are refused. An `id` is a name of letters, digits,
+  `-`, and `_`.
 - An `item` has the same fields as an `entry`, but its `key` leads to a list, and the value is one item of it. Use it
   where people have items of their own, as with hooks.
 - One file is changed in one way: as a whole, by one section, or by entries and items of one format. What Keela did not
@@ -513,7 +533,7 @@ and `failure` for each.
 | It refuses a version of the protocol that it does not know | It answers with `speaks` |
 | It answers what is no question with an error | It answers with `failed`, and does not crash |
 | It writes a setup that uses all it has | One setup with every feature and option becomes files in its places, and what it leaves to a person follows the rules above |
-| What it names in its description is in what it writes | That setup, or one without one of its features or options, has each file that `hiding` names in `hides`, and a command of each of the `programs` |
+| What it names in its description is in what it writes | That setup, or one without one of its features or options, has each file that `hiding` names in `hides` and `locks` in `path`, and a command of each of the `programs` |
 | Everything it says it has changes something | Without a feature or an option, the answer is another one, or `failed`. What a block always has, such as `hook.run`, gets another value. For `words`, only the first ones are tried. The option in the `folder` of [`takes`](#a-program-that-takes-a-file) is for Keela, so it does not count |
 | It writes the same for the same setup | Two answers are equal |
 | What it writes can be applied and removed | Keela applies that setup in an empty folder, has nothing to change then, and leaves nothing once it is removed |

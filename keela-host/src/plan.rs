@@ -10,12 +10,12 @@ use cap_std::ambient_authority;
 use cap_std::fs::Dir;
 
 use keela_target::{
-    Ability, Command, Format, Hiding, Output, Part as TextPart, Value, is_inside, is_name,
+    Ability, Command, Format, Hiding, Lock, Output, Part as TextPart, Value, is_inside, is_name,
     is_variable,
 };
 
 use crate::drift::{self, Beyond, Diff, Drift};
-use crate::ownership::{Able, Made, Owned, Ownership, Part, Unended};
+use crate::ownership::{Able, Locks, Made, Owned, Ownership, Part, Unended};
 use crate::shared::{self, Edited};
 
 /// Larger than any file of an agent, and small enough to work on in memory.
@@ -33,6 +33,8 @@ pub struct Wanted {
     pub abilities: Vec<Ability>,
     /// The files that could hide the outputs, all in the scope of the folder.
     pub hiding: Vec<Hiding>,
+    /// What the target locks while it changes one of the outputs, in the same scope.
+    pub locks: Vec<Lock>,
     /// What is left to a person once the outputs are there.
     pub commands: Vec<Command>,
 }
@@ -155,6 +157,7 @@ pub struct Plan {
     pub made: BTreeSet<Made>,
     pub able: Vec<Able>,
     pub unended: Unended,
+    pub locks: Locks,
 }
 
 /// Compares what a setup needs with what is there. `value_of` gives the value of a secret, when
@@ -187,6 +190,7 @@ pub fn plan(
         plan: Plan {
             made: ownership.made().clone(),
             unended: ownership.unended().clone(),
+            locks: ownership.locks().clone(),
             ..Plan::default()
         },
     };
@@ -194,6 +198,10 @@ pub fn plan(
     for output in request.wanted.iter().flat_map(|wanted| &wanted.outputs) {
         planner.fill(output, &value_of);
     }
+
+    let locks = request.wanted.iter().flat_map(|wanted| &wanted.locks);
+
+    planner.plan.locks.extend(locks.map(|one| (one.path.clone(), one.lock.clone())));
 
     let (mine, others) = planner.sides_of(ownership.owned(), request);
 
@@ -551,7 +559,9 @@ impl<'w> Planner<'w> {
 
         let was_there: Vec<_> = mine.iter().chain(&others).map(|owned| &owned.part).collect();
 
-        if let Err(why) = clean(&mut file, &was_there, staying.iter().chain(&coming)) {
+        let edited: Vec<_> = self.dropped.iter().map(|owned| owned.part.clone()).collect();
+
+        if let Err(why) = clean(&mut file, &was_there, staying.iter().chain(&coming), &edited) {
             whys.push(why);
         }
 
@@ -591,7 +601,7 @@ impl<'w> Planner<'w> {
         let now: Vec<_> = owned.iter().copied().chain(&coming).collect();
         let known = if now.is_empty() { &was_there } else { &now };
 
-        clean(&mut file, known, owned.iter().copied()).map_err(|why| vec![why])?;
+        clean(&mut file, known, owned.iter().copied(), &edited).map_err(|why| vec![why])?;
 
         let is_shared = owned.iter().any(|part| !matches!(part, Part::File { .. }));
 
@@ -1632,11 +1642,12 @@ fn format_of(part: &Part) -> Option<Format> {
 }
 
 /// Takes away what Keela made around its parts, once nothing needs it and nothing is in there. `known`
-/// says what the file is, and which of its keys are lists.
+/// says what the file is, and which of its keys are lists. What was `edited` stays, and is not Keela's any more.
 fn clean<'k>(
     file: &mut Working<'_>,
     known: &[&Part],
     needed: impl Iterator<Item = &'k Part>,
+    edited: &[Part],
 ) -> Result<(), String> {
     let format = known.iter().copied().find_map(format_of);
 
@@ -1683,6 +1694,16 @@ fn clean<'k>(
     // From the inside out, because a table is empty once the one in it is gone.
     for made in file.made.clone().into_iter().rev().filter(|made| !is_needed(made)) {
         file.made.remove(&made);
+
+        // A record goes with all that is in it, and not while something of somebody is in there.
+        let is_edited = |part: &Part| {
+            part.path() == file.path
+                && matches!(part, Part::Entry { key, .. } if key.starts_with(&made))
+        };
+
+        if edited.iter().any(is_edited) {
+            continue;
+        }
 
         let Some(text) = &file.text else { continue };
 

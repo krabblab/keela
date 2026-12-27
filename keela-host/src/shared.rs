@@ -1,6 +1,6 @@
 //! Finds and changes what belongs to Keela in a file that other things share, and nothing else in it.
 
-use keela_target::{Format, SECTION_MARK, Value};
+use keela_target::{Format, SECTION_MARK, Value, record_in};
 
 use crate::rendered::write_json;
 use crate::targets::checksum;
@@ -17,6 +17,10 @@ pub enum SharedError {
     NoList(String),
     #[error("{} is a list of tables, so only a table can be added to it", shown(.0))]
     OnlyTables(String),
+    #[error(
+        "there are two records with the id `{0}` in one list. Remove one of them, and try again"
+    )]
+    Twice(String),
     #[error(
         "the marks of Keela for `{0}` are not complete, or there twice. Put them back, or remove them"
     )]
@@ -75,12 +79,29 @@ impl Tree {
         let mut here = self;
 
         for (depth, name) in key.iter().enumerate() {
-            let Self::Map(entries) = here else {
-                return Err(SharedError::NoTable(key[..depth].join(".")));
+            let found = match (here, record_in(name)) {
+                (Self::Map(entries), _) => {
+                    entries.iter().find(|(other, _)| other == name).map(|(_, value)| value)
+                }
+
+                (Self::List(items), Some(id)) => {
+                    let mut records = items.iter().filter(|item| item.is_record(id));
+                    let record = records.next();
+
+                    // Nobody could say which of them is meant.
+                    if records.next().is_some() {
+                        return Err(SharedError::Twice(id.to_owned()));
+                    }
+
+                    record
+                }
+
+                (_, Some(_)) => return Err(SharedError::NoList(key[..depth].join("."))),
+                _ => return Err(SharedError::NoTable(key[..depth].join("."))),
             };
 
-            match entries.iter().find(|(other, _)| other == name) {
-                Some((_, value)) => here = value,
+            match found {
+                Some(value) => here = value,
                 None => return Ok(None),
             }
         }
@@ -88,27 +109,54 @@ impl Tree {
         Ok(Some(here))
     }
 
+    fn is_record(&self, id: &str) -> bool {
+        let is_id = |(name, value): &(String, Self)| {
+            name == "id" && matches!(value, Self::Text(text) if text == id)
+        };
+
+        matches!(self, Self::Map(entries) if entries.iter().any(is_id))
+    }
+
     /// Everything else than what is at a key. What is empty on the way there does not count, because it
     /// comes and goes with it.
     fn without(mut self, key: &[String]) -> Self {
         fn clear(here: &mut Tree, key: &[String]) {
-            let (Some((name, rest)), Tree::Map(entries)) = (key.split_first(), here) else {
-                return;
-            };
+            let Some((name, rest)) = key.split_first() else { return };
 
-            entries.retain_mut(|(other, value)| {
-                if other != name {
-                    return true;
-                }
-
+            let is_left = |value: &mut Tree| {
                 clear(value, rest);
 
-                !rest.is_empty() && !matches!(value, Tree::Map(entries) if entries.is_empty())
-            });
+                !rest.is_empty() && !value.is_empty()
+            };
+
+            match (here, record_in(name)) {
+                (Tree::Map(entries), _) => {
+                    entries.retain_mut(|(other, value)| other != name || is_left(value));
+                }
+
+                (Tree::List(items), Some(id)) => {
+                    items.retain_mut(|item| {
+                        // Its id comes and goes with it.
+                        !item.is_record(id)
+                            || is_left(item)
+                                && !matches!(item, Tree::Map(entries) if entries.len() == 1)
+                    });
+                }
+
+                _ => {}
+            }
         }
 
         clear(&mut self, key);
         self
+    }
+
+    fn is_empty(&self) -> bool {
+        match self {
+            Self::Map(entries) => entries.is_empty(),
+            Self::List(items) => items.is_empty(),
+            Self::Text(_) | Self::Plain(_) => false,
+        }
     }
 
     pub(crate) fn is_same(&self, other: &Self) -> bool {
@@ -338,8 +386,8 @@ pub fn remove_item(
     })
 }
 
-/// Takes away the table or list at a key when nothing is in it, also no comment. Without a key, it says
-/// whether the whole file is empty like that, and gives an empty text.
+/// Takes away the table or list at a key when nothing is in it, also no comment. A record goes with whatever its
+/// program wrote into it. Without a key, it says whether the whole file is empty like that, and gives an empty text.
 ///
 /// # Errors
 ///
@@ -349,7 +397,10 @@ pub fn remove_empty(
     format: Format,
     key: &[String],
 ) -> Result<Option<String>, SharedError> {
+    let is_record = key.last().is_some_and(|name| record_in(name).is_some());
+
     let is_bare = match format {
+        Format::Json if is_record => Ok(entry(text, format, key, "")?.is_some()),
         Format::Json => json::is_bare(text, key),
         Format::Toml => toml::is_bare(text, key),
         Format::Yaml => yaml::is_bare(text, key),

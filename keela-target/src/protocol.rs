@@ -152,6 +152,18 @@ pub struct Hiding {
     pub why: String,
 }
 
+/// A file that an agent locks while it reads and writes another one. Keela holds it for its own change, so that
+/// neither loses what the other wrote just then.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lock {
+    pub scope: Scope,
+    /// The file that a setup writes.
+    pub path: String,
+    /// The file that the agent locks. Both begin in the folder of their scope.
+    pub lock: String,
+}
+
 /// A file that is there already. One that is no text or too large is not sent, and Keela lists it as
 /// left out itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

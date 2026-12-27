@@ -8,11 +8,13 @@ use keela_host::{
     ApplyError, Ownership, Plan, PlanRequest, Recovered, Wanted, apply, checksum, plan, recover,
 };
 
+use keela_target::Lock;
 use serde_json::{Value, json};
 
 struct Folder {
     folder: PathBuf,
     ownership: Ownership,
+    locks: Vec<Lock>,
 }
 
 impl Folder {
@@ -26,7 +28,7 @@ impl Folder {
 
         let ownership = Ownership::open_in(&folder.join("state"), &folder.join("project"));
 
-        Self { folder, ownership: ownership.unwrap() }
+        Self { folder, ownership: ownership.unwrap(), locks: Vec::new() }
     }
 
     fn path(&self, path: &str) -> PathBuf {
@@ -52,6 +54,7 @@ impl Folder {
             outputs: serde_json::from_value(outputs).unwrap(),
             abilities: Vec::new(),
             hiding: Vec::new(),
+            locks: self.locks.clone(),
             commands: Vec::new(),
         };
 
@@ -483,4 +486,62 @@ fn a_file_of_keela_is_closed_when_it_gets_a_secret() {
     let mode = fs::metadata(folder.path("a.json")).unwrap().permissions().mode();
 
     assert_eq!(mode & 0o077, 0, "{mode:o}");
+}
+
+#[test]
+fn what_an_agent_locks_is_held_for_a_change() {
+    let mut folder = Folder::new("locks");
+
+    let lock = json!({ "scope": "project", "path": "cron/jobs.json", "lock": "cron/.jobs.lock" });
+
+    folder.locks = vec![serde_json::from_value(lock).unwrap()];
+
+    let outputs = json!([file("cron/jobs.json", "One."), file("other.md", "Other.")]);
+    let plan = folder.plan(outputs);
+
+    folder.apply(plan).unwrap();
+
+    assert!(
+        !folder.path("cron/.jobs.lock").exists(),
+        "no agent was here, and Keela leaves nothing"
+    );
+
+    folder.write("cron/.jobs.lock", "");
+
+    let agent = fs::File::open(folder.path("cron/.jobs.lock")).unwrap();
+
+    agent.lock().unwrap();
+
+    // What has no lock does not wait for one.
+    let plan = folder.plan(json!([file("cron/jobs.json", "One."), file("other.md", "New.")]));
+
+    folder.apply(plan).unwrap();
+
+    // The setup is gone here, and its plugin could be as well.
+    folder.locks.clear();
+
+    let plan = folder.plan(json!([]));
+    let error = folder.apply(plan).unwrap_err();
+
+    assert!(matches!(&error, ApplyError::Busy(path) if path == "cron/.jobs.lock"), "{error}");
+    assert_eq!(folder.read("cron/jobs.json").unwrap(), "One.");
+    assert_eq!(folder.read("other.md").unwrap(), "New.");
+
+    let plan = folder.plan(json!([]));
+
+    let agent = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(agent);
+    });
+
+    folder.apply(plan).unwrap();
+    agent.join().unwrap();
+
+    assert_eq!(folder.read("cron/jobs.json"), None);
+    assert!(folder.ownership.locks().is_empty());
+
+    // It is free again once a change is done.
+    let agent = fs::File::open(folder.path("cron/.jobs.lock")).unwrap();
+
+    agent.try_lock().unwrap();
 }
