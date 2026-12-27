@@ -12,7 +12,7 @@ Semantic Versioning.
 - Describe agents, skills, hooks, and MCP servers in typed fields. `keela check` finds what would not work, and `keela explain` shows every field.
 - Describe what a personal agent needs: channels that answer only the people and groups that you name, work that begins at some time, and whether it remembers things. Krabb takes the people of a channel, and other agents follow.
 - Name a secret with `secret("NAME")`. Its value never enters your source.
-- Write a plugin for any agent. It answers questions in JSON, only Keela writes files, and `keela target test` tells you what is missing. It can also say how a program takes the file that Keela wrote, and where the program comes from. `keela target add` shows where Keela could download from.
+- Write a plugin for any agent. It answers questions in JSON, only Keela writes files, and `keela target test` tells you what is missing. In files that you share with it, it owns single entries, in JSON, TOML, YAML, and `.env`. It can also say how a program takes the file that Keela wrote, and where the program comes from. `keela target add` shows where Keela could download from.
 - Try a plugin with whole setups: `keela target test --fixtures FOLDER` exports each one, writes and applies it, and compares the answers with those that `--record` stored.
 - Set up Claude Code, for a project or for yourself: instructions, settings, permissions, skills, subagents, hooks, MCP servers, and plugins. `keela export claude_code` turns what you have into source, and what it cannot say is named.
 - Set up Codex, for a project or for yourself: instructions, settings, approvals, profiles, MCP servers, skills, subagents, and hooks. A project cannot turn off questions or the sandbox for everyone who works there.
