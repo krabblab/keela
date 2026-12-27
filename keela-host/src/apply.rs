@@ -3,14 +3,14 @@
 //! Before the first change, a private copy of every file is kept. A failure puts them back right away, and
 //! after a crash the next Keela finds the copy. It is deleted once all is well, because it can have secrets.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use cap_std::ambient_authority;
-use cap_std::fs::{Dir, OpenOptions};
+use cap_std::fs::{Dir, Metadata, OpenOptions};
 use keela_target::{Format, is_inside};
 use serde::{Deserialize, Serialize};
 
@@ -34,12 +34,13 @@ pub enum ApplyError {
     #[error("{0} changed since the plan was made. Nothing was changed. Make the plan again")]
     Changed(String),
     #[error(
-        "{0} is locked, because its agent changes a file of this plan right now. Nothing was changed. Try \
-         again, and stop the agent when it stays like this"
+        "{0} is locked, because its agent changes a file of this plan right now. Keela changed nothing now. \
+         Try again, and stop the agent when it stays like this"
     )]
     Busy(String),
     #[error(
-        "cannot lock {path}, which its agent does before it changes a file: {error}. Nothing was changed"
+        "cannot lock {path}, which its agent does before it changes a file: {error}. Keela changed \
+         nothing now"
     )]
     Locked { path: String, error: io::Error },
     #[error("cannot change {path}: {error}. Everything is as it was before")]
@@ -147,7 +148,7 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
     let folder = open(root)?;
 
     let locks = plan.files.iter().filter_map(|file| plan.locks.get(&file.path));
-    let locks: BTreeSet<_> = locks.cloned().collect();
+    let locks: BTreeSet<_> = locks.flat_map(BTreeMap::values).cloned().collect();
     let _held = hold(&folder, &locks)?;
 
     let mut files = Vec::new();
@@ -177,6 +178,9 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
 
         files.push(Kept { path: file.path.clone(), before, after });
     }
+
+    // After a crash, an agent that goes on writing makes it hard to put a file back, so theirs come last.
+    files.sort_by_key(|file| plan.locks.contains_key(&file.path));
 
     let folders: Vec<_> = folders.into_iter().collect();
 
@@ -290,15 +294,28 @@ fn hold(folder: &Dir, locks: &BTreeSet<String>) -> Result<Vec<File>, ApplyError>
     for path in locks {
         let failed = |error| ApplyError::Locked { path: path.clone(), error };
 
+        let is_file = |found: &Metadata| match found.is_file() {
+            true => Ok(()),
+            false => Err(failed(io::Error::other("it is no file"))),
+        };
+
         match folder.metadata(path) {
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
-
-            Ok(found) if found.is_file() => {}
-            Ok(_) => return Err(failed(io::Error::other("it is no file"))),
-            Err(error) => return Err(failed(error)),
+            found => is_file(&found.map_err(failed)?)?,
         }
 
-        let file = folder.open(path).map_err(failed)?;
+        let mut options = OpenOptions::new();
+
+        options.read(true);
+
+        // Somebody could put a pipe there just now, and opening one waits for its other end.
+        #[cfg(unix)]
+        cap_std::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+
+        let file = folder.open_with(path, &options).map_err(failed)?;
+
+        is_file(&file.metadata().map_err(failed)?)?;
+
         let file = folders::hold(file.into_std(), MOST_WAITING).map_err(failed)?;
 
         held.push(file.ok_or_else(|| ApplyError::Busy(path.clone()))?);

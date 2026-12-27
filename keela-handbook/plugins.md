@@ -179,7 +179,11 @@ that did not make it has written nothing yet. Keela remembers it, so it also hol
 
 `lock` is one file in the folder of its `scope`, and `path` one file in the `places`. Keela uses the lock of the system for a whole file:
 `flock` on Linux and macOS, and `LockFileEx` on Windows. When the agent uses another kind, do not name it here, because the two would not
-see each other.
+see each other. The agent has to keep its lock file: with one that it deletes and makes again, both could hold a lock at once. Keela shows
+the locks to whoever installs the plugin.
+
+When the computer stops in the middle of an apply and the agent then writes into the file, Keela cannot put it back by itself. It says so, and
+where the copy from before is.
 
 ## Write
 
@@ -267,7 +271,7 @@ see each other.
 - In a `json` file, a step of a `key` can lead to one record of a list, by the `id` in it: `["jobs", "[id=keela-digest]", "prompt"]` is the
   `prompt` of the job with that `id`. Use it when the agent keeps its own fields in the same record. Keela makes the record when there is
   none, behind the others, and owns only the fields that the setup has. When the setup goes, so does a record that Keela made, with what the
-  agent put into it, unless somebody changed a field of Keela's. Two records with one `id` are refused. An `id` is a name of letters, digits,
+  agent put into it, and the plan says so. It stays when somebody changed a field of Keela's, or took all of them out. Two records with one `id` are refused. An `id` is a name of letters, digits,
   `-`, and `_`.
 - An `item` has the same fields as an `entry`, but its `key` leads to a list, and the value is one item of it. Use it
   where people have items of their own, as with hooks.

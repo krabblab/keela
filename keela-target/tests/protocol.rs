@@ -115,6 +115,7 @@ fn a_description_has_to_make_sense() {
         ("/hiding/0/why", json!("")),
         ("/locks/0/lock", json!("../jobs.lock")),
         ("/locks/0/lock", json!(".paper/")),
+        ("/locks/0/lock", json!(".paper/settings.json")),
         ("/locks/0/lock", json!(".PAPER/settings.json")),
         ("/locks/0/lock", json!(".paper/sk-abc123def456ghi789jkl012")),
         ("/locks/0/path", json!(".bashrc")),

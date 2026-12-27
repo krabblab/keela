@@ -80,7 +80,7 @@ impl Tree {
 
         for (depth, name) in key.iter().enumerate() {
             let found = match (here, record_in(name)) {
-                (Self::Map(entries), _) => {
+                (Self::Map(entries), None) => {
                     entries.iter().find(|(other, _)| other == name).map(|(_, value)| value)
                 }
 
@@ -130,7 +130,7 @@ impl Tree {
             };
 
             match (here, record_in(name)) {
-                (Tree::Map(entries), _) => {
+                (Tree::Map(entries), None) => {
                     entries.retain_mut(|(other, value)| other != name || is_left(value));
                 }
 
@@ -412,6 +412,20 @@ pub fn remove_empty(
         true if key.is_empty() => Ok(Some(String::new())),
         true => remove_entry(text, format, key).map(Some),
     }
+}
+
+/// Whether a record has nothing in it but its `id`.
+///
+/// # Errors
+///
+/// Fails like [`entry`].
+pub fn is_alone(text: &str, format: Format, key: &[String]) -> Result<bool, SharedError> {
+    let tree = tree(text, format)?;
+
+    Ok(match tree.at(key)? {
+        Some(Tree::Map(entries)) => entries.len() <= 1,
+        _ => true,
+    })
 }
 
 /// The keys around a place that are not there yet.

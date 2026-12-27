@@ -713,11 +713,6 @@ fn the_first_record_makes_its_list() {
     );
 
     assert_eq!(first.made, [key("jobs"), key("jobs.[id=digest]")]);
-
-    // A map can have such a name, too.
-    let map = "{ \"jobs\": { \"[id=digest]\": { \"prompt\": \"a\" } } }";
-
-    assert_eq!(say(map, "b").unwrap().text, map.replace("\"a\"", "\"b\""));
 }
 
 #[test]
@@ -726,7 +721,10 @@ fn a_record_that_nobody_can_name_stays_as_it_is() {
 
     assert_eq!(say(twice, "a"), Err(SharedError::Twice("digest".to_owned())));
 
-    for other in [r#"{ "jobs": "none" }"#, r#"{ "jobs": 1 }"#] {
+    // A map has no records, and a name that looks like the way to one would be junk in there.
+    let map = r#"{ "jobs": { "[id=digest]": { "prompt": "a" } } }"#;
+
+    for other in [r#"{ "jobs": "none" }"#, r#"{ "jobs": 1 }"#, r#"{ "jobs": {} }"#, map] {
         assert_eq!(say(other, "a"), Err(SharedError::NoList("jobs".to_owned())));
     }
 }
