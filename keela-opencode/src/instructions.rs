@@ -45,7 +45,7 @@ pub fn setup_of<'f>(
         return Some(Err("no setup can have the name of this file"));
     };
 
-    if all.iter().any(|one| fits(plain(one), &named(scope, &file.path))) {
+    if all.iter().any(|one| names(scope, one, file)) {
         Some(Ok(stem))
     } else {
         Some(Err("no configuration names it, so OpenCode does not read it"))
@@ -57,6 +57,13 @@ fn plain(one: &str) -> &str {
     one.strip_prefix("./").unwrap_or(one)
 }
 
+/// Whether an entry of the list means this file. A `*` in one stays in its folder.
+fn names(scope: Scope, one: &str, file: &Existing) -> bool {
+    let (one, path) = (plain(one), named(scope, &file.path));
+
+    one.matches('/').count() == path.matches('/').count() && fits(one, &path)
+}
+
 /// Whether an entry of the list is about files that an export looks at by itself.
 pub fn is_own(scope: Scope, one: &str) -> bool {
     plain(one).starts_with(&named(scope, &places::instructions(scope)))
@@ -64,7 +71,7 @@ pub fn is_own(scope: Scope, one: &str) -> bool {
 
 /// Whether an entry of the list has a file. OpenCode does not say a word when it has none.
 pub fn has_file(scope: Scope, one: &str, files: &[Existing]) -> bool {
-    files.iter().any(|file| fits(plain(one), &named(scope, &file.path)))
+    files.iter().any(|file| names(scope, one, file))
 }
 
 /// The text of a file, when it has one.

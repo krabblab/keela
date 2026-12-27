@@ -683,6 +683,10 @@ fn a_file_with_instructions_counts_however_it_is_named() {
         assert_eq!((found.blocks.len(), found.left), (1, Vec::new()), "{named}");
     }
 
+    // This one is about another folder.
+
+    assert_eq!(export(".opencode/*.md").blocks.len(), 0);
+
     let found = export(".opencode/instructions/gone.md");
 
     let left: Vec<_> = found.left.iter().map(|left| left.why.as_str()).collect();
@@ -704,6 +708,15 @@ fn a_null_takes_nothing_else_along() {
         OpenCode.export(Scope::Project, &[existing(".opencode/opencode.json", config)]).unwrap();
 
     assert_eq!(export.blocks[0].listed("mcp").count(), 2);
+
+    let rules = r#"{ "permissions": [{ "action": "shell", "resource": null, "effect": "deny" }] }"#;
+
+    assert_eq!(
+        left("opencode.json", rules),
+        [
+            "opencode.json, `permissions`: it says what can run, and it has a `null`, so none of its rules is in the setup"
+        ]
+    );
 
     assert_eq!(
         left(".opencode/opencode.json", config),

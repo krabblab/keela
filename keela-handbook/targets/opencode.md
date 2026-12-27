@@ -186,15 +186,15 @@ in, as in `rules = ["allow external_directory ~/lists/*"]`.
 
 With `otherwise = "deny"`, servers, skills, and agents need a rule, too, as in `rules = ["allow docs_* *"]` for the server `docs`. A limit in
 the option `rules` is weaker than one in `deny`: what any setup allows or confirms comes after it, and so do the `rules` of a later setup.
-Limits in `deny` always stay.
+Among the setups, limits in `deny` come last. Only the `rules` of an agent and [other files](#several-configurations) count more.
 
 `*` and `?` stand for other letters in a rule, and Keela refuses them in these fields. The option `rules` takes them.
 
 ### An Agent With `tools`
 
 It can do nothing but what its `tools` say: `read` is reading files, `search` is searching, `edit` is changing files, `run` is
-commands, `fetch` is getting pages, and `web_search` is searching the web. Its own `skills`, `mcp`, and `agents` come on top. The limits of the setups that Keela writes in the same place stay, and nothing
-that a setup allows gives it another tool. **Limits from other files end for its tools:** for OpenCode, the rules of an agent count more than those of
+commands, `fetch` is getting pages, and `web_search` is searching the web. Its own `skills`, `mcp`, and `agents` come on top. The limits of the setups that Keela writes in the same place stay, unless its own
+`rules` say something else, and nothing that a setup allows gives it another tool. **Limits from other files end for its tools:** for OpenCode, the rules of an agent count more than those of
 every configuration. So a limit of your own, in `~/.config/opencode/`, does not hold for an agent of a project that has `run` in its `tools`.
 
 ## What Each Field Means

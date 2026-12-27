@@ -131,8 +131,13 @@ impl Reader {
             };
 
             for key in empty {
-                self.draft
-                    .leave(&format!("{path}, `{key}`"), "it has a `null`, which says nothing");
+                let why = if key == rules::KEY {
+                    "it says what can run, and it has a `null`, so none of its rules is in the setup"
+                } else {
+                    "it has a `null`, which says nothing"
+                };
+
+                self.draft.leave(&format!("{path}, `{key}`"), why);
             }
 
             self.draft.leave_all(&path, quoted(settings::unknown(&all)));
