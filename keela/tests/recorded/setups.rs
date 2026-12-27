@@ -677,7 +677,7 @@ fn a_skill_gets_a_name_that_every_agent_takes() {
 
     assert_eq!(computer.files(), skills("release-notes"));
 
-    // An export finds both names, and the source that it writes means the same files.
+    // An export finds both names, and says each in the shortest way that still means it.
     for name in ["release-notes", "release_notes"] {
         write(&format!("const release_notes = skill \"{name}\""));
         keela(&["apply", SOURCE, "--yes", "--allow"]);

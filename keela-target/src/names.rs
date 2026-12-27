@@ -20,13 +20,13 @@ pub fn is_name(name: &str) -> bool {
 /// which can have a `-`, and neither a `_` nor a capital letter. A word is the other way round:
 /// <https://agentskills.io/specification>.
 pub fn name_for(kind: &str, word: &str) -> String {
+    if kind != "skill" {
+        return word.to_owned();
+    }
+
     let parts: Vec<_> = word.split('_').filter(|part| !part.is_empty()).collect();
 
-    if kind == "skill" && !parts.is_empty() {
-        parts.join("-").to_ascii_lowercase()
-    } else {
-        word.to_owned()
-    }
+    parts.join("-").to_ascii_lowercase()
 }
 
 /// Whether Windows takes the name of a file for a device.
