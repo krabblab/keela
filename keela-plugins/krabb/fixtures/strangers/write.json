@@ -1,160 +1,162 @@
-[
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "version"
-      ],
-      "value": {
-        "text": "0.1"
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": "Krabbfile",
+        "format": "toml",
+        "key": [
+          "version"
+        ],
+        "value": {
+          "text": "0.1"
+        }
       }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config"
-      ],
-      "value": {
-        "map": [
-          [
-            "preset",
-            {
-              "text": "standard"
-            }
-          ],
-          [
-            "channels",
-            {
-              "map": [
-                [
-                  "discord",
-                  {
-                    "map": [
-                      [
-                        "shell",
-                        {
-                          "bool": false
-                        }
-                      ],
-                      [
-                        "allow",
-                        {
-                          "list": [
-                            {
-                              "text": "987654321098765432"
-                            }
-                          ]
-                        }
+    },
+    {
+      "entry": {
+        "path": "Krabbfile",
+        "format": "toml",
+        "key": [
+          "config"
+        ],
+        "value": {
+          "map": [
+            [
+              "preset",
+              {
+                "text": "standard"
+              }
+            ],
+            [
+              "channels",
+              {
+                "map": [
+                  [
+                    "discord",
+                    {
+                      "map": [
+                        [
+                          "shell",
+                          {
+                            "bool": false
+                          }
+                        ],
+                        [
+                          "allow",
+                          {
+                            "list": [
+                              {
+                                "text": "987654321098765432"
+                              }
+                            ]
+                          }
+                        ]
                       ]
-                    ]
-                  }
-                ],
-                [
-                  "telegram",
-                  {
-                    "map": [
-                      [
-                        "shell",
-                        {
-                          "bool": false
-                        }
+                    }
+                  ],
+                  [
+                    "telegram",
+                    {
+                      "map": [
+                        [
+                          "shell",
+                          {
+                            "bool": false
+                          }
+                        ]
                       ]
-                    ]
-                  }
-                ],
-                [
-                  "slack",
-                  {
-                    "map": [
-                      [
-                        "shell",
-                        {
-                          "bool": false
-                        }
+                    }
+                  ],
+                  [
+                    "slack",
+                    {
+                      "map": [
+                        [
+                          "shell",
+                          {
+                            "bool": false
+                          }
+                        ]
                       ]
-                    ]
-                  }
-                ],
-                [
-                  "signal",
-                  {
-                    "map": [
-                      [
-                        "shell",
-                        {
-                          "bool": false
-                        }
+                    }
+                  ],
+                  [
+                    "signal",
+                    {
+                      "map": [
+                        [
+                          "shell",
+                          {
+                            "bool": false
+                          }
+                        ]
                       ]
-                    ]
-                  }
-                ],
-                [
-                  "whatsapp",
-                  {
-                    "map": [
-                      [
-                        "shell",
-                        {
-                          "bool": false
-                        }
+                    }
+                  ],
+                  [
+                    "whatsapp",
+                    {
+                      "map": [
+                        [
+                          "shell",
+                          {
+                            "bool": false
+                          }
+                        ]
                       ]
-                    ]
-                  }
+                    }
+                  ]
                 ]
-              ]
-            }
-          ],
-          [
-            "clients",
-            {
-              "map": [
-                [
-                  "tui",
-                  {
-                    "map": [
-                      [
-                        "shell",
-                        {
-                          "bool": false
-                        }
+              }
+            ],
+            [
+              "clients",
+              {
+                "map": [
+                  [
+                    "tui",
+                    {
+                      "map": [
+                        [
+                          "shell",
+                          {
+                            "bool": false
+                          }
+                        ]
                       ]
-                    ]
-                  }
-                ],
-                [
-                  "cli",
-                  {
-                    "map": [
-                      [
-                        "shell",
-                        {
-                          "bool": false
-                        }
+                    }
+                  ],
+                  [
+                    "cli",
+                    {
+                      "map": [
+                        [
+                          "shell",
+                          {
+                            "bool": false
+                          }
+                        ]
                       ]
-                    ]
-                  }
+                    }
+                  ]
                 ]
-              ]
-            }
+              }
+            ]
           ]
-        ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": "Krabbfile",
+        "format": "toml",
+        "key": [
+          "plugins"
+        ],
+        "value": {
+          "list": []
+        }
       }
     }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "plugins"
-      ],
-      "value": {
-        "list": []
-      }
-    }
-  }
-]
+  ]
+}

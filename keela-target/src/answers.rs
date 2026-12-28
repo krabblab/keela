@@ -2,9 +2,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::commands::looks_secret;
 use crate::describe::{Description, OptionType};
 use crate::names::{Together, is_hidden, is_inside, is_name, is_variable};
-use crate::protocol::{Export, Format, Output, Scope};
+use crate::protocol::{Export, Format, Hiding, Output, Scope};
 use crate::setup::{Block, Part, Value};
 use crate::verify::{PERMISSIONS, verify_for};
 
@@ -69,6 +70,7 @@ impl Description {
             ("options", self.options.len()),
             ("places", self.places.len()),
             ("places to read", self.reads.len()),
+            ("files that hide others", self.hiding.len()),
             ("words for one feature", words.clone().map(Vec::len).max().unwrap_or_default()),
             ("choices for one option", choices.clone().map(Vec::len).max().unwrap_or_default()),
         ] {
@@ -141,6 +143,35 @@ impl Description {
                 found.push(format!("the place {:?} is no path inside of its folder", place.path));
             }
         }
+
+        let mut seen = HashSet::new();
+
+        for Hiding { scope, path, hides, why } in &self.hiding {
+            if [path, hides, why].into_iter().any(|text| looks_secret(text)) {
+                found.push("a file that hides another one has something like a secret".to_owned());
+                continue;
+            }
+
+            let what = format!("{path:?}, which hides {hides:?},");
+
+            if !is_inside(path) || path.eq_ignore_ascii_case(hides) {
+                found.push(format!("{what} is no other file inside of its folder"));
+            }
+
+            if !is_inside(hides) || !self.owns(*scope, hides) {
+                found.push(format!("{what} hides nothing in a place of this target"));
+            }
+
+            if !is_line(why) {
+                found.push(format!("{what} needs one short line for why"));
+            }
+
+            if !seen.insert((scope, path, hides)) {
+                found.push(format!("{what} is there twice"));
+            }
+        }
+
+        found.extend(self.mistake_in_programs());
 
         found.truncate(MOST_TOLD);
         found
@@ -541,6 +572,6 @@ fn is_taken(name: &str) -> bool {
         || PERMISSIONS.iter().any(|(permission, _)| *permission == name)
 }
 
-fn is_line(text: &str) -> bool {
+pub(crate) fn is_line(text: &str) -> bool {
     !text.trim().is_empty() && !text.contains(is_hidden) && text.chars().nth(LONGEST_LINE).is_none()
 }

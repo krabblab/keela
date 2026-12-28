@@ -5,8 +5,8 @@ use std::path::Path;
 use keela_host::gather;
 
 use keela_target::{
-    Answer, Answered, Block, Existing, Export, Output, PROTOCOL, Scope, Target, hide, samples,
-    serve,
+    Answer, Answered, Block, Existing, Export, Output, PROTOCOL, Proposal, Scope, Target, hide,
+    samples, serve,
 };
 
 use serde_json::json;
@@ -46,10 +46,10 @@ fn every_fixture_gives_its_stored_answers() {
 
         hide(&mut blocks, NAME);
 
-        let outputs = ClaudeCode.write(scope, &blocks).unwrap();
-        let stored: Vec<Output> = serde_json::from_str(&fixture(name, "write.json")).unwrap();
+        let proposal = ClaudeCode.write(scope, &blocks).unwrap();
+        let stored: Proposal = serde_json::from_str(&fixture(name, "write.json")).unwrap();
 
-        assert_eq!(outputs, stored, "{name}");
+        assert_eq!(proposal, stored, "{name}");
     }
 }
 
@@ -58,7 +58,7 @@ fn everything_together_is_written_in_both_places() {
     let [_, whole] = samples(&description());
 
     for scope in [Scope::Project, Scope::Home] {
-        let outputs = ClaudeCode.write(scope, &whole).unwrap();
+        let outputs = ClaudeCode.write(scope, &whole).unwrap().outputs;
         let place = if scope == Scope::Home { ".claude.json" } else { ".mcp.json" };
 
         assert!(outputs.iter().any(|output| output.path() == place));
@@ -239,7 +239,11 @@ fn two_ways_for_one_place_are_a_mistake() {
     );
 
     assert_eq!(
-        ClaudeCode.write(Scope::Home, &[model("a", "opus"), model("b", "opus")]).unwrap().len(),
+        ClaudeCode
+            .write(Scope::Home, &[model("a", "opus"), model("b", "opus")])
+            .unwrap()
+            .outputs
+            .len(),
         1
     );
 }
@@ -265,7 +269,7 @@ fn the_shared_files_of_a_project_get_no_secret() {
     };
 
     let of = |scope| {
-        let outputs = ClaudeCode.write(scope, &[setup(fields.clone())]).unwrap();
+        let outputs = ClaudeCode.write(scope, &[setup(fields.clone())]).unwrap().outputs;
 
         outputs.iter().filter(has_secret).map(|one| one.path().to_owned()).collect::<Vec<_>>()
     };
@@ -596,7 +600,8 @@ fn a_nested_agent_can_be_started_by_the_one_that_has_it() {
             Scope::Project,
             &[setup(json!([{ "name": "agents", "value": { "list": [outer] } }]))],
         )
-        .unwrap();
+        .unwrap()
+        .outputs;
 
     let [Output::File { text, .. }, Output::File { path, .. }] = outputs.as_slice() else {
         panic!("{outputs:?}");
@@ -623,7 +628,7 @@ fn an_agent_gets_a_server_only_with_all_of_its_tools() {
         let servers = r#"{"mcpServers":{"gh":{"command":"gh-server"}}}"#;
         let files = [existing(".claude/agents/a.md", &agent), existing(".claude.json", servers)];
         let export = ClaudeCode.export(Scope::Home, &files).unwrap();
-        let outputs = ClaudeCode.write(Scope::Home, &export.blocks).unwrap();
+        let outputs = ClaudeCode.write(Scope::Home, &export.blocks).unwrap().outputs;
 
         let written = outputs.into_iter().find_map(|output| match output {
             Output::File { text, .. } => text.lines().nth(3).map(str::to_owned),
@@ -686,7 +691,7 @@ fn the_options_of_one_block_stand_together() {
 #[test]
 fn a_model_on_two_lines_stays_one_value() {
     let model = json!({ "name": "model", "value": { "text": "one\ntwo = 3" } });
-    let outputs = ClaudeCode.write(Scope::Project, &[setup(json!([model]))]).unwrap();
+    let outputs = ClaudeCode.write(Scope::Project, &[setup(json!([model]))]).unwrap().outputs;
     let outputs = serde_json::to_value(outputs).unwrap();
 
     let entries = outputs.as_array().unwrap().iter().map(|output| &output["entry"]);

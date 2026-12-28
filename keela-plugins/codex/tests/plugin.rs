@@ -29,7 +29,7 @@ fn it_meets_every_requirement() {
         .collect();
 
     assert_eq!(failed, []);
-    assert_eq!(requirements.len(), 13);
+    assert_eq!(requirements.len(), 14);
 }
 
 /// The blocks of a file as Keela reads them.
@@ -82,7 +82,7 @@ fn a_file_of_keela_says_what_was_exported() {
         assert!(is_faithful(&blocks, &again), "{name}");
 
         let write = |blocks: &[Block]| {
-            let mut outputs = plugin.write(&description, scope, blocks).unwrap();
+            let mut outputs = plugin.write(&description, scope, blocks).unwrap().outputs;
 
             // A file has its blocks in an order of its own.
             outputs.sort_by_key(|output| serde_json::to_string(output).unwrap());
@@ -109,10 +109,10 @@ fn the_examples_in_the_handbook_can_be_written() {
     let [shop, profile] = <[_; 2]>::try_from(examples.collect::<Vec<_>>()).unwrap();
 
     for scope in [Scope::Project, Scope::Home] {
-        assert_eq!(plugin.write(&description, scope, &shop).unwrap().len(), 9);
+        assert_eq!(plugin.write(&description, scope, &shop).unwrap().outputs.len(), 9);
     }
 
-    let outputs = plugin.write(&description, Scope::Home, &profile).unwrap();
+    let outputs = plugin.write(&description, Scope::Home, &profile).unwrap().outputs;
 
     assert!(outputs.iter().all(|output| output.path() == ".codex/deep_review.config.toml"));
     assert!(plugin.write(&description, Scope::Project, &profile).is_err());

@@ -29,7 +29,7 @@ fn it_meets_every_requirement() {
         .collect();
 
     assert_eq!(failed, []);
-    assert_eq!(requirements.len(), 13);
+    assert_eq!(requirements.len(), 14);
 }
 
 /// The blocks of a file as Keela reads them.
@@ -78,7 +78,7 @@ fn a_file_of_keela_says_what_was_exported() {
         assert!(is_faithful(&blocks, &again), "{name}");
 
         let write = |blocks: &[Block]| {
-            let mut outputs = plugin.write(&description, scope, blocks).unwrap();
+            let mut outputs = plugin.write(&description, scope, blocks).unwrap().outputs;
 
             // A file has its blocks in an order of its own.
             outputs.sort_by_key(|output| serde_json::to_string(output).unwrap());
@@ -101,7 +101,7 @@ fn the_example_in_the_handbook_can_be_written() {
     let blocks = compiled(example.to_owned(), &description);
 
     for scope in [Scope::Project, Scope::Home] {
-        let outputs = plugin.write(&description, scope, &blocks).unwrap();
+        let outputs = plugin.write(&description, scope, &blocks).unwrap().outputs;
 
         assert!(outputs.len() > 10, "{outputs:?}");
     }

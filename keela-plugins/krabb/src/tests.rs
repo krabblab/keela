@@ -7,8 +7,8 @@ use std::path::Path;
 use keela_host::gather;
 
 use keela_target::{
-    Answer, Answered, Block, Existing, Export, Output, PROTOCOL, Scope, Target, Value as Val, hide,
-    samples, serve, values,
+    Answer, Answered, Block, Existing, Export, Output, PROTOCOL, Proposal, Scope, Target,
+    Value as Val, hide, samples, serve, values,
 };
 
 use serde_json::{Value, json};
@@ -52,10 +52,10 @@ fn every_fixture_gives_its_stored_answers() {
 
         hide(&mut blocks, NAME);
 
-        let outputs = Krabb.write(scope, &blocks).unwrap();
-        let stored: Vec<Output> = serde_json::from_str(&fixture(name, "write.json")).unwrap();
+        let proposal = Krabb.write(scope, &blocks).unwrap();
+        let stored: Proposal = serde_json::from_str(&fixture(name, "write.json")).unwrap();
 
-        assert_eq!(outputs, stored, "{name}");
+        assert_eq!(proposal, stored, "{name}");
     }
 }
 
@@ -63,7 +63,7 @@ fn every_fixture_gives_its_stored_answers() {
 fn everything_together_is_written_in_both_places() {
     for scope in [Scope::Project, Scope::Home] {
         let [_, whole] = samples(&description().in_scope(scope));
-        let outputs = Krabb.write(scope, &whole).unwrap();
+        let outputs = Krabb.write(scope, &whole).unwrap().outputs;
 
         assert!(outputs.iter().all(|output| output.path() == "Krabbfile"));
         assert_eq!(description().mistakes_in(scope, &outputs), Vec::<String>::new());
@@ -143,7 +143,7 @@ fn written(scope: Scope, blocks: &[Block]) -> Vec<String> {
 
     let mut found = Vec::new();
 
-    for output in Krabb.write(scope, blocks).unwrap() {
+    for output in Krabb.write(scope, blocks).unwrap().outputs {
         let Output::Entry { key, value, .. } = output else { panic!("{output:?}") };
 
         look(&key.join("."), &value, &mut found);
@@ -195,7 +195,7 @@ fn a_file_has_a_version_a_configuration_and_a_list_of_plugins() {
         ]
     );
 
-    assert_eq!(Krabb.write(Scope::Project, &[]).unwrap(), []);
+    assert_eq!(Krabb.write(Scope::Project, &[]).unwrap().outputs, []);
 }
 
 #[test]
@@ -472,7 +472,7 @@ fn what_krabb_would_refuse_is_told_before() {
 fn two_setups_cannot_want_one_plugin_in_two_ways() {
     let write = |other| Krabb.write(Scope::Home, &[plugin("index:telegram"), plugin(other)]);
 
-    assert_eq!(write("telegram").unwrap().len(), 3);
+    assert_eq!(write("telegram").unwrap().outputs.len(), 3);
 
     assert_eq!(
         write("index:telegram@0.1.0").unwrap_err(),
@@ -1147,6 +1147,7 @@ fn the_whole_file_belongs_to_the_setup() {
 
     let keys: Vec<_> = outputs
         .unwrap()
+        .outputs
         .into_iter()
         .map(|output| match output {
             Output::Entry { key, .. } => key.join("."),

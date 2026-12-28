@@ -22,6 +22,8 @@ Semantic Versioning.
 - See what a setup would change with `keela plan`: every file and entry, what could run then, and which of it gets a secret. It changes nothing.
 - See everything of yours in the way with one `keela plan`, with advice for each entry: remove what the setup has already, or bring over what it lacks.
 - Find out in a script whether anything is not as a setup says, with `keela plan --check` or the field `differs`. The last line of `keela plan` and `keela apply` says so, too, also when somebody deleted something.
+- See which commands are left to you after a plan and an apply, such as an import or a restart, each with its reason. Keela never runs one, and `keela plan --commands` shows them again. `keela target add` says which programs a plugin can name for that.
+- Get a warning when a file of yours hides what a setup writes. Keela only looks whether it is there.
 - Give a setup to your agents with `keela apply`, and take it away with `keela remove`. Keela asks first, asks once more before anything new can run, does all of it or nothing, and never changes what you wrote yourself.
 - Notice what somebody changed since Keela wrote it. `keela plan` shows it as `drift` with a difference and without secrets, and it stays until you name it with `--overwrite` or agree to it.
 - Use a setup from a Git repository with `keela import add`. The source names one commit, `keela.lock` keeps the checksum of its files, and another checksum is refused. Only `keela import` fetches anything, and it runs nothing from the repository.

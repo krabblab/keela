@@ -1,8 +1,10 @@
-[
-  {
-    "section": {
-      "path": "AGENTS.md",
-      "text": "# Notes\n\nBe brief.\n"
+{
+  "outputs": [
+    {
+      "section": {
+        "path": "AGENTS.md",
+        "text": "# Notes\n\nBe brief.\n"
+      }
     }
-  }
-]
+  ]
+}

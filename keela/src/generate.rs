@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use keela_compiler::Setup;
 use keela_host::{Generated, Rendered, Targets, printable, render, working_folder};
-use keela_target::{Block, Description, Output, Scope, only_for, targets_of};
+use keela_target::{Block, Description, Proposal, Scope, only_for, targets_of};
 
 use crate::report::{Files, GeneratedFile, NeededSecret, Report, count};
 
@@ -56,7 +56,7 @@ fn generate(request: &Request<'_>) -> Result<Files, String> {
 
     for target in *targets {
         let blocks = blocks_for(setup, target, *is_chosen);
-        let outputs = outputs_of(target, *scope, &blocks)?.0;
+        let outputs = proposal_of(target, *scope, &blocks)?.0.outputs;
 
         for made in render(&outputs, |secret| format!("${{{secret}}}")) {
             let path = format!("{}/{}", target.name, made.path);
@@ -119,11 +119,11 @@ pub fn blocks_for(setup: &Setup, target: &Description, is_chosen: bool) -> Vec<B
 }
 
 /// Asks the plugin of a target what it needs, and gives the checksum of the plugin, too.
-pub fn outputs_of(
+pub fn proposal_of(
     target: &Description,
     scope: Scope,
     blocks: &[Block],
-) -> Result<(Vec<Output>, String), String> {
+) -> Result<(Proposal, String), String> {
     let Description { name, title, .. } = target;
 
     if !target.places.iter().any(|place| place.scope == scope) {
@@ -146,11 +146,11 @@ pub fn outputs_of(
     let installed = installed.ok_or_else(|| format!("the plugin for `{name}` was just removed"))?;
     let plugin = targets.plugin(&installed).map_err(|error| error.to_string())?;
 
-    let outputs = plugin
+    let proposal = plugin
         .write(target, scope, &only_for(blocks, target))
         .map_err(|error| format!("the plugin for {title} makes no files: {error}"))?;
 
-    Ok((outputs, installed.sha256))
+    Ok((proposal, installed.sha256))
 }
 
 fn summary(files: &Files, targets: &[&Description], scope: Scope) -> String {

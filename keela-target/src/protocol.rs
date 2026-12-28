@@ -10,7 +10,7 @@ use crate::setup::{Block, Value};
 
 /// The version of all of this. It changes when an older plugin or an older Keela would
 /// misunderstand something.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// How long a question or an answer can be.
 pub const MAX_MESSAGE_BYTES: usize = 16_000_000;
@@ -48,7 +48,7 @@ pub enum Question {
     Describe,
     /// What do these files say as blocks?
     Export { scope: Scope, files: Vec<Existing> },
-    /// Which files and entries make this setup?
+    /// Which files and entries make this setup, and what is left to a person?
     Write { scope: Scope, blocks: Vec<Block> },
 }
 
@@ -64,7 +64,7 @@ pub struct Answered {
 pub enum Answer {
     Description(Description),
     Export(Export),
-    Write(Vec<Output>),
+    Write(Proposal),
     /// Why there is no other answer, for people.
     Failed(String),
     /// The versions that the plugin speaks, when the question came in another one.
@@ -134,6 +134,20 @@ impl Pattern<'_> {
     }
 }
 
+/// A file that an agent reads instead of one that a setup writes. The plugin never sees what is there, so
+/// Keela looks whether it is, and reads nothing of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hiding {
+    pub scope: Scope,
+    /// The file that hides the other one. It begins in the folder of its scope.
+    pub path: String,
+    /// The file that a setup writes.
+    pub hides: String,
+    /// How that happens, for people.
+    pub why: String,
+}
+
 /// A file that is there already. One that is no text or too large is not sent, and Keela lists it as
 /// left out itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +174,35 @@ pub struct Left {
     /// The path of the file, with the place in it when there is one.
     pub what: String,
     pub why: String,
+}
+
+/// What a plugin proposes for a setup.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Proposal {
+    pub outputs: Vec<Output>,
+    /// What is left to a person once the outputs are there, in this order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub commands: Vec<Command>,
+}
+
+/// For a plugin that leaves nothing to a person.
+impl From<Vec<Output>> for Proposal {
+    fn from(outputs: Vec<Output>) -> Self {
+        Self { outputs, commands: Vec::new() }
+    }
+}
+
+/// A command that only a person runs. Keela shows it, and never runs it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Command {
+    /// The program and what follows it, word by word, so that no shell has to split it.
+    pub words: Vec<String>,
+    /// What it does, for people.
+    pub why: String,
+    /// When it is needed, for people, such as `After the import`.
+    pub when: String,
 }
 
 /// Something that a setup needs. An unknown kind or field is an error, because leaving it out would

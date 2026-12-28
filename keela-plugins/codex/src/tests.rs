@@ -5,8 +5,8 @@ use std::path::Path;
 use keela_host::gather;
 
 use keela_target::{
-    Answer, Answered, Block, Existing, Export, Output, PROTOCOL, Scope, Target, hide, samples,
-    serve,
+    Answer, Answered, Block, Existing, Export, Output, PROTOCOL, Proposal, Scope, Target, hide,
+    samples, serve,
 };
 
 use serde_json::{Value, json};
@@ -48,10 +48,10 @@ fn every_fixture_gives_its_stored_answers() {
 
         hide(&mut blocks, NAME);
 
-        let outputs = Codex.write(scope, &blocks).unwrap();
-        let stored: Vec<Output> = serde_json::from_str(&fixture(name, "write.json")).unwrap();
+        let proposal = Codex.write(scope, &blocks).unwrap();
+        let stored: Proposal = serde_json::from_str(&fixture(name, "write.json")).unwrap();
 
-        assert_eq!(outputs, stored, "{name}");
+        assert_eq!(proposal, stored, "{name}");
     }
 }
 
@@ -61,7 +61,7 @@ fn everything_together_is_written_in_both_places() {
         [(Scope::Project, ".codex/config.toml"), (Scope::Home, ".codex/sample.config.toml")]
     {
         let [_, whole] = samples(&description().in_scope(scope));
-        let outputs = Codex.write(scope, &whole).unwrap();
+        let outputs = Codex.write(scope, &whole).unwrap().outputs;
 
         assert!(outputs.iter().any(|output| output.path() == place));
         assert_eq!(description().mistakes_in(scope, &outputs), Vec::<String>::new());
@@ -298,7 +298,7 @@ fn a_long_text_is_fine_once_the_limit_is_said() {
 
     let write = |most| Codex.write(Scope::Project, &[setup(json!([long, limit(most)]))]);
 
-    assert_eq!(write(40_001).unwrap().len(), 2);
+    assert_eq!(write(40_001).unwrap().outputs.len(), 2);
 
     // One that is too small is a limit as well.
 
@@ -308,7 +308,7 @@ fn a_long_text_is_fine_once_the_limit_is_said() {
          raise `project_doc_max_bytes`"
     );
 
-    assert_eq!(Codex.write(Scope::Home, &[setup(json!([long]))]).unwrap().len(), 1);
+    assert_eq!(Codex.write(Scope::Home, &[setup(json!([long]))]).unwrap().outputs.len(), 1);
 }
 
 #[test]
@@ -326,7 +326,7 @@ fn a_profile_has_what_is_only_for_it() {
         "the setup `team` has nothing for its profile \"deep\". Give it a setting, instructions, a server, or a hook"
     );
 
-    let outputs = home(json!([profile("deep"), text("instructions", "x")])).unwrap();
+    let outputs = home(json!([profile("deep"), text("instructions", "x")])).unwrap().outputs;
 
     let [Output::Entry { path, key, .. }] = outputs.as_slice() else {
         panic!("{outputs:?}");
@@ -353,7 +353,7 @@ fn setups_share_one_section_and_no_setting() {
     );
 
     let all = [one("a", "x", "A"), one("b", "x", "B\n"), one("c", "x", "A")];
-    let outputs = Codex.write(Scope::Home, &all).unwrap();
+    let outputs = Codex.write(Scope::Home, &all).unwrap().outputs;
 
     let [Output::Entry { .. }, Output::Section { path, text }] = outputs.as_slice() else {
         panic!("{outputs:?}");
@@ -375,9 +375,9 @@ fn the_files_of_a_project_get_no_secret() {
     let secret = json!({ "secret": "KEY" });
 
     let written = |scope, server: &Value| {
-        let outputs = Codex.write(scope, &[setup(json!([server]))]);
+        let proposal = Codex.write(scope, &[setup(json!([server]))]);
 
-        outputs.map(|outputs| match outputs.as_slice() {
+        proposal.map(|proposal| match proposal.outputs.as_slice() {
             [Output::Entry { value, .. }] => serde_json::to_string(value).unwrap(),
             other => panic!("{other:?}"),
         })
@@ -774,7 +774,7 @@ fn the_file_beside_a_skill_is_known_in_any_letters() {
     let about = skill("Agents/openai.yaml", "policy:\n  allow_implicit_invocation: false\n");
 
     let export = Codex.export(Scope::Project, &[about.clone(), main.clone()]).unwrap();
-    let outputs = Codex.write(Scope::Project, &export.blocks).unwrap();
+    let outputs = Codex.write(Scope::Project, &export.blocks).unwrap().outputs;
     let paths: Vec<_> = outputs.iter().map(Output::path).collect();
 
     assert_eq!(export.left, []);
@@ -848,7 +848,7 @@ fn the_options_of_one_block_stand_together() {
 #[test]
 fn a_model_on_two_lines_stays_one_value() {
     let model = json!({ "name": "model", "value": { "text": "one\ntwo = 3" } });
-    let outputs = Codex.write(Scope::Project, &[setup(json!([model]))]).unwrap();
+    let outputs = Codex.write(Scope::Project, &[setup(json!([model]))]).unwrap().outputs;
     let outputs = serde_json::to_value(outputs).unwrap();
 
     let entries = outputs.as_array().unwrap().iter().map(|output| &output["entry"]);

@@ -1,273 +1,275 @@
-[
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "version"
-      ],
-      "value": {
-        "text": "0.1"
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": "Krabbfile",
+        "format": "toml",
+        "key": [
+          "version"
+        ],
+        "value": {
+          "text": "0.1"
+        }
       }
-    }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "config"
-      ],
-      "value": {
-        "map": [
-          [
-            "model",
-            {
-              "text": "default"
-            }
-          ],
-          [
-            "provider",
-            {
-              "text": "openrouter"
-            }
-          ],
-          [
-            "approval",
-            {
-              "text": "prompt"
-            }
-          ],
-          [
-            "roles",
-            {
-              "map": [
-                [
-                  "member",
-                  {
-                    "map": [
-                      [
-                        "preset",
-                        {
-                          "text": "standard"
-                        }
+    },
+    {
+      "entry": {
+        "path": "Krabbfile",
+        "format": "toml",
+        "key": [
+          "config"
+        ],
+        "value": {
+          "map": [
+            [
+              "model",
+              {
+                "text": "default"
+              }
+            ],
+            [
+              "provider",
+              {
+                "text": "openrouter"
+              }
+            ],
+            [
+              "approval",
+              {
+                "text": "prompt"
+              }
+            ],
+            [
+              "roles",
+              {
+                "map": [
+                  [
+                    "member",
+                    {
+                      "map": [
+                        [
+                          "preset",
+                          {
+                            "text": "standard"
+                          }
+                        ]
                       ]
-                    ]
-                  }
+                    }
+                  ]
                 ]
-              ]
-            }
-          ],
-          [
-            "name",
-            {
-              "text": "Krabb"
-            }
-          ],
-          [
-            "inference",
-            {
-              "map": [
-                [
-                  "max_seconds",
-                  {
-                    "int": 3600
-                  }
-                ],
-                [
-                  "queue_seconds",
-                  {
-                    "int": 60
-                  }
+              }
+            ],
+            [
+              "name",
+              {
+                "text": "Krabb"
+              }
+            ],
+            [
+              "inference",
+              {
+                "map": [
+                  [
+                    "max_seconds",
+                    {
+                      "int": 3600
+                    }
+                  ],
+                  [
+                    "queue_seconds",
+                    {
+                      "int": 60
+                    }
+                  ]
                 ]
-              ]
-            }
-          ],
-          [
-            "operations",
-            {
-              "map": [
-                [
-                  "max_seconds",
-                  {
-                    "int": 86400
-                  }
+              }
+            ],
+            [
+              "operations",
+              {
+                "map": [
+                  [
+                    "max_seconds",
+                    {
+                      "int": 86400
+                    }
+                  ]
                 ]
-              ]
-            }
-          ],
-          [
-            "channels",
-            {
-              "map": [
-                [
-                  "telegram",
-                  {
-                    "map": [
-                      [
-                        "tools",
-                        {
-                          "bool": false
-                        }
-                      ],
-                      [
-                        "shell",
-                        {
-                          "bool": false
-                        }
-                      ],
-                      [
-                        "worktree",
-                        {
-                          "bool": false
-                        }
-                      ],
-                      [
-                        "allow",
-                        {
-                          "list": [
-                            {
-                              "text": "-1001234567890"
-                            }
-                          ]
-                        }
-                      ],
-                      [
-                        "mention",
-                        {
-                          "text": "@krabb"
-                        }
-                      ],
-                      [
-                        "owner",
-                        {
-                          "text": "42"
-                        }
-                      ],
-                      [
-                        "admin",
-                        {
-                          "list": [
-                            {
-                              "text": "7"
-                            }
-                          ]
-                        }
-                      ],
-                      [
-                        "member",
-                        {
-                          "list": [
-                            {
-                              "text": "9"
-                            }
-                          ]
-                        }
-                      ],
-                      [
-                        "topic",
-                        {
-                          "list": [
-                            {
-                              "text": "12"
-                            }
-                          ]
-                        }
-                      ],
-                      [
-                        "thread",
-                        {
-                          "list": [
-                            {
-                              "text": "topic-12"
-                            }
-                          ]
-                        }
+              }
+            ],
+            [
+              "channels",
+              {
+                "map": [
+                  [
+                    "telegram",
+                    {
+                      "map": [
+                        [
+                          "tools",
+                          {
+                            "bool": false
+                          }
+                        ],
+                        [
+                          "shell",
+                          {
+                            "bool": false
+                          }
+                        ],
+                        [
+                          "worktree",
+                          {
+                            "bool": false
+                          }
+                        ],
+                        [
+                          "allow",
+                          {
+                            "list": [
+                              {
+                                "text": "-1001234567890"
+                              }
+                            ]
+                          }
+                        ],
+                        [
+                          "mention",
+                          {
+                            "text": "@krabb"
+                          }
+                        ],
+                        [
+                          "owner",
+                          {
+                            "text": "42"
+                          }
+                        ],
+                        [
+                          "admin",
+                          {
+                            "list": [
+                              {
+                                "text": "7"
+                              }
+                            ]
+                          }
+                        ],
+                        [
+                          "member",
+                          {
+                            "list": [
+                              {
+                                "text": "9"
+                              }
+                            ]
+                          }
+                        ],
+                        [
+                          "topic",
+                          {
+                            "list": [
+                              {
+                                "text": "12"
+                              }
+                            ]
+                          }
+                        ],
+                        [
+                          "thread",
+                          {
+                            "list": [
+                              {
+                                "text": "topic-12"
+                              }
+                            ]
+                          }
+                        ]
                       ]
-                    ]
-                  }
+                    }
+                  ]
                 ]
-              ]
-            }
-          ],
-          [
-            "clients",
-            {
-              "map": [
-                [
-                  "tui",
-                  {
-                    "map": [
-                      [
-                        "tools",
-                        {
-                          "bool": true
-                        }
-                      ],
-                      [
-                        "shell",
-                        {
-                          "bool": false
-                        }
-                      ],
-                      [
-                        "theme",
-                        {
-                          "bool": true
-                        }
+              }
+            ],
+            [
+              "clients",
+              {
+                "map": [
+                  [
+                    "tui",
+                    {
+                      "map": [
+                        [
+                          "tools",
+                          {
+                            "bool": true
+                          }
+                        ],
+                        [
+                          "shell",
+                          {
+                            "bool": false
+                          }
+                        ],
+                        [
+                          "theme",
+                          {
+                            "bool": true
+                          }
+                        ]
                       ]
-                    ]
-                  }
+                    }
+                  ]
                 ]
-              ]
-            }
-          ],
-          [
-            "agents",
-            {
-              "map": [
-                [
-                  "travel",
-                  {
-                    "map": [
-                      [
-                        "provider",
-                        {
-                          "text": "openai"
-                        }
-                      ],
-                      [
-                        "model",
-                        {
-                          "text": "gpt-5.5"
-                        }
-                      ],
-                      [
-                        "instructions",
-                        {
-                          "text": "Plan trips by rail."
-                        }
+              }
+            ],
+            [
+              "agents",
+              {
+                "map": [
+                  [
+                    "travel",
+                    {
+                      "map": [
+                        [
+                          "provider",
+                          {
+                            "text": "openai"
+                          }
+                        ],
+                        [
+                          "model",
+                          {
+                            "text": "gpt-5.5"
+                          }
+                        ],
+                        [
+                          "instructions",
+                          {
+                            "text": "Plan trips by rail."
+                          }
+                        ]
                       ]
-                    ]
-                  }
+                    }
+                  ]
                 ]
-              ]
-            }
+              }
+            ]
           ]
-        ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": "Krabbfile",
+        "format": "toml",
+        "key": [
+          "plugins"
+        ],
+        "value": {
+          "list": []
+        }
       }
     }
-  },
-  {
-    "entry": {
-      "path": "Krabbfile",
-      "format": "toml",
-      "key": [
-        "plugins"
-      ],
-      "value": {
-        "list": []
-      }
-    }
-  }
-]
+  ]
+}

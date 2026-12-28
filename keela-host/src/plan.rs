@@ -10,7 +10,8 @@ use cap_std::ambient_authority;
 use cap_std::fs::Dir;
 
 use keela_target::{
-    Ability, Format, Output, Part as TextPart, Value, is_inside, is_name, is_variable,
+    Ability, Command, Format, Hiding, Output, Part as TextPart, Value, is_inside, is_name,
+    is_variable,
 };
 
 use crate::drift::{self, Beyond, Diff, Drift};
@@ -20,6 +21,9 @@ use crate::shared::{self, Edited};
 /// Larger than any file of an agent, and small enough to work on in memory.
 const MOST_BYTES: u64 = 16_000_000;
 
+/// How long a secret is at least that is looked for in the words of a command. A shorter one is in many words.
+const SHORTEST_SECRET: usize = 4;
+
 /// What one target needs for a setup.
 #[derive(Debug, Clone)]
 pub struct Wanted {
@@ -27,6 +31,10 @@ pub struct Wanted {
     /// The proposal has to be one that the description of its target allows.
     pub outputs: Vec<Output>,
     pub abilities: Vec<Ability>,
+    /// The files that could hide the outputs, all in the scope of the folder.
+    pub hiding: Vec<Hiding>,
+    /// What is left to a person once the outputs are there.
+    pub commands: Vec<Command>,
 }
 
 /// A setup that is about to go into a folder.
@@ -80,6 +88,35 @@ pub struct Note {
     pub why: String,
 }
 
+/// A file that is there, and that an agent reads instead of one that the setup writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hidden {
+    pub target: String,
+    /// What the setup writes.
+    pub path: String,
+    /// What hides it.
+    pub by: String,
+    pub why: String,
+    /// The setup that Keela wrote that file for, unless somebody else did.
+    pub setup: Option<String>,
+}
+
+/// A command that is left to a person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Left {
+    pub target: String,
+    /// Nothing, when it has the value of a secret in it.
+    pub command: Option<Command>,
+}
+
+/// A file of this setup with a part of another one that is not as Keela wrote it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Elsewhere {
+    pub path: String,
+    /// The other setup.
+    pub source: String,
+}
+
 /// A file as it is, and as it has to be.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileChange {
@@ -101,6 +138,11 @@ pub struct Plan {
     pub unchanged: usize,
     /// What stays although one could think that it goes.
     pub notes: Vec<Note>,
+    /// What the setup writes, and an agent does not read. It holds nothing up.
+    pub hidden: Vec<Hidden>,
+    pub commands: Vec<Left>,
+    /// What somebody changed of other setups, or of other targets, in the files of this one.
+    pub elsewhere: BTreeSet<Elsewhere>,
     /// What has to be settled first. With one of these, nothing may be changed.
     pub conflicts: Vec<Note>,
     /// The secrets that have no value here. Until each has one, `files` is not what somebody needs.
@@ -203,6 +245,10 @@ pub fn plan(
     planner.share(&mine);
     planner.compare_abilities(request.wanted, ownership.able(), is_mine);
 
+    planner.look_elsewhere(request.wanted, &others);
+    planner.leave(request.wanted);
+    planner.plan.hidden = planner.hidden(request.wanted);
+
     let mut plan = planner.plan;
 
     if plan.conflicts.is_empty() && !Ownership::is_possible(&plan.owned, &plan.made, &plan.able) {
@@ -213,6 +259,18 @@ pub fn plan(
     }
 
     Ok(plan)
+}
+
+/// Whether there is a file, or a link in its place. It looks through no link, and into no file.
+fn is_there(folder: &Dir, path: &str) -> bool {
+    let mut folders = path.match_indices('/').map(|(end, _)| &path[..end]);
+
+    folders.all(|at| folder.symlink_metadata(at).is_ok_and(|found| found.is_dir()))
+        && match folder.symlink_metadata(path) {
+            Ok(found) => !found.is_dir(),
+            // Nobody can say so, and a warning too much is better than one that is missing.
+            Err(error) => error.kind() != ErrorKind::NotFound,
+        }
 }
 
 /// Both sides of one file.
@@ -294,6 +352,7 @@ impl<'w> Planner<'w> {
             };
 
             let mut wanted = request.wanted.iter().flat_map(|wanted| &wanted.outputs);
+
             let is_wanted =
                 wanted.any(|output| self.is_same(&one, output) && self.can_share(output));
 
@@ -486,8 +545,10 @@ impl<'w> Planner<'w> {
 
         let coming: Vec<_> = wanted.iter().map(|(_, output)| self.part_of(output)).collect();
         let staying = self.plan.owned.iter().filter(|owned| owned.part.path() == path);
+
         let staying: Vec<_> =
             staying.chain(kept.iter().copied()).map(|one| one.part.clone()).collect();
+
         let was_there: Vec<_> = mine.iter().chain(&others).map(|owned| &owned.part).collect();
 
         if let Err(why) = clean(&mut file, &was_there, staying.iter().chain(&coming)) {
@@ -1363,6 +1424,101 @@ impl<'w> Planner<'w> {
         };
 
         self.note(path, &format!("{what} once nothing is in the way"));
+    }
+
+    /// Finds the parts in the files of this setup that belong to others, and are not as Keela wrote them. A
+    /// command takes a whole file, and the plan of this setup says nothing about them.
+    fn look_elsewhere(&mut self, wanted: &[Wanted], others: &[Owned]) {
+        let paths: BTreeSet<_> =
+            wanted.iter().flat_map(|wanted| &wanted.outputs).map(Output::path).collect();
+
+        for path in paths {
+            // This plan leaves the parts of others as they are, so the file as it is now says enough.
+            let text = read_in(&self.folder, path).ok().flatten().map(|(text, _)| text);
+            let text = text.unwrap_or_default();
+
+            for other in others.iter().filter(|other| other.part.path() == path) {
+                if !self.is_as_written(&text, other) {
+                    let source = other.source.clone();
+
+                    self.plan.elsewhere.insert(Elsewhere { path: path.to_owned(), source });
+                }
+            }
+        }
+    }
+
+    fn is_as_written(&self, text: &str, owned: &Owned) -> bool {
+        let is_known = |print: String| owned.prints.contains(&print);
+
+        match &owned.part {
+            Part::File { .. } => is_known(shared::print_text(text, self.salt)),
+
+            Part::Section { name, .. } => shared::section(text, name)
+                .ok()
+                .flatten()
+                .is_some_and(|text| is_known(shared::print_text(text, self.salt))),
+
+            Part::Entry { format, key, .. } => {
+                shared::entry(text, *format, key, self.salt).ok().flatten().is_some_and(is_known)
+            }
+
+            Part::Item { format, key, .. } => shared::items(text, *format, key, self.salt)
+                .unwrap_or_default()
+                .into_iter()
+                .any(is_known),
+        }
+    }
+
+    /// Takes over the commands, without those that show a secret. A plugin only gets its name, but somebody can
+    /// have written the value into the setup, too.
+    fn leave(&mut self, wanted: &[Wanted]) {
+        let commands = wanted.iter().flat_map(|Wanted { target, commands, .. }| {
+            commands.iter().map(|command| {
+                let Command { words, why, when } = command;
+                let is_open =
+                    [&words.join(" "), why, when].iter().all(|text| !self.is_secret(text));
+
+                Left { target: target.clone(), command: is_open.then(|| command.clone()) }
+            })
+        });
+
+        self.plan.commands = commands.collect();
+    }
+
+    fn is_secret(&self, text: &str) -> bool {
+        let is_in = |value: &&str| value.len() >= SHORTEST_SECRET && text.contains(*value);
+
+        self.values().iter().any(is_in)
+    }
+
+    /// Looks which files hide something that the setup writes, once the plan is done.
+    fn hidden(&self, wanted: &[Wanted]) -> Vec<Hidden> {
+        let mut found = Vec::new();
+
+        for Wanted { target, outputs, hiding, .. } in wanted {
+            for Hiding { path, hides, why, .. } in hiding {
+                let is_there = match self.plan.files.iter().find(|file| file.path == *path) {
+                    Some(file) => file.after.is_some(),
+                    None => is_there(&self.folder, path),
+                };
+
+                if !is_there || outputs.iter().all(|output| output.path() != hides) {
+                    continue;
+                }
+
+                let owner = self.plan.owned.iter().find(|owned| owned.part.path() == path);
+
+                found.push(Hidden {
+                    target: target.clone(),
+                    path: hides.clone(),
+                    by: path.clone(),
+                    why: if self.is_secret(why) { drift::COVERED.to_owned() } else { why.clone() },
+                    setup: owner.map(|owned| owned.source.clone()),
+                });
+            }
+        }
+
+        found
     }
 
     fn note(&mut self, path: &str, why: &str) {

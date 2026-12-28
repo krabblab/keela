@@ -5,7 +5,7 @@ use std::io::{self, Read, Write};
 use crate::describe::Description;
 
 use crate::protocol::{
-    Answer, Answered, Asked, Envelope, Existing, Export, MAX_MESSAGE_BYTES, Output, PROTOCOL,
+    Answer, Answered, Asked, Envelope, Existing, Export, MAX_MESSAGE_BYTES, PROTOCOL, Proposal,
     Question, Scope,
 };
 
@@ -23,12 +23,12 @@ pub trait Target {
     /// Says for people why it cannot.
     fn export(&self, scope: Scope, files: &[Existing]) -> Result<Export, String>;
 
-    /// Says which files and entries make a setup.
+    /// Says which files and entries make a setup, and which commands are left to a person.
     ///
     /// # Errors
     ///
     /// Says for people why it cannot.
-    fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, String>;
+    fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, String>;
 }
 
 /// Answers one question.

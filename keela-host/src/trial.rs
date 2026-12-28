@@ -150,6 +150,8 @@ impl<'d> Trial<'d> {
             target: self.description.name.clone(),
             outputs: outputs.to_vec(),
             abilities: Vec::new(),
+            hiding: Vec::new(),
+            commands: Vec::new(),
         }];
 
         let request = Request {
