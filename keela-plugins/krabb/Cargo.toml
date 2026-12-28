@@ -1,6 +1,6 @@
 [package]
-name = "keela-claude-code"
-description = "The target plugin that lets Keela set up Claude Code"
+name = "keela-plugin-krabb"
+description = "The target plugin that lets Keela set up Krabb"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -8,7 +8,7 @@ use keela_target::{Block, Description, Scope, hide, is_faithful, source};
 use keela_types::{Project, checked, is_taken};
 
 fn plugin() -> Plugin {
-    Plugin::new(env!("CARGO_BIN_EXE_keela-krabb"), Vec::new())
+    Plugin::new(env!("CARGO_BIN_EXE_keela-plugin-krabb"), Vec::new())
 }
 
 fn folder() -> &'static Path {
@@ -95,7 +95,7 @@ fn a_file_of_keela_says_what_was_exported() {
     }
 }
 
-const PAGE: &str = include_str!("../../keela-handbook/targets/krabb.md");
+const PAGE: &str = include_str!("../../../keela-handbook/targets/krabb.md");
 
 /// The page about this target has setups that work, and the one with people is only for the home.
 #[test]
