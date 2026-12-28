@@ -5,12 +5,13 @@ for you. A setup names it as `gemini_cli`. It is made for the version 0.74.1.
 
 ## Get The Plugin
 
-No release has it yet, so build it from this repository and install the file:
+It comes with Keela:
 
 ```bash
-cargo build --release --package keela-gemini-cli
-keela target add target/release/keela-gemini-cli
+keela target add gemini_cli
 ```
+
+Keela shows its checksum, and asks whether you trust it. [Target Plugins](../plugins.md#install-a-plugin) says more.
 
 ## Install Gemini CLI, Too
 

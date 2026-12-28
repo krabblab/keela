@@ -29,6 +29,7 @@ Semantic Versioning.
 - Set up Hermes for yourself: instructions, the model, settings, skills, MCP servers, memory, channels on Telegram, Discord, and WhatsApp that answer only those whom you name, and schedules. Keela changes its jobs while it holds the lock of Hermes, and touches nothing that Hermes keeps beside them.
 - Set up Krabb, for a project or for yourself: models, presets and roles, channels, clients, agents, limits, and plugins, in a `Krabbfile`. The whole file belongs to your setups, and a channel that names nobody gets no tools.
 - Compare the targets in one page of tables, [What Each Target Has](keela-handbook/targets/features.md), which is made from what the plugins say about themselves.
+- Add an agent by its name, as in `keela target add codex`: its plugin comes with Keela. `keela target list` shows the others, and what an update of Keela has in another version.
 - Install a plugin with `keela target add`. Keela keeps the exact file that you trusted, and `keela check --target` compares a setup with it.
 - Build the files of a setup with `keela build`, into a folder that no agent reads. Secrets stay names, and Keela tells you where their values belong.
 - Write the setup that you have as Keela source with `keela export`. Keys of servers become names, and Keela asks when other text looks like a secret.

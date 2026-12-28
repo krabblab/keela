@@ -86,10 +86,12 @@ $stamp = ''
     # Nobody loses another program that has the same name.
     function Test-Installed([string] $Keela) {
         if (-not (Test-Path -LiteralPath $Keela)) {
-            $runtime = Join-Path $bin 'keela-runtime.exe'
+            foreach ($name in 'keela-runtime.exe', 'keela-plugins') {
+                $other = Join-Path $bin $name
 
-            if (Test-Path -LiteralPath $runtime) {
-                Stop-Install "$runtime has no Keela beside it. Remove it, or choose another KEELA_PREFIX."
+                if (Test-Path -LiteralPath $other) {
+                    Stop-Install "$other has no Keela beside it. Remove it, or choose another KEELA_PREFIX."
+                }
             }
 
             return
@@ -102,14 +104,24 @@ $stamp = ''
         }
     }
 
-    # Both are copied before either gets its name, so a full disk leaves what was there.
+    # Everything is copied before anything gets its name, so a full disk leaves what was there. A folder
+    # cannot be replaced at once, so the old one steps aside first.
     function Install-Programs {
         $names = 'keela-runtime.exe', 'keela.exe'
+        $plugins = Join-Path $bin 'keela-plugins'
+        $newPlugins = Join-Path $bin ".keela-plugins.$PID.new"
+        $oldPlugins = Join-Path $bin ".keela-plugins.$PID.old"
 
         try {
             foreach ($name in $names) {
                 Copy-Item -LiteralPath (Join-Path $unpacked $name) (Join-Path $bin ".$name.$PID.new")
             }
+
+            Copy-Item -Recurse -LiteralPath (Join-Path $unpacked 'keela-plugins') $newPlugins
+
+            if (Test-Path -LiteralPath $plugins) { Move-Item -LiteralPath $plugins $oldPlugins }
+
+            Move-Item -LiteralPath $newPlugins $plugins
 
             foreach ($name in $names) {
                 Move-Item -Force -LiteralPath (Join-Path $bin ".$name.$PID.new") (Join-Path $bin $name)
@@ -119,12 +131,23 @@ $stamp = ''
                 Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath (Join-Path $bin ".$name.$PID.new")
             }
 
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $newPlugins
+
+            # The old ones come back when the new ones did not arrive.
+            if ((Test-Path -LiteralPath $oldPlugins) -and -not (Test-Path -LiteralPath $plugins)) {
+                Move-Item -LiteralPath $oldPlugins $plugins
+            }
+
             if (-not (Test-Path -LiteralPath (Join-Path $bin 'keela.exe'))) {
                 Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath (Join-Path $bin 'keela-runtime.exe')
+                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $plugins
             }
 
             Stop-Install "Cannot write to $bin. Close every program that uses Keela, then try again. $_"
         }
+
+        # Nothing uses it any more, and one that stays does no harm.
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $oldPlugins
     }
 
     function Add-ToPath {
@@ -236,9 +259,12 @@ $stamp = ''
 
         $unpacked = Join-Path $folder "keela-v$version-$system"
 
+        $replaces = Test-Path -LiteralPath (Join-Path $bin 'keela.exe')
+
         Install-Programs
 
         Write-Install "Installed Keela $version in $bin."
+        if ($replaces) { Write-Install 'See which plugins have a new version with: keela target list' }
         Add-ToPath
     } finally {
         Remove-Item -Recurse -Force -LiteralPath $folder

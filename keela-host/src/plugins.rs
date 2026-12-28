@@ -333,6 +333,6 @@ fn help(versions: &[u32]) -> &'static str {
     if versions.iter().any(|version| *version > PROTOCOL) {
         "Update Keela"
     } else {
-        "Update the plugin"
+        "Update the plugin. `keela target list` shows which ones come with Keela"
     }
 }

@@ -4,8 +4,11 @@
 release.py version
     Print the version of the workspace.
 
+release.py plugins
+    Print the name of each plugin that a release has, which is also its package.
+
 release.py archive SYSTEM BINARIES OUTPUT
-    Pack `keela` and `keela-runtime` from the folder BINARIES for SYSTEM, such as
+    Pack `keela`, `keela-runtime`, and every plugin from the folder BINARIES for SYSTEM, such as
     linux-x86_64, into OUTPUT. The runtime also goes there alone, so that a Keela on another
     system can build for this one. SHA256SUMS lists both.
 
@@ -35,6 +38,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SYSTEMS = tuple(
     f'{system}-{processor}'
     for system in ('linux', 'macos', 'windows') for processor in ('x86_64', 'aarch64'))
+
+# Each one sets up an agent, and has a page in keela-handbook/targets.
+PLUGINS = (
+    'keela-claude-code', 'keela-codex', 'keela-gemini-cli', 'keela-hermes', 'keela-krabb',
+    'keela-openclaw', 'keela-opencode', 'keela-pi')
 
 INSTALLERS = {'install.sh': "stamp=''", 'install.ps1': "$stamp = ''"}
 VERSION = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?')
@@ -99,8 +107,18 @@ def archive(system, binaries, output):
     suffix = '.exe' if is_windows else ''
     folder = f'keela-v{version()}-{system}'
 
-    programs = [f'keela{suffix}', f'keela-runtime{suffix}']
-    entries = [(f'{folder}/{name}', (binaries / name).read_bytes(), 0o755) for name in programs]
+    programs = {name: f'{folder}/{name}{suffix}' for name in ('keela', 'keela-runtime')}
+
+    programs |= {name: f'{folder}/keela-plugins/{name}{suffix}' for name in PLUGINS}
+
+    missing = [name for name in programs if not (binaries / f'{name}{suffix}').is_file()]
+
+    if missing:
+        fail(f'{", ".join(missing)} is missing in {binaries}, so this is no complete release.')
+
+    entries = [
+        (place, (binaries / f'{name}{suffix}').read_bytes(), 0o755)
+        for name, place in programs.items()]
 
     entries += [
         (f'{folder}/{name}', (ROOT / name).read_bytes(), 0o644) for name in ('LICENSE', 'NOTICE')]
@@ -187,6 +205,9 @@ def main(arguments):
     match arguments:
         case ['version']:
             print(version())
+
+        case ['plugins']:
+            print('\n'.join(PLUGINS))
 
         case ['archive', system, binaries, output]:
             archive(system, Path(binaries), Path(output))

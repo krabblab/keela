@@ -5,12 +5,13 @@ The plugin `keela-claude-code` sets up [Claude Code](https://code.claude.com/doc
 
 ## Get The Plugin
 
-No release has it yet, so build it from this repository and install the file:
+It comes with Keela:
 
 ```bash
-cargo build --release --package keela-claude-code
-keela target add target/release/keela-claude-code
+keela target add claude_code
 ```
+
+Keela shows its checksum, and asks whether you trust it. [Target Plugins](../plugins.md#install-a-plugin) says more.
 
 ## Install Claude Code
 

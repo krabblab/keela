@@ -59,7 +59,8 @@ pub struct Installed {
 #[derive(Debug)]
 pub struct Candidate {
     program: Vec<u8>,
-    from: String,
+    /// The whole path of its file, for people.
+    pub from: String,
     pub sha256: String,
 }
 

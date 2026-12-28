@@ -10,12 +10,13 @@ writes a `Krabbfile`, and `keela apply` has Krabb import it. Everything here is 
 
 ## Get The Plugin
 
-No release has it yet, so build it from this repository and install the file:
+It comes with Keela:
 
 ```bash
-cargo build --release --package keela-krabb
-keela target add target/release/keela-krabb
+keela target add krabb
 ```
+
+Keela shows its checksum, and asks whether you trust it. [Target Plugins](../plugins.md#install-a-plugin) says more.
 
 Keela then says that it shows you commands of `krabb`, and it can show none of another program. It also lists each command that Keela can run itself.
 

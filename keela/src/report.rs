@@ -68,6 +68,10 @@ pub struct Report {
     pub omitted: Vec<Omission>,
     /// The plugins that are installed, or were just now.
     pub targets: Option<Vec<Installed>>,
+    /// The targets whose plugins come with Keela, and are not installed.
+    pub available: Option<Vec<String>>,
+    /// The targets whose plugins now come with Keela in another version than the installed one.
+    pub updates: Option<Vec<String>>,
     /// The plugin that one of them took the place of.
     pub replaced: Option<Installed>,
     /// The repositories that a project brings in.
@@ -213,6 +217,10 @@ struct Json<'a> {
     omitted: Vec<JsonOmission<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     targets: Option<Vec<JsonTarget<'a>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    available: Option<&'a [String]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    updates: Option<&'a [String]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     replaced: Option<JsonTarget<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -809,6 +817,8 @@ impl Report {
             requirements: Vec::new(),
             omitted: Vec::new(),
             targets: None,
+            available: None,
+            updates: None,
             replaced: None,
             imported: None,
             secrets: None,
@@ -1070,6 +1080,8 @@ impl Report {
             requirements,
             omitted: omitted.collect(),
             targets: targets.map(|targets| targets.iter().map(JsonTarget::from).collect()),
+            available: self.available.as_deref(),
+            updates: self.updates.as_deref(),
             replaced: self.replaced.as_ref().map(JsonTarget::from),
             imported: self.imported.as_deref(),
             secrets: self.secrets.as_deref(),

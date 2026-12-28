@@ -88,8 +88,14 @@ main() {
             'keela '[0-9]*) ;;
             *) die "$bin/keela does not answer as Keela. Remove it, or choose another KEELA_PREFIX." ;;
         esac
-    elif [ -e "$bin/keela-runtime" ]; then
-        die "$bin/keela-runtime has no Keela beside it. Remove it, or choose another KEELA_PREFIX."
+        replaces=1
+    else
+        replaces=''
+
+        for name in keela-runtime keela-plugins; do
+            [ ! -e "$bin/$name" ] ||
+                die "$bin/$name has no Keela beside it. Remove it, or choose another KEELA_PREFIX."
+        done
     fi
 
     folder=$(mktemp -d)
@@ -132,6 +138,7 @@ main() {
     place
 
     info "Installed Keela $version in $bin."
+    [ -z "$replaces" ] || info 'See which plugins have a new version with: keela target list'
     explain_path
 }
 
@@ -183,21 +190,32 @@ download() {
         "$base/$1" --output "$folder/$1"
 }
 
-# Both are copied before either gets its name, so a full disk leaves what was there. A move replaces a
-# program at once, also while it runs.
+# Everything is copied before anything gets its name, so a full disk leaves what was there. A move replaces a
+# program at once, also while it runs. A folder cannot be replaced like that, so the old one steps aside first.
 place() {
     new="$bin/.keela.$$.new"
     new_runtime="$bin/.keela-runtime.$$.new"
+    new_plugins="$bin/.keela-plugins.$$.new"
+    old_plugins="$bin/.keela-plugins.$$.old"
 
     if ! {
         cp "$folder/$name/keela" "$new" && chmod 755 "$new" &&
             cp "$folder/$name/keela-runtime" "$new_runtime" && chmod 755 "$new_runtime" &&
+            cp -R "$folder/$name/keela-plugins" "$new_plugins" && chmod -R u=rwX,go=rX "$new_plugins" &&
+            { [ ! -e "$bin/keela-plugins" ] || mv "$bin/keela-plugins" "$old_plugins"; } &&
+            mv "$new_plugins" "$bin/keela-plugins" &&
             mv -f "$new_runtime" "$bin/keela-runtime" && mv -f "$new" "$bin/keela"
     }; then
         rm -f "$new" "$new_runtime"
-        [ -e "$bin/keela" ] || rm -f "$bin/keela-runtime"
+        rm -rf "$new_plugins"
+
+        # The old ones come back when the new ones did not arrive.
+        [ ! -e "$old_plugins" ] || [ -e "$bin/keela-plugins" ] || mv "$old_plugins" "$bin/keela-plugins"
+        [ -e "$bin/keela" ] || rm -rf "$bin/keela-runtime" "$bin/keela-plugins"
         die "Cannot write to $bin. Check the space on the disk and who owns the folder, then try again."
     fi
+
+    rm -rf "$old_plugins"
 }
 
 explain_path() {

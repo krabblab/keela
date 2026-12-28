@@ -437,9 +437,10 @@ impl<'p> Checker<'p> {
 
         let help = self.suggest(name, known.iter().copied()).unwrap_or_else(|| {
             if words == Words::Target {
-                "Each target needs its plugin, which `keela target add PROGRAM` installs. \
-                 `keela target list` shows what is there"
-                    .to_owned()
+                format!(
+                    "Each target needs its plugin. `keela target add {name}` installs one that comes \
+                     with Keela, and `keela target list` shows what is there"
+                )
             } else if known.is_empty() {
                 format!("There is no {noun} here yet")
             } else {

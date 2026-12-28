@@ -38,7 +38,7 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela secret add NAME PLACE` | Says that the value of a secret is [in a password manager](#a-password-manager), on this computer and for you alone |
 | `keela secret list` | Shows which secrets come from a password manager, and from where. It asks none |
 | `keela secret remove NAME` | Forgets where a secret is. Your password manager keeps it |
-| `keela target add PROGRAM` | Installs a [target plugin](plugins.md#install-a-plugin), once you agree to trust it. `--sha256 HEX` takes only the file with this checksum, and `--allow` agrees without a question, also to replace another version |
+| `keela target add PLUGIN` | Installs a [target plugin](plugins.md#install-a-plugin) that comes with Keela by its name, or another one from a file, once you agree to trust it. `--sha256 HEX` takes only the file with this checksum, and `--allow` agrees without a question, also to replace another version |
 | `keela target list` | Shows the installed plugins with their checksums, and the programs whose commands each can show you |
 | `keela target remove NAME` | Removes a plugin, also a damaged one. What it wrote for a setup stays |
 | `keela target test [--fixtures FOLDER [--record]] PROGRAM [ARGUMENT]...` | Tries a [target plugin](plugins.md), and says which requirements it meets |
@@ -566,6 +566,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `secrets` | Only for `secret`: the `name` of each and the `address` where it is, and never a value |
 | `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` leaves out: what it has nothing for, although the setup is fine without it, and [limits of another target](language/setups.md#what-only-one-target-has) |
 | `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, the file it came `from`, the `programs` whose commands it can show, the commands that Keela `runs` for it, and what it `installs`, with the `commands`, where they come `from`, and the only `hosts` that Keela asks for them |
+| `available`, `updates` | Only for `target list`: the names of the targets whose plugins come with Keela and are not installed, and of those that it now has in another version |
 | `replaced` | Only for `target add`: the same for the other version that it took the place of |
 | `requirements` | Only for `target test`: each one with its `name`, whether it is `met`, and the `failure` |
 

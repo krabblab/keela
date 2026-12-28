@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Installs a release of one system as a person would, builds a program with it, and runs that alone.
+# Installs a release of one system as a person would, adds each plugin that comes with it, builds a program,
+# and runs that alone.
 set -euo pipefail
 
 if (($# != 1)) || [[ "$1" == '--help' || "$1" == '-h' ]]; then
@@ -80,6 +81,28 @@ version=$(python3 "$root/keela-scripts/release.py" version 2>/dev/null ||
     python "$root/keela-scripts/release.py" version)
 
 [[ "$("$keela" version | tr -d '\r')" == "keela $version" ]]
+
+# Its plugins answer from where they were installed. What they are kept in belongs to the drill alone.
+export HOME="$work/home" XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache"
+[[ -z "$suffix" ]] || LOCALAPPDATA=$(cygpath -w "$work/data")
+export LOCALAPPDATA="${LOCALAPPDATA:-}"
+mkdir -p "$HOME" "$work/data"
+
+plugins=("$work/keela/bin/keela-plugins/"*)
+[[ "${#plugins[@]}" -gt 0 && -f "${plugins[0]}" ]]
+
+for plugin in "${plugins[@]}"; do
+    name=$(basename "$plugin" "$suffix")
+    name=${name#keela-}
+    "$keela" target add "${name//-/_}" --allow
+done
+
+listed=$("$keela" target list)
+
+if [[ "$listed" == *'Keela comes with'* || "$listed" == *'another version'* ]]; then
+    printf '[ERROR] Not every plugin was installed: %s\n' "$listed" >&2
+    exit 1
+fi
 
 cd "$work"
 cp "$root/keela-scripts/programs/hello.keela" hello.keela

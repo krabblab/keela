@@ -10,12 +10,13 @@ a channel.
 
 ## Get The Plugin
 
-No release has it yet, so build it from this repository and install the file:
+It comes with Keela:
 
 ```bash
-cargo build --release --package keela-hermes
-keela target add target/release/keela-hermes
+keela target add hermes
 ```
+
+Keela shows its checksum, and asks whether you trust it. [Target Plugins](../plugins.md#install-a-plugin) says more.
 
 Keela does not install Hermes itself, because it has no finished program with a checksum. When it is not there, `keela plan` shows you the official command. [Install it](https://hermes-agent.nousresearch.com/docs/getting-started/installation) first, and give it your
 provider with `hermes setup`. Keela never sees your keys for it.

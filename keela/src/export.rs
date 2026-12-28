@@ -18,8 +18,8 @@ use keela_target::{
 
 use keela_types::{Problem, Project, checked, is_file_name, is_taken};
 
-use crate::agree;
 use crate::report::{Exported, Report, count};
+use crate::{agree, shipped};
 
 /// How many lines the source has about what is missing, beside those about places of the target. The
 /// report has all of them.
@@ -160,8 +160,9 @@ fn installed(name: &str) -> Result<(Description, Plugin), String> {
         return Err(wrong.map_or_else(
             || {
                 format!(
-                    "no plugin for the target `{name}` is installed. Install one with `keela \
-                     target add PROGRAM`. `keela target list` shows what is there"
+                    "no plugin for the target `{name}` is installed. Install one with {}. `keela \
+                     target list` shows what is there",
+                    shipped::command_for(name)
                 )
             },
             |wrong| wrong.to_string(),

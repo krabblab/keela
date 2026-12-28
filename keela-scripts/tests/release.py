@@ -34,7 +34,7 @@ class Folder(unittest.TestCase):
 
         folder.mkdir(exist_ok=True)
 
-        for name in ('keela', 'keela-runtime'):
+        for name in ('keela', 'keela-runtime', *release.PLUGINS):
             (folder / f'{name}{suffix}').write_text(f'{name} program', encoding='utf-8')
 
         return folder
@@ -59,7 +59,9 @@ class Archives(Folder):
         with tarfile.open(output / f'{name}.tar.gz') as archive:
             modes = {entry.name: entry.mode for entry in archive}
 
-        self.assertEqual(modes, {
+        plugins = {f'{name}/keela-plugins/{plugin}': 0o755 for plugin in release.PLUGINS}
+
+        self.assertEqual(modes, plugins | {
             f'{name}/keela': 0o755, f'{name}/keela-runtime': 0o755,
             f'{name}/LICENSE': 0o644, f'{name}/NOTICE': 0o644,
         })
@@ -75,8 +77,25 @@ class Archives(Folder):
         name = f'keela-v{VERSION}-windows-aarch64'
 
         with zipfile.ZipFile(output / f'{name}.zip') as archive:
-            self.assertEqual(archive.namelist()[:2], [
-                f'{name}/keela.exe', f'{name}/keela-runtime.exe'])
+            self.assertEqual(archive.namelist()[:3], [
+                f'{name}/keela.exe', f'{name}/keela-runtime.exe',
+                f'{name}/keela-plugins/{release.PLUGINS[0]}.exe'])
+
+    def test_every_agent_with_a_page_has_its_plugin_in_a_release(self):
+        pages = {page.stem for page in (ROOT / 'keela-handbook/targets').glob('*.md')}
+
+        self.assertEqual(
+            {f'keela-{name}' for name in pages - {'features'}}, set(release.PLUGINS))
+
+    def test_a_release_without_a_plugin_is_refused(self):
+        binaries = self.binaries()
+
+        (binaries / 'keela-codex').unlink()
+
+        with self.assertRaisesRegex(SystemExit, 'keela-codex is missing'):
+            release.archive('linux-x86_64', binaries, self.folder / 'output')
+
+        self.assertFalse((self.folder / 'output').exists())
 
     def test_the_same_programs_give_the_same_archive(self):
         for system, suffix in (('macos-aarch64', ''), ('windows-x86_64', '.exe')):
