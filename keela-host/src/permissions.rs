@@ -413,12 +413,18 @@ fn after_link(folder: &Path, way: &Path) -> Option<PathBuf> {
     None
 }
 
+/// More looks at a path than others can disturb by chance.
+const MOST_LOOKS: usize = 1_000;
+
 /// Where a path leads, with all links on the way. Its end does not have to be there.
 pub fn real(path: &Path) -> io::Result<PathBuf> {
     let mut known = path;
     let mut missing: Vec<OsString> = Vec::new();
+    let mut looks = 0;
 
     loop {
+        looks += 1;
+
         let error = match known.canonicalize() {
             Ok(real) => {
                 let mut real = short(&real);
@@ -431,8 +437,18 @@ pub fn real(path: &Path) -> io::Result<PathBuf> {
             Err(error) => error,
         };
 
+        let is_gone = error.kind() == ErrorKind::NotFound;
+        let found = known.symlink_metadata();
+
+        // Somebody made it between the two looks, and maybe a link below it, too.
+        if is_gone && looks < MOST_LOOKS && found.as_ref().is_ok_and(|found| !found.is_symlink()) {
+            known = path;
+            missing.clear();
+            continue;
+        }
+
         // A link to something that is not there would be followed by whatever writes to it.
-        let is_missing = error.kind() == ErrorKind::NotFound && known.symlink_metadata().is_err();
+        let is_missing = is_gone && found.is_err();
 
         match (known.parent(), known.file_name()) {
             (Some(parent), Some(name)) if is_missing => {
@@ -500,5 +516,40 @@ mod tests {
 
         assert!(reach.find(Access::Read, "src/lib.rs").is_ok());
         assert!(matches!(reach.find(Access::Write, "src/lib.rs"), Err(Refusal::Forbidden(None))));
+    }
+
+    /// Two builds at once make the same folder, and each of them looks for it before. Windows has more to say about a
+    /// folder that goes away, which no build does.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_somebody_makes_right_now_is_no_mistake() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let around = std::env::temp_dir().join(format!("keela-real-{}", std::process::id()));
+        let folder = around.join("build");
+        let is_over = AtomicBool::new(false);
+
+        std::fs::create_dir_all(&around).unwrap();
+
+        let ways: Vec<_> = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while !is_over.load(Ordering::Relaxed) {
+                    let _ = std::fs::create_dir(&folder);
+                    let _ = std::fs::remove_dir(&folder);
+                }
+            });
+
+            let ways = (0..20_000).map(|_| real(&folder.join("desk"))).collect();
+
+            is_over.store(true, Ordering::Relaxed);
+
+            ways
+        });
+
+        std::fs::remove_dir_all(&around).unwrap();
+
+        for way in ways {
+            assert!(way.unwrap().ends_with("build/desk"));
+        }
     }
 }
