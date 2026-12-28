@@ -8,7 +8,7 @@ use keela_target::{Block, Description, Scope, hide, is_faithful, source};
 use keela_types::{Project, checked, is_taken};
 
 fn plugin() -> Plugin {
-    Plugin::new(env!("CARGO_BIN_EXE_keela-claude-code"), Vec::new())
+    Plugin::new(env!("CARGO_BIN_EXE_keela-plugin-claude-code"), Vec::new())
 }
 
 fn folder() -> &'static Path {
@@ -92,7 +92,7 @@ fn a_file_of_keela_says_what_was_exported() {
 /// The page about this target has a setup that works.
 #[test]
 fn the_example_in_the_handbook_can_be_written() {
-    let page = include_str!("../../keela-handbook/targets/claude-code.md");
+    let page = include_str!("../../../keela-handbook/targets/claude-code.md");
     let (_, example) = page.split_once("```keela\n").unwrap();
     let (example, _) = example.split_once("```").unwrap();
 
