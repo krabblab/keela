@@ -228,6 +228,8 @@ fn value(
         ("hook", "on") => text(event),
         ("skill", "files") => Value::Map(vec![("notes/more.md".to_owned(), text("More."))]),
         _ if words.is_some() => word(""),
+        // It is a name, so it has one line everywhere.
+        (_, "model") => text(&format!("The \"model\" of {of} with {{braces}} and \\.")),
         _ => text(&format!("The \"{name}\" of {of} with {{braces}}, \\ and\na second line.")),
     })
 }
@@ -235,8 +237,9 @@ fn value(
 fn option_value(takes: &OptionType) -> Value {
     match takes {
         OptionType::Bool => Value::Bool(true),
-        // More than the letters of any text here, because it can be the limit of one.
-        OptionType::Int => Value::Int(1_000),
+        // More than the letters of any text here, because it can be the limit of one. Yet no more seconds than a
+        // target can take.
+        OptionType::Int => Value::Int(300),
         OptionType::Text => text("sample"),
         OptionType::Choice(choices) => text(choices.first().map_or("", String::as_str)),
         OptionType::TextList => Value::List(vec![text("sample")]),

@@ -1,0 +1,9 @@
+# krabb-docs/access.md of Krabb 0.1.4: a public server
+version = "0.1"
+plugins = []
+
+[config]
+preset = "standard"
+
+[config.channels.discord]
+allow = ["987654321098765432"]

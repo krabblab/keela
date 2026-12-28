@@ -1,0 +1,156 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "krabb",
+          "value": {
+            "block": {
+              "kind": "krabb",
+              "fields": [
+                {
+                  "name": "preset",
+                  "value": {
+                    "text": "standard"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "setup",
+      "name": "telegram",
+      "fields": [
+        {
+          "name": "krabb",
+          "value": {
+            "block": {
+              "kind": "krabb",
+              "fields": [
+                {
+                  "name": "channel",
+                  "value": {
+                    "text": "telegram"
+                  }
+                },
+                {
+                  "name": "allow",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "-1001234567890"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "owner",
+                  "value": {
+                    "text": "123456789"
+                  }
+                },
+                {
+                  "name": "member",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "223344556"
+                      },
+                      {
+                        "text": "334455667"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "plugin",
+                  "value": {
+                    "text": "telegram"
+                  }
+                },
+                {
+                  "name": "plugin_version",
+                  "value": {
+                    "text": "0.1.0"
+                  }
+                },
+                {
+                  "name": "plugin_source",
+                  "value": {
+                    "text": "index:telegram"
+                  }
+                },
+                {
+                  "name": "plugin_capabilities",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "channel"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "setup",
+      "name": "openai",
+      "fields": [
+        {
+          "name": "krabb",
+          "value": {
+            "block": {
+              "kind": "krabb",
+              "fields": [
+                {
+                  "name": "plugin",
+                  "value": {
+                    "text": "openai"
+                  }
+                },
+                {
+                  "name": "plugin_version",
+                  "value": {
+                    "text": "0.1.0"
+                  }
+                },
+                {
+                  "name": "plugin_source",
+                  "value": {
+                    "text": "index:openai@0.1.0"
+                  }
+                },
+                {
+                  "name": "plugin_capabilities",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "model"
+                      },
+                      {
+                        "text": "vision"
+                      },
+                      {
+                        "text": "context"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": []
+}

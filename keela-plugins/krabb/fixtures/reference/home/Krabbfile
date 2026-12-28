@@ -1,0 +1,74 @@
+# krabb-docs/configuration.md of Krabb 0.1.4: the example, roles, a rule, and a remote client
+version = "0.1"
+plugins = []
+
+[config]
+hatch = "member"
+updates = "quiet"
+name = "Krabb"
+update = "prompt"
+approval = "prompt"
+provider = "openrouter"
+model = "default"
+
+[config.channels.telegram]
+allow = ["-1001234567890"]
+mention = "@krabb"
+owner = "42"
+admin = ["7"]
+member = ["9"]
+topic = ["12"]
+thread = ["topic-12"]
+tools = false
+shell = false
+worktree = false
+
+[config.channels.discord]
+allow = ["123456789012345678"]
+mention = "@krabb"
+tools = true
+shell = false
+worktree = false
+
+[config.clients.tui]
+tools = true
+shell = false
+theme = true
+
+[config.inference]
+max_seconds = 3600
+queue_seconds = 60
+
+[config.operations]
+max_seconds = 86400
+
+[config.concurrency]
+preset = "standard"
+
+[config.scheduler]
+timezone = "Europe/Rome"
+missed = "skip"
+
+[config.backups]
+keep = 7
+
+[config.roles]
+member = "standard"
+
+[config.channels.discord.roles]
+admin = { preset = "loose", visibility = "integration" }
+
+[[config.rules]]
+id = "3f9c2a1b"
+scope = "telegram:42"
+tool = "shell_run"
+command = "cargo test"
+saved_by = "owner"
+
+[config.agents.travel]
+provider = "openai"
+model = "gpt-5.5"
+instructions = "Plan trips by rail."
+
+[config.clients.partner]
+agents = ["travel"]

@@ -8,6 +8,7 @@ members = [
     "keela-target",
     "keela-plugins/claude-code",
     "keela-plugins/codex",
+    "keela-plugins/krabb",
 ]
 resolver = "3"
 

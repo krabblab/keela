@@ -1,0 +1,30 @@
+# krabb-docs/krabbfile.md of Krabb after 0.1.4
+version = "0.1"
+
+[config]
+approval = "prompt"         # off, prompt (default), or auto
+
+[config.updates]
+plugins = "prompt"          # off, check, prompt, or auto
+
+[config.clients.tui]
+tools = true               # on by default for the terminal client
+shell = false
+
+[config.channels.telegram]
+allow = ["-1001234567890"]
+mention = "@krabb"
+owner = "42"
+admin = ["7"]
+member = ["9"]
+topic = ["12"]
+thread = ["topic-12"]
+worktree = false
+tools = false
+
+[[plugins]]
+id = "telegram"
+source = "krabb-plugins/channels/telegram"
+revision = "local"
+version = "0.1.0"
+capabilities = ["channel"]

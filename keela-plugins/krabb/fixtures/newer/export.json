@@ -1,0 +1,200 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "krabb",
+          "value": {
+            "block": {
+              "kind": "krabb",
+              "fields": [
+                {
+                  "name": "approval",
+                  "value": {
+                    "text": "prompt"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "setup",
+      "name": "telegram",
+      "fields": [
+        {
+          "name": "krabb",
+          "value": {
+            "block": {
+              "kind": "krabb",
+              "fields": [
+                {
+                  "name": "channel",
+                  "value": {
+                    "text": "telegram"
+                  }
+                },
+                {
+                  "name": "tools",
+                  "value": {
+                    "text": "off"
+                  }
+                },
+                {
+                  "name": "worktree",
+                  "value": {
+                    "bool": false
+                  }
+                },
+                {
+                  "name": "allow",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "-1001234567890"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "mention",
+                  "value": {
+                    "text": "@krabb"
+                  }
+                },
+                {
+                  "name": "owner",
+                  "value": {
+                    "text": "42"
+                  }
+                },
+                {
+                  "name": "admin",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "7"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "member",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "9"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "topic",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "12"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "thread",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "topic-12"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "plugin",
+                  "value": {
+                    "text": "telegram"
+                  }
+                },
+                {
+                  "name": "plugin_version",
+                  "value": {
+                    "text": "0.1.0"
+                  }
+                },
+                {
+                  "name": "plugin_source",
+                  "value": {
+                    "text": "krabb-plugins/channels/telegram"
+                  }
+                },
+                {
+                  "name": "plugin_revision",
+                  "value": {
+                    "text": "local"
+                  }
+                },
+                {
+                  "name": "plugin_capabilities",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "channel"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "setup",
+      "name": "tui",
+      "fields": [
+        {
+          "name": "krabb",
+          "value": {
+            "block": {
+              "kind": "krabb",
+              "fields": [
+                {
+                  "name": "client",
+                  "value": {
+                    "text": "tui"
+                  }
+                },
+                {
+                  "name": "tools",
+                  "value": {
+                    "text": "on"
+                  }
+                },
+                {
+                  "name": "shell",
+                  "value": {
+                    "text": "off"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": "Krabfile",
+      "why": "a `Krabbfile` is there too, and this is only from that one. Krabb 0.1.4 imports this one unless `--path` names the other"
+    },
+    {
+      "what": "Krabbfile, `config.updates.plugins`",
+      "why": "it is from a Krabb after 0.1.4, and a setup has nothing for it yet"
+    }
+  ]
+}

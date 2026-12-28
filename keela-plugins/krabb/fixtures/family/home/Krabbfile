@@ -1,0 +1,24 @@
+# krabb-docs/access.md of Krabb 0.1.4: a family group
+version = "0.1"
+
+[config]
+preset = "standard"
+
+[config.channels.telegram]
+allow = ["-1001234567890"]
+owner = "123456789"
+member = ["223344556", "334455667"]
+
+[[plugins]]
+id = "telegram"
+source = "index:telegram"
+revision = "local"
+version = "0.1.0"
+capabilities = ["channel"]
+
+[[plugins]]
+id = "openai"
+source = "index:openai@0.1.0"
+revision = "local"
+version = "0.1.0"
+capabilities = ["model", "vision", "context"]

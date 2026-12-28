@@ -1,10 +1,15 @@
-//! The files of Codex in TOML, as values.
+//! Files in TOML, as values.
 
-use keela_target::Value;
 use toml_edit::{DocumentMut, Item, Value as Toml};
 
-/// Reads a file. What is wrong with it is told without anything from the file.
-pub fn read(text: &str) -> Result<Value, String> {
+use crate::setup::Value;
+
+/// Reads a file. `target` is what people call the agent that it is for.
+///
+/// # Errors
+///
+/// Fails for what is no TOML, and tells it without anything from the file.
+pub fn read(text: &str, target: &str) -> Result<Value, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
 
     let document: DocumentMut = text.parse().map_err(|error: toml_edit::TomlError| {
@@ -12,7 +17,7 @@ pub fn read(text: &str) -> Result<Value, String> {
         let before = text.as_bytes().iter().take(begin);
         let line = before.filter(|byte| **byte == b'\n').count() + 1;
 
-        format!("it is no TOML, so Codex cannot read it either: line {line}")
+        format!("it is no TOML, so {target} cannot read it either: line {line}")
     })?;
 
     let entries =
@@ -71,12 +76,15 @@ pub fn write(entries: &[(&str, &str)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use keela_target::values::{get, text};
+    use crate::values::{get, text};
+
+    const NAME: &str = "Desk";
 
     #[test]
     fn a_file_is_read_with_all_ways_to_write_a_table() {
         let found = read(
             "\u{feff}a.b = 'x' # why\nlist = [1, { c = true }]\nat = 1979-05-27\n[d]\ne = 1.5\n[[f]]\ng = 1\n",
+            NAME,
         )
         .unwrap();
 
@@ -99,19 +107,19 @@ mod tests {
 
     #[test]
     fn a_broken_file_is_told_by_its_line() {
-        let wanted = "it is no TOML, so Codex cannot read it either: line 2";
+        let wanted = "it is no TOML, so Desk cannot read it either: line 2";
 
-        assert_eq!(read("a = 1\nb = \n").unwrap_err(), wanted);
-        assert_eq!(read("a = 1\na = 2\n").unwrap_err(), wanted);
+        assert_eq!(read("a = 1\nb = \n", NAME).unwrap_err(), wanted);
+        assert_eq!(read("a = 1\na = 2\n", NAME).unwrap_err(), wanted);
 
         // One that is very deep must not end the plugin.
         let deep = format!("a = {}", "[".repeat(100_000));
 
-        assert!(read(&deep).unwrap_err().starts_with("it is no TOML"));
+        assert!(read(&deep, NAME).unwrap_err().starts_with("it is no TOML"));
 
         let deep = format!("{}a = 1", "a.".repeat(100_000));
 
-        assert!(read(&deep).unwrap_err().starts_with("it is no TOML"));
+        assert!(read(&deep, NAME).unwrap_err().starts_with("it is no TOML"));
     }
 
     #[test]
@@ -119,7 +127,7 @@ mod tests {
         for one in ["plain", "a\nb\n", "\"\"\"", "'''\n\\ \"", "", "\u{202e}x\u{0}", "\r\n"] {
             let file = write(&[("name", "a"), ("text", one)]);
 
-            assert_eq!(get(&read(&file).unwrap(), "text"), Some(&text(one)), "{file}");
+            assert_eq!(get(&read(&file, NAME).unwrap(), "text"), Some(&text(one)), "{file}");
         }
     }
 }

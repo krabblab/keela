@@ -3,12 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use keela_target::values::{block, entries, field, from_json, get, text};
-use keela_target::{Block, Draft, Existing, Export, Field, Scope, Value, is_name};
+use keela_target::{Block, Draft, Existing, Export, Field, Scope, Value, is_name, toml};
 
-use crate::describe::{NAME, description};
+use crate::describe::{NAME, TITLE, description};
 use crate::options::PROFILE;
 use crate::places::{self, AGENTS, CONFIG, HOOKS, SKILLS};
-use crate::{agents, config, hooks, instructions, servers, settings, skills};
+use crate::{agents, hooks, instructions, servers, settings, skills};
 
 /// More servers, and more hooks, than anybody has in one file. Keela refuses an export with thousands of parts, and
 /// then nothing at all would come out of it.
@@ -168,7 +168,7 @@ impl Reader {
     fn config(&mut self, file: &Existing, profile: Option<&str>) -> Option<Found> {
         let path = &file.path;
 
-        let all = match config::read(&file.text) {
+        let all = match toml::read(&file.text, TITLE) {
             Ok(all) => all,
 
             Err(why) => {

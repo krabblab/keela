@@ -6,6 +6,8 @@ use crate::{hooks, options, places};
 
 /// What a setup calls this target.
 pub const NAME: &str = "codex";
+/// What people call it.
+pub const TITLE: &str = "Codex";
 
 /// What Codex has something for.
 ///
@@ -38,7 +40,7 @@ pub fn description() -> Description {
 
     Description {
         name: NAME.to_owned(),
-        title: "Codex".to_owned(),
+        title: TITLE.to_owned(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
         features: features.collect(),
         options: all_options(),

@@ -1032,7 +1032,17 @@ dependencies = [
  "keela-target",
  "keela-types",
  "serde_json",
- "toml_edit",
+]
+
+[[package]]
+name = "keela-plugin-krabb"
+version = "0.1.0"
+dependencies = [
+ "keela-compiler",
+ "keela-host",
+ "keela-target",
+ "keela-types",
+ "serde_json",
 ]
 
 [[package]]
@@ -1048,6 +1058,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "toml_edit",
 ]
 
 [[package]]

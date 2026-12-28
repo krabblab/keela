@@ -3,42 +3,15 @@
 //! The names here are those of Codex, without the table that they are in. What an option needs beside its value
 //! is written by the module for its block.
 
-use keela_target::values::{field, get, option, texts};
-use keela_target::{Block, Field, OptionField, OptionType, Scope, Value};
+pub use keela_target::options::{Own, read, write};
+use keela_target::options::{Owner, Takes};
 
-use crate::describe::NAME;
+use crate::describe::{NAME, TITLE};
 
-/// An option, and where its value goes.
-#[derive(Clone, Copy)]
-pub struct Own {
-    pub name: &'static str,
-    /// The names that lead to it, with dots between them.
-    pub key: &'static str,
-    takes: Takes,
-    note: &'static str,
-    /// Why only a person can have it, and no project.
-    only_home: Option<&'static str>,
-    /// A choice that no project can have, and the reason.
-    ///
-    /// Codex itself takes these from a project that a person trusts. Somebody who applies the setup of a
-    /// project would choose for everyone else there, without them.
-    risky: Option<(&'static str, &'static str)>,
-}
-
-#[derive(Clone, Copy)]
-enum Takes {
-    Bool,
-    Int,
-    Text,
-    Choice(&'static [&'static str]),
-    List,
-}
+const CODEX: Owner = Owner { name: NAME, title: TITLE };
 
 const SUMMARIES: &[&str] = &["auto", "concise", "detailed", "none"];
 const VERBOSITIES: &[&str] = &["low", "medium", "high"];
-
-/// What a file has and an option cannot have.
-const NO_VALUE: &str = "a setup has no value like this one for it";
 
 /// The profile that a setup is for: <https://learn.chatgpt.com/docs/config-file/config-advanced#profiles>.
 pub const PROFILE: Own = own(
@@ -58,21 +31,21 @@ pub const SETTINGS: [Own; 18] = [
         Takes::Choice(&["on-request", "never"]),
         "When it asks before it does something. A project cannot choose never",
     )
-    .risky("never", "it would work there without a question to anybody"),
+    .risky(&["never"], "it would work there without a question to anybody"),
     own(
         "approvals_reviewer",
         "approvals_reviewer",
         Takes::Choice(&["user", "auto_review"]),
         "Who answers when it asks. A project cannot choose auto_review",
     )
-    .risky("auto_review", "a model would answer there in the place of a person"),
+    .risky(&["auto_review"], "a model would answer there in the place of a person"),
     own(
         "sandbox_mode",
         "sandbox_mode",
         Takes::Choice(&["read-only", "workspace-write", "danger-full-access"]),
         "What commands can reach. A project cannot choose danger-full-access",
     )
-    .risky("danger-full-access", "commands would run there without a sandbox"),
+    .risky(&["danger-full-access"], "commands would run there without a sandbox"),
     own(
         "network_access",
         "sandbox_workspace_write.network_access",
@@ -218,147 +191,9 @@ pub const SERVER: [Own; 7] = [
         Takes::Choice(&["prompt", "auto", "writes", "approve"]),
         "When Codex asks before it uses its tools. A project cannot choose approve",
     )
-    .risky("approve", "the tools of the server would run there without a question"),
+    .risky(&["approve"], "the tools of the server would run there without a question"),
 ];
 
 const fn own(name: &'static str, key: &'static str, takes: Takes, note: &'static str) -> Own {
-    Own { name, key, takes, note, only_home: None, risky: None }
-}
-
-impl Own {
-    const fn only_home(mut self, why: &'static str) -> Self {
-        self.only_home = Some(why);
-        self
-    }
-
-    const fn risky(mut self, choice: &'static str, why: &'static str) -> Self {
-        self.risky = Some((choice, why));
-        self
-    }
-
-    pub fn describe(&self, of: &str) -> OptionField {
-        let takes = match self.takes {
-            Takes::Bool => OptionType::Bool,
-            Takes::Int => OptionType::Int,
-            Takes::Text => OptionType::Text,
-            Takes::List => OptionType::TextList,
-
-            Takes::Choice(choices) => {
-                OptionType::Choice(choices.iter().map(ToString::to_string).collect())
-            }
-        };
-
-        OptionField {
-            of: of.to_owned(),
-            name: self.name.to_owned(),
-            takes,
-            note: self.note.to_owned(),
-            scope: self.only_home.map(|_| Scope::Home),
-        }
-    }
-
-    /// The value that a block has for it.
-    ///
-    /// # Errors
-    ///
-    /// Fails for what only a person can choose.
-    pub fn of<'b>(&self, scope: Scope, block: &'b Block) -> Result<Option<&'b Value>, String> {
-        let Some(value) = option(block, NAME, self.name) else {
-            return Ok(None);
-        };
-
-        const FIX: &str = "Take it out, or apply the setup with `--home`";
-
-        match (scope, self.only_home, self.risky) {
-            (Scope::Project, Some(why), _) => {
-                Err(format!("no project can have `{}`, because {why}. {FIX}", self.name))
-            }
-
-            (Scope::Project, _, Some((choice, why))) if value.as_text() == Some(choice) => Err(
-                format!("no project can have `{} = {choice:?}`, because {why}. {FIX}", self.name),
-            ),
-
-            _ if is_below_zero(value) => Err(format!(
-                "`{}` is less than 0, and with that Codex cannot read its configuration. Give it another number",
-                self.name
-            )),
-
-            _ => Ok(Some(value)),
-        }
-    }
-
-    /// The option for what a file has. An error says why there is none.
-    fn read(&self, scope: Scope, value: &Value) -> Result<Field, String> {
-        let is_right = match (self.takes, value) {
-            (Takes::Bool, Value::Bool(_)) | (Takes::Text, Value::Text(_)) => true,
-            (Takes::Int, Value::Int(_)) => !is_below_zero(value),
-            (Takes::Choice(choices), Value::Text(word)) => choices.contains(&word.as_str()),
-            (Takes::List, value) => texts(value).is_some(),
-            _ => false,
-        };
-
-        if !is_right {
-            return Err(NO_VALUE.to_owned());
-        }
-
-        let own = field(self.name, value.clone());
-
-        // It stays where it is, and whoever wants it chooses it for themselves.
-        match (scope, self.only_home, self.risky) {
-            (Scope::Project, Some(why), _) => {
-                Err(format!("no setup for a project can have it, because {why}"))
-            }
-
-            (Scope::Project, _, Some((choice, why))) if value.as_text() == Some(choice) => {
-                Err(format!("no setup for a project can have {choice:?} there, because {why}"))
-            }
-
-            _ => Ok(own),
-        }
-    }
-}
-
-/// No number of Codex is one of these, whatever it is for.
-fn is_below_zero(value: &Value) -> bool {
-    matches!(value, Value::Int(..0))
-}
-
-/// The settings for a file, each with the names that lead to it.
-pub fn write(
-    scope: Scope,
-    all: &[Own],
-    block: &Block,
-) -> Result<Vec<(Vec<String>, Value)>, String> {
-    let mut found = Vec::new();
-
-    for own in all.iter().filter(|own| !own.key.is_empty()) {
-        if let Some(value) = own.of(scope, block)? {
-            found.push((own.key.split('.').map(str::to_owned).collect(), value.clone()));
-        }
-    }
-
-    Ok(found)
-}
-
-/// The options that a file sets. What none can have goes to `left`, by its key and with the reason.
-pub fn read(
-    scope: Scope,
-    all: &[Own],
-    entries: &Value,
-    left: &mut Vec<(String, String)>,
-) -> Vec<Field> {
-    let mut fields = Vec::new();
-
-    for own in all.iter().filter(|own| !own.key.is_empty()) {
-        let found = own.key.split('.').try_fold(entries, |value, name| get(value, name));
-
-        match found.map(|value| own.read(scope, value)) {
-            Some(Ok(field)) => fields.push(field),
-            Some(Err(why)) => left.push((own.key.to_owned(), why)),
-
-            None => {}
-        }
-    }
-
-    fields
+    Own::new(&CODEX, name, key, takes, note)
 }

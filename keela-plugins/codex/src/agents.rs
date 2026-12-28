@@ -3,10 +3,9 @@
 //! See <https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agents>.
 
 use keela_target::values::{block, entries, field, get, part, text};
-use keela_target::{Block, Scope, Value};
+use keela_target::{Block, Scope, Value, toml};
 
-use crate::config;
-use crate::describe::NAME;
+use crate::describe::{NAME, TITLE};
 use crate::options::{self, AGENT};
 use crate::settings;
 
@@ -44,11 +43,11 @@ pub fn write(scope: Scope, agent: &Block) -> Result<String, String> {
 
     fields.push(("developer_instructions", needed("instructions")?));
 
-    Ok(config::write(&fields))
+    Ok(toml::write(&fields))
 }
 
 pub fn read(scope: Scope, file: &str, left: &mut Vec<(String, String)>) -> Result<Block, String> {
-    let found = config::read(file)?;
+    let found = toml::read(file, TITLE)?;
 
     let needed = |key: &str| match get(&found, key).map(Value::as_text) {
         Some(Some(text)) if !text.trim().is_empty() => Ok(text),
