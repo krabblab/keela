@@ -779,7 +779,7 @@ impl<'t> Parser<'t> {
             Some('?') if is_in_brackets => false,
 
             Some('-' | '?' | ':') => letters.next().is_some_and(|next| {
-                !next.is_whitespace() && !(is_in_brackets && ",[]{}".contains(next))
+                !(next.is_whitespace() || is_in_brackets && ",[]{}".contains(next))
             }),
 
             Some(letter) => !letter.is_whitespace() && !",[]{}#&*!|>'\"%@`".contains(letter),
