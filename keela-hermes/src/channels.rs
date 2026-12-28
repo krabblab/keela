@@ -423,7 +423,7 @@ fn one<'v>(
 
     for (variable, usual) in *rules {
         let is_other = |value: &str| {
-            value != *usual && !(["false", NOWHERE].contains(usual) && !is_a_rule(value))
+            value != *usual && (is_a_rule(value) || !["false", NOWHERE].contains(usual))
         };
 
         if value_of(variable).is_some_and(is_other) {
