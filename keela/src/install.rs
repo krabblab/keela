@@ -193,6 +193,19 @@ pub fn check_that_none_runs(place: &Placed, steps: &[Step]) -> Result<(), String
 }
 
 impl Step {
+    /// The target of a program that comes or is there, with what people call it.
+    pub fn title_mut(&mut self) -> Option<(&str, &mut String)> {
+        match self {
+            Self::Install(one) => Some((&one.target, &mut one.title)),
+
+            Self::Join { target, title, .. } | Self::Behind { target, title, .. } => {
+                Some((target, title))
+            }
+
+            Self::Remove { .. } | Self::Leave(_) => None,
+        }
+    }
+
     pub fn is_change(&self) -> bool {
         matches!(self, Self::Install(_) | Self::Remove { .. })
     }

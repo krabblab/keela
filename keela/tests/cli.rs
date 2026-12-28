@@ -4330,6 +4330,17 @@ fn each_overwritten_item_of_a_list_shows_its_own_edit() {
     assert_eq!(result.matches("over what somebody changed there").count(), 2, "{result}{errors}");
     assert_eq!(result.matches("first").count(), 1, "{result}");
     assert_eq!(result.matches("second").count(), 1, "{result}");
+
+    // With one edit and two items to add, nobody knows which of them it belongs to.
+    let removed = there.replace("first", "1st").replace("\"second\"", "");
+    let removed = removed.replacen(",", "", 1);
+
+    fs::write(folder.0.join(".desk/desk.json"), removed).unwrap();
+
+    let (_, result, errors) = folder.run(&["plan", "--overwrite", ".desk/desk.json:notes"]);
+
+    assert!(errors.is_empty(), "{errors}");
+    assert_eq!(result.matches("first").count(), 1, "{result}");
 }
 
 /// The value can stand in the setup as a text, and a plugin repeats it without knowing.

@@ -277,6 +277,19 @@ impl Worked {
         printable(self.titles.get(target).map_or(target, String::as_str))
     }
 
+    /// Gives each program the title by which this plan calls its target.
+    fn name_programs(&mut self) {
+        let titles = &self.titles;
+        let steps = self.installs.iter_mut().filter_map(Step::title_mut);
+        let programs = self.programs.iter_mut().map(|one| (&*one.target, &mut one.title));
+
+        for (target, title) in steps.chain(programs) {
+            if let Some(known) = titles.get(target) {
+                title.clone_from(known);
+            }
+        }
+    }
+
     fn has_file_change(&self) -> bool {
         !self.plan.changes.is_empty() || !self.plan.abilities.is_empty()
     }
@@ -705,6 +718,7 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
 
         // One of them can come with this plan.
         worked.look_for_programs(project.targets(), wish);
+        worked.name_programs();
         worked.save_installs();
 
         Ok(worked)
@@ -1244,16 +1258,33 @@ type Changed<'p> = (Line, &'p Part, Option<&'p Drift>);
 fn trees(worked: &Worked) -> Vec<String> {
     let plan = &worked.plan;
 
-    // Items of a list share their part, so each change takes one edit away from here.
+    // Items of a list share their part. When there are more of them than edits, nobody can say which is which,
+    // and each edit stands alone.
+    let is_same = |change: &Change, drift: &Drift| {
+        drift.is_overwritten
+            && (drift.action, &drift.part, &drift.target)
+                == (change.action, &change.part, &change.target)
+    };
+
+    let is_clear = |change: &Change| {
+        let edits = plan.drift.iter().filter(|drift| is_same(change, drift)).count();
+
+        let alike = |other: &&Change| {
+            (other.action, &other.part, &other.target)
+                == (change.action, &change.part, &change.target)
+        };
+
+        plan.changes.iter().filter(alike).count() == edits
+    };
+
+    // Each change takes its edit away from here.
     let mut edits: Vec<_> = drift_lines(plan).zip(&plan.drift).collect();
 
     // A change that goes over an edit is one thing for whoever reads it, and not two.
     let mut edit_below = |change: &Change| {
-        let found = edits.iter().position(|(_, drift)| {
-            drift.is_overwritten && drift.part == change.part && drift.target == change.target
-        });
+        let found = edits.iter().position(|(_, drift)| is_same(change, drift));
 
-        found.map(|at| edits.remove(at).1)
+        found.filter(|_| is_clear(change)).map(|at| edits.remove(at).1)
     };
 
     let changes = change_lines(plan).zip(&plan.changes).map(|(mut line, change)| {
