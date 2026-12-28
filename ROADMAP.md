@@ -1,15 +1,13 @@
 # Roadmap
 
-Keela is a small, typed language for agents. People use it to define agents and their
-setups, keep them under version control, share them, apply them anywhere, and script the
-work agents do. It belongs to no single vendor: Krabb, Claude Code, Codex, and others are
-equal targets.
+Keela is a small, typed language for agents. People use it to declare the agents a machine
+should have, install them, and ship the same declaration to other machines and other agents.
+It belongs to no single vendor: Krabb, Claude Code, Codex, and others are equal targets.
 
 This is a delivery plan, not a claim that the described features already ship.
 Versions express dependency and product priority. Milestone due dates are targets
-that keep releases in order, not promises. Ship useful increments within each
-milestone. A release ships when all its parts meet their acceptance, and parts may land
-earlier as increments.
+that keep releases in order, not promises. Merge useful increments within each
+milestone. A release ships only when all its parts meet their acceptance.
 
 ## Table Of Contents
 
@@ -19,9 +17,9 @@ earlier as increments.
 - [Engineering Gates](#engineering-gates)
 - [v0.1 | First Pinch](#v01--first-pinch)
 - [v0.2 | Wide Grasp](#v02--wide-grasp)
-- [v0.3 | Firm Grip](#v03--firm-grip)
+- [v0.3 | Long Reach](#v03--long-reach)
 - [v0.4 | Friendly Wave](#v04--friendly-wave)
-- [v0.5 | Long Reach](#v05--long-reach)
+- [v0.5 | Firm Grip](#v05--firm-grip)
 - [v0.6 | Linked Claws](#v06--linked-claws)
 - [v0.7 | Sharp Edge](#v07--sharp-edge)
 - [v1.0 | Iron Claw](#v10--iron-claw)
@@ -32,8 +30,11 @@ earlier as increments.
   share it, and apply it on another machine or to another agent.
 - Serve everyone who works with agents: people who only read and adjust a file, developers,
   teams that run many agents, and agents that write Keela themselves.
-- Define and drive agents, and never be one. Keela hands work to an installed or hosted
-  agent and uses its answer. It contains no model loop of its own.
+- Declare agents, install them, and set them up. Keela never tells an agent what to do: it
+  sends no prompt, and it contains no model loop of its own.
+- Keep one contract for every agent, as infrastructure tools do for every cloud. Functions and
+  loops compute declarations, so a complex setup stays short, and scripts do the work around
+  applying it.
 - Cover agents, agent operating systems, runtimes, and agent platforms. General cloud
   infrastructure is out of scope.
 - Stay neutral. The core knows no vendor, and every target is a plugin with its own typed
@@ -45,8 +46,8 @@ earlier as increments.
 ## Language Contract
 
 - Keep one file type, `.keela`, and one grammar. The command decides what happens:
-  `build`, `plan`, and `apply` evaluate declarations, and `run` executes `main`. `build` also
-  turns a file with `main` into an executable.
+  `build`, `plan`, `apply`, and `test` evaluate declarations, and `run` executes `main`.
+  `build` also turns a file with `main` into an executable.
 - Evaluate declarations with no access to files, network, environment, clock, or models.
   Loops and functions may compute declarations, and the same source always gives the same
   result. Evaluating a stranger's setup therefore cannot touch the machine. Applying it can,
@@ -57,10 +58,8 @@ earlier as increments.
   system takes an explicit mark in the source.
 - Return failures as results, passed up with `?`. There are no exceptions.
 - Manage memory automatically, with immutable values by default and no lifetimes to learn.
-- Grant nothing by default. A program states the files, hosts, commands, agents, and
-  spending it needs, the user approves that list, and the host enforces it. For an agent
-  Keela drives, it passes the limits to that agent's own controls and reports any it cannot
-  enforce.
+- Grant nothing by default. A program states the files, hosts, and commands it needs, the user
+  approves that list, and the host enforces it.
 - Compile through WebAssembly to one self-contained native executable. Users install no
   virtual machine, toolchain, or linker.
 - Prefer one clear way to write each thing. A new keyword must earn its place.
@@ -86,8 +85,8 @@ These requirements apply to every milestone.
 
 - Choose the simplest design that meets the actual requirements. Keep small modules, typed
   errors, and bounded work, and record consequential language decisions with their reasons.
-- Treat every source file, package, plugin, agent answer, and existing configuration as
-  untrusted input. Bound parsing, evaluation, memory, and output size.
+- Treat every source file, package, plugin, and existing configuration as untrusted input.
+  Bound parsing, evaluation, memory, and output size.
 - Make errors a feature: give the file, line, and column, say what is wrong, and suggest the
   fix. Test the text of errors, because people and models both repair code from it.
 - Keep secrets out of source, generated files, state, logs, and exports. Store only named
@@ -103,7 +102,7 @@ These requirements apply to every milestone.
 
 ## v0.1 | First Pinch
 
-The base of the language, and setups as code for the first three agents.
+The base of the language, and setups as code for the first eight agents.
 
 ### Foundation
 
@@ -119,8 +118,8 @@ Prove the risky choice first, then build the smallest complete language on it.
   loops, matching, results, and modules within a project.
 - Add declared permissions, enforced by the host, and a small standard library for files,
   processes, and HTTP that works only within them.
-- Add units that agents need, such as durations, money, and tokens, so a budget cannot be
-  confused with a timeout.
+- Add units that agents need, such as durations, money, and tokens, so seconds cannot be
+  confused with minutes, or a price with a count.
 - Provide `keela check`, `fmt`, `run`, and `build`, with readable output and stable JSON.
 
 Acceptance: a new user installs one binary, writes a program from the guide, and runs it as
@@ -152,6 +151,8 @@ Describe a complete agent setup once, and use it anywhere.
   only by their owner, and delete them after success, because they may hold secrets.
 - Remove an applied setup with `keela remove`, touching only what Keela owns.
 - Import a setup from a Git address with a pinned revision and a recorded checksum.
+- Describe the channels, schedules, and memory of personal agents in words that every agent
+  shares, without adding one vendor's concepts to the core.
 
 Acceptance: one person exports a working setup and shares the repository. Another previews
 it, applies it on a different operating system, and removes it again with their own files
@@ -162,58 +163,73 @@ untouched and no secret shared.
 - Define the target protocol: what a plugin can describe, export, generate, plan, and apply,
   with conformance tests that any author can run. Plugins return proposed changes, and only
   the core writes them.
-- Ship Krabb, Claude Code, and Codex, and settle the protocol on them.
+- Ship each agent as a plugin: Codex, Claude Code, Krabb, OpenCode, Gemini CLI, Pi, OpenClaw,
+  and Hermes. Settle the protocol on the first three, and correct it where the others expose
+  a weakness.
 - Publish a table of the features each target supports, generated from the plugins.
 
-Acceptance: the three targets pass the same conformance tests, one shared setup applies to
-all of them, and unsupported features are reported before anything changes.
+Acceptance: the eight targets pass the same conformance tests, one shared setup applies to
+all of them, and a setup moves between a coding agent and a personal agent with every
+difference reported before anything changes.
 
-### Driving Agents
+### Installation
 
-- Let a script hand work to an installed agent with `ask`, and return its answer as a typed
-  value. Validate the answer, and return a failed result when it does not match.
-- Support Krabb, Claude Code, and Codex as the first agents a script can drive.
-- Enforce a time limit on every call, pass the declared permissions to the agent's own
-  controls, and report any it cannot enforce. Stop child processes when the program is
-  cancelled.
+Take a machine that has Keela and its plugins to a working agent with one file.
 
-Acceptance: a short script asks an agent for a structured review, handles a wrong answer and
-a timeout, and prints the result.
+- Let a setup say which agent belongs on the machine, and which version, in the same words for
+  every target.
+- Let the plugin name the official source, never the setup, so a stranger's file cannot choose
+  what is downloaded.
+- Show in the plan what would be installed, from where, and how it is checked. Ask separately
+  before installing it, and do that before its settings are written.
+- Change no settings when an install fails.
+- Leave an agent alone that is there already in a fitting version. Warn before touching one
+  that somebody else set up.
+- Remove only an agent that Keela installed.
+
+Acceptance: on a machine that has the plugins and no agent, one `keela apply` installs any of
+the eight agents at the declared version and sets it up. A second `apply` changes nothing.
 
 ## v0.2 | Wide Grasp
 
-Setups as code for personal agents too, and for any agent someone adds.
+Keela for any agent that someone adds, in the editor that someone uses.
 
-- Ship OpenCode, Gemini CLI, OpenClaw, and Hermes as official targets, each with export,
-  build, plan, and apply.
-- Cover what personal agents need beyond coding agents, such as channels, schedules, and
-  memory settings, without adding one vendor's concepts to the core.
-- Let scripts drive these agents with `ask` where they offer a supported way to do it.
-- Correct the target protocol where the new agents expose a weakness, and migrate the first
-  three targets with it.
-- Document how to write, test, and publish a target.
+- Document how to write, test, and publish a target, with a template that passes the
+  conformance tests as it is generated.
+- Check with `keela test` what a setup would produce, without touching a machine.
+- Let a setup name steps that run before and after its apply, with the permissions they
+  declare. Show them in the plan, and ask for them separately, because they run code. A script
+  never starts an apply itself.
+- Install an agent for the folder of one project, not only for the whole account.
+- Show colors, errors, and formatting in VS Code, Zed, Neovim, and the JetBrains editors.
+  Build them on one small language server and on shared grammars, so each extension stays
+  thin.
 
-Acceptance: all seven targets pass the same conformance tests, a setup moves between a
-coding agent and a personal agent with every difference reported, and an outside author
-publishes a working target from the guide alone.
+Acceptance: an outside author publishes a working target from the guide alone, a tested setup
+runs its own steps around an apply, one project gets its own version of an agent, and all four
+editors show colors, the errors of `keela check`, and the layout of `keela fmt`.
 
-## v0.3 | Firm Grip
+## v0.3 | Long Reach
 
-Scripts that can be trusted with long and consequential work.
+The same setup, applied to other machines.
 
-- Add durable functions that record each finished step, so a program can stop, resume after
-  a restart, and never repeat a completed step. Report a step with an unknown outcome
-  instead of running it again.
-- Add approvals that pause a program until a person decides. Bind each answer to the exact
-  action that was shown, and expire it.
-- Add budgets for time, tokens, and money, shared by everything a call starts. Mark
-  estimated costs as estimates.
+- Install and set up agents on remote machines over SSH, with the same preview, ownership, and
+  recovery rules as a local apply. Verify host keys, and ask for nothing more than a login.
+- Send along Keela and the plugins that fit the system of that machine, checked by checksum.
+  They stay there with the record of what Keela owns, so a local `keela plan` shows the same.
+- Declare machines and groups in Keela. One plan shows all of them, with the machine on which
+  each secret is resolved.
+- Apply in stages, stop at the first failure, and leave the remaining machines unchanged.
+- Add durable functions that record each finished step, so a script or a rollout can stop,
+  resume after a restart, and never repeat a completed step. Report a step with an unknown
+  outcome instead of running it again.
 - Add retry rules that apply only to work declared safe to repeat.
-- Start programs from a schedule or an incoming event, with protection against loops.
-- Run programs in tests with recorded agent answers, through `keela test`.
+- Let a script wait until a person decides. Bind each answer to the exact action that was
+  shown, and expire it.
 
-Acceptance: a program waits for an approval across a restart, stays within its budget, and
-finishes without repeating paid or external work.
+Acceptance: one plan installs and sets up agents on a laptop and two remote servers, stops at
+a failure with the remaining machines unchanged, waits for a person's approval, and goes on
+after a restart without repeating finished work.
 
 ## v0.4 | Friendly Wave
 
@@ -227,49 +243,47 @@ Setups and packages that people find, trust, and reuse.
   reports and withdraw entries.
 - Let people adjust an imported setup without editing it, and update it later while keeping
   their own changes.
-- Share Krabb setups with Krabbverse through the same package format.
 
 Acceptance: a person finds a setup in the gallery, understands its access, applies it with
 their own changes, and later updates it without losing them.
 
-## v0.5 | Long Reach
+## v0.5 | Firm Grip
 
-The same code, applied to other machines and to platforms.
+Many machines and platforms, kept in order by a team.
 
-- Apply setups to remote machines over SSH, with the same preview, ownership, and recovery
-  rules as a local apply.
 - Add shared state with locking, so a team cannot apply over each other. Keep it
   self-hostable.
+- Run Keela from CI, with the plan shown in the pull request before it is applied.
+- Check machines on a schedule or after an event, report drift across all of them in one view,
+  and correct it where the team allows that. Protect against loops.
 - Extend the target protocol to hosted platforms, and prove it against a small reference
   platform. Document how to write one. The Krabb Kloud target follows with Krabb Kloud v0.5
   through the same public protocol, and does not hold this release.
-- Report drift across many machines, and roll out a change in steps that can be stopped.
-- Run Keela from CI, with the plan shown in the pull request before it is applied.
 
-Acceptance: one reviewed change reaches a laptop, two remote servers, and the reference
-platform, and a failed step leaves the remaining machines unchanged.
+Acceptance: one reviewed change reaches several machines and the reference platform, two
+people cannot apply over each other, and an edit made by hand is reported by the next
+scheduled check.
 
 ## v0.6 | Linked Claws
 
-Teams of agents described and driven as one program.
+Teams of agents declared as one setup. Keela installs and connects them, and never runs their
+work.
 
-- Describe teams, roles, and delegation, following Krabb's Orchestrator, Executor, and
-  Subexecutor model where the target supports it.
-- Run agents in parallel with bounded concurrency, shared budgets, and cancellation that
-  reaches every one of them.
-- Pass typed results and files between agents, with explicit grants for what each may see.
-- Trace one objective across every agent, with its cost and decisions.
-- Let agents from different vendors work in one program.
+- Declare several agents with their roles, and who may delegate to whom, following Krabb's
+  Orchestrator, Executor, and Subexecutor model where the target supports it.
+- Declare how the agents of a team reach each other, across vendors and machines, with
+  explicit grants for what each may see.
+- Report what a target cannot express, and show every connection and grant in the plan.
 
-Acceptance: a program splits an objective between agents from two vendors, survives the
-failure of one, stays within a shared budget, and explains how it reached its result.
+Acceptance: one setup installs a team of agents from two vendors on two machines, connects
+them with only the declared grants, and removes the team again.
 
 ## v0.7 | Sharp Edge
 
 A pleasure to write, and fast everywhere.
 
-- Deliver a language server with completion, navigation, inline errors, and safe renames,
-  with extensions for common editors.
+- Extend the language server with completion, navigation, and safe renames, in all four
+  editors.
 - Add a browser playground that checks and previews setups without an installation.
 - Publish a compact reference written for models, and measure how often they write correct
   Keela with it.

@@ -412,9 +412,10 @@ fn a_request_has_no_endless_headers() {
 
 #[test]
 fn nobody_who_answers_is_a_failure() {
-    let port = TcpListener::bind("localhost:0").unwrap().local_addr().unwrap().port();
-
-    // It is free again, so nothing listens there.
+    // The near end of an open connection. Nothing listens there, and no other test can get this port meanwhile.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let held = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let port = held.local_addr().unwrap().port();
 
     assert_eq!(
         TcpStream::connect(("localhost", port)).unwrap_err().kind(),
