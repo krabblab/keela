@@ -6,10 +6,10 @@ members = [
     "keela-compiler",
     "keela-host",
     "keela-target",
-    "keela-claude-code",
-    "keela-codex",
-    "keela-krabb",
-    "keela-opencode",
+    "keela-plugins/claude-code",
+    "keela-plugins/codex",
+    "keela-plugins/krabb",
+    "keela-plugins/opencode",
 ]
 resolver = "3"
 

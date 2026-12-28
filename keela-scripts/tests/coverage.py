@@ -127,14 +127,17 @@ class Coverage(unittest.TestCase):
         plugins = [calls[index].rsplit(' ', 1)[-1] for index in built]
 
         self.assertEqual(
-            plugins, ['keela-paper', 'keela-desk', 'keela-till', 'keela-loom', 'keela-claude-code',
-             'keela-codex', 'keela-krabb', 'keela-opencode'])
+            plugins, [
+                'keela-paper', 'keela-desk', 'keela-till', 'keela-loom',
+                'keela-plugin-claude-code', 'keela-plugin-codex', 'keela-plugin-krabb',
+                'keela-plugin-opencode'
+            ])
 
         # After the cleanup, which would take them away, and before the tests.
         self.assertIn('llvm-cov clean', calls[built[0] - 1])
         self.assertIn('--fail-under-lines 80 --locked -p keela', calls[built[-1] + 1])
 
-        for plugin in ('keela-paper', 'keela-claude-code'):
+        for plugin in ('keela-paper', 'keela-plugin-claude-code'):
             with self.subTest(plugin=plugin):
                 self.assertEqual(self.gate(FAIL=f'--bin {plugin}').returncode, 1)
 

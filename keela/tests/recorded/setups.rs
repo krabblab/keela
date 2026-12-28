@@ -219,7 +219,7 @@ fn copy(from: &Path, to: &Path) {
 
 /// The files of a plugin that a setup comes from.
 struct Fixture {
-    package: &'static str,
+    plugin: &'static str,
     name: &'static str,
     target: &'static str,
     scope: Scope,
@@ -227,7 +227,7 @@ struct Fixture {
 
 impl Fixture {
     fn stored(&self) -> PathBuf {
-        repository().join(self.package).join("fixtures").join(self.name)
+        repository().join("keela-plugins").join(self.plugin).join("fixtures").join(self.name)
     }
 
     /// Exports it on a computer that has it, and takes it away there, so that nothing of it is in the way.
@@ -257,7 +257,7 @@ impl Fixture {
 
 /// Exports a fixture, and takes what comes out through everything in an empty place.
 fn a_fixture(fixture: &Fixture, edit: &Edit) {
-    let name = format!("{}-{}", fixture.package, fixture.name);
+    let name = format!("{}-{}", fixture.plugin, fixture.name);
     let mut computer = Computer::new(&name, fixture.scope);
 
     if computer.install().is_none() {
@@ -366,12 +366,8 @@ fn goes_through(mut computer: Computer, source: &str, stored: &Path, edits: &[&E
     compare(&stored.join(STEPS), &computer.told());
 }
 
-const TEAM: Fixture = Fixture {
-    package: "keela-claude-code",
-    name: "team",
-    target: "claude_code",
-    scope: Scope::Project,
-};
+const TEAM: Fixture =
+    Fixture { plugin: "claude-code", name: "team", target: "claude_code", scope: Scope::Project };
 
 #[test]
 fn a_team_with_claude_code() {
@@ -390,7 +386,7 @@ fn a_person_with_claude_code() {
 
     a_fixture(
         &Fixture {
-            package: "keela-claude-code",
+            plugin: "claude-code",
             name: "person",
             target: "claude_code",
             scope: Scope::Home,
@@ -404,7 +400,7 @@ fn a_team_with_codex() {
     let edit = Edit { file: "AGENTS.md", from: "Run `make test`", to: "Run nothing" };
 
     a_fixture(
-        &Fixture { package: "keela-codex", name: "team", target: "codex", scope: Scope::Project },
+        &Fixture { plugin: "codex", name: "team", target: "codex", scope: Scope::Project },
         &edit,
     );
 }
@@ -418,7 +414,7 @@ fn a_person_with_codex() {
     };
 
     a_fixture(
-        &Fixture { package: "keela-codex", name: "person", target: "codex", scope: Scope::Home },
+        &Fixture { plugin: "codex", name: "person", target: "codex", scope: Scope::Home },
         &edit,
     );
 }
@@ -432,12 +428,7 @@ fn a_team_with_opencode() {
     };
 
     a_fixture(
-        &Fixture {
-            package: "keela-opencode",
-            name: "team",
-            target: "opencode",
-            scope: Scope::Project,
-        },
+        &Fixture { plugin: "opencode", name: "team", target: "opencode", scope: Scope::Project },
         &edit,
     );
 }
@@ -451,12 +442,7 @@ fn a_person_with_opencode() {
     };
 
     a_fixture(
-        &Fixture {
-            package: "keela-opencode",
-            name: "person",
-            target: "opencode",
-            scope: Scope::Home,
-        },
+        &Fixture { plugin: "opencode", name: "person", target: "opencode", scope: Scope::Home },
         &edit,
     );
 }
@@ -468,12 +454,7 @@ fn a_team_with_krabb() {
         Edit { file: "Krabbfile", from: "preset = \"standard\"", to: "preset = \"unrestricted\"" };
 
     a_fixture(
-        &Fixture {
-            package: "keela-krabb",
-            name: "strangers",
-            target: "krabb",
-            scope: Scope::Project,
-        },
+        &Fixture { plugin: "krabb", name: "strangers", target: "krabb", scope: Scope::Project },
         &edit,
     );
 }
@@ -484,7 +465,7 @@ fn a_person_with_krabb() {
         Edit { file: "Krabbfile", from: "owner = \"123456789\"", to: "owner = \"987654321\"" };
 
     a_fixture(
-        &Fixture { package: "keela-krabb", name: "family", target: "krabb", scope: Scope::Home },
+        &Fixture { plugin: "krabb", name: "family", target: "krabb", scope: Scope::Home },
         &edit,
     );
 }
