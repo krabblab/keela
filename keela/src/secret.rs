@@ -26,7 +26,8 @@ pub fn add(name: &str, address: &str) -> Report {
                 .unwrap_or_default();
 
             report.summary = format!(
-                "It has a value there. Every setup that names `{name}` gets it from there now{instead}."
+                "It has a value there. Every setup that names `{name}` gets it from there now{instead}, unless an environment \
+                 variable with that name has one."
             );
 
             report.secrets =

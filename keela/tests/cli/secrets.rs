@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 
 use super::{Folder, TEAM, paper};
 
@@ -12,7 +13,8 @@ const PLACE: &str = "op://Work/Tickets 2/token";
 impl Place {
     /// A project that needs `TICKETS_TOKEN`, and a tool that writes down how somebody calls it.
     fn new(name: &str, tool: &str, script: &str) -> Self {
-        let place = Self(Folder::new(name, &[("main.keela", TEAM), ("bin/none", "")]));
+        let place =
+            Self(Folder::new(name, &[("main.keela", TEAM), ("bin/none", ""), (".cache/none", "")]));
 
         place.tool(tool, script);
         place
@@ -58,13 +60,25 @@ impl Place {
         self.run_with(arguments, &[])
     }
 
-    /// How the tool was called since the last time, without the path of the tool and the folder.
+    /// How the tool was called since the last time, without the path of the tool. It always runs in the home.
     fn calls(&self) -> Vec<String> {
         let log = self.0.0.join("log");
         let text = fs::read_to_string(&log).unwrap_or_default();
         let _ = fs::remove_file(&log);
 
-        text.lines().map(|line| line.rsplit('|').next().unwrap().to_owned()).collect()
+        let home = self.0.0.join(".cache").canonicalize().unwrap();
+
+        let call = |line: &str| {
+            let [_, folder, words] = line.split('|').collect::<Vec<_>>()[..] else {
+                panic!("{line}")
+            };
+
+            assert_eq!(Path::new(folder).canonicalize().unwrap(), home, "{line}");
+
+            words.to_owned()
+        };
+
+        text.lines().map(call).collect()
     }
 
     /// Every file that Keela keeps for its user, one after the other.
@@ -177,6 +191,10 @@ fn a_vault_that_gives_nothing_says_why_and_changes_nothing() {
             "1Password says: nothing that can be shown.",
         ),
         ("printf '\\033[2J' >&2; exit 1", "1Password says: \u{fffd}[2J."),
+        (
+            "echo '(node:1) Warning: old.' >&2; echo 'Vault is locked.' >&2; exit 1",
+            "1Password says: Vault is locked.",
+        ),
         ("exit 0", "what 1Password has there is empty."),
         ("printf '\\377'", "what 1Password has is no text."),
     ] {
@@ -230,6 +248,12 @@ fn a_vault_that_gives_nothing_says_why_and_changes_nothing() {
 
     assert!(planned.contains("secrets.json is damaged"), "{planned}");
 
+    fs::write(kept.join("secrets.json"), r#"{"version":2,"vaults":[]}"#).unwrap();
+
+    let (_, _, said) = place.run(&["secret", "list"]);
+
+    assert!(said.contains("comes from a later Keela. Update Keela"), "{said}");
+
     fs::set_permissions(&kept, fs::Permissions::from_mode(0o777)).unwrap();
 
     let (code, _, said) = place.run(&["secret", "list"]);
@@ -261,6 +285,87 @@ fn each_tool_is_called_as_its_maker_says() {
 
     assert_eq!(code, 3);
     assert!(said.contains("pass has a folder there, and no secret"), "{said}");
+
+    // For pass, an empty variable is none, and then its store is in the home.
+    let home = place.0.0.join("home");
+    let home = home.to_str().unwrap();
+
+    fs::create_dir_all(place.0.0.join("home/.password-store/mail")).unwrap();
+
+    let (code, _, said) = place.run_with(
+        &["secret", "add", "A", "pass://mail"],
+        &[("PASSWORD_STORE_DIR", ""), ("HOME", home)],
+    );
+
+    assert_eq!(code, 3);
+    assert!(said.contains("pass has a folder there, and no secret"), "{said}");
+}
+
+#[test]
+fn only_the_value_reaches_the_agent() {
+    let Some(paper) = paper() else { return };
+
+    let id = "7ac9cae8-5067-4faf-b6ab-acfd00e2c328";
+    let place = Place::new("secret-value", "bw", "echo hunter2");
+
+    place.tool("pass", "printf 'hunter2\\nuser: ada\\n'");
+
+    assert_eq!(place.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    for address in [format!("bitwarden://{id}"), "pass://work/tickets".to_owned()] {
+        assert_eq!(place.run(&["secret", "add", "TICKETS_TOKEN", &address]).0, 0);
+        assert_eq!(place.run(&["apply", "--yes", "--allow"]).0, 0);
+
+        assert!(place.0.read(".paper/settings.json").contains("\"hunter2\""), "{address}");
+        assert_eq!(place.run(&["remove", "--yes"]).0, 0);
+    }
+}
+
+#[test]
+fn another_setup_costs_no_question_until_something_could_show_its_secret() {
+    let Some(paper) = paper() else { return };
+
+    let place = Place::new("secret-other", "op", "printf hunter2");
+    let other = r#"pub agent other { targets = [paper], instructions = "Read." }"#;
+
+    fs::write(place.0.0.join("other.keela"), other.replace(", ", "\n")).unwrap();
+
+    assert_eq!(place.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+    assert_eq!(place.run(&["secret", "add", "TICKETS_TOKEN", PLACE]).0, 0);
+    assert_eq!(place.run(&["apply", "--yes", "--allow"]).0, 0);
+
+    let (code, _, said) = place.run(&["apply", "other.keela", "--yes", "--allow"]);
+
+    assert_eq!(code, 0, "{said}");
+
+    place.calls();
+
+    assert_eq!(place.run(&["plan", "other.keela"]).0, 0);
+    assert_eq!(place.calls(), [""; 0]);
+
+    let file = place.0.0.join(".paper/other.md");
+    let edited = fs::read_to_string(&file).unwrap().replace("Read.", "Use hunter2.");
+
+    fs::write(&file, edited).unwrap();
+
+    let (_, planned, _) = place.run(&["plan", "other.keela"]);
+
+    assert!(planned.contains("+ Read."), "{planned}");
+    assert!(!planned.contains("hunter2"), "{planned}");
+    assert_eq!(place.calls().len(), 1);
+
+    place.tool("op", "echo locked >&2; exit 1");
+
+    let (_, planned, _) = place.run(&["plan", "other.keela"]);
+
+    assert!(!planned.contains("hunter2") && !planned.contains("+ Read."), "{planned}");
+
+    assert!(
+        planned.contains(
+            "Another setup here uses `TICKETS_TOKEN`, so the lines of every edit are covered: 1Password says: locked.\n"
+        ),
+        "{planned}"
+    );
 }
 
 #[test]

@@ -175,10 +175,8 @@ fn finish(mut worked: Worked, wish: &Wish, report: &mut Report) {
 
 impl Worked {
     /// Why each secret has no value that a password manager should have.
-    pub fn unread(&self) -> BTreeMap<&str, String> {
-        let missing = self.plan.missing.iter();
-
-        missing.filter_map(|name| Some((name.as_str(), self.values.failure(name)?))).collect()
+    pub fn unread(&self) -> BTreeMap<String, String> {
+        self.values.failures()
     }
 
     /// The repositories that a part of the setup comes from.
@@ -784,6 +782,7 @@ fn compare(
         wanted,
         only: wish.target.as_deref(),
         overwrite: &wish.overwrite,
+        is_unread: &|name| values.is_unread(name),
     };
 
     let plan = plan(&request, ownership, |name| values.get(name))
@@ -1198,7 +1197,16 @@ pub fn text(worked: &Worked) -> String {
     let unread = worked.unread();
 
     for (name, why) in &unread {
-        let _ = writeln!(text, "Missing the value of `{name}`: {}.", printable(why));
+        let why = printable(why);
+
+        let _ = if plan.missing.contains(name) {
+            writeln!(text, "Missing the value of `{name}`: {why}.")
+        } else {
+            writeln!(
+                text,
+                "Another setup here uses `{name}`, so the lines of every edit are covered: {why}."
+            )
+        };
     }
 
     let names = plan.missing.iter().filter(|name| !unread.contains_key(name.as_str()));

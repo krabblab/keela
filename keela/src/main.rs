@@ -83,7 +83,7 @@ Examples:
     /// It compares the setup with the files that its targets read in this folder, or in your home folder.
     /// It lists what would be added, changed, and removed, what could run then, and which of it gets
     /// each secret. What somebody changed since Keela wrote it is there with the lines that differ. The value
-    /// of a secret comes from the environment variable with its name.
+    /// of a secret comes from the environment variable with its name, or from your password manager.
     #[command(after_help = "\
 Examples:
   keela plan                       Compare main.keela with this folder

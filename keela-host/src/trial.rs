@@ -133,6 +133,7 @@ impl<'d> Trial<'d> {
             wanted: if outputs.is_empty() { &[] } else { &wanted },
             only: None,
             overwrite: &BTreeSet::new(),
+            is_unread: &|_| false,
         };
 
         plan(&request, &self.ownership, |name| Some(format!("value of {name}"))).map_err(text)

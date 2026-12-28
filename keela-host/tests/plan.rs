@@ -66,6 +66,7 @@ impl Folder {
             wanted,
             only,
             overwrite: &overwrite,
+            is_unread: &|_| false,
         };
 
         let value_of = |name: &str| match name {
@@ -1571,6 +1572,7 @@ fn a_name_that_cannot_be_used_stops_the_plan() {
         wanted: &setup,
         only: None,
         overwrite: &BTreeSet::new(),
+        is_unread: &|_| false,
     };
 
     let plan = plan(&request, &folder.1.borrow(), |_| None).unwrap();
@@ -2216,6 +2218,7 @@ fn an_edit_of_another_setup_in_the_same_file_is_named() {
                 wanted: &others,
                 only: None,
                 overwrite: &BTreeSet::new(),
+                is_unread: &|_| false,
             };
 
             plan(&request, &folder.1.borrow(), |_| None).unwrap()
