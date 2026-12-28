@@ -110,16 +110,14 @@ fn a_model_needs_its_provider() {
     }
 }
 
-/// Somebody who only lets Pi read would get all of its tools back in one project.
 #[test]
-fn a_project_can_only_take_tools_away() {
+fn a_project_can_give_tools_and_take_them_away() {
     let tools = |all: &[&str]| [setup(vec![words("tools", all)])];
 
-    assert!(Pi.write(Scope::Project, &tools(&["-bash", "-write"])).is_ok());
-    assert!(refused(Scope::Project, &tools(&["-write", "bash"])).contains("no project can have"));
-    assert!(refused(Scope::Project, &tools(&["+codemode"])).contains("no project can have"));
-
-    assert!(Pi.write(Scope::Home, &tools(&["read", "+codemode"])).is_ok());
+    for scope in [Scope::Project, Scope::Home] {
+        assert!(Pi.write(scope, &tools(&["-bash", "-write"])).is_ok());
+        assert!(Pi.write(scope, &tools(&["read", "+codemode"])).is_ok());
+    }
 
     // With a wrong name, nothing would go away.
 
@@ -227,19 +225,19 @@ fn one_file_with_two_names_is_named_once() {
 }
 
 #[test]
-fn what_only_a_person_can_choose_is_in_no_project() {
-    for (name, value) in [
-        ("project_trust", "always"),
-        ("cache_warming", "off"),
-        ("share_destination", "gist"),
-        ("session_folder", "a"),
-        ("block_images", "off"),
-        ("extra_usage_warning", "off"),
-        ("analytics", "on"),
+fn only_what_pi_does_not_read_in_a_project_is_refused_there() {
+    for (name, value, is_read) in [
+        ("project_trust", "always", false),
+        ("cache_warming", "off", false),
+        ("share_destination", "gist", true),
+        ("session_folder", "a", true),
+        ("block_images", "off", true),
+        ("extra_usage_warning", "off", true),
+        ("analytics", "on", true),
     ] {
         let setup = [setup(vec![field(name, text(value))])];
 
-        assert!(refused(Scope::Project, &setup).contains("no project can have"), "{name}");
+        assert_eq!(Pi.write(Scope::Project, &setup).is_ok(), is_read, "{name}");
         assert!(Pi.write(Scope::Home, &setup).is_ok(), "{name}");
     }
 }

@@ -82,6 +82,18 @@
       }
     },
     {
+      "entry": {
+        "path": ".pi/settings.json",
+        "format": "json",
+        "key": [
+          "sessionDir"
+        ],
+        "value": {
+          "text": "sessions"
+        }
+      }
+    },
+    {
       "file": {
         "path": ".pi/skills/release-notes/SKILL.md",
         "text": "---\nname: release-notes\ndescription: Writes the notes for a release\n---\n\nRead `git log` since the last tag, and run `scripts/list.sh`.\n"

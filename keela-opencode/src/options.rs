@@ -40,8 +40,7 @@ pub const SETTINGS: [Own; 4] = [
         "share",
         Takes::Choice(&["manual", "auto", "disabled"]),
         "Whether conversations can get a public address: when somebody asks for it, always, or never",
-    ).limit(Limit::Words(&["disabled"]))
-    .risky(&["auto"], "every conversation there would get a public address"),
+    ).limit(Limit::Words(&["disabled"])),
     own(
         "snapshots",
         "snapshots",

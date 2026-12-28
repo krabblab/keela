@@ -17,7 +17,7 @@ and not the others, such as a model or a color.
 **No does not mean that a target has no limits.** Codex has `sandbox_mode`, and Krabb has `preset`, each in its own block. Krabb keeps
 its instructions in its own home, where `krabb hatch` changes them.
 
-A few rules only show in `keela plan`, such as what a project cannot choose for everyone who works there. The page of each target
+A few rules only show in `keela plan`, such as a setting that a target does not read in a project. The page of each target
 has them, and how it does what stands here.
 
 ## Targets
@@ -210,17 +210,16 @@ many there are, because a project cannot have all of them.
 | Target | Project | Home |
 | --- | --- | --- |
 | Claude Code | 53 | 53 |
-| Codex | 30 | 33 |
-| Gemini CLI | 24 | 29 |
+| Codex | 32 | 33 |
+| Gemini CLI | 27 | 29 |
 | Hermes | None | 14 |
-| Krabb | 44 | 47 |
+| Krabb | 47 | 47 |
 | OpenClaw | None | 16 |
 | OpenCode | 14 | 14 |
-| Pi | 19 | 23 |
+| Pi | 21 | 23 |
 
 Only at home:
 
-- Codex: `network_access`, `profile`, and `writable_roots`.
-- Gemini CLI: `allow_tools`, `deny_tools`, `include_directories`, `sandbox`, and `trust`.
-- Krabb: `admin`, `member`, and `owner`.
-- Pi: `cache_warming`, `project_trust`, `session_folder`, and `share_destination`.
+- Codex: `profile`.
+- Gemini CLI: `allow_tools` and `deny_tools`.
+- Pi: `cache_warming` and `project_trust`.

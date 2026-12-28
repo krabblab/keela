@@ -42,6 +42,19 @@
         "format": "toml",
         "key": [
           "sandbox_workspace_write",
+          "network_access"
+        ],
+        "value": {
+          "bool": true
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".codex/config.toml",
+        "format": "toml",
+        "key": [
+          "sandbox_workspace_write",
           "exclude_slash_tmp"
         ],
         "value": {

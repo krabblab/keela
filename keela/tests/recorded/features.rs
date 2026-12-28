@@ -34,7 +34,7 @@ and not the others, such as a model or a color.
 **No does not mean that a target has no limits.** Codex has `sandbox_mode`, and Krabb has `preset`, each in its own block. Krabb keeps
 its instructions in its own home, where `krabb hatch` changes them.
 
-A few rules only show in `keela plan`, such as what a project cannot choose for everyone who works there. The page of each target
+A few rules only show in `keela plan`, such as a setting that a target does not read in a project. The page of each target
 has them, and how it does what stands here.
 ";
 

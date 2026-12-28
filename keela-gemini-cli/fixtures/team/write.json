@@ -78,6 +78,36 @@
         "path": ".gemini/settings.json",
         "format": "json",
         "key": [
+          "context",
+          "includeDirectories"
+        ],
+        "value": {
+          "list": [
+            {
+              "text": "../library"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "tools",
+          "sandbox"
+        ],
+        "value": {
+          "text": "docker"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
           "security",
           "disableYoloMode"
         ],
@@ -197,6 +227,12 @@
               "timeout",
               {
                 "int": 20000
+              }
+            ],
+            [
+              "trust",
+              {
+                "bool": true
               }
             ]
           ]

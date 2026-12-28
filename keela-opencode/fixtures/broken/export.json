@@ -1,6 +1,28 @@
 {
   "blocks": [
     {
+      "kind": "setup",
+      "name": "project",
+      "fields": [
+        {
+          "name": "opencode",
+          "value": {
+            "block": {
+              "kind": "opencode",
+              "fields": [
+                {
+                  "name": "share",
+                  "value": {
+                    "text": "auto"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
       "kind": "agent",
       "name": "steps",
       "fields": [
@@ -71,10 +93,6 @@
     {
       "what": ".opencode/opencode.json, `model`",
       "why": "a setup only has a model with its provider, as in `anthropic/claude-sonnet-5-5`"
-    },
-    {
-      "what": ".opencode/opencode.json, `share`",
-      "why": "no setup for a project can have \"auto\" there, because every conversation there would get a public address"
     },
     {
       "what": ".opencode/opencode.json, `default_agent`",

@@ -237,7 +237,7 @@ These go into a block `opencode { ... }` inside of the block that they are for. 
 | `mcp` | `disabled` | `Bool` | Whether it is only there, and not in use |
 | `mcp` | `codemode` | `Bool` | Whether the model reaches its tools from programs that it writes, instead of one by one |
 
-A project cannot have `share = "auto"`, because every conversation of everyone who works there would get a public address.
+With `share = "auto"` in a project, every conversation of everyone who works there gets a public address.
 
 ## What An Export Leaves Out
 

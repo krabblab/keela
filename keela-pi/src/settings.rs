@@ -74,7 +74,7 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, S
 
     let tools = option(setup, NAME, TOOLS.name).and_then(texts).unwrap_or_default();
 
-    check_tools(scope, &tools).map_err(|why| format!("the setup `{}`: {why}", setup.name))?;
+    check_tools(&tools).map_err(|why| format!("the setup `{}`: {why}", setup.name))?;
 
     found.extend(options::write(scope, &SETTINGS, setup)?);
 
@@ -93,8 +93,7 @@ fn parts_of(model: &str) -> Option<(&str, &str)> {
     model.split_once('/').filter(|(provider, name)| !provider.is_empty() && !name.is_empty())
 }
 
-/// Each project counts more than a person, so one that gave more tools would take away their choice.
-fn check_tools(scope: Scope, tools: &[String]) -> Result<(), String> {
+fn check_tools(tools: &[String]) -> Result<(), String> {
     let name = TOOLS.name;
 
     for tool in tools {
@@ -105,13 +104,6 @@ fn check_tools(scope: Scope, tools: &[String]) -> Result<(), String> {
                 return Err(format!(
                     "`{name}` has {tool:?}, and Pi begins with no such tool, so nothing would go away. Write one such as \
                      `-bash`"
-                ));
-            }
-
-            None if scope == Scope::Project => {
-                return Err(format!(
-                    "no project can have {tool:?} in `{name}`, because it could give Pi a tool that somebody took away. \
-                     Only take tools away, as in `-bash`, or apply the setup with `--home`"
                 ));
             }
 
@@ -154,7 +146,7 @@ pub fn read(
     own.retain(|one| {
         let tools = texts(&one.value).filter(|_| one.name == TOOLS.name).unwrap_or_default();
 
-        match check_tools(scope, &tools) {
+        match check_tools(&tools) {
             Ok(()) => true,
 
             Err(why) => {

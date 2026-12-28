@@ -15,10 +15,6 @@ const KRABB: Owner = Owner { name: NAME, title: TITLE };
 const PRESETS: Takes =
     Takes::Choice(&["restricted", "hardened", "standard", "loose", "unrestricted"]);
 
-const LENIENT: &[&str] = &["loose", "unrestricted"];
-const PEOPLE: &str = "whoever imports it would hand their Krabb to the people in it";
-const NO_QUESTION: &str = "it would work there without a question to anybody";
-
 /// The clients that come with Krabb. Every other one is an agent elsewhere, with a token.
 pub const CLIENTS: [&str; 2] = ["tui", "cli"];
 
@@ -53,16 +49,11 @@ pub const SHARED: [Own; 3] = [
         "approval",
         "approval",
         Takes::Choice(&["prompt", "off", "auto"]),
-        "Whether it asks before it changes something. off takes the tools away. A project cannot choose auto",
-    ).limit(Limit::Words(&["prompt", "off"]))
-    .risky(&["auto"], NO_QUESTION),
-    own(
-        "preset",
-        "preset",
-        PRESETS,
-        "What the owner can do, and the most for other roles. A project cannot choose loose or unrestricted",
-    ).limit(Limit::Words(&["restricted", "hardened", "standard"]))
-    .risky(LENIENT, NO_QUESTION),
+        "Whether it asks before it changes something. off takes the tools away",
+    )
+    .limit(Limit::Words(&["prompt", "off"])),
+    own("preset", "preset", PRESETS, "What the owner can do, and the most for other roles")
+        .limit(Limit::Words(&["restricted", "hardened", "standard"])),
 ];
 
 /// What a channel or a client can use. For all of Krabb, a setup can only turn it off, and then it is off in every
@@ -73,14 +64,15 @@ pub const POWERS: [Own; 2] = [
         "tools",
         Takes::Switch,
         "Whether it uses tools. on is only for a client, or a channel that names somebody",
-    ).limit(Limit::Words(&["off"])),
+    )
+    .limit(Limit::Words(&["off"])),
     own(
         "shell",
         "shell",
         Takes::Switch,
-        "Whether it runs commands. on is only for a client or a channel with names, and not for a project",
-    ).limit(Limit::Words(&["off"]))
-    .risky(&["on"], "commands would run there, on the computer of everybody who imports it"),
+        "Whether it runs commands. on is only for a client or a channel with names",
+    )
+    .limit(Limit::Words(&["off"])),
 ];
 
 /// Refinements for each role: <https://github.com/krabblab/krabb/blob/v0.1.4/krabb-docs/access.md>.
@@ -93,45 +85,30 @@ macro_rules! role {
                 concat!($role, "_preset"),
                 concat!("roles.", $role, ".preset"),
                 PRESETS,
-                concat!("What ", $who, " can do. A project cannot choose loose or unrestricted"),
+                concat!("What ", $who, " can do"),
             )
-            .limit(Limit::Words(&["restricted", "hardened", "standard"]))
-            .risky(LENIENT, NO_QUESTION),
+            .limit(Limit::Words(&["restricted", "hardened", "standard"])),
             own(
                 concat!($role, "_visibility"),
                 concat!("roles.", $role, ".visibility"),
                 Takes::Choice(&["chat", "integration", "all"]),
-                concat!("Which conversations ", $who, " can reach. A project can only choose chat"),
+                concat!("Which conversations ", $who, " can reach"),
             )
-            .limit(Limit::Words(&["chat"]))
-            .risky(&["integration", "all"], "it shows the conversations of others there"),
+            .limit(Limit::Words(&["chat"])),
             own(
                 concat!($role, "_files"),
                 concat!("roles.", $role, ".files"),
                 Takes::Choice(&["folder", "workspace", "home", "system"]),
-                concat!(
-                    "Which files commands of ",
-                    $who,
-                    " reach. A project cannot choose home or system"
-                ),
+                concat!("Which files commands of ", $who, " reach"),
             )
-            .limit(Limit::Words(&["folder", "workspace"]))
-            .risky(&["home", "system"], "commands would read the files of a person there"),
+            .limit(Limit::Words(&["folder", "workspace"])),
             own(
                 concat!($role, "_elevation"),
                 concat!("roles.", $role, ".elevation"),
                 Takes::Choice(&["none", "packages", "services", "full"]),
-                concat!(
-                    "Which commands of an administrator ",
-                    $who,
-                    " can run. A project can only choose none"
-                ),
+                concat!("Which commands of an administrator ", $who, " can run"),
             )
-            .limit(Limit::Words(&["none"]))
-            .risky(
-                &["packages", "services", "full"],
-                "commands would run there as the administrator",
-            ),
+            .limit(Limit::Words(&["none"])),
             own(
                 concat!($role, "_search"),
                 concat!("roles.", $role, ".search"),
@@ -171,15 +148,9 @@ pub const CHANNEL: [Own; 7] = [
         .limit(Limit::NotEmpty),
     own("mention", "mention", Takes::Text, "The word that a message needs, such as @krabb")
         .limit(Limit::NotEmpty),
-    own("owner", "owner", Takes::Text, "The ID of the owner there. Only with --home")
-        .limit(Limit::NotEmpty)
-        .only_home(PEOPLE),
-    own("admin", "admin", Takes::List, "The IDs of admins there. Only with --home")
-        .limit(Limit::NotEmpty)
-        .only_home(PEOPLE),
-    own("member", "member", Takes::List, "The IDs of members there. Only with --home")
-        .limit(Limit::NotEmpty)
-        .only_home(PEOPLE),
+    own("owner", "owner", Takes::Text, "The ID of the owner there").limit(Limit::NotEmpty),
+    own("admin", "admin", Takes::List, "The IDs of admins there").limit(Limit::NotEmpty),
+    own("member", "member", Takes::List, "The IDs of members there").limit(Limit::NotEmpty),
     own("topic", "topic", Takes::List, "The only topics that it answers in").limit(Limit::NotEmpty),
     own("thread", "thread", Takes::List, "The only threads that it answers in")
         .limit(Limit::NotEmpty),
@@ -228,12 +199,7 @@ pub const MAIN: [Own; 8] = [
 pub const PLUGIN: [Own; 5] = [
     own("plugin", "", Takes::Text, "The ID of a plugin that the import installs. A setup has one"),
     own("plugin_version", "", Takes::Text, "The exact version of the plugin"),
-    own(
-        "plugin_source",
-        "",
-        Takes::Text,
-        "Where the plugin is from, such as index:telegram. A project can only choose the official index",
-    ),
+    own("plugin_source", "", Takes::Text, "Where the plugin is from, such as index:telegram"),
     own(
         "plugin_revision",
         "",

@@ -166,6 +166,12 @@
                               "value": {
                                 "int": 20000
                               }
+                            },
+                            {
+                              "name": "trust",
+                              "value": {
+                                "bool": true
+                              }
                             }
                           ]
                         }
@@ -358,6 +364,22 @@
                   }
                 },
                 {
+                  "name": "include_directories",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "../library"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "sandbox",
+                  "value": {
+                    "text": "docker"
+                  }
+                },
+                {
                   "name": "disable_yolo_mode",
                   "value": {
                     "text": "on"
@@ -479,20 +501,8 @@
       "why": "it says how Gemini CLI signs in there, and can have a secret"
     },
     {
-      "what": ".gemini/settings.json, `mcpServers.tickets`, `trust`",
-      "why": "no setup for a project can have it, because its tools would run there without a question to anybody"
-    },
-    {
       "what": ".gemini/settings.json, `hooks`, BeforeModel",
       "why": "a setup has no event like this"
-    },
-    {
-      "what": ".gemini/settings.json, `context.includeDirectories`",
-      "why": "no setup for a project can have it, because it opens folders outside of the project"
-    },
-    {
-      "what": ".gemini/settings.json, `tools.sandbox`",
-      "why": "no setup for a project can have it, because it would take the place of a sandbox that somebody chose for themselves"
     },
     {
       "what": ".gemini/settings.json, `security.folderTrust`",

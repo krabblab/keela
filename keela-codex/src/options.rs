@@ -29,61 +29,64 @@ pub const SETTINGS: [Own; 18] = [
         "approval_policy",
         "approval_policy",
         Takes::Choice(&["on-request", "never"]),
-        "When it asks before it does something. A project cannot choose never",
-    ).limit(Limit::Words(&["on-request"]))
-    .risky(&["never"], "it would work there without a question to anybody"),
+        "When it asks before it does something",
+    )
+    .limit(Limit::Words(&["on-request"])),
     own(
         "approvals_reviewer",
         "approvals_reviewer",
         Takes::Choice(&["user", "auto_review"]),
-        "Who answers when it asks. A project cannot choose auto_review",
-    ).limit(Limit::Words(&["user"]))
-    .risky(&["auto_review"], "a model would answer there in the place of a person"),
+        "Who answers when it asks",
+    )
+    .limit(Limit::Words(&["user"])),
     own(
         "sandbox_mode",
         "sandbox_mode",
         Takes::Choice(&["read-only", "workspace-write", "danger-full-access"]),
-        "What commands can reach. A project cannot choose danger-full-access",
-    ).limit(Limit::Words(&["read-only", "workspace-write"]))
-    .risky(&["danger-full-access"], "commands would run there without a sandbox"),
+        "What commands can reach",
+    )
+    .limit(Limit::Words(&["read-only", "workspace-write"])),
     own(
         "network_access",
         "sandbox_workspace_write.network_access",
         Takes::Bool,
-        "Whether commands reach the network with workspace-write. Only with --home",
-    ).limit(Limit::Words(&["false"]))
-    .only_home("it opens the sandbox"),
+        "Whether commands reach the network with workspace-write",
+    )
+    .limit(Limit::Words(&["false"])),
     own(
         "writable_roots",
         "sandbox_workspace_write.writable_roots",
         Takes::List,
-        "More folders that commands can change with workspace-write, as whole paths. Only with --home",
-    )
-    .only_home("it opens the sandbox, for paths of one computer"),
+        "More folders that commands can change with workspace-write, as whole paths",
+    ),
     own(
         "exclude_slash_tmp",
         "sandbox_workspace_write.exclude_slash_tmp",
         Takes::Bool,
         "Whether commands cannot change /tmp with workspace-write",
-    ).limit(Limit::Words(&["true"])),
+    )
+    .limit(Limit::Words(&["true"])),
     own(
         "exclude_tmpdir_env_var",
         "sandbox_workspace_write.exclude_tmpdir_env_var",
         Takes::Bool,
         "Whether commands cannot change the folder in TMPDIR with workspace-write",
-    ).limit(Limit::Words(&["true"])),
+    )
+    .limit(Limit::Words(&["true"])),
     own(
         "allow_login_shell",
         "allow_login_shell",
         Takes::Bool,
         "Whether commands can run in a login shell",
-    ).limit(Limit::Words(&["false"])),
+    )
+    .limit(Limit::Words(&["false"])),
     own(
         "web_search",
         "web_search",
         Takes::Choice(&["disabled", "cached", "indexed", "live"]),
         "Whether it searches the web, and where",
-    ).limit(Limit::Words(&["disabled", "cached", "indexed"])),
+    )
+    .limit(Limit::Words(&["disabled", "cached", "indexed"])),
     own(
         "model_reasoning_effort",
         "model_reasoning_effort",
@@ -102,7 +105,12 @@ pub const SETTINGS: [Own; 18] = [
         Takes::Choice(SUMMARIES),
         "How much it tells about what it thinks",
     ),
-    own("model_verbosity", "model_verbosity", Takes::Choice(VERBOSITIES), "How long its answers are"),
+    own(
+        "model_verbosity",
+        "model_verbosity",
+        Takes::Choice(VERBOSITIES),
+        "How long its answers are",
+    ),
     own("review_model", "review_model", Takes::Text, "The model for `/review`"),
     own("service_tier", "service_tier", Takes::Text, "How fast it is served, such as fast"),
     own(
@@ -192,10 +200,9 @@ pub const SERVER: [Own; 7] = [
         "default_tools_approval_mode",
         "default_tools_approval_mode",
         Takes::Choice(&["prompt", "auto", "writes", "approve"]),
-        "When Codex asks before it uses its tools. A project cannot choose approve",
+        "When Codex asks before it uses its tools",
     )
-    .limit(Limit::Words(&["prompt", "writes"]))
-    .risky(&["approve"], "the tools of the server would run there without a question"),
+    .limit(Limit::Words(&["prompt", "writes"])),
 ];
 
 const fn own(name: &'static str, key: &'static str, takes: Takes, note: &'static str) -> Own {

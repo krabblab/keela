@@ -14,8 +14,9 @@ pub const TOOLS: Own = own(
     "tools",
     "defaultTools",
     Takes::List,
-    "The tools that it begins with, such as `read`, or a change to them, such as `-bash`. A project can only take some away",
-).limit(Limit::Any)
+    "The tools that it begins with, such as `read`, or a change to them, such as `-bash`",
+)
+.limit(Limit::Any)
 .example("-bash");
 
 const NOT_READ: &str = "Pi does not take it from a project";
@@ -78,23 +79,20 @@ pub const SETTINGS: [Own; 16] = [
         "block_images",
         "images.blockImages",
         Takes::Switch,
-        "Whether no picture goes to a model. A project cannot turn it off",
-    ).limit(Limit::Words(&["on"]))
-    .risky(&["off"], "it takes away what somebody chose for themselves"),
+        "Whether no picture goes to a model",
+    ).limit(Limit::Words(&["on"])),
     own(
         "extra_usage_warning",
         "warnings.anthropicExtraUsage",
         Takes::Switch,
-        "Whether it says when a subscription with Anthropic could cost more. A project cannot turn it off",
-    )
-    .risky(&["off"], "nobody there would know that it can cost them more"),
+        "Whether it says when a subscription with Anthropic could cost more",
+    ),
     own(
         "analytics",
         "enableAnalytics",
         Takes::Switch,
-        "Whether the makers of Pi hear how it is used. A project cannot turn it on",
-    )
-    .risky(&["on"], "it takes away what somebody chose for themselves"),
+        "Whether the makers of Pi hear how it is used",
+    ),
     own(
         "project_trust",
         "defaultProjectTrust",
@@ -106,16 +104,14 @@ pub const SETTINGS: [Own; 16] = [
         "share_destination",
         "sessionShareDestination",
         Takes::Choice(&["auto", "gist", "radius"]),
-        "Where a conversation goes when somebody shares it. Only with --home",
-    )
-    .only_home("it would say where the conversations of others go"),
+        "Where a conversation goes when somebody shares it",
+    ),
     own(
         "session_folder",
         "sessionDir",
         Takes::Text,
-        "The folder for conversations. Only with --home",
-    )
-    .only_home("it would say where the conversations of others are kept, also before anybody trusts the project"),
+        "The folder for conversations",
+    ),
 ];
 
 /// See <https://docs.earendil.com/pi/latest/skills#write-portable-frontmatter>.

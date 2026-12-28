@@ -221,7 +221,7 @@ pub setup terminal {
 }
 ```
 
-A setup that names people is only for you, so keep it in a file of its own and use `--home` with it:
+A setup that names people is mostly for you alone, so keep it in a file of its own and use `--home` with it:
 
 ```keela
 pub setup family {
@@ -275,17 +275,17 @@ A `plugin_source` that is one plain word is a plugin of the index, too. A folder
   names it as drift and leaves it there. Read what it names before you import the file.
 - **A setting can only be said once.** `name` and the limits count for all of Krabb, also in a setup for a channel.
 
-### What A Project Cannot Choose
+### What A Project Can Take Away
 
-Whoever imports the file of a project gets what it says, so Keela refuses there what takes the limits away:
+Whoever imports the file of a project gets all that it says. These take limits away there, or hand something over:
 
-- `owner`, `admin`, and `member`, because the Krabb of whoever imports it would listen to them
+- `owner`, `admin`, and `member`, and a `channel` with `people`, because the Krabb of whoever imports the file listens to them
 - `approval = "auto"` and `shell = "on"`
 - `loose` and `unrestricted` for every preset, and everything but `chat` for the visibility of a role
 - `home` and `system` for the files of a role, and every elevation but `none`
-- a plugin that is not from the official index
+- a plugin that is not from the official index, because it runs with all your rights
 
-With `--home` you choose them for yourself, and `keela plan` shows each.
+`keela plan` shows each of them, and nothing changes without your yes. Look for them before you apply the setup of somebody else.
 
 ### Tools And Commands
 
@@ -295,7 +295,7 @@ Krabb has two sets of rules. Without any preset or role, tools and commands are 
 - **In a project with a preset or a role, Keela writes `shell = false` for every place that it knows**, also when no setup names it: `tui`,
   `cli`, the channels of Krabb 0.1.4 (`telegram`, `discord`, `slack`, `signal`, and `whatsapp`), and each channel that a setup or its plugin
   names. A channel that a later Krabb brings is not among them. It names nobody after the import, and strangers get no tools with a preset.
-  Turn `shell` off there before you name somebody.
+  Turn `shell` off there before you name somebody. With `shell = "on"` for a place, commands are on there.
 - **With `--home`, Keela adds nothing.** Write `shell = "off"` when you want no commands.
 - **`tools = "off"` or `shell = "off"` in a setup for all of Krabb** goes into each of these places, because Krabb does nothing with it above
   them. A setup for one place can still turn it on there. `"on"` for all of Krabb is refused, so say it for each place.
@@ -304,9 +304,9 @@ Krabb has two sets of rules. Without any preset or role, tools and commands are 
 
 - **A channel that names nobody gets no `tools` and no `shell`**, also with `--home`. Everybody who finds the channel can write to it, and
   Krabb cannot tell them apart. Name people with `owner`, `admin`, or `member`, and Krabb answers nobody else.
-- **The IDs in `owner`, `admin`, and `member` are of real people**, so they only work with `--home`. An ID that is empty or has a space around
+- **The IDs in `owner`, `admin`, and `member` are of real people**, so think twice before you put them into a project. An ID that is empty or has a space around
   it is refused, because Krabb gives an empty one to a message without a sender.
-- **A [`channel`](../language/setups.md#channels) of a setup works too, with `--home`.** Everybody in its `people` is a member there. For an
+- **A [`channel`](../language/setups.md#channels) of a setup works too.** Everybody in its `people` is a member there. For an
   owner and admins, use the options.
 - **Secrets have no place here.** A token goes into `krabb ID setup`, and Krabb keeps it encrypted.
 - **Without any preset or role, Krabb goes by its older rules**, which do not hold the shell to a folder. Give one setup a `preset`.
@@ -356,32 +356,32 @@ table in front where that is needed. `tools` and `shell` are `true` or `false` t
 | `setup` | `client` | `"tui"`, `"cli"` | The client that the setup is for. Its model and options then count only there |
 | `setup` | `home` | `String` | The folder of another Krabb than your usual one, as KRABB_HOME has it. A whole path, or one that begins with ~/ |
 | `setup` | `provider` | `String` | The plugin that models come from, such as openai |
-| `setup` | `approval` | `"prompt"`, `"off"`, `"auto"` | Whether it asks before it changes something. off takes the tools away. A project cannot choose auto |
-| `setup` | `preset` | `"restricted"`, `"hardened"`, `"standard"`, `"loose"`, `"unrestricted"` | What the owner can do, and the most for other roles. A project cannot choose loose or unrestricted |
+| `setup` | `approval` | `"prompt"`, `"off"`, `"auto"` | Whether it asks before it changes something. off takes the tools away |
+| `setup` | `preset` | `"restricted"`, `"hardened"`, `"standard"`, `"loose"`, `"unrestricted"` | What the owner can do, and the most for other roles |
 | `setup` | `tools` | `"off"`, `"on"` | Whether it uses tools. on is only for a client, or a channel that names somebody |
-| `setup` | `shell` | `"off"`, `"on"` | Whether it runs commands. on is only for a client or a channel with names, and not for a project |
-| `setup` | `owner_preset` | `"restricted"`, `"hardened"`, `"standard"`, `"loose"`, `"unrestricted"` | What the owner can do. A project cannot choose loose or unrestricted |
-| `setup` | `owner_visibility` | `"chat"`, `"integration"`, `"all"` | Which conversations the owner can reach. A project can only choose chat |
-| `setup` | `owner_files` | `"folder"`, `"workspace"`, `"home"`, `"system"` | Which files commands of the owner reach. A project cannot choose home or system |
-| `setup` | `owner_elevation` | `"none"`, `"packages"`, `"services"`, `"full"` | Which commands of an administrator the owner can run. A project can only choose none |
+| `setup` | `shell` | `"off"`, `"on"` | Whether it runs commands. on is only for a client or a channel with names |
+| `setup` | `owner_preset` | `"restricted"`, `"hardened"`, `"standard"`, `"loose"`, `"unrestricted"` | What the owner can do |
+| `setup` | `owner_visibility` | `"chat"`, `"integration"`, `"all"` | Which conversations the owner can reach |
+| `setup` | `owner_files` | `"folder"`, `"workspace"`, `"home"`, `"system"` | Which files commands of the owner reach |
+| `setup` | `owner_elevation` | `"none"`, `"packages"`, `"services"`, `"full"` | Which commands of an administrator the owner can run |
 | `setup` | `owner_search` | `Bool` | Whether the provider searches the web for the owner |
-| `setup` | `admin_preset` | `"restricted"`, `"hardened"`, `"standard"`, `"loose"`, `"unrestricted"` | What an admin can do. A project cannot choose loose or unrestricted |
-| `setup` | `admin_visibility` | `"chat"`, `"integration"`, `"all"` | Which conversations an admin can reach. A project can only choose chat |
-| `setup` | `admin_files` | `"folder"`, `"workspace"`, `"home"`, `"system"` | Which files commands of an admin reach. A project cannot choose home or system |
-| `setup` | `admin_elevation` | `"none"`, `"packages"`, `"services"`, `"full"` | Which commands of an administrator an admin can run. A project can only choose none |
+| `setup` | `admin_preset` | `"restricted"`, `"hardened"`, `"standard"`, `"loose"`, `"unrestricted"` | What an admin can do |
+| `setup` | `admin_visibility` | `"chat"`, `"integration"`, `"all"` | Which conversations an admin can reach |
+| `setup` | `admin_files` | `"folder"`, `"workspace"`, `"home"`, `"system"` | Which files commands of an admin reach |
+| `setup` | `admin_elevation` | `"none"`, `"packages"`, `"services"`, `"full"` | Which commands of an administrator an admin can run |
 | `setup` | `admin_search` | `Bool` | Whether the provider searches the web for an admin |
-| `setup` | `member_preset` | `"restricted"`, `"hardened"`, `"standard"`, `"loose"`, `"unrestricted"` | What a member can do. A project cannot choose loose or unrestricted |
-| `setup` | `member_visibility` | `"chat"`, `"integration"`, `"all"` | Which conversations a member can reach. A project can only choose chat |
-| `setup` | `member_files` | `"folder"`, `"workspace"`, `"home"`, `"system"` | Which files commands of a member reach. A project cannot choose home or system |
-| `setup` | `member_elevation` | `"none"`, `"packages"`, `"services"`, `"full"` | Which commands of an administrator a member can run. A project can only choose none |
+| `setup` | `member_preset` | `"restricted"`, `"hardened"`, `"standard"`, `"loose"`, `"unrestricted"` | What a member can do |
+| `setup` | `member_visibility` | `"chat"`, `"integration"`, `"all"` | Which conversations a member can reach |
+| `setup` | `member_files` | `"folder"`, `"workspace"`, `"home"`, `"system"` | Which files commands of a member reach |
+| `setup` | `member_elevation` | `"none"`, `"packages"`, `"services"`, `"full"` | Which commands of an administrator a member can run |
 | `setup` | `member_search` | `Bool` | Whether the provider searches the web for a member |
 | `setup` | `search` | `Bool` | Whether the provider searches the web there |
 | `setup` | `worktree` | `Bool` | Whether each conversation has a copy of the files |
 | `setup` | `allow` | `List<String>` | The IDs of the groups that it answers in |
 | `setup` | `mention` | `String` | The word that a message needs, such as @krabb |
-| `setup` | `owner` | `String` | The ID of the owner there. Only with --home |
-| `setup` | `admin` | `List<String>` | The IDs of admins there. Only with --home |
-| `setup` | `member` | `List<String>` | The IDs of members there. Only with --home |
+| `setup` | `owner` | `String` | The ID of the owner there |
+| `setup` | `admin` | `List<String>` | The IDs of admins there |
+| `setup` | `member` | `List<String>` | The IDs of members there |
 | `setup` | `topic` | `List<String>` | The only topics that it answers in |
 | `setup` | `thread` | `List<String>` | The only threads that it answers in |
 | `setup` | `theme` | `Bool` | Whether it has colors |
@@ -395,7 +395,7 @@ table in front where that is needed. `tools` and `shell` are `true` or `false` t
 | `setup` | `operation_seconds` | `Int` | How many seconds work outside of Krabb can take |
 | `setup` | `plugin` | `String` | The ID of a plugin that the import installs. A setup has one |
 | `setup` | `plugin_version` | `String` | The exact version of the plugin |
-| `setup` | `plugin_source` | `String` | Where the plugin is from, such as index:telegram. A project can only choose the official index |
+| `setup` | `plugin_source` | `String` | Where the plugin is from, such as index:telegram |
 | `setup` | `plugin_revision` | `String` | The commit of a plugin that is not from the official index, or local for a folder |
 | `setup` | `plugin_capabilities` | `List<String>` | Everything that the plugin says it can do, such as channel, exactly as it says it |
 | `agent` | `provider` | `String` | The plugin that its model comes from, such as openai. Every agent needs one |
@@ -412,7 +412,6 @@ An export says each of these with its reason. Nothing of it is changed.
 - What guests can do. Only a channel that names nobody has them, and with a setup they can chat and nothing else.
 - Remote clients, because their token is only for one Krabb.
 - `tools` and `shell` for all of Krabb, because Krabb goes by what each channel and client says.
-- What a project cannot choose, as [above](#what-a-project-cannot-choose).
 - `concurrency` and `backups`, and every setting that no version up to 0.1.4 knows. What can run, holds something back, or
   shares something comes first. Of all others, a file with more than 100 only gets their number.
 

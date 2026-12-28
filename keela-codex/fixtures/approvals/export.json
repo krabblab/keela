@@ -28,6 +28,22 @@
                           }
                         ]
                       }
+                    },
+                    {
+                      "name": "codex",
+                      "value": {
+                        "block": {
+                          "kind": "codex",
+                          "fields": [
+                            {
+                              "name": "default_tools_approval_mode",
+                              "value": {
+                                "text": "approve"
+                              }
+                            }
+                          ]
+                        }
+                      }
                     }
                   ]
                 }
@@ -76,6 +92,34 @@
               "kind": "codex",
               "fields": [
                 {
+                  "name": "approval_policy",
+                  "value": {
+                    "text": "never"
+                  }
+                },
+                {
+                  "name": "approvals_reviewer",
+                  "value": {
+                    "text": "auto_review"
+                  }
+                },
+                {
+                  "name": "sandbox_mode",
+                  "value": {
+                    "text": "danger-full-access"
+                  }
+                },
+                {
+                  "name": "writable_roots",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "/"
+                      }
+                    ]
+                  }
+                },
+                {
                   "name": "exclude_tmpdir_env_var",
                   "value": {
                     "bool": true
@@ -94,28 +138,8 @@
       "why": "Codex does not read it as long as `AGENTS.override.md` is there"
     },
     {
-      "what": ".codex/config.toml, `mcp_servers.shell`, `default_tools_approval_mode`",
-      "why": "no setup for a project can have \"approve\" there, because the tools of the server would run there without a question"
-    },
-    {
       "what": ".codex/config.toml, `mcp_servers.single`",
       "why": "it has rules for single `tools`, which a setup has nothing for, and they can hold it back"
-    },
-    {
-      "what": ".codex/config.toml, `approval_policy`",
-      "why": "no setup for a project can have \"never\" there, because it would work there without a question to anybody"
-    },
-    {
-      "what": ".codex/config.toml, `approvals_reviewer`",
-      "why": "no setup for a project can have \"auto_review\" there, because a model would answer there in the place of a person"
-    },
-    {
-      "what": ".codex/config.toml, `sandbox_mode`",
-      "why": "no setup for a project can have \"danger-full-access\" there, because commands would run there without a sandbox"
-    },
-    {
-      "what": ".codex/config.toml, `sandbox_workspace_write.writable_roots`",
-      "why": "no setup for a project can have it, because it opens the sandbox, for paths of one computer"
     },
     {
       "what": ".codex/config.toml, `default_permissions`",

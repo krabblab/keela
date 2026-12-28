@@ -229,6 +229,12 @@
                   "value": {
                     "text": "on"
                   }
+                },
+                {
+                  "name": "session_folder",
+                  "value": {
+                    "text": "sessions"
+                  }
                 }
               ]
             }
@@ -238,10 +244,6 @@
     }
   ],
   "left": [
-    {
-      "what": ".pi/settings.json, `sessionDir`",
-      "why": "no setup for a project can have it, because it would say where the conversations of others are kept, also before anybody trusts the project"
-    },
     {
       "what": ".pi/settings.json, `packages`",
       "why": "it names programs that Pi loads, and a setup has nothing for them"

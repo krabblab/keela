@@ -97,7 +97,7 @@ fn a_file_of_keela_says_what_was_exported() {
 
 const PAGE: &str = include_str!("../../keela-handbook/targets/krabb.md");
 
-/// The page about this target has setups that work, and the one with people is only for the home.
+/// The page about this target has setups that work, for a project and for the home.
 #[test]
 fn the_examples_in_the_handbook_can_be_written() {
     let plugin = plugin();
@@ -113,15 +113,12 @@ fn the_examples_in_the_handbook_can_be_written() {
     assert_eq!(description.version_for(&machine), Ok(Some("latest")));
     assert_eq!(plugin.write(&description, Scope::Home, &machine).unwrap().outputs.len(), 3);
 
-    for (scope, setups) in
-        [(Scope::Project, &anywhere), (Scope::Home, &anywhere), (Scope::Home, &home)]
+    for (scope, setups) in [Scope::Project, Scope::Home]
+        .into_iter()
+        .flat_map(|scope| [(scope, &anywhere), (scope, &home)])
     {
         assert_eq!(plugin.write(&description, scope, setups).unwrap().outputs.len(), 3);
     }
-
-    let why = plugin.write(&description, Scope::Project, &home).unwrap_err().to_string();
-
-    assert!(why.contains("no project can have `owner`"), "{why}");
 
     for option in &description.options {
         let row = format!("| `{}` | `{}` | ", option.of, option.name);

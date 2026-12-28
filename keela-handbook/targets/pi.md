@@ -156,8 +156,8 @@ For a plain text, there is no such rule: Keela writes `$$` for `$`, and Pi reads
 `keela check` reports `allow`, `confirm`, and `deny` for Pi, because it has nothing for them. Its [documentation](https://docs.earendil.com/pi/latest/security)
 says the same: what keeps Pi away from something is only what it cannot reach. What a setup can do instead:
 
-- **Give it fewer tools.** At home, `tools = ["read", "grep", "find", "ls"]` lets it read, and not change or run anything. In a project, `tools`
-  can only take some away, as in `["-bash", "-edit", "-write"]`. This is what Pi begins with: people can turn a tool on again while they work.
+- **Give it fewer tools.** At home, `tools = ["read", "grep", "find", "ls"]` lets it read, and not change or run anything. In a project, take some
+  away instead, as in `["-bash", "-edit", "-write"]`, because a whole list there gives back what somebody took away for themselves. This is what Pi begins with: people can turn a tool on again while they work.
 - **For no tools at all,** write `tools = []` at home. Keela writes it as `["-read", "-bash", "-edit", "-write"]`. An empty `defaultTools` that you
   write yourself does not hold: when a project takes one tool away, Pi begins with its usual ones again.
 - **Hide tools of a server** with `hidden_tools`, or all but some with `exposure = "hidden"` and `direct_tools`.
@@ -194,7 +194,7 @@ These go into a block `pi { ... }` inside of the block that they are for. Most h
 
 | In | Option | Takes | Does |
 | --- | --- | --- | --- |
-| `setup` | `tools` | `List<String>` | The tools that it begins with, such as `read`, or a change to them, such as `-bash`. A project can only take some away |
+| `setup` | `tools` | `List<String>` | The tools that it begins with, such as `read`, or a change to them, such as `-bash` |
 | `setup` | `thinking_level` | `"off"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"` | How much a model thinks before it answers. Without it, medium |
 | `setup` | `enabled_models` | `List<String>` | The models that people can switch between, as in `anthropic/*` |
 | `setup` | `theme` | `String` | The name of its colors |
@@ -204,12 +204,12 @@ These go into a block `pi { ... }` inside of the block that they are for. Most h
 | `setup` | `max_retries` | `Int` | How often it tries again when a provider does not answer. Without it, 3 |
 | `setup` | `skill_commands` | `Bool` | Whether the list of commands has one for each skill |
 | `setup` | `cache_warming` | `"off"`, `"streaming"`, `"idle"` | When it pays a little to keep a long conversation cheap. Without it, also between two questions. Only with --home |
-| `setup` | `block_images` | `"off"`, `"on"` | Whether no picture goes to a model. A project cannot turn it off |
-| `setup` | `extra_usage_warning` | `"off"`, `"on"` | Whether it says when a subscription with Anthropic could cost more. A project cannot turn it off |
-| `setup` | `analytics` | `"off"`, `"on"` | Whether the makers of Pi hear how it is used. A project cannot turn it on |
+| `setup` | `block_images` | `"off"`, `"on"` | Whether no picture goes to a model |
+| `setup` | `extra_usage_warning` | `"off"`, `"on"` | Whether it says when a subscription with Anthropic could cost more |
+| `setup` | `analytics` | `"off"`, `"on"` | Whether the makers of Pi hear how it is used |
 | `setup` | `project_trust` | `"ask"`, `"never"`, `"always"` | What happens with the setup of a project that nobody decided about. Only with --home |
-| `setup` | `share_destination` | `"auto"`, `"gist"`, `"radius"` | Where a conversation goes when somebody shares it. Only with --home |
-| `setup` | `session_folder` | `String` | The folder for conversations. Only with --home |
+| `setup` | `share_destination` | `"auto"`, `"gist"`, `"radius"` | Where a conversation goes when somebody shares it |
+| `setup` | `session_folder` | `String` | The folder for conversations |
 | `skill` | `disable_model_invocation` | `Bool` | Whether only people can use it, with its command |
 | `mcp` | `enabled` | `Bool` | Whether Pi uses it. Without it, yes |
 | `mcp` | `description` | `String` | What it offers, in one sentence for the model |
@@ -218,8 +218,8 @@ These go into a block `pi { ... }` inside of the block that they are for. Most h
 | `mcp` | `direct_tools` | `List<String>` | The tools of it that the model gets at once, whatever `exposure` says, as in `search` or `get_*` |
 | `mcp` | `hidden_tools` | `List<String>` | The tools of it that nobody can use, as in `delete` or `delete_*` |
 
-A setup of a project counts more than what people have for themselves. So it cannot have the options that could make Pi less careful with
-them than they chose. It can still choose the model, and how much that thinks.
+A setup of a project counts more than what people have for themselves. So it can make Pi less careful with them than they chose, as with
+`tools`, `block_images`, or `session_folder`. `keela plan` shows each option. Look at them before you apply the setup of somebody else.
 
 ## What An Export Leaves Out
 

@@ -1,7 +1,6 @@
 // Exported from Pi by its plugin 0.1.0.
 //
 // This is only a part of the setup. It leaves out:
-// - .pi/settings.json, `sessionDir`: no setup for a project can have it, because it would say where the conversations of others are kept, also before anybody trusts the project
 // - .pi/settings.json, `packages`: it names programs that Pi loads, and a setup has nothing for them
 // - .pi/mcp.json, `mcpServers.company`: it changes a server that each person has for themselves, and a setup has nothing for that
 // - .pi/mcp.json, `mcpServers.stock`, `cwd`: a setup cannot say in which folder a server starts
@@ -47,5 +46,6 @@ pub setup project {
     thinking_level = "high"
     enabled_models = ["anthropic/*"]
     block_images = "on"
+    session_folder = "sessions"
   }
 }

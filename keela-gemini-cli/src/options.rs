@@ -38,16 +38,15 @@ pub const SETTINGS: [Own; 15] = [
         "approval_mode",
         "general.defaultApprovalMode",
         Takes::Choice(&["plan", "default", "auto_edit"]),
-        "Whether it only plans, asks before each change, or changes files at once. A project can only choose plan",
-    ).limit(Limit::Words(&["plan", "default"]))
-    .risky(&["default", "auto_edit"], "it would do more there than somebody chose for themselves"),
+        "Whether it only plans, asks before each change, or changes files at once",
+    )
+    .limit(Limit::Words(&["plan", "default"])),
     own(
         "checkpointing",
         "general.checkpointing.enabled",
         Takes::Switch,
-        "Whether it keeps a copy before it changes a file, for `/restore`. A project cannot turn it off",
-    )
-    .risky(&["off"], "it takes away what somebody chose for themselves"),
+        "Whether it keeps a copy before it changes a file, for `/restore`",
+    ),
     own(
         "enable_notifications",
         "general.enableNotifications",
@@ -64,58 +63,57 @@ pub const SETTINGS: [Own; 15] = [
         "include_directories",
         "context.includeDirectories",
         Takes::List,
-        "More folders that it works in. Only with --home",
-    )
-    .only_home("it opens folders outside of the project"),
+        "More folders that it works in",
+    ),
     own(
         "respect_git_ignore",
         "context.fileFiltering.respectGitIgnore",
         Takes::Switch,
-        "Whether it skips what Git ignores, often files with keys. A project cannot turn it off",
-    ).limit(Limit::Words(&["on"]))
-    .risky(&["off"], "it would open files that are only on one computer"),
+        "Whether it skips what Git ignores, often files with keys",
+    )
+    .limit(Limit::Words(&["on"])),
     own(
         "respect_gemini_ignore",
         "context.fileFiltering.respectGeminiIgnore",
         Takes::Switch,
-        "Whether it skips what `.geminiignore` names. A project cannot turn it off",
-    ).limit(Limit::Words(&["on"]))
-    .risky(&["off"], "it would open what somebody keeps from it"),
+        "Whether it skips what `.geminiignore` names",
+    )
+    .limit(Limit::Words(&["on"])),
     own(
         "sandbox",
         "tools.sandbox",
         Takes::Choice(&["docker", "podman", "sandbox-exec", "runsc", "lxc", "windows-native"]),
-        "What it runs in, so that it reaches less of the computer. The network stays open. Only with --home",
-    ).limit(Limit::Any)
-    .only_home("it would take the place of a sandbox that somebody chose for themselves"),
+        "What it runs in, so that it reaches less of the computer. The network stays open",
+    )
+    .limit(Limit::Any),
     own(
         "tool_sandboxing",
         "security.toolSandboxing",
         Takes::Switch,
-        "Whether each tool runs in a sandbox of its own. A project cannot turn it off",
-    ).limit(Limit::Words(&["on"]))
-    .risky(&["off"], "commands would reach more of the computer there"),
+        "Whether each tool runs in a sandbox of its own",
+    )
+    .limit(Limit::Words(&["on"])),
     own(
         "disable_yolo_mode",
         "security.disableYoloMode",
         Takes::Switch,
-        "Whether nobody can start it without any questions. A project cannot turn it off",
-    ).limit(Limit::Words(&["on"]))
-    .risky(&["off"], "it takes away what somebody chose for themselves"),
+        "Whether nobody can start it without any questions",
+    )
+    .limit(Limit::Words(&["on"])),
     own(
         "disable_always_allow",
         "security.disableAlwaysAllow",
         Takes::Switch,
-        "Whether nobody can answer a question for good. A project cannot turn it off",
-    ).limit(Limit::Words(&["on"]))
-    .risky(&["off"], "it takes away what somebody chose for themselves"),
+        "Whether nobody can answer a question for good",
+    )
+    .limit(Limit::Words(&["on"])),
     own(
         "redact_environment",
         "security.environmentVariableRedaction.enabled",
         Takes::Switch,
-        "Whether commands get no variables that can hold a secret. A project cannot turn it off",
-    ).limit(Limit::Words(&["on"]))
-    .risky(&["off"], "commands would get the keys of a person there"),
+        "Whether commands get no variables that can hold a secret",
+    )
+    .limit(Limit::Words(&["on"])),
     own(
         "shell_timeout",
         "tools.shell.inactivityTimeout",
@@ -126,9 +124,8 @@ pub const SETTINGS: [Own; 15] = [
         "usage_statistics",
         "privacy.usageStatisticsEnabled",
         Takes::Switch,
-        "Whether Google hears how it is used. A project cannot turn it on",
-    )
-    .risky(&["on"], "it takes away what somebody chose for themselves"),
+        "Whether Google hears how it is used",
+    ),
 ];
 
 /// What only a subagent has: <https://geminicli.com/docs/core/subagents#configuration-schema>.
@@ -183,8 +180,7 @@ pub const SERVER: [Own; 4] = [
         Takes::Int,
         "How many milliseconds it has to answer. Without it, 600000",
     ),
-    own("trust", "trust", Takes::Bool, "Whether nobody is asked about its tools. Only with --home")
-        .only_home("its tools would run there without a question to anybody"),
+    own("trust", "trust", Takes::Bool, "Whether nobody is asked about its tools"),
     own("include_tools", "includeTools", Takes::List, "The only tools of it that Gemini CLI uses")
         .limit(Limit::Any),
     own("exclude_tools", "excludeTools", Takes::List, "The tools of it that Gemini CLI never uses")
