@@ -10,6 +10,8 @@ Nobody should find out after an apply what a setup did. `keela plan` shows every
   wrote it may be changed or removed.
 - **What Keela did not write is never replaced.** When it is in the way, the plan says so, the exit code is 3, and nothing can be
   applied. When it says by chance what the setup needs, it stays and does not become Keela's.
+- **Everything in the way is named at once,** because each step would otherwise need another plan. For an entry, the plan compares it with
+  the setup, and names what would be lost without it. Only names show, because a value there can be a secret.
 - **An edit is a change of its own, and stays.** The plan shows it with a difference, and does the rest. Keela remembers what it wrote
   there, so the next plan says the same. What the setup no longer has belongs to that person then, and Keela forgets it.
 - **Only a name overwrites an edit.** `--yes` agrees to what a plan does, and there the edit stays. So no script loses one that nobody saw.
@@ -18,6 +20,9 @@ Nobody should find out after an apply what a setup did. `keela plan` shows every
   mark goes once no old part stays. So nothing new runs later without the question, and a plan without a change asks nothing.
 - **A plan does not promise what an edit can break.** When something goes away or is different while an edit stays, it says that the edit
   can still do what it did.
+- **An edit that stays is no failure, and is said last.** `keela apply` did what it was asked, so it ends with 0. Its last line and `differs` say
+  that a file is not what the setup says. `keela plan --check` has an exit code of its own for that, so a script does not take it for a mistake
+  in the source or for a plan that cannot be applied.
 - **Nothing new goes into an edit that the setup no longer has.** That would change it without its name, so it is a conflict.
 - **A difference compares the file with the setup,** because the record has no contents. It shows a value of an entry only in a place
   where the setup has one that is no secret. When a secret is not [where Keela wrote it](ownership.md), it can have moved anywhere, so
@@ -53,6 +58,7 @@ random key in the user's folder. So whoever gets the plan cannot try short secre
 - **Asking for each secret.** That works only with somebody at the keyboard. It can come on top later.
 
 - **Stopping at an edit.** Then one changed line keeps every other change from an agent, and people would delete the edit to go on.
+- **Ending an apply with another code when an edit stays.** Scripts that work today would stop, although nothing went wrong.
 - **One flag for all edits.** Whoever puts it into a script loses the next edit without seeing it.
 - **Keeping what Keela wrote, to show just the edit.** Secrets would then be in a second place.
 - **Asking only about what the held part brings.** That needs plugins to say it, and a wrong answer would let something run unseen.

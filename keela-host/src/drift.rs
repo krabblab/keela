@@ -140,6 +140,140 @@ pub(crate) struct Wanted<'v> {
     pub is_known: bool,
 }
 
+/// More names than somebody reads in one line.
+const MOST_NAMES: usize = 5;
+
+/// What an entry that Keela did not write has beyond the one of the setup, by its names. They show no value.
+#[derive(Debug, Default)]
+pub(crate) struct Beyond {
+    /// What the setup has nothing for.
+    unknown: Names,
+    /// What the setup has something else for.
+    different: Names,
+    /// Whether the setup has a secret in the place of another text.
+    has_secret: bool,
+}
+
+#[derive(Debug, Default)]
+struct Names {
+    shown: Vec<String>,
+    more: usize,
+}
+
+impl Names {
+    fn push(&mut self, name: &Name<'_>, secrets: &[&str]) {
+        if self.shown.len() == MOST_NAMES {
+            self.more += 1;
+            return;
+        }
+
+        self.shown.push(format!("`{}`", visible(&name.shown(secrets))));
+    }
+
+    fn after(&self, what: &str) -> Option<String> {
+        let names = self.shown.join(", ");
+
+        let more = match self.more {
+            0 => String::new(),
+            more => format!(", and {more} more"),
+        };
+
+        (!self.shown.is_empty()).then(|| format!("{what} {names}{more}"))
+    }
+}
+
+impl Beyond {
+    pub(crate) fn new(
+        key: &[String],
+        found: &Tree,
+        (format, value): (Format, &Value),
+        value_of: &impl Fn(&str) -> String,
+        secrets: &[&str],
+    ) -> Self {
+        let mut beyond = Self::default();
+
+        let real = &whole(format, value, value_of);
+        let shown = &whole(format, value, &named);
+
+        beyond.look(&Name::of(key), found, Pair { real, shown }, secrets);
+        beyond
+    }
+
+    fn look(&mut self, name: &Name<'_>, found: &Tree, wanted: Pair<'_>, secrets: &[&str]) {
+        if found.is_same(wanted.real) {
+            return;
+        }
+
+        match (found, wanted.real, wanted.shown) {
+            (Tree::Map(found), Tree::Map(real), Tree::Map(shown)) => {
+                let keys = real
+                    .iter()
+                    .zip(shown)
+                    .map(|((key, real), (_, shown))| (key.as_str(), Pair { real, shown }));
+
+                let wanted: HashMap<_, _> = keys.collect();
+
+                for (key, value) in found {
+                    let name = name.key(key);
+
+                    match wanted.get(key.as_str()) {
+                        Some(wanted) => self.look(&name, value, *wanted, secrets),
+                        None => self.unknown.push(&name, secrets),
+                    }
+                }
+            }
+
+            (Tree::List(found), Tree::List(real), Tree::List(shown))
+                if found.len() == real.len() =>
+            {
+                for (index, (found, (real, shown))) in
+                    found.iter().zip(real.iter().zip(shown)).enumerate()
+                {
+                    self.look(&name.index(index), found, Pair { real, shown }, secrets);
+                }
+            }
+
+            // Only a secret makes the two differ.
+            (found, real, shown)
+                if found.as_text().is_some()
+                    && shown.as_text().is_some()
+                    && !shown.is_same(real) =>
+            {
+                self.has_secret = true;
+            }
+
+            _ => self.different.push(name, secrets),
+        }
+    }
+
+    /// Why an entry is in the way, and what somebody can do about it. `names` are the secrets of the setup in it.
+    pub(crate) fn why(&self, names: &BTreeSet<String>) -> String {
+        let unknown = self.unknown.after("nothing for");
+        let different = self.different.after("something else for");
+        let parts: Vec<_> = unknown.into_iter().chain(different).collect();
+
+        if !parts.is_empty() {
+            return format!(
+                "it is there already, and Keela did not write it. The setup has {}. Move it away, or bring that \
+                 into the setup if it has a place for it",
+                parts.join(", and ")
+            );
+        }
+
+        let except = if self.has_secret {
+            let names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
+
+            format!(", with the value of {} from the environment", names.join(" and "))
+        } else {
+            String::new()
+        };
+
+        format!(
+            "it is there already, and the setup has all of it{except}. Remove it from the file, and Keela writes it"
+        )
+    }
+}
+
 /// The name of a value, which is only put together for a line that somebody sees.
 struct Name<'n> {
     around: Option<&'n Name<'n>>,
@@ -162,6 +296,24 @@ impl<'n> Name<'n> {
 
     fn index(&'n self, index: usize) -> Self {
         Self { around: Some(self), last: Last::Index(index) }
+    }
+
+    /// The name as everybody can see it. Somebody can have put a secret where a name has to be, and each
+    /// part is looked at alone, because the dots between them hide where one begins.
+    fn shown(&self, secrets: &[&str]) -> String {
+        let name = self.to_string();
+
+        if self.has_secret(secrets) || is_covered(&name, secrets) {
+            COVERED.to_owned()
+        } else {
+            name
+        }
+    }
+
+    fn has_secret(&self, secrets: &[&str]) -> bool {
+        let is_secret = matches!(self.last, Last::Key(key) if is_covered(key, secrets));
+
+        is_secret || self.around.is_some_and(|around| around.has_secret(secrets))
     }
 }
 
@@ -264,15 +416,14 @@ impl Comparison<'_> {
             _ => {
                 let secrets = self.secrets;
 
-                self.diff
-                    .push(is_new, || line_of(is_new, &name.to_string(), tree, is_shown, secrets));
+                self.diff.push(is_new, || line_of(is_new, name, tree, is_shown, secrets));
             }
         }
     }
 }
 
 /// One value with its name, or without what nobody should see.
-fn line_of(is_new: bool, name: &str, tree: &Tree, is_shown: bool, secrets: &[&str]) -> String {
+fn line_of(is_new: bool, name: &Name<'_>, tree: &Tree, is_shown: bool, secrets: &[&str]) -> String {
     let value = match tree {
         Tree::Map(_) => "{}".to_owned(),
         Tree::List(_) => "[]".to_owned(),
@@ -280,9 +431,7 @@ fn line_of(is_new: bool, name: &str, tree: &Tree, is_shown: bool, secrets: &[&st
         Tree::Plain(text) => text.clone(),
     };
 
-    // Somebody can have put it where a name has to be.
-    let name = if is_covered(name, secrets) { COVERED } else { name };
-
+    let name = name.shown(secrets);
     let line = format!("{name} = {value}");
 
     // The setup has a text that everybody can read, and the file can have a real one in its place.
