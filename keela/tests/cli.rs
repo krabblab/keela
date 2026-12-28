@@ -1359,10 +1359,10 @@ fn explain_says_what_a_field_takes() {
         "{result}"
     );
 
-    let (_, result, _) = folder.run(&["explain", "agent.budget", "--json"]);
+    let (_, result, _) = folder.run(&["explain", "hook.timeout", "--json"]);
 
     assert!(
-        result.contains(r#""explained":{"name":"agent.budget","takes":"Usd","needed":false"#),
+        result.contains(r#""explained":{"name":"hook.timeout","takes":"Duration","needed":false"#),
         "{result}"
     );
 

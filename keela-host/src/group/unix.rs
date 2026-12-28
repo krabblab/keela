@@ -238,7 +238,14 @@ mod tests {
         command.args(["-c", "sleep 60 & sleep 60"]);
 
         let (child, group) = Group::start(&mut command, None).unwrap();
-        let used = memory_of(group.0).unwrap();
+        let until = Instant::now() + PATIENCE;
+        let mut used = memory_of(group.0).unwrap();
+
+        // A command that has only just started holds next to nothing.
+        while used < 100_000 && Instant::now() < until {
+            thread::sleep(Duration::from_millis(10));
+            used = memory_of(group.0).unwrap();
+        }
 
         group.stop();
         group.clone().wait(child).unwrap();

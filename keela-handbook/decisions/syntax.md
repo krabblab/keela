@@ -7,9 +7,9 @@
 ## Context
 
 One language has to do two jobs. It declares agents and their setups, where most files are lists
-of fields that people read far more often than they write. And it scripts the work agents do,
-where people expect something as direct as Python or a shell. Both can stand in one file, and
-a script may even build the agents it declares.
+of fields that people read far more often than they write. And it runs scripts, where people
+expect something as direct as Python or a shell. Both can stand in one file, and functions can
+build the agents that it declares.
 
 People and models both write Keela, and both repair it from its errors. So each thing has one
 way to write it, and a mistake should be recognizable where it was made.
@@ -39,8 +39,6 @@ choices behind it that would be costly to change.
   back is never an accident of its last line.
 - **A failure is dealt with where it happens.** `?` passes it on, and `else` gives a replacement or
   runs statements. The same `else` covers a missing value, so there is one habit to learn.
-- **`as` and `?` after an `ask` are about the answer.** `ask reviewer "..." as Report?` reads in the
-  order in which it happens: ask, check the type, pass a failure on.
 - **Every string can hold values, and `r"..."` keeps every character.** Prompts are mostly text
   with a few values in them. A mark for that would be forgotten, and `{name}` would silently
   reach an agent.

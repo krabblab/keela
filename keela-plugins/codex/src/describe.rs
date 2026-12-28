@@ -11,8 +11,8 @@ pub const TITLE: &str = "Codex";
 
 /// What Codex has something for.
 ///
-/// These are left out, so that Keela says it when a setup has one: an agent has no tools, permissions, hooks,
-/// budget, or time limit of its own, and nothing holds a whole conversation to a list of tools. Codex also has
+/// These are left out, so that Keela says it when a setup has one: an agent has no tools, permissions, or hooks
+/// of its own, and nothing holds a whole conversation to a list of tools. Codex also has
 /// no permission for one path, command, or host that a setup could give without its rules, and those run what
 /// they allow outside of the sandbox.
 const FEATURES: [(&str, &[&str]); 5] = [

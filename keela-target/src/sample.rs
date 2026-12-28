@@ -181,7 +181,6 @@ fn value(
         // Only a hook around a tool can choose one.
         ("hook", "tools") if !event.ends_with("_tool") => return None,
         (_, "tools") => Value::List(vec![word("read")]),
-        (_, "budget") => Value::Usd("1.5".to_owned()),
         (_, "timeout") => Value::Duration("90".to_owned()),
         ("agent" | "setup", "skills") => listed("skill"),
         // One server starts here and one is elsewhere, for whichever of both the target knows.

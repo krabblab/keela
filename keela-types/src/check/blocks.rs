@@ -340,7 +340,6 @@ impl<'p> Checker<'p> {
             "env" => "environment",
             "event" | "when" => "on",
             "time" | "time_limit" => "timeout",
-            "cost" => "budget",
             _ => "",
         };
 

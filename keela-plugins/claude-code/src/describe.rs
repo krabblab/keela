@@ -9,8 +9,8 @@ pub const NAME: &str = "claude_code";
 
 /// What Claude Code has something for.
 ///
-/// These are left out, so that Keela says it when a setup has one: a subagent has no permissions, no budget,
-/// and no time limit of its own, and nothing holds a whole conversation to a list of tools.
+/// These are left out, so that Keela says it when a setup has one: a subagent has no permissions of its own, and
+/// nothing holds a whole conversation to a list of tools.
 const FEATURES: [(&str, &[&str]); 8] = [
     (
         "agent",

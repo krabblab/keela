@@ -35,15 +35,13 @@ pub agent reviewer {
 | `mcp` | `List<Mcp>` | The servers that give it more tools |
 | `hooks` | `List<Hook>` | Commands that run whenever something happens |
 | `agents` | `List<Agent>` | Other agents that it can hand work to |
-| `budget` | `Usd` | What one task may cost |
-| `timeout` | `Duration` | How long one task may take |
 
 ```keela rejected
 agent reviewer {
   prompt = "Look for bugs."
   tool = [read]
   tools = [read, serch]
-  budget = 2
+  description = 2
   color = "red"
 }
 ```
@@ -52,8 +50,8 @@ agent reviewer {
 2:3: this agent has no field `prompt`. Write `instructions`. What it has to know and do each time
 3:3: this agent has no field `tool`. Did you mean `tools`?
 4:18: there is no tool `serch`. Did you mean `search`?
-5:12: expected a Usd, found an Int. Give it a unit, as in `2.usd`
-6:3: this agent has no field `color`. It can have `targets`, `description`, `instructions`, `model`, `tools`, `skills` and 5 more. `keela explain agent` shows them
+5:17: expected a String, found an Int. Put it into a string, as in `"{...}"`
+6:3: this agent has no field `color`. It can have `targets`, `description`, `instructions`, `model`, `tools`, `skills` and 3 more. `keela explain agent` shows them
 ```
 
 An agent takes the names of others, and none can need itself, not even through another one.
@@ -433,7 +431,7 @@ fn reviewer(language: String) -> Agent {
 
 pub const reviewers = for language in ["rust", "go"] { reviewer(language) }
 
-pub const cheap = reviewer("rust") with { name = "quick-reviewer", budget = 1.usd }
+pub const cheap = reviewer("rust") with { name = "quick-reviewer", model = "small" }
 ```
 
 Two different agents cannot have the same name in one setup. `Reviewer` and `reviewer` count as the same, because some
@@ -442,7 +440,7 @@ systems see one file.
 ```keela rejected
 agent reviewer { description = "Reviews" }
 
-pub const both = [reviewer, reviewer with { budget = 1.usd }]
+pub const both = [reviewer, reviewer with { model = "small" }]
 ```
 
 ```text

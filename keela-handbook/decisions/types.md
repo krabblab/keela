@@ -5,7 +5,7 @@
 
 ## Context
 
-A setup must not fail halfway through an apply, and a script must not fail after an agent has worked
+A setup must not fail halfway through an apply, and a script must not fail after it has worked
 for an hour. So every mistake that can be found without running is found first. People and models
 repair code from the errors, which makes their text a part of the language.
 

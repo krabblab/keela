@@ -299,18 +299,6 @@ fn outside(linker: &mut Linker<State>) -> Outcome<()> {
         })
     })?;
 
-    linker.func_wrap(
-        MODULE,
-        "ask",
-        |mut host: Host<'_>, _agent: Ref, _prompt: Ref, place: Ref| {
-            let place = text_in(&host, place)?;
-            let message = text(&mut host, "this version of Keela cannot ask agents yet")?;
-            let answer = failed(&mut host, message, place)?;
-
-            hold(&mut host, answer)
-        },
-    )?;
-
     // Ends the program when a result of `main` is a failure.
     linker.func_wrap(MODULE, "finish", |host: Host<'_>, value: Ref| match take(&host, value)? {
         Value::Failed(failure) | Value::Error(failure) => Err(Stop::because(Why::Failed {

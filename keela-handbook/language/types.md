@@ -648,39 +648,37 @@ fn title_of(answer: Any) -> String {
 ## Agents
 
 `agent`, `setup`, `skill`, `hook`, and `mcp` make an `Agent`, a `Setup`, a `Skill`, a `Hook`, and an `Mcp`.
-[Setups](setups.md) has their fields. `ask` gives a `Result<String>`, or a result of the type after `as`.
+[Setups](setups.md) has their fields.
 
 ```keela
-record Verdict { ready: Bool, reasons: List<String> }
-
 agent judge { description = "Judges changes" }
 
 pub const reviewers = for language in ["rust", "go"] {
   agent "{language}-reviewer" { description = "Reviews {language}" }
 }
 
-fn main() {
-  const verdict = ask judge "Is this ready?" as Verdict?
+fn led_by(lead: Agent) -> List<Agent> { return reviewers.add(lead) }
 
-  if verdict.ready { print(verdict.reasons.join(", ")) }
-}
+pub const all = led_by(judge)
 ```
 
 ```keela rejected
 agnet judge { description = "Judges changes" }
 agent helper { description = "Helps" }
 
+fn led_by(lead: Agent) -> List<Agent> { return [lead] }
+
 fn main() {
-  const answer = ask "helper" "Is this ready?"?
-  const other = ask helper 5 as Agent?
+  const all = led_by("helper")
+  const data: Any = 5
+  const other = data as Agent?
 }
 ```
 
 ```text
 1:1: there is no kind of block `agnet`. Did you mean `agent`?
-5:22: expected an Agent, found a String. Change one of the two
-6:28: expected a String, found an Int. Put it into a string, as in `"{...}"`
-6:33: an Agent cannot be read from data. Ask for strings, numbers, enums, and records of them
+7:22: expected an Agent, found a String. Change one of the two
+9:25: an Agent cannot be read from data. Ask for strings, numbers, enums, and records of them
 ```
 
 ## Order And Circles

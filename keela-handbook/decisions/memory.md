@@ -5,7 +5,7 @@
 
 ## Context
 
-A person who writes a script should not think about memory, and a script that waits for agents can run for
+A person who writes a script should not think about memory, and a script that waits for others can run for
 hours. Checking a stranger's setup must stay within limits, whatever it holds. And a constant has to
 have the same value in `keela check`, in `keela plan`, and in the program that somebody runs.
 

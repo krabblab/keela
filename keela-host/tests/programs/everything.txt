@@ -25,6 +25,5 @@ saved this
 2 2 a-b-c x|
 12 0 1.5 3 -3
 5 this is an Int, and a String was expected
-this version of Keela cannot ask agents yet
 4321
 main.keela:45:26: There is nothing to save

@@ -143,7 +143,6 @@ fn main() {
   const number = data as Int
   const text = data as String
   print("{number else 0} {text else error { error.message }}")
-  print((ask writer "Hello") else error { error.message })
   print("{(1 to 4).reverse().map(n => "{n}").join("")}")
   save("")?
   print("never")

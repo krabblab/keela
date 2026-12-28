@@ -229,15 +229,15 @@ let rounds = 3
 
 ```keela fails
 agent reviewer {
-  budget: 2.usd
+  model: "fast"
   tools = [read
-  timeout = 10.minutes
+  skills = [style]
 }
 ```
 
 ```text
-2:9: a colon comes before a type, and `budget` takes a value. Write `budget = ...`
-4:3: expected `,` or `]`, found `timeout`
+2:8: a colon comes before a type, and `model` takes a value. Write `model = ...`
+4:3: expected `,` or `]`, found `skills`
 ```
 
 ## Several Errors

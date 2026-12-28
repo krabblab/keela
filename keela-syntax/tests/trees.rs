@@ -74,7 +74,6 @@ fn show(expression: &Expression) -> String {
             format!("(with {}{})", show(inner), join(fields.iter().map(show_field)))
         }
 
-        ExpressionKind::Ask(agent, prompt) => format!("(ask {} {})", show(agent), show(prompt)),
         ExpressionKind::Unary(operator, inner) => format!("({operator:?} {})", show(inner)),
 
         ExpressionKind::Binary(operator, left, right) => {
@@ -219,17 +218,36 @@ fn what_follows_a_value_attaches_to_it_in_order() {
         ("5.usd + 2.50.usd", "(Add 5.usd 2.50.usd)"),
         ("a as Report? + b as Int", "(Add (pass (as a Report)) (as b Int))"),
         ("a with { b = 1 }.c", "(with a b=1).c"),
-        ("ask a.b \"x\" as Report?", "(pass (as (ask a.b (text \"x\")) Report))"),
-        ("ask pick(1) get(2).text?", "(pass (ask (call pick 1) (call get 2).text))"),
+        ("ask(a, \"x\") as Report?", "(pass (as (call ask a (text \"x\")) Report))"),
         ("-f(1)", "(Minus (call f 1))"),
-        (
-            "ask (agent \"a\" { b = 1 }) \"x\"",
-            "(ask (group (agent (text \"a\") b=1)) (text \"x\"))",
-        ),
         ("a.if.with", "a.if.with"),
     ] {
         assert_eq!(value(text), wanted, "{text}");
     }
+}
+
+#[test]
+fn a_program_that_asks_an_agent_learns_that_it_cannot() {
+    for text in
+        ["ask b \"c\" as D?", "ask \"b\" \"c\"", "ask b.c d.e(1)", "(ask b \"c\") else \"\""]
+    {
+        let errors = read(&format!("const a = {text}")).errors;
+
+        let [error] = &errors[..] else { panic!("{text}: {errors:?}") };
+
+        assert_eq!(error.message, "a program cannot hand work to an agent", "{text}");
+        assert_eq!(
+            error.help.as_deref(),
+            Some(
+                "Keela only sets agents up. Call a function of your own with parentheses, as in `ask(...)`"
+            )
+        );
+    }
+
+    // It is a name like every other one.
+    let plain = "fn ask(ask: String) -> String { return ask }\n\nconst answer = ask(\"a\")\n";
+
+    assert_eq!(read(plain).errors, []);
 }
 
 #[test]
@@ -248,9 +266,7 @@ fn braces_mean_what_stands_before_them() {
         ("(a, b,) => a + b", "((a b) => (Add a b))"),
         ("(a)", "(group a)"),
         ("for a in b { c }", "(for a b {c})"),
-        ("for a in ask b \"c\" { d }", "(for a (ask b (text \"c\")) {d})"),
-        ("if ask a b { c }", "(if (ask a b) {c})"),
-        ("parallel for a in b { ask c d }", "(parallel a b {(ask c d)})"),
+        ("parallel for a in b { c }", "(parallel a b {c})"),
     ] {
         assert_eq!(value(text), wanted, "{text}");
     }
@@ -410,7 +426,6 @@ fn endless_nesting_ends_with_an_error() {
             ("f(", "1", ")"),
             ("a => ", "1", ""),
             ("a else ", "1", ""),
-            ("ask a ", "b", ""),
             ("if a { ", "1", " }"),
             ("match a { _ => ", "1", " }"),
             ("for a in b { ", "1", " }"),

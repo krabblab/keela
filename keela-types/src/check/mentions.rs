@@ -203,7 +203,7 @@ fn names(expression: &Expression, look: &mut Look<'_>) {
             in_fields(fields, look);
         }
 
-        ExpressionKind::Ask(left, right) | ExpressionKind::Binary(_, left, right) => {
+        ExpressionKind::Binary(_, left, right) => {
             names(left, look);
             names(right, look);
         }

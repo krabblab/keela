@@ -36,14 +36,6 @@
       "field": "agents"
     },
     {
-      "of": "agent",
-      "field": "budget"
-    },
-    {
-      "of": "agent",
-      "field": "timeout"
-    },
-    {
       "of": "setup",
       "field": "instructions"
     },
