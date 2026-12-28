@@ -44,21 +44,20 @@ fn shipped(path: &Path) -> Option<Shipped> {
     (is_name(&name) && path.is_file()).then(|| Shipped { name, path: path.to_owned() })
 }
 
-/// The program that somebody means: a plugin that comes with Keela by the name of its target, or else a file.
+/// The program that somebody means: a file by its path, or a plugin that comes with Keela by the name of its target.
+///
+/// A plain name is never a file. An error can have it from the setup of a stranger, whose folder can have a program of
+/// that name, too.
 pub fn program_for(wanted: &Path) -> Result<PathBuf, String> {
     let Some(name) = wanted.to_str().filter(|name| is_name(name)) else {
         return Ok(wanted.to_owned());
     };
 
     let all = all();
-    let word = name.replace('-', "_");
+    let word = name.strip_prefix(PREFIX).unwrap_or(name).replace('-', "_");
 
     if let Some(found) = all.iter().find(|one| one.name == word) {
         return Ok(found.path.clone());
-    }
-
-    if wanted.exists() {
-        return Ok(wanted.to_owned());
     }
 
     let what = if all.is_empty() {
@@ -67,7 +66,7 @@ pub fn program_for(wanted: &Path) -> Result<PathBuf, String> {
         format!("no plugin for `{name}` comes with Keela. It has {}", names(&all))
     };
 
-    Err(format!("{what}. Give the path of another one, such as `./{name}`"))
+    Err(format!("{what}. For a plugin in a file, give its path, such as `./{name}`"))
 }
 
 /// The command that installs the plugin of a target.
@@ -88,8 +87,8 @@ pub fn compare(installed: &[Installed]) -> (Vec<String>, Vec<String>) {
         };
 
         // Somebody who took it from elsewhere has a reason, and keeps it.
-        let is_other = Candidate::read(&path)
-            .is_ok_and(|now| now.from == old.from && now.sha256 != old.sha256);
+        let is_other = came_with_keela(&old.from, &path)
+            && Candidate::read(&path).is_ok_and(|now| now.sha256 != old.sha256);
 
         if is_other {
             other.push(name);
@@ -97,6 +96,14 @@ pub fn compare(installed: &[Installed]) -> (Vec<String>, Vec<String>) {
     }
 
     (new, other)
+}
+
+/// Whether an installed plugin came from this file, or from the Keela that was somewhere else before.
+fn came_with_keela(from: &str, now: &Path) -> bool {
+    let from = Path::new(from);
+    let is_alike = from.ends_with(Path::new(FOLDER).join(now.file_name().unwrap_or_default()));
+
+    is_alike && (!from.exists() || real(now).is_ok_and(|now| now == from))
 }
 
 fn names(all: &[Shipped]) -> String {

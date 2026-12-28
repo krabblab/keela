@@ -1625,7 +1625,7 @@ pub agent guest {
     assert!(result.contains("there is no target `desk`"), "{result}");
 
     assert!(
-        result.contains("`keela target add desk` installs one that comes with Keela"),
+        result.contains("If it comes with Keela, `keela target add desk` installs it"),
         "{result}"
     );
 
@@ -1760,17 +1760,25 @@ fn a_plugin_that_comes_with_keela_is_installed_by_name() {
         "{said}"
     );
 
-    // Its name is no reason to trust it.
+    // A setup of a stranger can bring a program of that name, and nobody should take it for one of Keela.
+    fs::write(folder.0.join("tablet"), DESK).unwrap();
+
+    let (code, _, said) = run(&["target", "add", "tablet", "--allow"]);
+
+    assert_eq!(code, 3);
+    assert!(said.contains("For a plugin in a file, give its path, such as `./tablet`"), "{said}");
+
+    // Its name is no reason to trust it, and the question shows the whole path.
     let (code, _, said) = run(&["target", "add", "desk"]);
 
     assert_eq!(code, 3);
-    assert!(said.contains("so add `--allow` if you trust it"), "{said}");
+    assert!(said.contains("/bin/keela-plugins/keela-desk would run with your rights"), "{said}");
 
     let (code, result, said) = run(&["target", "add", "desk", "--allow"]);
 
     assert_eq!(code, 0, "{said}");
     assert!(result.starts_with("desk  Desk 1.2\n"), "{result}");
-    assert_eq!(run(&["target", "add", "cell-phone", "--allow"]).0, 0);
+    assert_eq!(run(&["target", "add", "keela-cell-phone", "--allow"]).0, 0);
     assert_eq!(run(&["check"]).0, 0);
 
     let (_, result, _) = run(&["target", "list", "--json"]);
@@ -1797,6 +1805,18 @@ fn a_plugin_that_comes_with_keela_is_installed_by_name() {
 
     assert!(result.contains("instead of Desk 1.2"), "{result}");
     assert!(!run(&["target", "list"]).1.contains("another version"));
+
+    // A Keela that is somewhere else by now still knows which ones came with it.
+    let moved = folder.0.join("bin/keela-plugins/keela-desk");
+
+    fs::write(&moved, DESK).unwrap();
+    fs::rename(folder.0.join("bin"), folder.0.join("programs")).unwrap();
+    fs::remove_file(folder.0.join("link")).unwrap();
+    std::os::unix::fs::symlink("programs/keela", folder.0.join("link")).unwrap();
+
+    let (_, result, _) = run(&["target", "list"]);
+
+    assert!(result.contains("another version for desk."), "{result}");
 
     // One from elsewhere is a choice, and Keela offers nothing in its place.
     let own = DESK.replace(r#""version":"1.2""#, r#""version":"9""#);

@@ -133,8 +133,9 @@ $stamp = ''
 
             Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $newPlugins
 
-            # The old ones come back when the new ones did not arrive.
-            if ((Test-Path -LiteralPath $oldPlugins) -and -not (Test-Path -LiteralPath $plugins)) {
+            # The old Keela gets its own plugins back. It cannot be replaced while it runs.
+            if (Test-Path -LiteralPath $oldPlugins) {
+                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $plugins
                 Move-Item -LiteralPath $oldPlugins $plugins
             }
 

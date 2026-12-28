@@ -123,29 +123,40 @@ class Install(unittest.TestCase):
         self.assertEqual((self.bin / 'keela').stat().st_ino, before)
         self.assertEqual(len(list(self.bin.iterdir())), 3)
 
-    def test_plugins_that_cannot_be_replaced_stay(self):
+    def test_an_update_that_ends_in_the_middle_leaves_the_old_plugins(self):
         self.assertEqual(self.install().returncode, 0)
+
+        plugins = self.bin / 'keela-plugins'
+
+        # Only the plugins of before have it.
+        (plugins / 'keela-older').write_text('old', encoding='utf-8')
 
         tools = self.folder / 'tools'
 
         tools.mkdir()
 
-        # The disk is full just when the new plugins should get their name.
-        (tools / 'mv').write_text(
-            '#!/bin/sh\ncase "$1" in *.new) exit 1 ;; esac\nexec /bin/mv "$@"\n', encoding='utf-8')
+        moves = {'plugins': '*/keela-plugins', 'runtime': '*/keela-runtime', 'keela': '*/keela'}
+        ends = {'fails': 'exit 1', 'is stopped': 'kill -TERM "$PPID"; exit 1'}
 
-        (tools / 'mv').chmod(0o755)
+        for what, target in moves.items():
+            for how, end in ends.items():
+                with self.subTest(what=what, how=how):
+                    # The old plugins come back with the same command, which then has to work.
+                    (tools / 'mv').write_text(
+                        '#!/bin/sh\nfor last; do :; done\n'
+                        f'case "$*:$last" in *.new\\ *:{target}) {end} ;; esac\n'
+                        'exec /bin/mv "$@"\n', encoding='utf-8')
 
-        result = self.install(PATH=f'{tools}{os.pathsep}{os.environ["PATH"]}')
+                    (tools / 'mv').chmod(0o755)
 
-        self.assert_refused(result, 'Cannot write to')
+                    result = self.install(PATH=f'{tools}{os.pathsep}{os.environ["PATH"]}')
 
-        self.assertEqual(
-            sorted(file.name for file in self.bin.iterdir()),
-            ['keela', 'keela-plugins', 'keela-runtime'])
+                    self.assertIn(result.returncode, (2, 130), result.stdout)
+                    self.assertTrue((plugins / 'keela-older').is_file())
 
-        self.assertEqual(
-            len(list((self.bin / 'keela-plugins').iterdir())), len(release.PLUGINS))
+                    self.assertEqual(
+                        sorted(file.name for file in self.bin.iterdir()),
+                        ['keela', 'keela-plugins', 'keela-runtime'])
 
     def test_parts_without_keela_belong_to_somebody_else(self):
         self.bin.mkdir(parents=True)

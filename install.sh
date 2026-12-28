@@ -99,7 +99,8 @@ main() {
     fi
 
     folder=$(mktemp -d)
-    trap 'rm -rf "$folder"' EXIT
+    is_placing=''
+    trap clean EXIT
     trap 'exit 130' INT TERM HUP
 
     download SHA256SUMS ||
@@ -197,25 +198,35 @@ place() {
     new_runtime="$bin/.keela-runtime.$$.new"
     new_plugins="$bin/.keela-plugins.$$.new"
     old_plugins="$bin/.keela-plugins.$$.old"
+    is_placing=1
 
-    if ! {
+    {
         cp "$folder/$name/keela" "$new" && chmod 755 "$new" &&
             cp "$folder/$name/keela-runtime" "$new_runtime" && chmod 755 "$new_runtime" &&
             cp -R "$folder/$name/keela-plugins" "$new_plugins" && chmod -R u=rwX,go=rX "$new_plugins" &&
             { [ ! -e "$bin/keela-plugins" ] || mv "$bin/keela-plugins" "$old_plugins"; } &&
             mv "$new_plugins" "$bin/keela-plugins" &&
             mv -f "$new_runtime" "$bin/keela-runtime" && mv -f "$new" "$bin/keela"
-    }; then
-        rm -f "$new" "$new_runtime"
-        rm -rf "$new_plugins"
+    } || die "Cannot write to $bin. Check the space on the disk and who owns the folder, then try again."
 
-        # The old ones come back when the new ones did not arrive.
-        [ ! -e "$old_plugins" ] || [ -e "$bin/keela-plugins" ] || mv "$old_plugins" "$bin/keela-plugins"
-        [ -e "$bin/keela" ] || rm -rf "$bin/keela-runtime" "$bin/keela-plugins"
-        die "Cannot write to $bin. Check the space on the disk and who owns the folder, then try again."
+    is_placing=''
+    rm -rf "$old_plugins"
+}
+
+# However the installer ends, the old Keela gets its own plugins back when the new one did not take its place.
+clean() {
+    if [ -n "$is_placing" ]; then
+        rm -f "$new" "$new_runtime" || true
+        rm -rf "$new_plugins" || true
+
+        if [ -e "$old_plugins" ]; then
+            rm -rf "$bin/keela-plugins" && mv "$old_plugins" "$bin/keela-plugins" || true
+        fi
+
+        [ -e "$bin/keela" ] || rm -rf "$bin/keela-runtime" "$bin/keela-plugins" || true
     fi
 
-    rm -rf "$old_plugins"
+    rm -rf "$folder"
 }
 
 explain_path() {

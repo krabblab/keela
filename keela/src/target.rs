@@ -51,7 +51,7 @@ fn install(
     }
 
     if !is_trusted {
-        agree::trust(program, &candidate.sha256)?;
+        agree::trust(Path::new(&candidate.from), &candidate.sha256)?;
     }
 
     // Somebody who trusts a program does not expect that it takes the place of another one.
