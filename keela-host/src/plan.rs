@@ -1596,6 +1596,9 @@ impl<'w> Planner<'w> {
             undone.extend(new);
         }
 
+        // Somebody can have changed the record, and nobody should copy more than it looks like.
+        self.plan.beside.undone.retain(|one| one.undo.is_sound());
+
         let commands = wanted.iter().flat_map(|Wanted { target, commands, .. }| {
             commands.iter().map(|command| {
                 let Command { words, why, when, .. } = command;
@@ -1608,9 +1611,6 @@ impl<'w> Planner<'w> {
                 }
             })
         });
-
-        // Somebody can have changed the record, and nobody should copy more than it looks like.
-        self.plan.beside.undone.retain(|one| one.undo.is_sound());
 
         // With something in the way, nobody knows what goes.
         let undone = self

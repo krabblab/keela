@@ -191,8 +191,9 @@ mod tests {
             let found = strayed(&home, &named, &moved, &outputs, value_of);
             let found: Vec<_> = found.iter().map(|one| (&*one.folder, one.is_file)).collect();
 
-            assert_eq!(found, if is_told { vec![(".desk.json", true)] } else { Vec::new() });
+            let expected = is_told.then_some((".desk.json", true));
 
+            assert_eq!(found, Vec::from_iter(expected));
         }
 
         fs::remove_dir_all(&folder).unwrap();

@@ -662,6 +662,8 @@ fn only_a_plain_command_of_a_record_is_shown() {
 
         let (state, project) = (folder.folder.join("state"), folder.folder.join("project"));
 
+        // The record is only free again once nothing holds it.
+        folder.ownership = Ownership::open_in(&state, &folder.folder.join("other")).unwrap();
         folder.ownership = Ownership::open_in(&state, &project).unwrap();
 
         let left = folder.plan_for(&[], json!([])).commands;
