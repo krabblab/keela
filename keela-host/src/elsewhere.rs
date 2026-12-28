@@ -45,7 +45,8 @@ impl Root {
     /// What somebody can do about a link in the way.
     pub fn way_around(&self, path: &str) -> String {
         let meant = self.home.as_ref().and_then(|home| {
-            let real = real(&home.join(path)).ok().filter(|real| real.is_dir())?;
+            let at = usual_path(home, &self.elsewhere, path);
+            let real = real(&at).ok().filter(|real| real.is_dir())?;
             let real = real.to_str()?;
 
             Some(format!(
@@ -65,12 +66,29 @@ impl Root {
             return Ok((&self.folder, path));
         };
 
-        let opened = self.opened[usual].get_or_init(|| open_itself(usual, noted));
-
         // Whoever asks must not take it for a file that is not there.
-        let folder = opened.as_ref().map_err(|why| io::Error::other(why.clone()))?;
+        let folder = self.opened(usual, noted).map_err(|why| {
+            io::Error::other(format!(
+                "{why}. Put it back, or say with `keela folder add {} PATH` where it is. If you did not change it, \
+                 look who did",
+                shells::word(usual)
+            ))
+        })?;
 
         Ok((folder, if rest.is_empty() { "." } else { rest }))
+    }
+
+    fn opened(&self, usual: &str, noted: &Path) -> Result<&Dir, &str> {
+        let opened = self.opened[usual].get_or_init(|| open_itself(usual, noted));
+
+        opened.as_ref().map_err(String::as_str)
+    }
+
+    /// Why nobody can look at a path, when the folder is not there that a person named for it.
+    pub fn away(&self, path: &str) -> Option<&str> {
+        let (usual, noted, _) = nearest(&self.elsewhere, path)?;
+
+        self.opened(usual, noted).err()
     }
 
     /// The folders above a file from the outside in. It begins with the one that is somewhere else, because nothing has to
@@ -194,13 +212,12 @@ fn open_itself(usual: &str, noted: &Path) -> Result<Dir, String> {
         folder => folder.ok(),
     };
 
-    folder.filter(|folder| is_itself(noted) && is_at(folder, noted)).ok_or_else(|| {
-        format!(
-            "{shown}, which is {usual} for you, is gone, or a link now. Put it back, or say with \
-             `keela folder add {} PATH` where it is. If you did not change it, look who did",
-            shells::word(usual)
-        )
-    })
+    // A link could come and go in between, so what the path says counts before and after.
+    let is_right = |folder: &Dir| is_itself(noted) && is_at(folder, noted) && is_itself(noted);
+
+    folder
+        .filter(is_right)
+        .ok_or_else(|| format!("{shown}, which is {usual} for you, is gone, or a link now"))
 }
 
 /// Whether a folder is there, with no link on the way.

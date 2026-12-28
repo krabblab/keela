@@ -214,6 +214,10 @@ impl Gathered {
 
     /// Reads the files in one folder whose names fit. The others there are none of its business.
     fn look_for(&mut self, folder: &Root, pattern: Pattern<'_>) {
+        if let Some(why) = folder.away(pattern.folder) {
+            return self.leave(pattern.folder, why);
+        }
+
         if !folder.is_dir(pattern.folder) {
             return;
         }

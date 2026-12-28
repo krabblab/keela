@@ -2599,6 +2599,19 @@ fn a_named_folder_that_is_gone_only_stops_what_is_in_it() {
 
     folder.apply(other);
 
+    // Another folder in its place would make Keela forget what it has.
+    let empty = folder.0.join("empty");
+
+    fs::create_dir(&empty).unwrap();
+
+    let empty = Some(keela_host::real(&empty).unwrap().to_str().unwrap().to_owned());
+
+    for place in [empty, None] {
+        let refused = folder.1.borrow_mut().place(".pen", place).unwrap_err().to_string();
+
+        assert!(refused.contains("has .pen/b.md, and it is not in that folder"), "{refused}");
+    }
+
     // What Keela has went with the folder.
     named(&folder, ".pen", "moved");
 
@@ -2679,4 +2692,28 @@ fn two_setups_do_not_get_one_file_by_two_names() {
 
     assert_eq!(plan.conflicts.len(), 1);
     assert!(plan.conflicts[0].why.contains("it is the same file as .desk/a.md"), "{plan:?}");
+}
+
+/// The plan of such a setup would stop each time, also the one that takes it away.
+#[test]
+fn two_folders_with_something_of_keela_cannot_become_one() {
+    let folder = Folder::new("named-merged");
+    let pen = json!({ "file": { "path": ".pen/a.md", "text": "One." } });
+
+    folder.apply(folder.plan(&[wanted(json!([file("One."), pen]))]));
+
+    let real = folder.0.join("dots");
+
+    fs::rename(folder.0.join("project/.desk"), &real).unwrap();
+    named(&folder, ".desk", "dots");
+    fs::remove_dir_all(folder.0.join("project/.pen")).unwrap();
+
+    let same = keela_host::real(&real).unwrap().to_str().unwrap().to_owned();
+    let refused = folder.1.borrow_mut().place(".pen", Some(same)).unwrap_err().to_string();
+
+    assert!(refused.contains("both would be the same file then"), "{refused}");
+
+    folder.apply(folder.plan(&[]));
+
+    assert!(!real.join("a.md").exists());
 }

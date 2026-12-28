@@ -657,7 +657,9 @@ fn an_interrupted_change_comes_back_where_a_folder_really_is() {
 
     fs::rename(&real_folder, &away).unwrap();
 
-    assert!(folder.recover().is_err());
+    let why = folder.recover().unwrap_err().to_string();
+
+    assert!(why.contains("Put that folder back first"), "{why}");
     assert!(folder.ownership.is_interrupted());
 
     fs::rename(&away, &real_folder).unwrap();

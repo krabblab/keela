@@ -101,7 +101,7 @@ fn a_setup_goes_where_a_folder_really_is() {
     let (code, removed, _) = folder.run(&["folder", "remove", ".paper"]);
 
     assert_eq!(code, 0);
-    assert!(removed.contains("is still there"), "{removed}");
+    assert!(removed.contains("It changed nothing in "), "{removed}");
     assert_eq!(folder.run(&["folder", "remove", ".paper"]).0, 3);
 }
 

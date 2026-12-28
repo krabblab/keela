@@ -13,7 +13,7 @@ use keela_target::{Ability, DEEPEST, Format, is_inside, is_name};
 use serde::{Deserialize, Serialize};
 
 use crate::apply::Copy;
-use crate::elsewhere::{Folders, is_itself, real_path, touches};
+use crate::elsewhere::{Folders, Seen, is_itself, real_path, touches};
 use crate::folders;
 use crate::targets::{checksum, is_checksum, read_up_to, write_whole};
 
@@ -52,6 +52,17 @@ pub enum OwnershipError {
         "the setup {setup} has something in {folder}. Take it away with `keela remove --home`, change the folder, and apply the setup again"
     )]
     Inhabited { folder: String, setup: String },
+    #[error(
+        "the setup {setup} has {path}, and it is not in that folder. Put {} back, with a new folder when it is gone for \
+         good, and take the setup away with `keela remove --home`. When you moved the folder, move all of it",
+        .old.display()
+    )]
+    LeftBehind { path: String, setup: String, old: PathBuf },
+    #[error(
+        "Keela has {one} and {other}, and both would be the same file then. Put the folder back, take one of them away \
+         with `keela remove --home`, and then name the folder"
+    )]
+    Same { one: String, other: String },
     #[error("cannot use {}: {error}", .path.display())]
     File { path: PathBuf, error: io::Error },
 }
@@ -274,11 +285,18 @@ impl Ownership {
         usual: &str,
         real: Option<String>,
     ) -> Result<Option<String>, OwnershipError> {
+        let root = Path::new(&self.record.root);
         let mut elsewhere = self.record.elsewhere.clone();
-        let now = real_path(Path::new(&self.record.root), &elsewhere, usual);
-        let has = |owned: &&Owned| touches(usual, owned.part.path());
+        let now = real_path(root, &elsewhere, usual);
 
-        if let Some(owned) = self.record.owned.iter().find(has)
+        let old = match real {
+            Some(real) => elsewhere.insert(usual.to_owned(), real),
+            None => elsewhere.remove(usual),
+        };
+
+        let mut has = self.record.owned.iter().filter(|owned| touches(usual, owned.part.path()));
+
+        if let Some(owned) = has.clone().next()
             && is_itself(&now)
         {
             return Err(OwnershipError::Inhabited {
@@ -287,10 +305,25 @@ impl Ownership {
             });
         }
 
-        let old = match real {
-            Some(real) => elsewhere.insert(usual.to_owned(), real),
-            None => elsewhere.remove(usual),
-        };
+        let is_there = |owned: &&Owned| real_path(root, &elsewhere, owned.part.path()).is_file();
+
+        if let Some(owned) = has.find(|owned| !is_there(owned)) {
+            return Err(OwnershipError::LeftBehind {
+                path: owned.part.path().to_owned(),
+                setup: owned.source.clone(),
+                old: now,
+            });
+        }
+
+        let mut seen = Seen::default();
+
+        for owned in &self.record.owned {
+            let path = owned.part.path();
+
+            if let Some(other) = seen.note(root, &elsewhere, path) {
+                return Err(OwnershipError::Same { one: other, other: path.to_owned() });
+            }
+        }
 
         self.commit(Next(Record { elsewhere, ..self.record.clone() }))?;
 
