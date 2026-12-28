@@ -126,7 +126,7 @@ pub fn remove(folder: &str) -> Report {
 
         Ok((folder, Some(old))) => {
             report.summary = format!(
-                "Keela takes {} in your home again. Everything in {} is still there.",
+                "Keela takes {} in your home again. It changed nothing in {}.",
                 printable(folder),
                 printable(&old)
             );

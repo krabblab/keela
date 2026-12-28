@@ -51,6 +51,10 @@ pub enum ApplyError {
     )]
     Stuck { path: String, error: io::Error, left: Vec<String>, copy: PathBuf },
     #[error(
+        "an earlier change ended in the middle, and its files cannot go back now: {0}. Put that folder back first"
+    )]
+    Away(String),
+    #[error(
         "everything was changed, but {} is still there, with the files from before. Delete it, because it \
          can have secrets: {error}", .copy.display()
     )]
@@ -236,6 +240,11 @@ pub fn recover(root: &Path, ownership: &mut Ownership) -> Result<Option<Recovere
     let Some(copy) = ownership.copy()? else { return Ok(None) };
 
     let folder = open(root, ownership)?;
+
+    if let Some(why) = copy.files.iter().find_map(|file| folder.away(&file.path)) {
+        return Err(ApplyError::Away(why.to_owned()));
+    }
+
     let _held = hold(&folder, &copy.locks)?;
 
     // The record comes last, so it is all meant to be there. After a power cut, a file can still be old.

@@ -185,7 +185,7 @@ Keela reads and writes there when a setup with `--home` has something in .claude
 - **Keela only notes it.** It makes no link, and moves nothing. When the link leads somewhere else one day, or the folder
   itself becomes a link, the plan says so and stops, because somebody else could have done it.
 - **First take away what Keela has there,** with `keela remove --home`, before you name another folder. Nobody would find it again.
-  When you moved the folder yourself and it is not in the old place any more, name the new place at once.
+  When you moved the folder yourself, with all that is in it, name the new place at once.
 - **Only a whole folder can be named.** A file that is a link stays refused. A link further inside, as that of a single skill, is refused until you
   name it, too. Such a link can come with something that you downloaded, so look where it leads first.
 
