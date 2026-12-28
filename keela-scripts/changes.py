@@ -35,6 +35,9 @@ EXAMPLES = ('README.md', 'keela-handbook/commands.md', 'keela-handbook/errors.md
 
 EXAMPLES_OWNER = 'keela-syntax'
 
+# These tests start every target plugin as a program, which no dependency says.
+RECORDS_OWNER = 'keela'
+
 
 def inert(path):
     name = path.rsplit('/', 1)[-1]
@@ -111,6 +114,13 @@ def workspace():
         }
         for package in packages
     }
+
+    plugins = {
+        name for name, directory in members.items() if (ROOT / directory / 'fixtures').is_dir()
+    }
+
+    if RECORDS_OWNER in dependencies:
+        dependencies[RECORDS_OWNER] |= plugins
 
     return members, dependencies
 

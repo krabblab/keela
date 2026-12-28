@@ -15,6 +15,7 @@ have, install them, and ship the same declaration to other machines and other ag
 It belongs to no single vendor. Krabb, Claude Code, Codex, and others are equal targets,
 and each one is a plugin. [Claude Code](keela-handbook/targets/claude-code.md),
 [Codex](keela-handbook/targets/codex.md), and [Krabb](keela-handbook/targets/krabb.md) work today.
+[What Each Target Has](keela-handbook/targets/features.md) compares them.
 
 > Keela is at the design stage. There is no release to [install](keela-handbook/install.md) yet, and
 > everything below may change.

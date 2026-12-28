@@ -1,0 +1,108 @@
+// The setup of the fixture `team` of Claude Code, as somebody brings it to Codex and Krabb.
+//
+// `keela check` named what these two cannot do, and this went away. Nothing replaces most of it: the sandbox of
+// Codex and the preset of Krabb have limits of their own, but Codex can read `.env` and delete files here.
+// - `allow`, `confirm`, and `deny`
+// - `tools` of the agents, so in Codex each has what the conversation has
+// - the hook of the agent `reviewer`, which only made sense with its `tools`
+// - the agents `helper` and `planner`, which are nothing without their `tools`
+//
+// `keela check` says nothing about the rest, which only Claude Code reads or understands. This went away, too:
+// - the block `claude_code` of the setup, with its limits `deny_rules` and `sandbox`, and of the agent `reviewer`, with
+//   `permission_mode = "plan"` and `disallowed_tools`
+// - `model`, because "sonnet" and "opus" are names that the other two do not have
+// - the folder `$CLAUDE_PROJECT_DIR` in the hook that formats
+// - `mcp` of the agent `reviewer`, because the setup has the same server
+
+const release_notes = skill "release-notes" {
+  description = "Writes the notes for a release. Use it when somebody asks what is new."
+  instructions = """
+    # Release Notes
+
+    Use `scripts/changes.sh`, and the example in [example.md](example.md).
+    """
+  files = { "example.md" = """
+    ## 1.2
+
+    - Faster search.
+
+    """, "scripts/changes.sh" = """
+    #!/bin/sh
+    git log --oneline "$1"..
+
+    """ }
+  codex { allow_implicit_invocation = false }
+}
+
+mcp docs {
+  url = "https://mcp.example.com/docs"
+  headers = { "Authorization" = "Bearer {secret("DOCS_TOKEN")}" }
+}
+
+mcp tickets {
+  run = ["npx", "-y", "@example/tickets"]
+  environment = { "TICKETS_AREA" = "shop", "TICKETS_TOKEN" = secret("TICKETS_TOKEN") }
+}
+
+hook format {
+  on = after_tool
+  tools = [edit]
+  run = "make format"
+  codex { status_message = "Formatting" }
+}
+
+hook check_command {
+  on = before_tool
+  tools = [run]
+  run = "./check-command.sh"
+  timeout = 5.seconds
+}
+
+hook news {
+  on = start
+  run = "cat NEWS.md"
+  codex { matcher = "startup|resume" }
+}
+
+agent guide {
+  description = optional("Explains how the shop works. Use it for questions such as: where are the prices?")
+  instructions = "Answer with the files that you read."
+  krabb { provider = "openai" }
+}
+
+agent reviewer {
+  description = optional("Reviews a change: use it before every commit")
+  instructions = """
+    Look for mistakes first, and for style last.
+
+    ---
+
+    Say where each mistake is.
+    """
+  codex { model_reasoning_effort = "high" }
+  krabb { provider = "openai" }
+}
+
+pub setup project {
+  targets = [codex, krabb]
+  instructions = optional("""
+    # Shop
+
+    The API is in `api/`, and the pages are in `web/`.
+
+    - Run `make test` before you say that something works.
+    - Prices are always in cents.
+    - Write every text for people in plain words.
+    """)
+  skills = optional([release_notes])
+  mcp = optional([docs, tickets])
+  hooks = optional([format, check_command, news])
+  agents = [guide, reviewer]
+
+  codex {
+    approval_policy = "on-request"
+    sandbox_mode = "workspace-write"
+  }
+
+  krabb { preset = "standard" }
+}

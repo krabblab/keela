@@ -1,0 +1,32 @@
+// Exported from Krabb by its plugin 0.1.0.
+
+pub setup personal {
+  targets = [krabb]
+  krabb {
+    preset = "standard"
+  }
+}
+
+pub setup telegram {
+  targets = [krabb]
+  krabb {
+    channel = "telegram"
+    allow = ["-1001234567890"]
+    owner = "123456789"
+    member = ["223344556", "334455667"]
+    plugin = "telegram"
+    plugin_version = "0.1.0"
+    plugin_source = "index:telegram"
+    plugin_capabilities = ["channel"]
+  }
+}
+
+pub setup openai {
+  targets = [krabb]
+  krabb {
+    plugin = "openai"
+    plugin_version = "0.1.0"
+    plugin_source = "index:openai@0.1.0"
+    plugin_capabilities = ["model", "vision", "context"]
+  }
+}

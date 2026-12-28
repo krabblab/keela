@@ -130,6 +130,8 @@ folder with `CLAUDE_CONFIG_DIR`, `--home` does not find it: a plugin never sees 
 | `skills`, `mcp`, and `agents` of an agent | Files and entries for all agents, because Claude Code has no private ones. With `tools`, the agent also gets the tools to use them |
 | `hooks` of an agent | A part of its own file, for `before_tool`, `after_tool`, and `finish` |
 
+[What Each Target Has](features.md) compares the targets, field by field.
+
 `keela check` reports what Claude Code has nothing for: `budget`, `timeout`, and permissions of a single agent, and `tools` of a whole
 setup. Use `optional(...)` for `budget` and `timeout` where a setup is fine without them. Limits cannot be optional, so take out `tools` and
 permissions. Some rules only show when the files are made, and `keela plan` says those:

@@ -17,6 +17,7 @@ example, and every example runs as a test.
 | [Claude Code](targets/claude-code.md) | Where its plugin puts everything, its options, and what an export leaves out |
 | [Codex](targets/codex.md) | The same for Codex, with profiles, secrets, and what a project cannot choose |
 | [Krabb](targets/krabb.md) | The same for Krabb, with what an import takes away, and how to get it back |
+| [What Each Target Has](targets/features.md) | One table for each kind of block, made from what the plugins say about themselves |
 | [Errors](errors.md) | What each error means, with an example and its fix |
 
 ## Decisions

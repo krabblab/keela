@@ -6,7 +6,7 @@ FUZZ_SEED ?= 1
 BASE ?= origin/main
 .DEFAULT_GOAL := all
 .PHONY: all help install hooks precommit fmt spacing scripts clippy check test doctest doc \
-        audit coverage footprint build release fuzz metrics gate
+        audit coverage footprint build release record fuzz metrics gate
 
 all: build
 	$(MAKE) install
@@ -30,6 +30,7 @@ help:
 	@printf '%s\n' '  footprint Measure the size and startup of an executable Keela builds'
 	@printf '%s\n' '  build     Build the debug workspace'
 	@printf '%s\n' '  release   Build optimized binaries'
+	@printf '%s\n' '  record    Store what the plugins say and do again: the table of features, and whole setups'
 	@printf '%s\n' '  fuzz      Search for source that breaks Keela (FUZZ_SECONDS, FUZZ_SEED)'
 	@printf '%s\n' '  metrics   Report source and test counts'
 	@printf '%s\n' '  gate      Run the complete local quality gate on this machine'
@@ -83,6 +84,11 @@ build:
 
 release:
 	CARGO_BUILD_JOBS=$(JOBS) $(CARGO) build --workspace --release --locked
+
+# The coverage tests compare with this, so the gate fails when it is out of date.
+record:
+	CARGO_BUILD_JOBS=$(JOBS) $(CARGO) build --workspace --bins --locked
+	CARGO_BUILD_JOBS=$(JOBS) KEELA_NEEDS_PLUGIN=1 KEELA_RECORD=1 $(CARGO) test -p keela --test recorded --locked
 
 fuzz:
 	CARGO_BUILD_JOBS=$(JOBS) bash keela-scripts/fuzz.sh $(FUZZ_SECONDS) $(FUZZ_SEED)

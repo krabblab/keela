@@ -40,6 +40,10 @@ printf '[INFO] Checking %s\n' "$selection"
 # shellcheck disable=SC2086
 CARGO_BUILD_JOBS=$jobs cargo clippy $selection --all-targets --locked -- -D warnings
 
+# Tests start the plugins. Without this they would leave themselves out, or take ones from before the change.
+CARGO_BUILD_JOBS=$jobs cargo build --workspace --bins --locked
+export KEELA_NEEDS_PLUGIN=1
+
 # Cargo has no flag for unit tests only that works for packages without a library, so this
 # runs every test of the affected packages.
 # shellcheck disable=SC2086

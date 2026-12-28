@@ -1,0 +1,17 @@
+// Exported from Krabb by its plugin 0.1.0.
+
+pub setup project {
+  targets = [krabb]
+  krabb {
+    preset = "standard"
+  }
+}
+
+pub setup discord {
+  targets = [krabb]
+  krabb {
+    channel = "discord"
+    shell = "off"
+    allow = ["987654321098765432"]
+  }
+}

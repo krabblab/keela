@@ -280,6 +280,8 @@ Krabb explains presets and roles in [Access](https://github.com/krabblab/krabb/b
 
 ## What Each Field Means
 
+[What Each Target Has](features.md) compares the targets, field by field.
+
 `keela check` reports what a `Krabbfile` has nothing for. Take it out, or use `optional(...)` where a setup is fine without it.
 
 | Field | Why |

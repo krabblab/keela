@@ -1,0 +1,224 @@
+$ keela export codex --output setup.keela --reviewed --home
+Left out .codex/config.toml, `hooks`, SubagentStop: a setup has no event like this
+Left out .codex/config.toml, `hooks`, state: it says which hooks this person agreed to
+Left out .codex/config.toml, `approval_policy`: a setup has no value like this one for it
+Left out .codex/config.toml, `profile`: Codex no longer reads it. Start Codex with `--profile NAME` instead
+Left out .codex/config.toml, `projects`: it says which folders this person trusts, and no setup can say that for them
+Left out .codex/config.toml, `profiles`: Codex no longer reads them. Move each to a file `~/.codex/NAME.config.toml` of its own
+Left out .codex/hooks.json, `hooks`, PreToolUse, number 1: it has `commandWindows`, which a setup has nothing for
+Left out .codex/empty.config.toml: nothing in it is for a setup
+Left out .codex/rules/default.rules: it has rules for commands, and those run outside of the sandbox when a rule allows them. A setup has nothing like it
+Left out .codex/config.toml, `tui`: a setup has nothing for this setting
+Left out .agents/skills/tidy/agents/openai.yaml, `interface.display_name`: a setup has nothing for this part of a skill
+Exported 2 parts of the setup of Codex into setup.keela.
+It is not all of it. The file says what is missing, too.
+Read it before you share it: only you know what is private in it.
+
+$ keela check setup.keela
+No mistakes in 1 file.
+
+$ keela build setup.keela --home
+  codex/.agents/skills/tidy/SKILL.md
+  codex/.agents/skills/tidy/agents/openai.yaml
+  codex/.codex/AGENTS.md  (shared)
+  codex/.codex/config.toml  (shared)
+  codex/.codex/deep-review.config.toml  (shared)
+Built 5 files into build. No agent reads them there.
+Copy what is in build/codex into your home folder for Codex.
+A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
+
+# build/codex/.agents/skills/tidy/SKILL.md
+---
+name: tidy
+description: Tidies a folder
+---
+
+Ask first.
+
+# build/codex/.agents/skills/tidy/agents/openai.yaml
+policy:
+  allow_implicit_invocation: false
+
+# build/codex/.codex/AGENTS.md
+Answer in short sentences.
+
+# build/codex/.codex/config.toml
+model = "gpt-6.1-sol"
+sandbox_mode = "workspace-write"
+file_opener = "cursor"
+
+[sandbox_workspace_write]
+network_access = true
+writable_roots = ["/home/ada/cache"]
+
+[[hooks.Stop]]
+
+[[hooks.Stop.hooks]]
+type = "command"
+command = "say done"
+async = true
+
+[[hooks.SessionStart]]
+matcher = "startup|resume"
+
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = "date"
+
+# build/codex/.codex/deep-review.config.toml
+developer_instructions = "Review like an owner."
+model = "gpt-6.2-sol"
+approval_policy = "never"
+sandbox_mode = "read-only"
+model_reasoning_effort = "high"
+
+[mcp_servers.history]
+command = "history-server"
+
+[[hooks.Stop]]
+
+[[hooks.Stop.hooks]]
+type = "command"
+command = "say reviewed"
+
+$ keela plan setup.keela --home
+In /home/ada
+  + add     .agents/skills/tidy/SKILL.md  for codex
+  + add     .agents/skills/tidy/agents/openai.yaml  for codex
+  + add     .codex/AGENTS.md, section `setup`  for codex
+  + add     .codex/config.toml, one item of `hooks.Stop`  for codex
+  + add     .codex/config.toml, one item of `hooks.SessionStart`  for codex
+  + add     .codex/config.toml, `model`  for codex
+  + add     .codex/config.toml, `sandbox_mode`  for codex
+  + add     .codex/config.toml, `sandbox_workspace_write.network_access`  for codex
+  + add     .codex/config.toml, `sandbox_workspace_write.writable_roots`  for codex
+  + add     .codex/config.toml, `file_opener`  for codex
+  + add     .codex/deep-review.config.toml, one item of `hooks.Stop`  for codex
+  + add     .codex/deep-review.config.toml, `developer_instructions`  for codex
+  + add     .codex/deep-review.config.toml, `model`  for codex
+  + add     .codex/deep-review.config.toml, `approval_policy`  for codex
+  + add     .codex/deep-review.config.toml, `sandbox_mode`  for codex
+  + add     .codex/deep-review.config.toml, `model_reasoning_effort`  for codex
+  + add     .codex/deep-review.config.toml, `mcp_servers.history`  for codex
+What it can do then
+  + add     hook deep-review_finish_1: runs `say reviewed` on `finish`  for codex
+  + add     hook finish_1: runs `say done` on `finish`  for codex
+  + add     hook start_1: runs `date` on `start`  for codex
+  + add     server history: runs `history-server`  for codex
+  + add     option hook finish_1 async: true  for codex
+  + add     option hook start_1 matcher: `startup|resume`  for codex
+  + add     option setup deep-review approval_policy: `never`  for codex
+  + add     option setup deep-review model_reasoning_effort: `high`  for codex
+  + add     option setup deep-review profile: `deep-review`  for codex
+  + add     option setup deep-review sandbox_mode: `read-only`  for codex
+  + add     option setup personal file_opener: `cursor`  for codex
+  + add     option setup personal network_access: true  for codex
+  + add     option setup personal sandbox_mode: `workspace-write`  for codex
+  + add     option setup personal writable_roots: `/home/ada/cache`  for codex
+  + add     option skill tidy allow_implicit_invocation: false  for codex
+17 to add, 0 to change, 0 to remove. Nothing is changed yet.
+
+$ keela apply setup.keela --yes --allow --home
+In /home/ada
+  + add     .agents/skills/tidy/SKILL.md  for codex
+  + add     .agents/skills/tidy/agents/openai.yaml  for codex
+  + add     .codex/AGENTS.md, section `setup`  for codex
+  + add     .codex/config.toml, one item of `hooks.Stop`  for codex
+  + add     .codex/config.toml, one item of `hooks.SessionStart`  for codex
+  + add     .codex/config.toml, `model`  for codex
+  + add     .codex/config.toml, `sandbox_mode`  for codex
+  + add     .codex/config.toml, `sandbox_workspace_write.network_access`  for codex
+  + add     .codex/config.toml, `sandbox_workspace_write.writable_roots`  for codex
+  + add     .codex/config.toml, `file_opener`  for codex
+  + add     .codex/deep-review.config.toml, one item of `hooks.Stop`  for codex
+  + add     .codex/deep-review.config.toml, `developer_instructions`  for codex
+  + add     .codex/deep-review.config.toml, `model`  for codex
+  + add     .codex/deep-review.config.toml, `approval_policy`  for codex
+  + add     .codex/deep-review.config.toml, `sandbox_mode`  for codex
+  + add     .codex/deep-review.config.toml, `model_reasoning_effort`  for codex
+  + add     .codex/deep-review.config.toml, `mcp_servers.history`  for codex
+What it can do then
+  + add     hook deep-review_finish_1: runs `say reviewed` on `finish`  for codex
+  + add     hook finish_1: runs `say done` on `finish`  for codex
+  + add     hook start_1: runs `date` on `start`  for codex
+  + add     server history: runs `history-server`  for codex
+  + add     option hook finish_1 async: true  for codex
+  + add     option hook start_1 matcher: `startup|resume`  for codex
+  + add     option setup deep-review approval_policy: `never`  for codex
+  + add     option setup deep-review model_reasoning_effort: `high`  for codex
+  + add     option setup deep-review profile: `deep-review`  for codex
+  + add     option setup deep-review sandbox_mode: `read-only`  for codex
+  + add     option setup personal file_opener: `cursor`  for codex
+  + add     option setup personal network_access: true  for codex
+  + add     option setup personal sandbox_mode: `workspace-write`  for codex
+  + add     option setup personal writable_roots: `/home/ada/cache`  for codex
+  + add     option skill tidy allow_implicit_invocation: false  for codex
+Done: 17 added, 0 changed, 0 removed.
+
+# Files After The Apply
+.agents/skills/tidy/SKILL.md
+.agents/skills/tidy/agents/openai.yaml
+.codex/AGENTS.md
+.codex/config.toml
+.codex/deep-review.config.toml
+
+$ keela plan setup.keela --check --home
+Nothing to change.
+
+# Somebody Edits .codex/config.toml
+- sandbox_mode = "workspace-write"
++ sandbox_mode = "read-only"
+
+$ keela plan setup.keela --check --home
+In /home/ada
+  ! drift   .codex/config.toml, `sandbox_mode`  for codex, and stays
+      - sandbox_mode = "read-only"
+      + sandbox_mode = "workspace-write"
+      To write what the setup has, add `--overwrite .codex/config.toml:sandbox_mode`.
+.codex/config.toml is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
+(exit code 4)
+
+$ keela apply setup.keela --yes --allow --overwrite .codex/config.toml:sandbox_mode --home
+In /home/ada
+  ~ change  .codex/config.toml, `sandbox_mode`  for codex
+  ! drift   .codex/config.toml, `sandbox_mode`  for codex, and is overwritten
+      - sandbox_mode = "read-only"
+      + sandbox_mode = "workspace-write"
+Done: 0 added, 1 changed, 0 removed.
+
+$ keela remove setup.keela --yes --home
+In /home/ada
+  - remove  .agents/skills/tidy/SKILL.md  for codex
+  - remove  .agents/skills/tidy/agents/openai.yaml  for codex
+  - remove  .codex/AGENTS.md, section `setup`  for codex
+  - remove  .codex/config.toml, `model`  for codex
+  - remove  .codex/config.toml, `sandbox_mode`  for codex
+  - remove  .codex/config.toml, `sandbox_workspace_write.network_access`  for codex
+  - remove  .codex/config.toml, `sandbox_workspace_write.writable_roots`  for codex
+  - remove  .codex/config.toml, `file_opener`  for codex
+  - remove  .codex/config.toml, one item of `hooks.Stop`  for codex
+  - remove  .codex/config.toml, one item of `hooks.SessionStart`  for codex
+  - remove  .codex/deep-review.config.toml, `developer_instructions`  for codex
+  - remove  .codex/deep-review.config.toml, `model`  for codex
+  - remove  .codex/deep-review.config.toml, `approval_policy`  for codex
+  - remove  .codex/deep-review.config.toml, `sandbox_mode`  for codex
+  - remove  .codex/deep-review.config.toml, `model_reasoning_effort`  for codex
+  - remove  .codex/deep-review.config.toml, `mcp_servers.history`  for codex
+  - remove  .codex/deep-review.config.toml, one item of `hooks.Stop`  for codex
+What it can do then
+  - remove  hook deep-review_finish_1: runs `say reviewed` on `finish`  for codex
+  - remove  hook finish_1: runs `say done` on `finish`  for codex
+  - remove  hook start_1: runs `date` on `start`  for codex
+  - remove  server history: runs `history-server`  for codex
+  - remove  option hook finish_1 async: true  for codex
+  - remove  option hook start_1 matcher: `startup|resume`  for codex
+  - remove  option setup deep-review approval_policy: `never`  for codex
+  - remove  option setup deep-review model_reasoning_effort: `high`  for codex
+  - remove  option setup deep-review profile: `deep-review`  for codex
+  - remove  option setup deep-review sandbox_mode: `read-only`  for codex
+  - remove  option setup personal file_opener: `cursor`  for codex
+  - remove  option setup personal network_access: true  for codex
+  - remove  option setup personal sandbox_mode: `workspace-write`  for codex
+  - remove  option setup personal writable_roots: `/home/ada/cache`  for codex
+  - remove  option skill tidy allow_implicit_invocation: false  for codex
+Done: 0 added, 0 changed, 17 removed.

@@ -1,0 +1,83 @@
+// Exported from Codex by its plugin 0.1.0.
+//
+// This is only a part of the setup. It leaves out:
+// - .codex/config.toml, `sandbox_workspace_write.network_access`: no setup for a project can have it, because it opens the sandbox
+// - .codex/config.toml, `notify`: Codex does not read it in a project
+// - .codex/config.toml, `agents`: each agent that a setup can hold has a file of its own in `.codex/agents/`
+// - .codex/agents/reader.toml: it has `features`, which a setup has nothing for, and it can hold the agent back
+// - .codex/agents/reviewer.toml, `sandbox_mode`: it changes nothing, because an agent has what the conversation has that starts it
+// - .codex/hooks/check.sh: a setup can run a script in a hook, and cannot hold it. Share it on its own
+// - .codex/rules/git.rules: it has rules for commands, and those run outside of the sandbox when a rule allows them. A setup has nothing like it
+// - .agents/skills/release-notes/SKILL.md, `license`: a setup has nothing for this field of a skill
+
+const release_notes = skill "release-notes" {
+  description = "Writes the notes for a release"
+  instructions = "Read the log since the last tag."
+  files = { "scripts/changes.sh" = """
+    #!/bin/sh
+    git log --oneline
+
+    """ }
+}
+
+mcp tickets {
+  run = ["npx", "-y", "@example/tickets"]
+  environment = { "TICKETS_TOKEN" = secret("TICKETS_TOKEN") }
+  codex {
+    startup_timeout_sec = 20
+  }
+}
+
+mcp docs {
+  url = "https://docs.example.com/mcp"
+  headers = { "Authorization" = "Bearer {secret("DOCS_TOKEN")}" }
+  codex {
+    enabled_tools = ["search"]
+  }
+}
+
+hook after_tool_1 {
+  on = after_tool
+  run = "make format"
+  tools = [edit]
+  timeout = 60.seconds
+  codex {
+    status_message = "Formatting"
+  }
+}
+
+pub setup project {
+  targets = [codex]
+  instructions = """
+    # Shop
+
+    Run `make test` before you say that something works.
+
+    <!-- A note for people. -->
+    """
+  model = "gpt-6.1-sol"
+  skills = [release_notes]
+  mcp = [tickets, docs]
+  hooks = [after_tool_1]
+  codex {
+    approval_policy = "on-request"
+    sandbox_mode = "workspace-write"
+    exclude_slash_tmp = true
+    web_search = "cached"
+    model_reasoning_effort = "medium"
+    project_doc_fallback_filenames = ["TEAM.md"]
+  }
+}
+
+pub agent reviewer {
+  targets = [codex]
+  description = "Reviews a change before it is merged"
+  instructions = """
+    Look for mistakes first, and for style last.
+    Say "nothing" when there is nothing.
+
+    """
+  codex {
+    model_reasoning_effort = "high"
+  }
+}
