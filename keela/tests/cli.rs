@@ -9,6 +9,7 @@ use std::process::{Command, Output, Stdio};
 #[path = "cli/folders.rs"]
 mod folders;
 
+#[cfg(unix)]
 #[path = "cli/imports.rs"]
 mod imports;
 
