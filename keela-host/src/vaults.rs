@@ -219,7 +219,7 @@ impl<'a> Kept<'a> {
             most_memory: None,
             most_output: MOST_VALUE_BYTES,
             most_said: MOST_SAID_BYTES,
-            keeps_end: false,
+            keeps_end: true,
         };
 
         let Ended { status, output, said } =
@@ -267,11 +267,20 @@ fn is_folder(place: &str, runs_in: &Path) -> bool {
     store.join(place).is_dir() && !store.join(format!("{place}.gpg")).is_file()
 }
 
-/// The last line of what a tool said about a failure, without anything that it printed as a value. Warnings of what
-/// it is made with come before.
+/// The end of what a tool said about a failure, without anything that it printed as a value. One line is not enough,
+/// because `gpg` says why before it says that it failed.
 fn why(said: &[u8], output: &str) -> String {
     let said = String::from_utf8_lossy(said);
-    let line = said.lines().map(str::trim).rfind(|line| !line.is_empty()).unwrap_or("nothing");
+
+    // Node warns about itself, and says how to find out more.
+    let is_said = |line: &&str| {
+        !line.is_empty() && !line.starts_with("(node:") && !line.starts_with("(Use `node")
+    };
+
+    let lines: Vec<_> = said.lines().map(str::trim).filter(is_said).collect();
+    let line = lines[lines.len().saturating_sub(2)..].join(" ");
+    let line = if line.is_empty() { "nothing" } else { &line };
+
     let is_told =
         output.lines().any(|value| !value.trim().is_empty() && line.contains(value.trim()));
 

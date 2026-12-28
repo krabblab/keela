@@ -186,8 +186,8 @@ It has a value there. Every setup that names `TICKETS_TOKEN` gets it from there 
 - **An environment variable with the same name comes first,** for a computer without a vault or for a single command. An empty one does not count.
 - **Keela asks for it at each plan and apply,** because it compares what an agent has with what it should have. Each secret is asked for
   once in a command, and your password manager decides whether you have to unlock it. It has two minutes for that.
-- **A secret of another setup in the same place** is asked for only when a plan shows what somebody edited, to cover it there. When that
-  fails, every line of the edits is covered, and the plan says why.
+- **A secret that Keela used in the same place before,** as for another setup, is asked for only when a plan shows something that could have it,
+  such as an edit or a command for you. When that fails, all of it is covered, and the plan says why.
 - **Its tool has to be installed and signed in,** and it has no terminal to ask in. For Bitwarden, unlock the vault first and set
   `BW_SESSION` as `bw unlock` says. It gives what this computer has, so run `bw sync` after a change elsewhere. For pass, `gpg` needs a
   window for its question, or `export GPG_TTY=$(tty)` in a terminal. pass is a script for Bash and does not start on Windows.

@@ -1204,7 +1204,7 @@ pub fn text(worked: &Worked) -> String {
         } else {
             writeln!(
                 text,
-                "Another setup here uses `{name}`, so the lines of every edit are covered: {why}."
+                "The value of `{name}` was used here before, so what could show it is covered: {why}."
             )
         };
     }
