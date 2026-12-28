@@ -5,7 +5,7 @@ target/
 .env.*
 !.env.example
 # Made up, for the tests.
-!keela-hermes/fixtures/**/.env
+!keela-plugins/hermes/fixtures/**/.env
 keela-fuzz/Cargo.lock
 keela-fuzz/artifacts/
 keela-fuzz/corpus/

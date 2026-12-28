@@ -1,6 +1,6 @@
 # Pi
 
-The plugin `keela-pi` sets up [Pi](https://docs.earendil.com/pi/latest), a small coding agent for the terminal, for one project or for you. A setup names it as
+The plugin `keela-plugin-pi` sets up [Pi](https://docs.earendil.com/pi/latest), a small coding agent for the terminal, for one project or for you. A setup names it as
 `pi`. It is made for the version 1.12.0.
 
 **Pi asks nobody before it does something.** It reads, changes, and runs whatever you could, and has no permissions that a setup could
@@ -11,8 +11,8 @@ have. Read [Without Permissions](#without-permissions) before you give a setup t
 No release has it yet, so build it from this repository and install the file:
 
 ```bash
-cargo build --release --package keela-pi
-keela target add target/release/keela-pi
+cargo build --release --package keela-plugin-pi
+keela target add target/release/keela-plugin-pi
 ```
 
 ## Install Pi, Too
