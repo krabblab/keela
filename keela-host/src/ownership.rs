@@ -172,7 +172,7 @@ pub struct Undone {
     pub undo: Undo,
 }
 
-/// A secret that Keela knows by its name only.
+/// The name of a secret of a setup, and never its value.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Known {

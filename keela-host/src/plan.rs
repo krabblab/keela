@@ -199,7 +199,7 @@ pub fn plan(
         secrets: BTreeMap::new(),
         used: used_secrets(ownership.able()),
         named: request.wanted.iter().flat_map(|wanted| wanted.secrets.clone()).collect(),
-        put: ownership.beside().secrets,
+        remembered: ownership.beside().secrets,
         found: OnceCell::new(),
         ask: &value_of,
         is_unread: request.is_unread,
@@ -365,7 +365,7 @@ struct Planner<'a> {
     /// The secrets that this setup has, also those of which only the name is written.
     named: BTreeSet<String>,
     /// The secrets that Keela remembers, also those that no setup has any more.
-    put: BTreeSet<Known>,
+    remembered: BTreeSet<Known>,
     /// Their values, once something is about to be shown. A password manager can ask a person for each.
     found: OnceCell<Found>,
     ask: &'a dyn Fn(&str) -> Option<String>,
@@ -1478,14 +1478,15 @@ impl<'w> Planner<'w> {
     fn found(&self) -> &Found {
         self.found.get_or_init(|| {
             let mine = self.secrets.iter().filter(|(_, value)| value.is_none());
-            let put = self.put.iter().map(|secret| &secret.name);
+            let remembered = self.remembered.iter().map(|secret| &secret.name);
 
-            let names = self.used.iter().chain(&self.named).chain(put);
+            let names = self.used.iter().chain(&self.named).chain(remembered);
             let names = names.chain(mine.map(|(name, _)| name)).collect::<BTreeSet<_>>();
 
             // Many people never set a variable that only the agent reads, and they still want to see their edits.
-            let is_written =
-                |name: &str| self.put.iter().any(|secret| secret.is_written && secret.name == name);
+            let is_written = |name: &str| {
+                self.remembered.iter().any(|secret| secret.is_written && secret.name == name)
+            };
 
             let mut found = Found::default();
 
@@ -1609,7 +1610,7 @@ impl<'w> Planner<'w> {
         let is_gone = |source: &str| !self.plan.owned.iter().any(|one| one.source == source);
 
         let old = self
-            .put
+            .remembered
             .iter()
             .filter(|secret| is_needed || !is_whole(&secret.source) && !is_gone(&secret.source));
 

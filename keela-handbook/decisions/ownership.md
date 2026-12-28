@@ -16,7 +16,8 @@ and remove only what it wrote, and only while nobody else changed it or somebody
   name them counts as if a secret could be anywhere in the entry.
 - **It keeps the names of the secrets of each setup,** also of those that only stand in a file by their names. One that its setup has
   no more stays as long as something that Keela wrote is not as it was. Somebody could have put the value there, and a plan
-  looks for it before it shows the difference. When Keela wrote the value and cannot get it any more, it shows none of the text.
+  looks for it before it shows the difference. When Keela wrote the value and cannot get it any more, or when
+  a password manager does not answer, it shows none of the text.
 - **It has checksums and no contents of files.** Each begins with a salt of that record, which comes from a random key that each user has. A secret that is short could
   otherwise be found in a list of checksums.
 - **A checksum is for what an entry says.** Spaces, comments, and the order of names in a file can change, and the entry still
