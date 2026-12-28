@@ -162,6 +162,46 @@ pub fn trust(file: &Path, sha256: &str) -> Result<(), String> {
     }
 }
 
+fn given(variables: &[String]) -> Option<String> {
+    let names: Vec<_> = variables.iter().map(|name| format!("`{name}`")).collect();
+
+    let what = match names.len() {
+        0 => return None,
+        1 => "variable",
+        _ => "variables",
+    };
+
+    // Nobody but the plugin says what they are for.
+    Some(format!("the {what} {} from your environment", names.join(", ")))
+}
+
+/// The commands of its program that Keela can run once it wrote the file, for people. They see each before anything of it
+/// runs.
+pub fn run_by_keela(description: &Description) -> Vec<String> {
+    let steps = description.takes.iter().flat_map(|takes| {
+        takes.steps.iter().map(move |step| {
+            let lines: Vec<_> =
+                step.lines(&takes.program).iter().map(|line| format!("`{line}`")).collect();
+
+            format!("lets Keela run {} {}", lines.join(" and "), step.does.purpose())
+        })
+    });
+
+    let variables = description.takes.as_ref().map_or(&[][..], |takes| &takes.variables);
+
+    let given = given(variables).map(|variables| format!("gives its program {variables}"));
+
+    steps.chain(given).collect()
+}
+
+/// What Keela can run for a plugin, and could not for the one before.
+pub fn run_otherwise(new: &Description, old: &Description) -> Vec<String> {
+    let before = run_by_keela(old);
+    let more = run_by_keela(new).into_iter().filter(|line| !before.contains(line));
+
+    more.map(|line| format!("It {line}.")).collect()
+}
+
 /// Whether another plugin may take the place of one for the same target.
 pub fn replace(new: &Description, old: &Description) -> bool {
     let Description { name, title, version, .. } = old;
@@ -185,6 +225,11 @@ pub fn replace(new: &Description, old: &Description) -> bool {
         }
 
         writeln!(out, "It can also show you commands of {}.", more.join(", "))
+    })
+    .and_then(|()| {
+        let more = run_otherwise(new, old);
+
+        more.iter().try_for_each(|line| writeln!(out, "{}", printable(line)))
     })
     .and_then(|()| is_agreed(&mut out, "Replace it?"))
     .unwrap_or(false)

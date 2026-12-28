@@ -158,7 +158,7 @@ fn a_record_is_read_as_if_a_stranger_wrote_it() {
 
     earlier["version"] = 1.into();
 
-    for field in ["hiding", "programs"] {
+    for field in ["hiding", "programs", "takes"] {
         earlier["description"].as_object_mut().unwrap().remove(field).unwrap();
     }
 

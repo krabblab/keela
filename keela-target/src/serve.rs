@@ -10,6 +10,7 @@ use crate::protocol::{
 };
 
 use crate::setup::Block;
+use crate::takes::{Ran, Took};
 
 /// An agent, or a platform for them, that a plugin knows. It gets everything it needs with each
 /// question, so it reads and writes no files itself.
@@ -29,7 +30,19 @@ pub trait Target {
     ///
     /// Says for people why it cannot.
     fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, String>;
+
+    /// Reads what a step of `takes` said, or the settings in a file.
+    ///
+    /// # Errors
+    ///
+    /// Says for people why the step failed, such as what the program itself says about it.
+    fn took(&self, _: &Ran) -> Result<Took, String> {
+        Err(UNTAKEN.to_owned())
+    }
 }
+
+/// For a target whose files count as they are.
+const UNTAKEN: &str = "nothing takes the file of a setup here";
 
 /// Answers one question.
 ///
@@ -66,9 +79,10 @@ fn answered(target: &impl Target, asked: &[u8]) -> Answer {
     };
 
     let answer = match question {
-        Question::Describe => Ok(Answer::Description(target.describe())),
+        Question::Describe => Ok(Answer::Description(target.describe().into())),
         Question::Export { scope, files } => target.export(scope, &files).map(Answer::Export),
         Question::Write { scope, blocks } => target.write(scope, &blocks).map(Answer::Write),
+        Question::Took(ran) => target.took(&ran).map(Answer::Took),
     };
 
     answer.unwrap_or_else(Answer::Failed)

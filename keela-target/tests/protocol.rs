@@ -20,7 +20,7 @@ fn description() -> Description {
     let answer: Answered = from_str(examples("answer")[0]).unwrap();
 
     match answer.answer {
-        Answer::Description(description) => description,
+        Answer::Description(description) => *description,
         other => panic!("{other:?}"),
     }
 }
@@ -47,7 +47,7 @@ fn mistakes_in(outputs: &Value) -> Vec<String> {
 fn the_examples_are_the_protocol() {
     let (questions, answers) = (examples("question"), examples("answer"));
 
-    assert_eq!((questions.len(), answers.len()), (3, 5));
+    assert_eq!((questions.len(), answers.len()), (5, 7));
 
     for text in questions {
         let message: Asked = from_str(text).unwrap();
@@ -72,7 +72,8 @@ fn the_examples_are_the_protocol() {
 
 #[test]
 fn a_description_has_to_make_sense() {
-    let whole = to_value(description()).unwrap();
+    // What takes a file needs the places and the programs, and has tests of its own.
+    let whole = to_value(Description { takes: None, ..description() }).unwrap();
 
     for (path, value) in [
         ("/name", json!("agent")),
@@ -351,7 +352,13 @@ fn the_side_of_a_plugin_answers_everything_with_one_line() {
 
     assert_eq!(ask(questions[0])["description"]["name"], "paper");
     assert_eq!(ask(questions[1]), json!({ "write": { "outputs": [] } }));
-    assert_eq!(ask(questions[2]), json!({ "failed": "there is no paper" }));
+    assert_eq!(ask(questions[4]), json!({ "failed": "there is no paper" }));
+
+    // The files of most targets count as they are.
+    for question in [questions[2], questions[3]] {
+        assert_eq!(ask(question), json!({ "failed": "nothing takes the file of a setup here" }));
+    }
+
     assert_eq!(ask(r#"{"protocol":3,"new":1}"#), json!({ "speaks": [2] }));
 
     // An older Keela asks in the first version, and knows then what to say.
@@ -373,6 +380,8 @@ fn no_part_of_a_message_can_be_overlooked() {
         "/answer/description/features/0",
         "/answer/description/options/0",
         "/answer/description/hiding/0",
+        "/answer/description/takes",
+        "/answer/description/takes/steps/0",
     ] {
         let mut changed = answer.clone();
 

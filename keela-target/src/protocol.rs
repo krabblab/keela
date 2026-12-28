@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::describe::Description;
 use crate::setup::{Block, Value};
+use crate::takes::{Ran, Took};
 
 /// The version of all of this. It changes when an older plugin or an older Keela would
 /// misunderstand something.
@@ -50,6 +51,8 @@ pub enum Question {
     Export { scope: Scope, files: Vec<Existing> },
     /// Which files and entries make this setup, and what is left to a person?
     Write { scope: Scope, blocks: Vec<Block> },
+    /// What does it mean that a step of `takes` ended like this?
+    Took(Ran),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -62,9 +65,10 @@ pub struct Answered {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Answer {
-    Description(Description),
+    Description(Box<Description>),
     Export(Export),
     Write(Proposal),
+    Took(Took),
     /// Why there is no other answer, for people.
     Failed(String),
     /// The versions that the plugin speaks, when the question came in another one.

@@ -34,6 +34,8 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
   as the file is not what the setup says, because it would take that along.
 - **A file that hides another one is only looked for.** The plugin names it in its description, and never hears whether it is there, and Keela opens
   nothing. It is a warning and no conflict: the file is of a person, who can want it exactly so.
+- **A program that takes a file is run by Keela, and not by its plugin.** The commands are fixed words in the description, so whoever installs the plugin sees all that
+  can ever run, and no text of a setup becomes one. What comes of them needs the plugin, because each program says it in its own way. Commands that depend on a setup stay with a person.
 - **What is unknown is refused.** An older Keela that ignored a new field would do less than the plan
   of the plugin says, and nobody would see it.
 - **The environment is not passed on.** It holds keys of other programs, which end in logs when a plugin fails.

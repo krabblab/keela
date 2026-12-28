@@ -2,7 +2,10 @@
 
 use std::io;
 
-use keela_target::{Block, Description, Existing, PROTOCOL, Scope, differences, samples, verify};
+use keela_target::{
+    Block, Description, Does, Ended, Existing, PROTOCOL, Ran, Scope, Takes, differences, samples,
+    verify,
+};
 
 use crate::fixtures::{self, Fixtures};
 use crate::plugins::{Plugin, PluginError};
@@ -60,6 +63,13 @@ pub fn examine(plugin: &Plugin, fixtures: Option<&Fixtures>) -> io::Result<Vec<R
         require("It writes the same for the same setup", repeats(&plugin, description));
         require("What it writes can be applied and removed", goes_away(&plugin, description));
         require("It exports what is there, also when it is broken", exports(&plugin, description));
+
+        if let Some(takes) = &description.takes {
+            require(
+                "It reads what its program says, and when a step failed",
+                reads(&plugin, takes),
+            );
+        }
 
         for (name, found) in
             fixtures.map(|all| fixtures::examine(&plugin, description, all)).unwrap_or_default()
@@ -140,6 +150,10 @@ fn uses(plugin: &Plugin, description: &Description) -> Result<(), String> {
         answer => answer.map(|proposal| Ok(proposal.outputs)).map_err(|error| error.to_string()),
     };
 
+    // Where the program is goes to Keela, and not into the file.
+    let folder = description.takes.as_ref().and_then(|takes| takes.folder.as_ref());
+    let for_keela = folder.map(|folder| format!("setup.{}.{}", description.name, folder.option));
+
     // One scope is enough, because some things are only for a project or only for a home.
     let mut useless: Option<Vec<String>> = None;
 
@@ -151,7 +165,7 @@ fn uses(plugin: &Plugin, description: &Description) -> Result<(), String> {
         let mut same = Vec::new();
 
         for (name, blocks) in differences(&here) {
-            if ask(scope, &blocks)? == all {
+            if ask(scope, &blocks)? == all && Some(&name) != for_keela.as_ref() {
                 same.push(name);
             }
         }
@@ -272,6 +286,37 @@ fn exports(plugin: &Plugin, description: &Description) -> Result<(), String> {
         match plugin.export(description, scope, broken.collect()) {
             Ok(_) | Err(PluginError::Failed(_)) => {}
             Err(error) => return Err(format!("with broken files, {error}")),
+        }
+    }
+
+    Ok(())
+}
+
+/// Shows it steps that failed, and what no program should print. The second can mean something or not, and the first
+/// never does.
+fn reads(plugin: &Plugin, takes: &Takes) -> Result<(), String> {
+    for step in &takes.steps {
+        for (status, output) in [(1, ""), (0, ""), (0, "{\"a\": [1,\n\u{0}\u{202e}]"), (0, "null")]
+        {
+            let ended = Ended { status, output: output.to_owned(), errors: "no paper".to_owned() };
+
+            let ran = Ran {
+                does: step.does,
+                ended: vec![ended; step.commands.len()],
+                file: (step.does == Does::Show).then(|| output.to_owned()),
+            };
+
+            match plugin.took(&ran) {
+                Ok(_) | Err(PluginError::Failed(_)) => {}
+
+                Err(error) => {
+                    let what = step.lines(&takes.program).join(", ");
+
+                    return Err(format!(
+                        "with {status} and the output {output:?} of {what}, {error}"
+                    ));
+                }
+            }
         }
     }
 

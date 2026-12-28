@@ -11,6 +11,7 @@ use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
 use keela_target::{Ability, Command, Description, Left, Omission, PROTOCOL, Suspect};
 use serde::Serialize;
 
+use crate::agree;
 use crate::explain::Explained;
 use crate::export;
 use crate::import;
@@ -456,14 +457,21 @@ struct JsonTarget<'a> {
     from: &'a str,
     /// The programs whose commands it can show.
     programs: &'a [String],
+    /// The commands that Keela can run for it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    runs: Vec<String>,
 }
 
 impl<'a> From<&'a Installed> for JsonTarget<'a> {
     fn from(installed: &'a Installed) -> Self {
         let Installed { description, sha256, from, .. } = installed;
-        let Description { name, title, version, programs, .. } = description;
+        let Description { name, title, version, programs, takes, .. } = description;
 
-        Self { name, title, version, sha256, from, programs }
+        let runs = takes
+            .iter()
+            .flat_map(|takes| takes.steps.iter().flat_map(|step| step.lines(&takes.program)));
+
+        Self { name, title, version, sha256, from, programs, runs: runs.collect() }
     }
 }
 
@@ -599,6 +607,17 @@ impl Report {
 
             if !programs.is_empty() {
                 let _ = writeln!(text, "  shows you commands of {}", programs.join(", "));
+            }
+
+            for line in agree::run_by_keela(description) {
+                let _ = writeln!(text, "  {}", printable(&line));
+            }
+        }
+
+        // Somebody who installs one without a question hears of it here.
+        if let (Some([new]), Some(old)) = (self.targets.as_deref(), &self.replaced) {
+            for change in agree::run_otherwise(&new.description, &old.description) {
+                let _ = writeln!(text, "{}", printable(&change));
             }
         }
 

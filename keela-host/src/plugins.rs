@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use keela_target::{
     Answer, Answered, Asked, Block, Description, Envelope, Existing, Export, MAX_MESSAGE_BYTES,
-    PROTOCOL, Proposal, Question, Scope, Versions,
+    PROTOCOL, Proposal, Question, Ran, Scope, Took, Versions,
 };
 
 use crate::process::{Ended, Limits, Running, Unended};
@@ -100,7 +100,7 @@ impl Plugin {
 
         right(description.mistakes())?;
 
-        Ok(description)
+        Ok(*description)
     }
 
     /// Turns files that are there into blocks.
@@ -147,6 +147,21 @@ impl Plugin {
         right(description.mistakes_in_commands(&proposal))?;
 
         Ok(proposal)
+    }
+
+    /// Asks what a step of `takes` said, or which settings are in a file.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the step failed, or the plugin gives no answer, or one that does not fit.
+    pub fn took(&self, ran: &Ran) -> Result<Took, PluginError> {
+        let Answer::Took(took) = self.ask(Question::Took(ran.clone()))? else {
+            return Err(PluginError::Other);
+        };
+
+        right(took.mistakes(ran))?;
+
+        Ok(took)
     }
 
     fn ask(&self, ask: Question) -> Result<Answer, PluginError> {

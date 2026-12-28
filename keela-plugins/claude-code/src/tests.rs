@@ -76,7 +76,7 @@ fn a_question_gets_an_answer() {
 
     let answered: Answered = serde_json::from_slice(&answer).unwrap();
 
-    assert_eq!(answered.answer, Answer::Description(description()));
+    assert_eq!(answered.answer, Answer::Description(description().into()));
 }
 
 fn setup(fields: serde_json::Value) -> Block {
