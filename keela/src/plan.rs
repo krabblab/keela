@@ -9,8 +9,9 @@ use keela_compiler::Setup;
 
 use keela_host::{
     AbilityChange, Action, Change, Copied, Drift, Elsewhere, Exposed, Exposure, Hidden, Installs,
-    Left, Note, Ownership, Part, Plan, PlanRequest, Values, Vaults, Wanted, beside, checksum, count_blanks, home,
-    plan, print_text, printable, read_up_to, real, recover, shells, working_folder, write_whole,
+    Left, Note, Ownership, Part, Plan, PlanRequest, Values, Vaults, Wanted, beside, checksum,
+    count_blanks, home, plan, print_text, printable, read_up_to, real, recover, shells,
+    working_folder, write_whole,
 };
 
 use keela_target::{Ability, Command, Description, Output, Scope, abilities};
@@ -71,8 +72,7 @@ pub struct Worked {
     pub is_done: bool,
     /// Whether somebody saw it already, with a question below.
     pub is_shown: bool,
-    /// Why each secret has no value that a password manager should have.
-    pub unread: BTreeMap<String, String>,
+    values: Values,
     is_home: bool,
     /// Whether somebody asked for the commands that are left to a person.
     has_commands: bool,
@@ -174,6 +174,13 @@ fn finish(mut worked: Worked, wish: &Wish, report: &mut Report) {
 }
 
 impl Worked {
+    /// Why each secret has no value that a password manager should have.
+    pub fn unread(&self) -> BTreeMap<&str, String> {
+        let missing = self.plan.missing.iter();
+
+        missing.filter_map(|name| Some((name.as_str(), self.values.failure(name)?))).collect()
+    }
+
     /// The repositories that a part of the setup comes from.
     pub fn imports(&self) -> &[Repository] {
         &self.given.imports
@@ -267,7 +274,7 @@ impl Worked {
     pub fn overwrite(&mut self, names: BTreeSet<String>, wish: &Wish) -> Result<(), String> {
         let wish = Wish { overwrite: names, ..wish.clone() };
 
-        (self.plan, self.saved) = compare(&self.place, &self.given, &wish)?;
+        (self.plan, self.saved) = compare(&self.place, &self.given, &wish, &self.values)?;
 
         self.decide();
         self.save_installs();
@@ -744,9 +751,6 @@ fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String
     let values = Values::of(Vaults::open());
     let (plan, saved) = compare(&place, &given, wish, &values)?;
 
-    let unread = plan.missing.iter().filter_map(|name| Some((name.clone(), values.failure(name)?)));
-    let unread = unread.collect();
-
     Ok(Worked {
         plan,
         place,
@@ -757,7 +761,7 @@ fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String
         file: None,
         is_done: false,
         is_shown: false,
-        unread,
+        values,
         is_home: wish.is_home,
         has_commands: wish.has_commands,
     })
@@ -1191,11 +1195,13 @@ pub fn text(worked: &Worked) -> String {
         text.push_str(&program.text(&place.root, worked.is_home, worked.is_done));
     }
 
-    for (name, why) in &worked.unread {
+    let unread = worked.unread();
+
+    for (name, why) in &unread {
         let _ = writeln!(text, "Missing the value of `{name}`: {}.", printable(why));
     }
 
-    let names = plan.missing.iter().filter(|name| !worked.unread.contains_key(*name));
+    let names = plan.missing.iter().filter(|name| !unread.contains_key(name.as_str()));
     let names: Vec<_> = names.map(|name| format!("`{}`", printable(name))).collect();
 
     if !names.is_empty() {

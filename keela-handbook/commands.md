@@ -32,6 +32,9 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela import add ADDRESS [FILE]` | [Brings in a Git repository](#an-import) at one commit, writes it into the source, and keeps its checksum in `keela.lock`. `--revision NAME` takes a tag, a branch, or a commit, and `--name NAME` chooses what `use` calls it |
 | `keela import update NAME [FILE]` | Takes another commit of it, and writes the new ID into the source. It takes `--revision`, too |
 | `keela import fetch [FILE]` | Gets what a project imports and is not on this computer yet, and compares it with `keela.lock` |
+| `keela secret add NAME PLACE` | Says that the value of a secret is [in a password manager](#a-password-manager), on this computer and for you alone |
+| `keela secret list` | Shows which secrets come from a password manager, and from where. It asks none |
+| `keela secret remove NAME` | Forgets where a secret is. Your password manager keeps it |
 | `keela target add PROGRAM` | Installs a [target plugin](plugins.md#install-a-plugin), once you agree to trust it. `--sha256 HEX` takes only the file with this checksum, and `--allow` agrees without a question, also to replace another version |
 | `keela target list` | Shows the installed plugins with their checksums, and the programs whose commands each can show you |
 | `keela target remove NAME` | Removes a plugin, also a damaged one. What it wrote for a setup stays |
@@ -161,6 +164,31 @@ Read it before you share it: only you know what is private in it.
 - **The source is checked before it is written.** It is formatted, passes `keela check`, and says the same as what the plugin found.
 - **No message of Keela quotes your files.** What a plugin says about them is shown, unless it looks like a secret.
 
+## A Password Manager
+
+A secret does not have to be in an environment variable. Say once where it is:
+
+```text
+$ keela secret add TICKETS_TOKEN op://Work/Tickets/token
+TICKETS_TOKEN  op://Work/Tickets/token
+It has a value there. Every setup that names `TICKETS_TOKEN` gets it from there now.
+```
+
+| Password Manager | Place | Keela Runs |
+| --- | --- | --- |
+| [1Password](https://www.1password.dev/cli/reference/commands/read) | `op://VAULT/ITEM/FIELD`, as 1Password copies it for you | `op read` |
+| [Bitwarden](https://bitwarden.com/help/cli/) | `bitwarden://ID`, with the ID of an item, for its password. `bw list items --search tickets` shows the ID | `bw get password` |
+| [pass](https://www.passwordstore.org) | `pass://work/tickets`, for the first line of that entry | `pass show` |
+
+- **The place is noted on this computer, for you alone,** and is in no setup. A setup can come from somebody else, who would otherwise choose
+  what is read out of your vault. Each person on a team says for themselves where a secret is.
+- **The value is noted nowhere** but in the file of the agent that needs it, as before. No plan, record, or error has it.
+- **An environment variable with the same name comes first,** for a computer without a vault or for a single command. An empty one does not count.
+- **Keela asks for it at each plan and apply,** because it compares what an agent has with what it should have. Each secret is asked for
+  once in a command, and your password manager decides whether you have to unlock it. It has two minutes for that.
+- **Its tool has to be installed and signed in.** For Bitwarden, unlock the vault first and set `BW_SESSION` as `bw unlock` says.
+- **When there is no value, the plan says why** and is still there to read. Nothing can be applied until it has one.
+
 ## An Import
 
 A project can use files of [another repository](language/modules.md#another-repository). `keela import` is the only command that gets them:
@@ -242,7 +270,7 @@ What it can do then
   plan has the names of what the setup lacks or has something else for, at most five of each and never a value. The terminal shows 40 things
   in the way, and `--json` all of them.
 - **What you changed after Keela wrote it stays, too,** and is [a change of its own](#an-edit-outside-keela). It does not hold up the rest.
-- **A secret gets its value from the environment variable with its name.** The plan names each entry that gets one, and never
+- **A secret gets its value from the environment variable with its name,** or from [a password manager](#a-password-manager). The plan names each entry that gets one, and never
   shows a value. Without one, it says which is missing. The plan is still there to read, with exit code 0, and cannot be applied yet.
 - **What a setup no longer has is removed,** when it is still as Keela wrote it.
 - **A link is not followed.** When a target's folder is one, Keela says so and stops.
@@ -492,9 +520,10 @@ command that was called in a wrong way prints plain text, to standard error.
 | `keela`, `language`, `protocol`, `state` | Only for `version`: the version of Keela, and the numbers of the language, of the [protocol for plugins](plugins.md), and of the [record of what Keela owns](decisions/ownership.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
-| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, whether something `differs` from [what the setup says](#in-a-script), the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, the `secrets` that each gets, and `deleted` when somebody deleted what is added again, what is `hidden` with its `target`, its `path`, the file that it is hidden `by`, `why`, and the `setup` that Keela wrote that file for, each file with a secret that is `exposed`, with its `path`, the `folder` whose repository it is about (empty for the one of `root` or around it), and `to` whom (`git` when the repository has it, `next_commit` when Git does not ignore it, `unknown` when Git cannot read the repository, `computer` when others there can read it), the `commands` [left to you](#what-is-left-to-you) with their `target`, `words`, `why`, `when`, the files that are `shared` with others, and whether they are `due` (one with the value of a secret has only its `target`), the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, the `programs` that [take a file](#programs-that-take-a-file), what `installs` with it, and the `file` that keeps the plan. Each of the `installs` has its `action`, `install`, `remove`, or `leave` for one that you update yourself, its `target`, and its `version`. One that comes has more in `install`: whether the setup wants the `latest`, its `sha256`, the host that it comes `from`, its `path`, its `commands`, the program `before` with its `path`, its `version`, and whether it is of `keela`, what `moves` aside, the setups that have it `shared`, whether it `may_go_back` because the one before is gone and could have been newer, and whether its folder is `found` in `PATH`. One that goes has `unsure` when nobody can say whether it runs. Each program has its `target`, what Keela `does` with it (`take`, `replace`, `settle` when only its note is missing, `restart`, `nothing`, `leave`, or `stop`), the reason `why` for the last two, how the `program` is, the `path` of the program itself, whether it `takes_over` and `from` which setup, the settings that become `different`, the `others` that the file does not name, the `edits` with the `name` that `--overwrite` takes, and the commands that it `runs` |
+| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, whether something `differs` from [what the setup says](#in-a-script), the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, the `secrets` that each gets, and `deleted` when somebody deleted what is added again, what is `hidden` with its `target`, its `path`, the file that it is hidden `by`, `why`, and the `setup` that Keela wrote that file for, each file with a secret that is `exposed`, with its `path`, the `folder` whose repository it is about (empty for the one of `root` or around it), and `to` whom (`git` when the repository has it, `next_commit` when Git does not ignore it, `unknown` when Git cannot read the repository, `computer` when others there can read it), the `commands` [left to you](#what-is-left-to-you) with their `target`, `words`, `why`, `when`, the files that are `shared` with others, and whether they are `due` (one with the value of a secret has only its `target`), the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, `why` a password manager did not give those that are `unread`, the `programs` that [take a file](#programs-that-take-a-file), what `installs` with it, and the `file` that keeps the plan. Each of the `installs` has its `action`, `install`, `remove`, or `leave` for one that you update yourself, its `target`, and its `version`. One that comes has more in `install`: whether the setup wants the `latest`, its `sha256`, the host that it comes `from`, its `path`, its `commands`, the program `before` with its `path`, its `version`, and whether it is of `keela`, what `moves` aside, the setups that have it `shared`, whether it `may_go_back` because the one before is gone and could have been newer, and whether its folder is `found` in `PATH`. One that goes has `unsure` when nobody can say whether it runs. Each program has its `target`, what Keela `does` with it (`take`, `replace`, `settle` when only its note is missing, `restart`, `nothing`, `leave`, or `stop`), the reason `why` for the last two, how the `program` is, the `path` of the program itself, whether it `takes_over` and `from` which setup, the settings that become `different`, the `others` that the file does not name, the `edits` with the `name` that `--overwrite` takes, and the commands that it `runs` |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
 | `imported` | Only for `import`: each repository with its `name`, its address as `git`, its `revision`, its `folder` when it has one, and its `sha256`, the `reference` that somebody asked for, the commit `before`, whether it was `fetched` just now, its `files`, and what is `left` out. When nothing was fetched, `left` is not there |
+| `secrets` | Only for `secret`: the `name` of each and the `address` where it is, and never a value |
 | `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` leaves out: what it has nothing for, although the setup is fine without it, and [limits of another target](language/setups.md#what-only-one-target-has) |
 | `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, the file it came `from`, the `programs` whose commands it can show, the commands that Keela `runs` for it, and what it `installs`, with the `commands`, where they come `from`, and the only `hosts` that Keela asks for them |
 | `replaced` | Only for `target add`: the same for the other version that it took the place of |
@@ -546,8 +575,9 @@ written in place instead, and so is one whose owner cannot be kept or whose fold
 ## Privacy
 
 Keela sends nothing anywhere and has no telemetry. A test runs the commands without a network, and
-the code may open a connection in one place only. Two things need the network:
+the code may open a connection in one place only. Three things need the network:
 
 - `keela import` starts Git, which asks the address that you gave it. It sends [your login](#a-private-repository) only to a server that asks for one.
+- `keela plan`, `keela apply`, `keela remove`, and `keela secret add` start the tool of [your password manager](#a-password-manager) when a secret comes from there, and that can ask its maker.
 - `keela plan` and `keela apply` ask the hosts of a plugin when a setup has a `version` that is not there yet, or `"latest"`. A host learns your address and which version you
   want, as with every download, and nothing about your setup.

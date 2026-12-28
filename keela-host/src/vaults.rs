@@ -137,9 +137,9 @@ pub struct Values {
 
 impl<'a> Kept<'a> {
     fn read(address: &'a str) -> Result<Self, String> {
-        let found = MANAGERS.iter().find_map(|manager| {
-            address.strip_prefix(manager.scheme).map(|place| (manager, place))
-        });
+        let found = MANAGERS
+            .iter()
+            .find_map(|manager| address.strip_prefix(manager.scheme).map(|place| (manager, place)));
 
         let Some((manager, place)) = found else {
             return Err(format!("this is no place in a password manager that Keela knows. {HOW}"));
@@ -171,9 +171,9 @@ impl<'a> Kept<'a> {
         command.args(arguments).arg(wanted);
 
         // The folder of a project can have settings for the tool, which a stranger wrote.
-        if let Some(home) = folders::home() {
-            command.current_dir(home);
-        }
+        let home = folders::home().filter(|home| home.is_dir());
+
+        command.current_dir(home.unwrap_or_else(std::env::temp_dir));
 
         // Whoever ends Keela ends it too.
         crate::group::watch();
@@ -243,7 +243,8 @@ fn is_folder(place: &str) -> bool {
 fn why(said: &[u8], output: &str) -> String {
     let said = String::from_utf8_lossy(said);
     let line = said.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("nothing");
-    let is_told = output.lines().any(|value| !value.trim().is_empty() && line.contains(value.trim()));
+    let is_told =
+        output.lines().any(|value| !value.trim().is_empty() && line.contains(value.trim()));
 
     if is_told {
         return "nothing that can be shown".to_owned();
@@ -272,9 +273,9 @@ impl Vaults {
     ///
     /// Fails when nobody knows where they would be.
     pub fn open() -> Result<Self, String> {
-        folders::data()
-            .map(Self::in_folder)
-            .ok_or_else(|| "this computer has no folder for the data of programs. Set `HOME`".to_owned())
+        folders::data().map(Self::in_folder).ok_or_else(|| {
+            "this computer has no folder for the data of programs. Set `HOME`".to_owned()
+        })
     }
 
     pub fn in_folder(folder: PathBuf) -> Self {

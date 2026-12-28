@@ -29,7 +29,8 @@ pub fn add(name: &str, address: &str) -> Report {
                 "It has a value there. Every setup that names `{name}` gets it from there now{instead}."
             );
 
-            report.secrets = Some(vec![Stored { name: name.to_owned(), address: address.to_owned() }]);
+            report.secrets =
+                Some(vec![Stored { name: name.to_owned(), address: address.to_owned() }]);
         }
     }
 

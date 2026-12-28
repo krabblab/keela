@@ -36,7 +36,10 @@ Nobody should find out after an apply what a setup did. `keela plan` shows every
   and options of one target come from the setup itself, and not from the files that a plugin makes. The record keeps this list for each setup, so a plan can say what is new, what is
   different, and what goes away. It has the names of secrets and no values.
 - **A setup is known by its file,** and by its target. When the source no longer names a target, the plan removes what that one had.
-- **The value of a secret is the environment variable with its name.** The plan shows which entry gets it. Without a value, it
+- **The value of a secret is the environment variable with its name,** or else what the tool of a password manager gives for the place that
+  the user noted with `keela secret add`. The setup never has that place: whoever wrote it could otherwise read anything out of the
+  vault of whoever applies it, and send it to a server of their own. Keela starts the tool and links none of their libraries, so that they
+  alone decide who may unlock a vault. The plan shows which entry gets it. Without a value, it
   says which one is missing, and an entry with it counts as a change.
 - **Keela follows no link** in a place where it writes. The plan names the link, and stops there.
 

@@ -524,6 +524,9 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             folder: import.folder.as_deref(),
         });
 
+        let unread = worked.unread().into_iter();
+        let unread = unread.map(|(name, why)| Left { what: name.to_owned(), why });
+
         let changes = planned.changes.iter().map(|change| {
             let secrets = change.secrets.iter().map(String::as_str).collect();
 
@@ -593,7 +596,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             commands: commands.collect(),
             conflicts: notes(&planned.conflicts),
             missing: planned.missing.iter().map(String::as_str).collect(),
-            unread: worked.unread.iter().map(|(name, why)| Left { what: name.clone(), why: why.clone() }).collect(),
+            unread: unread.collect(),
             programs: worked
                 .programs
                 .iter()
@@ -758,6 +761,7 @@ impl Report {
             targets: None,
             replaced: None,
             imported: None,
+            secrets: None,
             changed: Vec::new(),
             unformatted: false,
             differs: false,
