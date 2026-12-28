@@ -220,7 +220,13 @@ clean() {
 
     if [ -n "$is_placing" ]; then
         if [ -e "$new" ]; then
-            [ ! -e "$old_runtime" ] || mv -f "$old_runtime" "$bin/keela-runtime" || true
+            # Until the new one took its place, the real one is untouched, and this copy can be half of it.
+            if [ -e "$new_runtime" ]; then
+                rm -f "$old_runtime" || true
+            elif [ -e "$old_runtime" ]; then
+                mv -f "$old_runtime" "$bin/keela-runtime" || true
+            fi
+
             [ ! -e "$old_plugins" ] || { rm -rf "$bin/keela-plugins" && mv "$old_plugins" "$bin/keela-plugins"; } || true
         else
             rm -rf "$old_runtime" "$old_plugins" || true

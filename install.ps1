@@ -136,7 +136,10 @@ $stamp = ''
         } finally {
             # Ctrl-C gets here, too. An old Keela that is still in use gets what belongs to it back.
             if (-not $isPlaced -and (Test-Path -LiteralPath $keela)) {
-                if (Test-Path -LiteralPath $oldRuntime) {
+                # Until the new one took its place, the real one is untouched, and this copy can be half of it.
+                if (Test-Path -LiteralPath $newRuntime) {
+                    Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath $oldRuntime
+                } elseif (Test-Path -LiteralPath $oldRuntime) {
                     Move-Item -Force -ErrorAction SilentlyContinue -LiteralPath $oldRuntime $runtime
                 }
 

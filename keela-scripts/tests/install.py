@@ -173,6 +173,19 @@ class Install(unittest.TestCase):
                     self.assertTrue((plugins / 'keela-older').is_file())
                     self.assertIn('# old', (self.bin / 'keela-runtime').read_text(encoding='utf-8'))
 
+        # A full disk ends the copy of the old one in the middle.
+        (tools / 'cp').write_text(
+            '#!/bin/sh\nfor last; do :; done\n'
+            'case "$last" in *.old) printf half > "$last"; exit 1 ;; esac\n'
+            'exec /bin/cp "$@"\n', encoding='utf-8')
+
+        (tools / 'cp').chmod(0o755)
+        interrupt('nothing', 'exit 1')
+
+        self.assertIn('# old', (self.bin / 'keela-runtime').read_text(encoding='utf-8'))
+
+        (tools / 'cp').unlink()
+
         # The new Keela is there already, so the rest of it stays, too.
         interrupt('*/keela', '/bin/mv "$@"; kill -TERM "$PPID"; exit 0')
 
