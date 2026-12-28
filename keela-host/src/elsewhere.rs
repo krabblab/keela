@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, File, Metadata, OpenOptions, ReadDir};
 
+use crate::permissions::real;
+use crate::shells;
+
 /// Each folder by its usual path below the home, with the real one.
 pub type Folders = BTreeMap<String, String>;
 
@@ -19,6 +22,8 @@ pub(crate) struct Root {
     folder: Dir,
     /// The longest path comes first, because one can be inside of another one.
     elsewhere: Vec<(String, Dir)>,
+    /// The folder of a person, who can say that one of its folders is somewhere else.
+    home: Option<PathBuf>,
 }
 
 impl Root {
@@ -37,7 +42,28 @@ impl Root {
 
         elsewhere.sort_by_key(|(usual, _)| std::cmp::Reverse(usual.len()));
 
-        Ok(Self { folder: open(root)?, elsewhere })
+        Ok(Self { folder: open(root)?, elsewhere, home: None })
+    }
+
+    pub fn of_home(self, home: Option<PathBuf>) -> Self {
+        Self { home, ..self }
+    }
+
+    /// What somebody can do about a link in the way.
+    pub fn way_around(&self, path: &str) -> String {
+        let meant = self.home.as_ref().and_then(|home| {
+            let real = real(&home.join(path)).ok().filter(|real| real.is_dir())?;
+            let real = real.to_str()?;
+
+            Some(format!(
+                ". Put the real folder there, or, when {real} is the right one, say so with \
+                 `keela folder add {} {}`",
+                shells::word(path),
+                shells::word(real)
+            ))
+        });
+
+        meant.unwrap_or_else(|| ". Put the real thing there".to_owned())
     }
 
     /// The open folder that has a path, and the path in there.
@@ -149,6 +175,42 @@ pub fn real_path(root: &Path, elsewhere: &Folders, path: &str) -> PathBuf {
         Some((_, real, "")) => real.to_owned(),
         Some((_, real, rest)) => real.join(rest),
         None => root.join(path),
+    }
+}
+
+/// Why nothing can go to a path in a folder that is somewhere else. `seen` has each real place so far with its path.
+pub(crate) fn check(
+    root: &Path,
+    elsewhere: &Folders,
+    path: &str,
+    seen: &mut BTreeMap<PathBuf, String>,
+) -> Result<(), String> {
+    if elsewhere.is_empty() {
+        return Ok(());
+    }
+
+    // The agent would read what is behind the link, and Keela would write into another folder.
+    if let Some((usual, noted, _)) = nearest(elsewhere, path) {
+        let at = root.join(usual);
+        let is_link = at.symlink_metadata().is_ok_and(|found| found.is_symlink());
+
+        if is_link && real(&at).ok().as_deref() != Some(noted) {
+            return Err(format!(
+                "{usual} is a link that does not lead to {}, as you said to Keela. `keela folder add` takes the \
+                 right one",
+                noted.display()
+            ));
+        }
+    }
+
+    let place = real_path(&real(root).unwrap_or_else(|_| root.to_owned()), elsewhere, path);
+
+    match seen.insert(place, path.to_owned()) {
+        Some(other) if other != path => Err(format!(
+            "it is the same file as {other}, because one of their folders is somewhere else"
+        )),
+
+        _ => Ok(()),
     }
 }
 

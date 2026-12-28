@@ -7,14 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind, Read};
 use std::path::Path;
 
-use cap_std::ambient_authority;
-use cap_std::fs::Dir;
 
 use keela_target::{
     Ability, Command, Format, Hiding, Lock, Output, Part as TextPart, Value, is_inside, is_name,
     is_variable, record_in,
 };
 
+use crate::elsewhere::{self, Root};
 use crate::drift::{self, Beyond, Diff, Drift};
 use crate::exposed::{self, Exposed};
 use crate::ownership::{Able, Locks, Made, Owned, Ownership, Part, Unended};
@@ -44,6 +43,8 @@ pub struct Wanted {
 /// A setup that is about to go into a folder.
 pub struct Request<'a> {
     pub root: &'a Path,
+    /// Whether that is the home of a person, and not a project.
+    pub is_home: bool,
     /// The file of the setup.
     pub source: &'a str,
     /// The name between the marks of a section.
@@ -182,7 +183,8 @@ pub fn plan(
     };
 
     let mut planner = Planner {
-        folder: Root::open(request.root, ownership.elsewhere())?,
+        folder: Root::open(request.root, ownership.elsewhere())?
+            .of_home(request.is_home.then(|| request.root.to_owned())),
         source: request.source,
         section: request.section,
         is_only: request.only.is_some(),
@@ -243,7 +245,10 @@ pub fn plan(
     let gone: Vec<_> =
         paths.iter().filter(|(_, sides)| sides.wanted.is_empty()).map(|(path, _)| *path).collect();
 
+    let mut seen = BTreeMap::new();
+
     for (path, Sides { mine, wanted }) in paths {
+        let is_right = elsewhere::check(request.root, ownership.elsewhere(), path, &mut seen);
         let is_moved = |old: &&&str| !wanted.is_empty() && is_one_place(old, path);
 
         let compared = match gone.iter().find(is_moved) {
@@ -253,7 +258,9 @@ pub fn plan(
                 wanted[0].0
             )]),
 
-            None => planner.compare(path, &mine, &wanted, &others),
+            None => is_right
+                .map_err(|why| vec![why])
+                .and_then(|()| planner.compare(path, &mine, &wanted, &others)),
         };
 
         if let Err(whys) = compared {
@@ -1851,9 +1858,9 @@ pub(crate) fn read_in(folder: &Root, path: &str) -> Result<Option<(String, bool)
         };
 
         if found.is_symlink() {
-            return Err(format!(
-                "{here} is a link, and Keela writes through none. Put the real thing there"
-            ));
+            let around = folder.way_around(here);
+
+            return Err(format!("{here} is a link, and Keela writes through none{around}"));
         }
 
         if end < path.len() && !found.is_dir() {

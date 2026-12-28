@@ -65,6 +65,7 @@ impl Folder {
 
         let request = PlanRequest {
             root: &root,
+            is_home: false,
             source: "/team.keela",
             section: "team",
             wanted: &targets.iter().map(wanted).collect::<Vec<_>>(),

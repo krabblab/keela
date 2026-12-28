@@ -191,7 +191,13 @@ fn read(target: &Description, plugin: &Plugin, scope: Scope) -> Result<Setup, St
         format!("{title} {what} {}. {elsewhere} to look at the other place", root.display())
     };
 
-    let found = gather(&root, target, scope)
+    // Only a person can say that a folder is somewhere else, and only of their home.
+    let elsewhere = match scope {
+        Scope::Project => Folders::new(),
+        Scope::Home => Ownership::only_elsewhere(&root).map_err(|error| error.to_string())?,
+    };
+
+    let found = gather_with(&root, &elsewhere, target, scope)
         .map_err(|error| format!("cannot open {}: {error}", root.display()))?;
 
     if found.files.is_empty() && found.places_left.is_empty() && found.left.is_empty() {

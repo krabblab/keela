@@ -9,11 +9,11 @@ use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use cap_std::ambient_authority;
-use cap_std::fs::{Dir, Metadata, OpenOptions};
+use cap_std::fs::{Metadata, OpenOptions};
 use keela_target::{Format, is_inside};
 use serde::{Deserialize, Serialize};
 
+use crate::elsewhere::Root;
 use crate::folders;
 use crate::ownership::Part;
 use crate::ownership::{Ownership, OwnershipError};

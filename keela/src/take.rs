@@ -485,9 +485,9 @@ impl Program {
     }
 
     /// The commands that Keela runs, in their order.
-    pub fn runs(&self, root: &Path) -> Vec<String> {
+    pub fn runs(&self, place: &Placed) -> Vec<String> {
         if let Some(Coming { at, takes, folder, .. }) = &self.coming {
-            let file = root.join(&self.file);
+            let file = place.path_of(&self.file);
 
             return Taker::lines_of(takes, at, folder.as_deref(), Does::Take, &file);
         }
@@ -511,13 +511,13 @@ impl Program {
             steps.push(Does::Restart);
         }
 
-        let file = root.join(&self.file);
+        let file = place.path_of(&self.file);
 
         steps.into_iter().flat_map(|does| taker.lines(does, &file)).collect()
     }
 
     /// What happens, one line for each thing. `place` is the folder of a project, when it is about one.
-    pub fn lines(&self, root: &Path, is_home: bool) -> Vec<String> {
+    pub fn lines(&self, place: &Placed, is_home: bool) -> Vec<String> {
         let title = &self.title;
         let mut lines = Vec::new();
 
@@ -582,7 +582,7 @@ impl Program {
         if !is_home && is_own && matches!(self.act, Act::Take | Act::Replace) {
             lines.push(format!(
                 "This is your own {title}, so the change holds outside of {} as well",
-                root.display()
+                place.root.display()
             ));
         }
 
@@ -590,7 +590,7 @@ impl Program {
     }
 
     /// The same for a plan that people read.
-    pub fn text(&self, root: &Path, is_home: bool, is_done: bool) -> String {
+    pub fn text(&self, place: &Placed, is_home: bool, is_done: bool) -> String {
         let mut text = String::new();
         let title = printable(&self.title);
 
@@ -603,7 +603,7 @@ impl Program {
             );
         }
 
-        let lines = self.lines(root, is_home);
+        let lines = self.lines(place, is_home);
 
         let head = match (&self.stands, &self.coming) {
             (Some(stands), _) => Some(format!(
@@ -634,7 +634,7 @@ impl Program {
                 let _ = writeln!(text, "  {}", printable(&line));
             }
 
-            for line in self.runs(root) {
+            for line in self.runs(place) {
                 let _ = writeln!(text, "  {DIM}Keela runs: {}{DIM:#}", printable(&line));
             }
         }
@@ -759,8 +759,7 @@ impl Program {
     pub fn finish(
         &mut self,
         copied: Option<Copied>,
-        source: &str,
-        root: &Path,
+        place: &Placed,
         text: &str,
         able: &[Ability],
     ) -> Result<(), String> {
@@ -773,11 +772,11 @@ impl Program {
         };
 
         let title = &self.title;
-        let file = root.join(&self.file);
+        let file = place.path_of(&self.file);
 
         if is_taken {
             is_still(&file, text)?;
-            taken.begin(source, text, &taker.settings_in(text)?, copied)?;
+            taken.begin(&place.source, text, &taker.settings_in(text)?, copied)?;
 
             taker.take(&file, is_replaced).map_err(|why| {
                 format!(

@@ -61,6 +61,7 @@ impl Folder {
 
         let request = PlanRequest {
             root: &root,
+            is_home: false,
             source,
             section: "team",
             wanted,
@@ -1567,6 +1568,7 @@ fn a_name_that_cannot_be_used_stops_the_plan() {
 
     let request = PlanRequest {
         root: &root,
+        is_home: false,
         source: "/con.keela",
         section: "con",
         wanted: &setup,
@@ -2213,6 +2215,7 @@ fn an_edit_of_another_setup_in_the_same_file_is_named() {
         let plan = |section: &str| {
             let request = PlanRequest {
                 root: &folder.0.join("project"),
+                is_home: false,
                 source: "/other.keela",
                 section,
                 wanted: &others,

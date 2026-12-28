@@ -13,6 +13,7 @@ use keela_target::{Ability, DEEPEST, Format, is_inside, is_name};
 use serde::{Deserialize, Serialize};
 
 use crate::apply::Copy;
+use crate::elsewhere::{Folders, touches};
 use crate::folders;
 use crate::targets::{checksum, is_checksum, read_up_to, write_whole};
 
@@ -29,6 +30,9 @@ const MOST_WAITING: Duration = Duration::from_secs(10);
 
 /// How many random bytes the salt has.
 const SALT_BYTES: usize = 32;
+
+const NOT_PRIVATE: &str =
+    "it has to belong to you, and nobody else may open it. Close it with `chmod 700`";
 
 #[derive(Debug, thiserror::Error)]
 pub enum OwnershipError {
@@ -159,6 +163,31 @@ impl Ownership {
         Self::open_in(&Self::usual().ok_or(OwnershipError::Homeless)?, root)
     }
 
+    /// The folders of `root` that are somewhere else, for somebody who only reads. It waits for nobody and makes nothing.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Ownership::open`].
+    pub fn only_elsewhere(root: &Path) -> Result<Folders, OwnershipError> {
+        let folder = Self::usual().ok_or(OwnershipError::Homeless)?;
+        let failed = |path: &Path, error| OwnershipError::File { path: path.to_owned(), error };
+        let real = crate::permissions::real(root).map_err(|error| failed(root, error))?;
+        let name = real.to_str().ok_or_else(|| OwnershipError::Unnamed(real.clone()))?;
+        let path = folder.join(format!("{}.json", checksum(name.as_bytes())));
+
+        let text = match read_up_to(&path, MOST_BYTES) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Folders::new()),
+            Err(error) => return Err(failed(&path, error)),
+            Ok(text) => text.unwrap_or_default(),
+        };
+
+        if !folders::is_private(&folder) {
+            return Err(failed(&folder, io::Error::other(NOT_PRIVATE)));
+        }
+
+        read(&text, name).map(|record| record.elsewhere).map_err(|wrong| wrong.at(path))
+    }
+
     /// Where the records of this user are.
     pub(crate) fn usual() -> Option<PathBuf> {
         folders::data().map(|folder| folder.join("state"))
@@ -180,11 +209,7 @@ impl Ownership {
         folders::make_private(folder).map_err(|error| failed(folder, error))?;
 
         if !folders::is_private(folder) {
-            let error = io::Error::other(
-                "it has to belong to you, and nobody else may open it. Close it with `chmod 700`",
-            );
-
-            return Err(failed(folder, error));
+            return Err(failed(folder, io::Error::other(NOT_PRIVATE)));
         }
 
         let lock = folders::lock(&path.with_extension("lock"), MOST_WAITING)
@@ -195,10 +220,7 @@ impl Ownership {
         remove_parts(folder, &path);
 
         let record = match read_up_to(&path, MOST_BYTES) {
-            Ok(Some(text)) => read(&text, name).map_err(|wrong| match wrong {
-                Wrong::Version(version) => OwnershipError::Version { path: path.clone(), version },
-                Wrong::Damaged => OwnershipError::Damaged(path.clone()),
-            })?,
+            Ok(Some(text)) => read(&text, name).map_err(|wrong| wrong.at(path.clone()))?,
 
             Ok(None) => return Err(OwnershipError::Damaged(path)),
 
@@ -718,6 +740,15 @@ impl Record {
 enum Wrong {
     Version(u64),
     Damaged,
+}
+
+impl Wrong {
+    fn at(self, path: PathBuf) -> OwnershipError {
+        match self {
+            Self::Version(version) => OwnershipError::Version { path, version },
+            Self::Damaged => OwnershipError::Damaged(path),
+        }
+    }
 }
 
 /// Reads a record, which anybody could have changed.

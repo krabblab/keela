@@ -102,6 +102,9 @@ pub struct Saved {
     pub keela: String,
     /// The folder of the project or of the person.
     pub root: String,
+    /// Its folders that are somewhere else.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub folders: Folders,
     pub setup: String,
     pub target: Option<String>,
     pub home: bool,
@@ -138,6 +141,9 @@ pub struct SavedFile {
     pub after: Option<String>,
     pub executable: bool,
 }
+
+pub const INTERRUPTED: &str = "an earlier change ended in the middle. `keela apply` and `keela remove` put its files back \
+                               before they do anything else";
 
 pub fn run(file: &Path, wish: &Wish) -> Report {
     let mut report = Report::new("plan");
@@ -177,6 +183,22 @@ impl Worked {
     /// Why each secret has no value that a password manager should have.
     pub fn unread(&self) -> BTreeMap<String, String> {
         self.values.failures()
+    }
+
+    /// The folders that are somewhere else and that this setup has something in, with the real ones.
+    pub fn folders(&self) -> impl Iterator<Item = (&str, &str)> {
+        let changed = self.plan.changes.iter().map(|change| &change.part);
+        let edited = self.plan.drift.iter().map(|drift| &drift.part);
+        let mine = self.plan.owned.iter().filter(|owned| owned.source == self.place.source);
+        let paths: Vec<_> = changed.chain(edited).chain(mine.map(|owned| &owned.part)).collect();
+
+        self.place.ownership.elsewhere().iter().filter_map(move |(usual, real)| {
+            let is_in = |part: &&Part| {
+                part.path().strip_prefix(usual).is_some_and(|rest| rest.starts_with('/'))
+            };
+
+            paths.iter().any(is_in).then_some((&**usual, &**real))
+        })
     }
 
     /// The repositories that a part of the setup comes from.
@@ -414,7 +436,7 @@ impl Worked {
         match self.plan.files.iter().find(|change| change.path == file) {
             Some(change) => change.after.clone(),
 
-            None => read_up_to(&self.place.root.join(file), MOST_BYTES)
+            None => read_up_to(&self.place.path_of(file), MOST_BYTES)
                 .ok()
                 .flatten()
                 .and_then(|text| String::from_utf8(text).ok()),
@@ -468,7 +490,7 @@ impl Worked {
     fn save_programs(&mut self) {
         let lines = self.programs.iter().flat_map(|program| {
             program
-                .lines(&self.place.root, self.is_home)
+                .lines(&self.place, self.is_home)
                 .into_iter()
                 .map(|line| format!("{}: {line}", program.title))
         });
@@ -524,7 +546,7 @@ impl Worked {
 
                     let able: Vec<_> = self.abilities_for(&program.target).cloned().collect();
 
-                    program.finish(copies, &self.place.source, &self.place.root, &text, &able)
+                    program.finish(copies, &self.place, &text, &able)
                 },
             );
 
@@ -662,6 +684,13 @@ impl Placed {
     }
 }
 
+impl Placed {
+    /// Where one of its files really is.
+    pub fn path_of(&self, file: &str) -> PathBuf {
+        real_path(&self.root, self.ownership.elsewhere(), file)
+    }
+}
+
 fn place_of(file: &Path, wish: &Wish, report: &mut Report) -> Result<Placed, String> {
     let shown = printable(&file.display().to_string());
 
@@ -695,11 +724,7 @@ fn place_of(file: &Path, wish: &Wish, report: &mut Report) -> Result<Placed, Str
     if wish.is_change {
         report.recovered = recover(&root, &mut ownership).map_err(|error| error.to_string())?;
     } else if ownership.is_interrupted() {
-        return Err(
-            "an earlier change ended in the middle. `keela apply` and `keela remove` put its \
-                    files back before they do anything else"
-                .to_owned(),
-        );
+        return Err(INTERRUPTED.to_owned());
     }
 
     Ok(Placed {
@@ -777,6 +802,7 @@ fn compare(
 
     let request = PlanRequest {
         root,
+        is_home: wish.is_home,
         source,
         section,
         wanted,
@@ -808,6 +834,7 @@ fn compare(
         plan: VERSION,
         keela: env!("CARGO_PKG_VERSION").to_owned(),
         root: root.display().to_string(),
+        folders: ownership.elsewhere().clone(),
         setup: setup.clone(),
         target: wish.target.clone(),
         home: wish.is_home,
@@ -1107,7 +1134,7 @@ pub fn text(worked: &Worked) -> String {
     if worked.is_shown {
         // Nobody has read this yet.
         for program in worked.programs.iter().filter(|program| program.is_late) {
-            text.push_str(&program.text(&place.root, worked.is_home, worked.is_done));
+            text.push_str(&program.text(place, worked.is_home, worked.is_done));
         }
 
         return text;
@@ -1129,6 +1156,10 @@ pub fn text(worked: &Worked) -> String {
 
     if !parts.is_empty() || !plan.drift.is_empty() {
         let _ = writeln!(text, "In {}", printable(&place.root.display().to_string()));
+
+        for (usual, real) in worked.folders() {
+            let _ = writeln!(text, "  where {} is {}", printable(usual), printable(real));
+        }
     }
 
     for line in parts {
@@ -1191,7 +1222,7 @@ pub fn text(worked: &Worked) -> String {
     }
 
     for program in &worked.programs {
-        text.push_str(&program.text(&place.root, worked.is_home, worked.is_done));
+        text.push_str(&program.text(place, worked.is_home, worked.is_done));
     }
 
     let unread = worked.unread();

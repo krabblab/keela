@@ -73,7 +73,7 @@ pub use downloads::{DownloadError, Downloads, build_for};
 pub use drift::{Diff, DiffLine, Drift, count_blanks};
 pub use elsewhere::{Folders, real_path};
 pub use executable::{ExecutableError, MAX_PROGRAM_BYTES, pack, unpack};
-pub use existing::{Gathered, gather};
+pub use existing::{Gathered, gather, gather_with};
 pub use exposed::{Exposed, Exposure};
 pub use fixtures::Fixtures;
 pub use folders::home;

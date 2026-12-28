@@ -350,6 +350,8 @@ fn is_same(saved: &Saved, now: &Saved) -> Result<(), String> {
 
     let what = if saved.keela != now.keela {
         "Keela has another version".to_owned()
+    } else if saved.folders != now.folders {
+        "a folder is somewhere else".to_owned()
     } else if saved.source != now.source {
         "the setup is different".to_owned()
     } else if saved.plugins != now.plugins {

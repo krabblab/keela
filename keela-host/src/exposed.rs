@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::apply::gets_secret;
+use crate::elsewhere::{Folders, nearest, real_path};
 use crate::git::{self, GitError};
 use crate::plan::Plan;
 use crate::process::Limits;

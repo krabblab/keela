@@ -5,10 +5,9 @@ use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read};
 use std::path::Path;
 
-use cap_std::ambient_authority;
-use cap_std::fs::Dir;
 use keela_target::{Description, Existing, Left, Location, Pattern, Scope};
 
+use crate::elsewhere::{Folders, Root};
 use crate::stop::printable;
 
 /// Real setups have a few hundred files.
@@ -60,7 +59,16 @@ pub struct Gathered {
 /// # Errors
 ///
 /// Fails when `root` cannot be opened.
-pub fn gather(
+pub fn gather(root: &Path, target: &Description, scope: Scope) -> io::Result<Gathered> {
+    gather_with(root, &Folders::new(), target, scope)
+}
+
+/// The same with the folders that are somewhere else.
+///
+/// # Errors
+///
+/// Fails when `root` or one of them cannot be opened.
+pub fn gather_with(
     root: &Path,
     elsewhere: &Folders,
     target: &Description,
