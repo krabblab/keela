@@ -68,11 +68,6 @@ fn owned(part: Part) -> Owned {
     }
 }
 
-/// What takes a command back for a file.
-fn undone(of: &str, words: &[&str]) -> Value {
-    json!([{ "target": "desk", "undo": { "of": of, "words": words, "why": "Its job stays" } }])
-}
-
 fn all() -> Vec<Owned> {
     let key = |last: &str| vec!["mcp".to_owned(), last.to_owned()];
 
@@ -188,7 +183,7 @@ fn another_version_is_refused_by_its_number() {
 fn a_record_that_keela_did_not_write_like_this_is_refused() {
     type Change = fn(&mut Value);
 
-    let changes: [(&str, Change); 31] = [
+    let changes: [(&str, Change); 29] = [
         ("root", |record| record["root"] = json!("/")),
         ("salt", |record| record["salt"] = json!("")),
         ("field", |record| record["more"] = json!(1)),
@@ -226,12 +221,6 @@ fn a_record_that_keela_did_not_write_like_this_is_refused() {
 
             record["able"].as_array_mut().unwrap().push(first);
         }),
-        ("undone with two commands", |record| {
-            record["undone"] = undone(".desk/agents/a.md", &["desk", "a;", "sh"]);
-        }),
-        ("undone with a shell", |record| {
-            record["undone"] = undone(".desk/agents/a.md", &["bash", "a.sh"]);
-        }),
         ("twice", |record| {
             let first = record["owned"][0].clone();
 
@@ -249,14 +238,6 @@ fn a_record_that_keela_did_not_write_like_this_is_refused() {
 
         assert!(matches!(found, Err(OwnershipError::Damaged(_))), "{name}: {found:?}");
     }
-
-    let folder = Folder::new("undone");
-
-    let found = folder.changed(|record| {
-        record["undone"] = undone(".desk/agents/a.md", &["desk", "drop", "a"]);
-    });
-
-    assert_eq!(found.unwrap().beside().undone.len(), 1);
 
     let folder = Folder::new("text");
 

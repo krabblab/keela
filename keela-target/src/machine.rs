@@ -77,7 +77,8 @@ impl Description {
             let is_right = is_path(folder)
                 && self.is_around(folder)
                 && (below.is_empty() || is_path(below))
-                && files.iter().all(|file| is_path(file) && is_file(file))
+                && (files.is_empty() || below.is_empty())
+                && files.iter().all(|file| is_path(file) && !file.contains('/') && is_file(file))
                 && files.iter().chain([folder]).all(|path| seen.insert(path));
 
             if !is_right {

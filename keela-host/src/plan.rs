@@ -1609,6 +1609,9 @@ impl<'w> Planner<'w> {
             })
         });
 
+        // Somebody can have changed the record, and nobody should copy more than it looks like.
+        self.plan.beside.undone.retain(|one| one.undo.is_sound());
+
         // With something in the way, nobody knows what goes.
         let undone = self
             .plan

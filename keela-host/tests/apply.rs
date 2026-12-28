@@ -636,6 +636,40 @@ fn what_a_person_did_for_a_file_can_be_undone_once_it_goes() {
     assert!(folder.ownership.beside().undone.is_empty());
 }
 
+/// A record can have been changed, and what is in it is shown to be copied.
+#[test]
+fn only_a_plain_command_of_a_record_is_shown() {
+    let undo = |words: Value| json!({ "of": "one.md", "words": words, "why": "It stays" });
+
+    let changes = [
+        (json!(["desk", "drop", "one"]), true),
+        (json!(["desk", "a;", "sh"]), false),
+        (json!(["bash", "a.sh"]), false),
+        (json!([]), false),
+    ];
+
+    for (index, (words, is_shown)) in changes.into_iter().enumerate() {
+        let mut folder = Folder::new(&format!("undone-record-{index}"));
+        let plan = folder.plan(json!([file("one.md", "One.")]));
+
+        folder.apply(plan).unwrap();
+
+        let mut record: Value =
+            serde_json::from_slice(&fs::read(folder.record()).unwrap()).unwrap();
+
+        record["undone"] = json!([{ "target": "desk", "undo": undo(words.clone()) }]);
+        fs::write(folder.record(), record.to_string()).unwrap();
+
+        let (state, project) = (folder.folder.join("state"), folder.folder.join("project"));
+
+        folder.ownership = Ownership::open_in(&state, &project).unwrap();
+
+        let left = folder.plan_for(&[], json!([])).commands;
+
+        assert_eq!(left.len(), usize::from(is_shown), "{words}: {left:?}");
+    }
+}
+
 /// A job for a file that was there before Keela would go with it, and the file stays.
 #[test]
 fn nothing_is_undone_for_a_file_that_was_there_before() {

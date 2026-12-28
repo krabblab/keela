@@ -192,6 +192,7 @@ mod tests {
             let found: Vec<_> = found.iter().map(|one| (&*one.folder, one.is_file)).collect();
 
             assert_eq!(found, if is_told { vec![(".desk.json", true)] } else { Vec::new() });
+
         }
 
         fs::remove_dir_all(&folder).unwrap();

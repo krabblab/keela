@@ -183,7 +183,7 @@ Many agents look for their folder somewhere else when a variable of the environm
 | `variable` | The name of the variable, in capital letters, such as `PAPER_HOME`. The rules are those for the variables in [`takes`](#a-program-that-takes-a-file) |
 | `folder` | The folder that it moves, by its usual path in the home, such as `.paper`. It has one of the `places` in it |
 | `below` | Where the folder is below the one that the variable has, such as `paper` for `XDG_CONFIG_HOME`. Leave it out when the variable has the folder itself |
-| `files` | Files of the home beside that folder which the variable moves, too, such as `.paper.json`. Each is one of the `places` |
+| `files` | Files of the home beside that folder which the variable moves, too, such as `.paper.json`. Each is one of the `places`, right in the home, and there is no `below` then |
 
 When the variable is set and leads somewhere else, `keela plan --home` says so, with the `keela folder add` that helps. It shows the value only when there is a
 folder at it. Once somebody named the folder, Keela only looks at the variable for the `files`,

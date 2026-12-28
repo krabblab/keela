@@ -53,6 +53,7 @@ pub fn description() -> Description {
         install: None,
         by_hand: Some(ByHand {
             program: "hermes".to_owned(),
+            // As in <https://github.com/NousResearch/hermes-agent#readme>.
             page: "https://hermesagent.com/docs/getting-started/installation".to_owned(),
             unix: "https://hermesagent.com/install.sh".to_owned(),
             windows: "https://hermesagent.com/install.ps1".to_owned(),

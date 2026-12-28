@@ -773,9 +773,7 @@ impl Record {
                     .iter()
                     .all(|(target, lock)| is_owned_by(&self.owned, path, target) && is_inside(lock))
             })
-            && self.undone.iter().all(|Undone { target, undo }| {
-                undo.is_sound() && is_owned_by(&self.owned, &undo.of, target)
-            })
+            && self.undone.iter().all(|one| is_owned_by(&self.owned, &one.undo.of, &one.target))
             && self
                 .elsewhere
                 .iter()
