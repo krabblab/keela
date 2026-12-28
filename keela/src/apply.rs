@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use keela_host::{Action, apply, printable, read_up_to, working_folder};
 
 use crate::agree;
-use crate::plan::{self, Saved, Wish, Worked};
+use crate::plan::{self, Kept, Saved, Wish, Worked};
 use crate::report::{Report, count};
 
 /// What somebody agreed to beforehand.
@@ -19,7 +19,7 @@ pub fn run(file: &Path, wish: Wish, saved: Option<&Path>, answers: &Answers) -> 
 
     let Some(path) = saved else {
         if let Some(worked) = plan::work_out(file, &wish, &mut report) {
-            finish(worked, None, answers, &mut report);
+            finish(worked, &wish, None, answers, &mut report);
         }
 
         return report;
@@ -29,11 +29,17 @@ pub fn run(file: &Path, wish: Wish, saved: Option<&Path>, answers: &Answers) -> 
         Err(why) => report.stop(why),
 
         Ok(saved) => {
-            let wish = Wish { target: saved.target.clone(), is_home: saved.home, ..wish };
+            let wish = Wish {
+                target: saved.target.clone(),
+                is_home: saved.home,
+                overwrite: saved.overwrite.clone(),
+                ..wish
+            };
+
             let file = PathBuf::from(&saved.setup);
 
             if let Some(worked) = plan::work_out(&file, &wish, &mut report) {
-                finish(worked, Some(&saved), answers, &mut report);
+                finish(worked, &wish, Some(&saved), answers, &mut report);
             }
         }
     }
@@ -45,15 +51,21 @@ pub fn remove(file: &Path, wish: &Wish, answers: &Answers) -> Report {
     let mut report = Report::new("remove");
 
     match plan::work_out_removal(file, wish, &mut report) {
-        Ok(worked) => finish(worked, None, answers, &mut report),
+        Ok(worked) => finish(worked, wish, None, answers, &mut report),
         Err(why) => report.stop(why),
     }
 
     report
 }
 
-fn finish(mut worked: Worked, saved: Option<&Saved>, answers: &Answers, report: &mut Report) {
-    match change(&mut worked, saved, answers) {
+fn finish(
+    mut worked: Worked,
+    wish: &Wish,
+    saved: Option<&Saved>,
+    answers: &Answers,
+    report: &mut Report,
+) {
+    match change(&mut worked, wish, saved, answers) {
         Ok(()) => {
             worked.is_done = true;
             report.summary = plan::summary(&worked.plan, true);
@@ -65,7 +77,12 @@ fn finish(mut worked: Worked, saved: Option<&Saved>, answers: &Answers, report: 
     report.planned = Some(worked);
 }
 
-fn change(worked: &mut Worked, saved: Option<&Saved>, answers: &Answers) -> Result<(), String> {
+fn change(
+    worked: &mut Worked,
+    wish: &Wish,
+    saved: Option<&Saved>,
+    answers: &Answers,
+) -> Result<(), String> {
     if let Some(saved) = saved {
         is_same(saved, &worked.saved)?;
     }
@@ -76,12 +93,39 @@ fn change(worked: &mut Worked, saved: Option<&Saved>, answers: &Answers) -> Resu
         return Err("a secret has no value here, so nothing was changed".to_owned());
     }
 
+    // `--yes` is about the plan as it is, and there an edit stays.
+    if !answers.yes && saved.is_none() {
+        choose(worked, wish)?;
+    }
+
     if worked.has_change() {
         agree(worked, saved.is_some(), answers)?;
     }
 
     // Also without a change, because the record can have to say something else.
-    apply(&worked.root, &worked.plan, &mut worked.ownership).map_err(|error| error.to_string())
+    apply(&worked.place.root, &worked.plan, &mut worked.place.ownership)
+        .map_err(|error| error.to_string())
+}
+
+/// Asks about each edit of somebody else whether it goes. Everything but a clear yes keeps it, also when
+/// nobody is here. The whole plan is shown after that, with another question.
+fn choose(worked: &mut Worked, wish: &Wish) -> Result<(), String> {
+    let mut names = wish.overwrite.clone();
+
+    for (name, Kept { question, shown }) in plan::kept(&worked.plan) {
+        let shown = format!("Somebody changed this since Keela wrote it:\n{shown}");
+
+        if agree::change(&shown, question) == Some(true) {
+            names.insert(name);
+        }
+    }
+
+    if names == wish.overwrite {
+        return Ok(());
+    }
+
+    worked.overwrite(names, wish)?;
+    worked.is_free()
 }
 
 /// Asks about the changes, and once more about what can run. Whoever has a saved plan read it already.

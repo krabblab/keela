@@ -67,7 +67,7 @@ impl Tree {
         checksum(text.as_bytes())
     }
 
-    fn at(&self, key: &[String]) -> Result<Option<&Self>, SharedError> {
+    pub(crate) fn at(&self, key: &[String]) -> Result<Option<&Self>, SharedError> {
         let mut here = self;
 
         for (depth, name) in key.iter().enumerate() {
@@ -107,8 +107,16 @@ impl Tree {
         self
     }
 
-    fn is_same(&self, other: &Self) -> bool {
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
         self.print("") == other.print("")
+    }
+
+    /// A single value, also a number.
+    pub(crate) fn as_text(&self) -> Option<&str> {
+        match self {
+            Self::Text(text) | Self::Plain(text) => Some(text),
+            Self::List(_) | Self::Map(_) => None,
+        }
     }
 
     fn write(&self, text: &mut String) {
@@ -141,14 +149,14 @@ impl Tree {
     }
 }
 
-fn tree(text: &str, format: Format) -> Result<Tree, SharedError> {
+pub(crate) fn tree(text: &str, format: Format) -> Result<Tree, SharedError> {
     match format {
         Format::Json => json::tree(text),
         Format::Toml => toml::tree(text),
     }
 }
 
-fn whole(format: Format, value: &Value, fill: &impl Fn(&str) -> String) -> Tree {
+pub(crate) fn whole(format: Format, value: &Value, fill: &impl Fn(&str) -> String) -> Tree {
     match format {
         Format::Toml => toml::whole(value, fill),
 

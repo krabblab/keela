@@ -8,8 +8,9 @@ use anstyle::{AnsiColor, Style};
 use keela_compiler::Setup;
 
 use keela_host::{
-    AbilityChange, Action, Change, Note, Ownership, Part, Plan, PlanRequest, Wanted, checksum,
-    home, plan, print_text, printable, read_up_to, real, recover, working_folder, write_whole,
+    AbilityChange, Action, Change, Drift, Note, Ownership, Part, Plan, PlanRequest, Wanted,
+    checksum, count_blanks, home, plan, print_text, printable, read_up_to, real, recover,
+    working_folder, write_whole,
 };
 
 use keela_target::{Description, Scope, abilities};
@@ -28,9 +29,12 @@ pub const MOST_BYTES: u64 = 16_000_000;
 const DIM: Style = Style::new().dimmed();
 
 /// What to plan, and where to keep the plan.
+#[derive(Clone)]
 pub struct Wish {
     pub target: Option<String>,
     pub is_home: bool,
+    /// The names of the parts that become as the setup has them, although somebody changed them.
+    pub overwrite: BTreeSet<String>,
     pub output: Option<PathBuf>,
     /// Whether the plan will be done right away, so an interrupted one can be put back first.
     pub is_change: bool,
@@ -39,15 +43,22 @@ pub struct Wish {
 /// A plan with everything that it was made from.
 pub struct Worked {
     pub plan: Plan,
-    pub root: PathBuf,
+    pub place: Placed,
+    given: Given,
     pub saved: Saved,
     /// Where the plan is kept, when somebody asked for that.
     pub file: Option<PathBuf>,
-    /// Nobody else can change anything as long as this is here.
-    pub ownership: Ownership,
     pub is_done: bool,
     /// Whether somebody saw it already, with a question below.
     pub is_shown: bool,
+}
+
+/// What the setup says.
+struct Given {
+    /// The checksum of its source.
+    source: String,
+    plugins: BTreeMap<String, String>,
+    wanted: Vec<Wanted>,
 }
 
 /// A plan in a file. It is no list of orders: `keela apply` plans again, and goes on only when
@@ -62,6 +73,8 @@ pub struct Saved {
     pub setup: String,
     pub target: Option<String>,
     pub home: bool,
+    /// The names of the parts that are overwritten although somebody changed them.
+    pub overwrite: BTreeSet<String>,
     /// The checksum of the setup with every file that it uses.
     pub source: String,
     /// The checksum of each plugin.
@@ -125,8 +138,33 @@ impl Worked {
         !self.plan.changes.is_empty() || !self.plan.abilities.is_empty()
     }
 
-    /// Whether nothing is in the way.
+    /// Plans again with another answer to what becomes of the edits.
+    pub fn overwrite(&mut self, names: BTreeSet<String>, wish: &Wish) -> Result<(), String> {
+        let wish = Wish { overwrite: names, ..wish.clone() };
+
+        (self.plan, self.saved) = compare(&self.place, &self.given, &wish)?;
+
+        Ok(())
+    }
+
+    /// Whether nothing is in the way, and everything that somebody wants to overwrite is there.
     pub fn is_free(&self) -> Result<(), String> {
+        let is_known = |name: &&String| {
+            let mut drift = self.plan.drift.iter();
+
+            drift.any(|drift| drift.part.name() == **name)
+        };
+
+        let unknown = self.saved.overwrite.iter().find(|name| !is_known(name));
+
+        if let Some(name) = unknown.filter(|_| self.plan.conflicts.is_empty()) {
+            return Err(format!(
+                "nobody changed `{}` since Keela wrote it, so there is nothing to overwrite. `keela plan` \
+                 shows the names",
+                printable(name)
+            ));
+        }
+
         match self.plan.conflicts.len() {
             0 => Ok(()),
 
@@ -169,7 +207,7 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
             });
         }
 
-        compare(place, wish, sum_of(&project), plugins, &wanted)
+        worked_out(place, Given { source: sum_of(&project), plugins, wanted }, wish)
     });
 
     worked.map_err(|why| report.stop(why)).ok()
@@ -180,7 +218,9 @@ pub fn work_out_removal(file: &Path, wish: &Wish, report: &mut Report) -> Result
     let place = place_of(file, wish, report)?;
 
     if place.is_here(wish.target.as_deref()) {
-        return compare(place, wish, String::new(), BTreeMap::new(), &[]);
+        let given = Given { source: String::new(), plugins: BTreeMap::new(), wanted: Vec::new() };
+
+        return worked_out(place, given, wish);
     }
 
     let shown = printable(&file.display().to_string());
@@ -195,14 +235,15 @@ pub fn work_out_removal(file: &Path, wish: &Wish, report: &mut Report) -> Result
 }
 
 /// Where a setup goes, with what Keela knows about that place.
-struct Placed {
-    root: PathBuf,
+pub struct Placed {
+    pub root: PathBuf,
     /// The whole path of the setup without a link, by which the record knows it.
     source: String,
     /// The path as somebody gave it, but from the root of the disk.
     setup: String,
     section: String,
-    ownership: Ownership,
+    /// Nobody else can change anything as long as this is here.
+    pub ownership: Ownership,
 }
 
 impl Placed {
@@ -300,24 +341,26 @@ fn targets_of<'p>(
     Ok(targets)
 }
 
-fn compare(
-    place: Placed,
-    wish: &Wish,
-    sum: String,
-    plugins: BTreeMap<String, String>,
-    wanted: &[Wanted],
-) -> Result<Worked, String> {
+fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String> {
+    let (plan, saved) = compare(&place, &given, wish)?;
+
+    Ok(Worked { plan, place, given, saved, file: None, is_done: false, is_shown: false })
+}
+
+fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), String> {
     let Placed { root, source, setup, section, ownership } = place;
+    let Given { source: sum, plugins, wanted } = given;
 
     let request = PlanRequest {
-        root: &root,
-        source: &source,
-        section: &section,
+        root,
+        source,
+        section,
         wanted,
         only: wish.target.as_deref(),
+        overwrite: &wish.overwrite,
     };
 
-    let plan = plan(&request, &ownership, |name| std::env::var(name).ok())
+    let plan = plan(&request, ownership, |name| std::env::var(name).ok())
         .map_err(|error| format!("cannot open {}: {error}", root.display()))?;
 
     let proposal = wanted.iter().map(|wanted| &wanted.outputs).collect::<Vec<_>>();
@@ -340,18 +383,19 @@ fn compare(
         plan: VERSION,
         keela: env!("CARGO_PKG_VERSION").to_owned(),
         root: root.display().to_string(),
-        setup,
+        setup: setup.clone(),
         target: wish.target.clone(),
         home: wish.is_home,
-        source: sum,
-        plugins,
+        overwrite: wish.overwrite.clone(),
+        source: sum.clone(),
+        plugins: plugins.clone(),
         proposal: checksum(&proposal),
         files: files.collect(),
-        changes: lines(&plan).into_iter().map(|line| line.plain()).collect(),
+        changes: lines(&plan).iter().chain(&drift_lines(&plan)).map(Line::plain).collect(),
         missing: plan.missing.clone(),
     };
 
-    Ok(Worked { plan, root, saved, file: None, ownership, is_done: false, is_shown: false })
+    Ok((plan, saved))
 }
 
 /// The checksum of every file of a project, with their names.
@@ -393,29 +437,35 @@ fn save(output: &Path, saved: &Saved) -> Result<(), String> {
 
 /// One line about something that changes.
 pub struct Line {
-    action: Action,
+    /// An edit of somebody else has none.
+    action: Option<Action>,
     what: String,
     more: String,
 }
 
 impl Line {
     fn plain(&self) -> String {
-        format!("{} {}{}", word(self.action), self.what, self.more)
+        format!("{} {}{}", self.word(), self.what, self.more)
     }
 
     /// The mark and the word say the same as the color.
     fn colored(&self, most: usize) -> String {
         let (mark, color) = match self.action {
-            Action::Add => ('+', AnsiColor::Green),
-            Action::Change => ('~', AnsiColor::Yellow),
-            Action::Remove => ('-', AnsiColor::Red),
+            Some(Action::Add) => ('+', AnsiColor::Green),
+            Some(Action::Change) => ('~', AnsiColor::Yellow),
+            Some(Action::Remove) => ('-', AnsiColor::Red),
+            None => ('!', AnsiColor::Magenta),
         };
 
         let style = color.on_default();
-        let Self { action, what, more } = self;
+        let Self { what, more, .. } = self;
         let (what, more) = (brief(what, most), brief(more, most));
 
-        format!("  {style}{mark} {:<6}{style:#}  {what}{DIM}{more}{DIM:#}", word(*action))
+        format!("  {style}{mark} {:<6}{style:#}  {what}{DIM}{more}{DIM:#}", self.word())
+    }
+
+    fn word(&self) -> &'static str {
+        self.action.map_or("drift", word)
     }
 }
 
@@ -428,29 +478,7 @@ fn brief(text: &str, most: usize) -> String {
     const MOST_BLANKS: usize = 2;
     const END: usize = 100;
 
-    // One of them is a letter of Braille without a dot.
-    let is_blank = |letter: char| letter.is_whitespace() || letter == '\u{2800}';
-    let mut short = String::new();
-    let mut rest = text;
-
-    while let Some(start) = rest.find(is_blank) {
-        let blanks = &rest[start..];
-        let end = blanks.find(|letter| !is_blank(letter)).unwrap_or(blanks.len());
-        let number = blanks[..end].chars().count();
-
-        short.push_str(&rest[..start]);
-
-        if number > MOST_BLANKS {
-            let _ = write!(short, " [{number} blanks] ");
-        } else {
-            short.push_str(&blanks[..end]);
-        }
-
-        rest = &blanks[end..];
-    }
-
-    short.push_str(rest);
-
+    let short = count_blanks(text, MOST_BLANKS);
     let letters: Vec<char> = short.chars().collect();
 
     if letters.len() <= most {
@@ -481,27 +509,119 @@ fn lines(plan: &Plan) -> Vec<Line> {
             names => format!(", gets {}", names.join(" and ")),
         };
 
-        Line { action: *action, what: place(part), more: format!("  for {target}{gets}") }
+        Line { action: Some(*action), what: place(part), more: format!("  for {target}{gets}") }
     });
 
-    let able = plan.abilities.iter().map(|AbilityChange { action, target, ability, before }| {
+    let able = plan.abilities.iter().map(|change| {
+        let AbilityChange { action, target, ability, before, is_unsure } = change;
         let before = before.as_ref().map(|before| format!(", before: {}", printable(before)));
 
+        let doubt = match (is_unsure, action) {
+            (false, _) => "",
+            (true, Action::Add) => ", and can be there already",
+            (true, _) => ", but an edit that stays can still do what it did",
+        };
+
         Line {
-            action: *action,
+            action: Some(*action),
             what: printable(&format!("{} {}: {}", ability.kind.text(), ability.name, ability.does)),
-            more: format!("  for {target}{}", before.unwrap_or_default()),
+            more: format!("  for {target}{}{doubt}", before.unwrap_or_default()),
         }
     });
 
     parts.chain(able).collect()
 }
 
-/// What a setup can do from now on, line by line.
+/// What somebody changed since Keela wrote it. The edits themselves are not in here, because a saved plan
+/// has nothing from the files.
+fn drift_lines(plan: &Plan) -> Vec<Line> {
+    let line = |Drift { target, part, is_overwritten, .. }: &Drift| {
+        let end = if *is_overwritten { ", and is overwritten" } else { ", and stays" };
+
+        Line { action: None, what: place(part), more: format!("  for {target}{end}") }
+    };
+
+    plan.drift.iter().map(line).collect()
+}
+
+/// An edit with the lines that differ, and what somebody can do about it.
+fn write_drift(text: &mut String, line: &Line, drift: &Drift) {
+    const RED: Style = AnsiColor::Red.on_default();
+    const GREEN: Style = AnsiColor::Green.on_default();
+
+    let diff = &drift.diff;
+
+    let _ = writeln!(text, "{}", line.colored(MOST_LETTERS));
+
+    for line in &diff.lines {
+        let (sign, style) = if line.is_new { ('+', GREEN) } else { ('-', RED) };
+
+        let _ = writeln!(text, "      {style}{sign} {}{style:#}", line.text);
+    }
+
+    if diff.more > 0 {
+        let _ = writeln!(text, "      {} not shown.", count(diff.more, "more line"));
+    }
+}
+
+/// What somebody can do about an edit that stays.
+fn advice(drift: &Drift, is_done: bool) -> String {
+    let what = match drift.action {
+        // Keela knows nothing about it any more.
+        Action::Remove if is_done => return "It is yours now.".to_owned(),
+        Action::Add => "One item is changed or gone. To add it again",
+        Action::Change => "To write what the setup has",
+        Action::Remove => "It is yours then. To remove it",
+    };
+
+    format!("{what}, add `--overwrite {}`.", quoted(&drift.part.name()))
+}
+
+/// A name as a shell takes it. It can come from the setup of a stranger.
+fn quoted(name: &str) -> String {
+    let is_plain = |letter: char| letter.is_ascii_alphanumeric() || "-_./:".contains(letter);
+
+    if name.chars().all(is_plain) {
+        name.to_owned()
+    } else {
+        format!("'{}'", printable(name).replace('\'', "'\\''"))
+    }
+}
+
+/// An edit that stays, unless somebody chooses otherwise.
+pub struct Kept {
+    pub question: &'static str,
+    /// What people see before they answer.
+    pub shown: String,
+}
+
+/// The edits that stay for now, by their names. Parts that share a name are one.
+pub fn kept(plan: &Plan) -> BTreeMap<String, Kept> {
+    let mut kept = BTreeMap::new();
+    let lines = drift_lines(plan);
+    let edits = lines.iter().zip(&plan.drift).filter(|(_, drift)| !drift.is_overwritten);
+
+    for (line, drift) in edits {
+        let question = match drift.action {
+            Action::Add => "It is changed or gone. Add it again?",
+            Action::Change => "Overwrite it?",
+            Action::Remove => "Remove it anyway?",
+        };
+
+        let one = kept
+            .entry(drift.part.name())
+            .or_insert_with(|| Kept { question, shown: String::new() });
+
+        write_drift(&mut one.shown, line, drift);
+    }
+
+    kept
+}
+
 /// What a setup can do, in full, because somebody agrees to it.
 pub fn abilities_of(plan: &Plan, is_shown: impl Fn(Action) -> bool) -> String {
     let lines = lines(plan).into_iter().skip(plan.changes.len());
-    let lines = lines.filter(|line| is_shown(line.action));
+    let lines = lines.filter(|line| line.action.is_some_and(&is_shown));
 
     lines.map(|line| format!("{}\n", line.colored(usize::MAX))).collect()
 }
@@ -520,25 +640,37 @@ pub fn place(part: &Part) -> String {
 
 /// The plan for people.
 pub fn text(worked: &Worked) -> String {
-    let Worked { plan, root, .. } = worked;
+    let Worked { plan, place, .. } = worked;
     let mut text = String::new();
 
     if worked.is_shown {
         return text;
     }
 
-    let (parts, able) = (plan.changes.len(), plan.abilities.len());
     let lines = lines(plan);
+    let (parts, able) = lines.split_at(plan.changes.len());
 
-    if parts > 0 {
-        let _ = writeln!(text, "In {}", printable(&root.display().to_string()));
+    if !parts.is_empty() || !plan.drift.is_empty() {
+        let _ = writeln!(text, "In {}", printable(&place.root.display().to_string()));
     }
 
-    for (index, line) in lines.iter().enumerate() {
-        if index == parts && able > 0 {
-            let _ = writeln!(text, "What it can do then");
-        }
+    for line in parts {
+        let _ = writeln!(text, "{}", line.colored(MOST_LETTERS));
+    }
 
+    for (line, drift) in drift_lines(plan).iter().zip(&plan.drift) {
+        write_drift(&mut text, line, drift);
+
+        if !drift.is_overwritten {
+            let _ = writeln!(text, "      {}", advice(drift, worked.is_done));
+        }
+    }
+
+    if !able.is_empty() {
+        let _ = writeln!(text, "What it can do then");
+    }
+
+    for line in able {
         let _ = writeln!(text, "{}", line.colored(MOST_LETTERS));
     }
 
@@ -564,10 +696,18 @@ pub fn text(worked: &Worked) -> String {
     text
 }
 
-/// How much changes, or did already.
+/// How much changes, or did already, and how much stays as somebody made it.
 pub fn summary(plan: &Plan, is_done: bool) -> String {
+    let kept = plan.drift.iter().filter(|drift| !drift.is_overwritten).count();
+
+    let kept = match kept {
+        0 => String::new(),
+        1 => " 1 thing was changed outside Keela, and stays as it is.".to_owned(),
+        kept => format!(" {kept} things were changed outside Keela, and stay as they are."),
+    };
+
     if plan.changes.is_empty() && plan.abilities.is_empty() {
-        return "Nothing to change.".to_owned();
+        return format!("Nothing to change.{kept}");
     }
 
     let number = |action| plan.changes.iter().filter(|change| change.action == action).count();
@@ -575,8 +715,8 @@ pub fn summary(plan: &Plan, is_done: bool) -> String {
     let removed = number(Action::Remove);
 
     if is_done {
-        format!("Done: {added} added, {changed} changed, {removed} removed.")
+        format!("Done: {added} added, {changed} changed, {removed} removed.{kept}")
     } else {
-        format!("{added} to add, {changed} to change, {removed} to remove.")
+        format!("{added} to add, {changed} to change, {removed} to remove.{kept}")
     }
 }

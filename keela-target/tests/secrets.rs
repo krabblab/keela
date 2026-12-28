@@ -92,6 +92,7 @@ fn a_text_that_looks_like_a_secret_is_found() {
         concat!("key: gh", "p_0123456789abcdef"),
         concat!("(AK", "IA0123456789ABCD)"),
         "-----BEGIN OPENSSH PRIVATE KEY-----",
+        "-----BEGIN PGP PRIVATE KEY BLOCK-----",
         "https://me:hunter22@example.com/a",
         "https://example.com/mcp?a=1&api_key=0123456789",
         "Log in with password: hunter22!",
