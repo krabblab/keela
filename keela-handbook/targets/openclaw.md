@@ -1,6 +1,6 @@
 # OpenClaw
 
-The plugin `keela-openclaw` sets up [OpenClaw](https://docs.openclaw.ai), an assistant that is always there and that you write to from your chats. A setup names it as
+The plugin `keela-plugin-openclaw` sets up [OpenClaw](https://docs.openclaw.ai), an assistant that is always there and that you write to from your chats. A setup names it as
 `openclaw`. It is made for the version 2026.12.21.
 
 It is always for one person, so every command needs `--home`. OpenClaw has no settings for a project.
@@ -13,8 +13,8 @@ a channel.
 No release has it yet, so build it from this repository and install the file:
 
 ```bash
-cargo build --release --package keela-openclaw
-keela target add target/release/keela-openclaw
+cargo build --release --package keela-plugin-openclaw
+keela target add target/release/keela-plugin-openclaw
 ```
 
 Keela does not install OpenClaw itself yet. [Install it](https://docs.openclaw.ai/install) first, and give it your provider with `openclaw onboard`.
