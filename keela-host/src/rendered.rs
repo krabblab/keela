@@ -148,7 +148,12 @@ fn text_of(value: &Value, fill: &impl Fn(&str) -> String) -> Option<String> {
     }
 }
 
-fn write_json(value: &Value, depth: usize, fill: &impl Fn(&str) -> String, out: &mut String) {
+pub(crate) fn write_json(
+    value: &Value,
+    depth: usize,
+    fill: &impl Fn(&str) -> String,
+    out: &mut String,
+) {
     let quoted = |text: &str| serde_json::Value::from(text).to_string();
 
     let begin = |out: &mut String, is_first: bool, depth: usize| {
@@ -206,7 +211,7 @@ fn toml(root: &Value, fill: &impl Fn(&str) -> String) -> String {
     document.to_string()
 }
 
-fn table(entries: &[(String, Value)], fill: &impl Fn(&str) -> String) -> Table {
+pub(crate) fn table(entries: &[(String, Value)], fill: &impl Fn(&str) -> String) -> Table {
     let mut table = Table::new();
 
     for (key, value) in entries {
@@ -237,7 +242,7 @@ fn is_map(value: &Value) -> bool {
     matches!(value, Value::Map(_))
 }
 
-fn inline(value: &Value, fill: &impl Fn(&str) -> String) -> toml_edit::Value {
+pub(crate) fn inline(value: &Value, fill: &impl Fn(&str) -> String) -> toml_edit::Value {
     match value {
         Value::Bool(yes) => (*yes).into(),
         Value::Int(number) => (*number).into(),

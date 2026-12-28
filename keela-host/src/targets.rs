@@ -402,7 +402,7 @@ fn how_to_close(folder: &Path) -> String {
 }
 
 /// Nothing, when there is more than that.
-fn read_up_to(path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> {
+pub fn read_up_to(path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> {
     let mut options = File::options();
 
     options.read(true);
@@ -425,7 +425,7 @@ fn read_up_to(path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> {
 }
 
 /// Writes a file that is either there completely or not at all.
-fn write_whole(path: &Path, bytes: &[u8], is_program: bool) -> io::Result<()> {
+pub fn write_whole(path: &Path, bytes: &[u8], is_program: bool) -> io::Result<()> {
     let part = path.with_extension(format!("{}.{PART}", std::process::id()));
 
     let mut options = File::options();

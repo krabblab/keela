@@ -313,7 +313,7 @@ fn json_keeps_its_shape() {
     assert_eq!(folder.run(&["fmt", "--json"]), (0, format!("{expected}\n"), String::new()));
 
     let version = env!("CARGO_PKG_VERSION");
-    let formats = format!(r#""keela":"{version}","language":1,"protocol":1"#);
+    let formats = format!(r#""keela":"{version}","language":1,"protocol":1,"state":1"#);
 
     let expected = format!(
         r#"{{"version":1,"command":"version","ok":true,"complete":true,"errors":[],{formats}}}"#
