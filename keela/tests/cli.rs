@@ -142,7 +142,8 @@ fn only_a_terminal_that_wants_colors_gets_them() {
     let check = |variable: Option<(&str, &str)>| {
         let mut command = folder.command(&["check"]);
 
-        command.env_remove("NO_COLOR").env("TERM", "xterm-256color").envs(variable);
+        // The log of a build shows colors whatever its terminal is, so this is not about one.
+        command.env_remove("CI").env("TERM", "xterm-256color").envs(variable);
 
         colored_in_terminal(command, "")
     };
