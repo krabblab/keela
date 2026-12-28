@@ -857,3 +857,20 @@ fn a_model_on_two_lines_stays_one_value() {
     assert_eq!(written.len(), 1);
     assert_eq!(written[0]["value"], json!({ "text": "one\ntwo = 3" }));
 }
+
+/// Codex reads one of the two, and the other one is what a setup writes.
+#[test]
+fn the_file_that_codex_prefers_hides_the_instructions() {
+    let hiding = description().hiding;
+
+    let paths: Vec<_> =
+        hiding.iter().map(|one| (one.scope, one.path.as_str(), one.hides.as_str())).collect();
+
+    assert_eq!(
+        paths,
+        [
+            (Scope::Project, "AGENTS.override.md", "AGENTS.md"),
+            (Scope::Home, ".codex/AGENTS.override.md", ".codex/AGENTS.md"),
+        ]
+    );
+}

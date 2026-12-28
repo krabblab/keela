@@ -5,6 +5,7 @@
 //! names differently is left out.
 
 mod agents;
+mod commands;
 mod describe;
 mod export;
 mod options;
@@ -34,7 +35,7 @@ impl Target for Krabb {
     }
 
     fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, String> {
-        write::write(scope, blocks).map(Proposal::from)
+        write::write(scope, blocks).map(commands::with)
     }
 }
 

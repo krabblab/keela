@@ -173,6 +173,28 @@ fn the_page_says_what_keela_cannot_see() {
     }
 }
 
+/// Keela shows these after an apply, so the page has to say the same.
+#[test]
+fn the_page_has_the_commands_that_keela_shows() {
+    let plugin = plugin();
+
+    let description = plugin.describe().unwrap();
+    let text = "pub setup crab { targets = [krabb], model = \"gpt-5.5\" }\n";
+    let blocks = compiled(text.to_owned(), &description);
+
+    for command in plugin.write(&description, Scope::Project, &blocks).unwrap().commands {
+        let line = command.line();
+
+        assert!(PAGE.lines().any(|one| one.trim().starts_with(&line)), "{line}");
+        assert_eq!(command.words[0], "krabb");
+    }
+
+    let hiding: Vec<_> = description.hiding.iter().map(|one| (&*one.path, &*one.hides)).collect();
+
+    assert_eq!(hiding, [("Krabfile", "Krabbfile"); 2]);
+    assert_eq!(description.programs, ["krabb"]);
+}
+
 /// An import takes whatever is in the file, so a person has to look first, in a way that a script can use.
 #[test]
 fn the_page_checks_the_file_before_it_is_imported() {

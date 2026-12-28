@@ -132,8 +132,8 @@ In `AGENTS.md` and in each `config.toml`, Keela only changes its own part. Comme
   each new hook before it runs, in `/hooks`.
 - **`AGENTS.md` counts in every folder of the project, until Codex has read enough.** That is 32768 bytes for all of these files together. Keela
   refuses instructions that are longer alone. With `project_doc_max_bytes` in the setup, that number counts instead.
-- **An `AGENTS.override.md` hides the `AGENTS.md` beside it**, with the part of Keela. A new `AGENTS.md` hides the files that
-  `project_doc_fallback_filenames` names in the same folder.
+- **An `AGENTS.override.md` hides the `AGENTS.md` beside it**, with the part of Keela, and `keela plan` warns you about it. A new
+  `AGENTS.md` hides the files that `project_doc_fallback_filenames` names in the same folder.
 - **Other agents read `AGENTS.md` and `.agents/skills/`, too.** With several of them in `targets`, one can find the same text twice.
 
 ### Secrets
