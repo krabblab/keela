@@ -80,6 +80,12 @@ impl Diff {
         diff
     }
 
+    /// Only how long a text is that the setup has no more. A secret of a part that is gone can be in it, and nobody
+    /// knows its value any longer.
+    pub(crate) fn unseen(found: &str) -> Self {
+        Self { lines: Vec::new(), more: found.lines().count() }
+    }
+
     /// Compares an entry with the value that the setup has for it, if it still has one.
     pub(crate) fn of_entry(
         key: &[String],

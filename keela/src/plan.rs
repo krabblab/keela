@@ -1076,7 +1076,9 @@ fn write_drift(text: &mut String, line: &Line, drift: &Drift) {
     }
 
     if diff.more > 0 {
-        let _ = writeln!(text, "      {} not shown.", count(diff.more, "more line"));
+        let what = if diff.lines.is_empty() { "line" } else { "more line" };
+
+        let _ = writeln!(text, "      {} not shown.", count(diff.more, what));
     }
 }
 
@@ -1505,9 +1507,9 @@ fn edits(plan: &Plan) -> Option<String> {
 fn leftovers(plan: &Plan, is_removal: bool) -> Option<String> {
     let parts = plan.kept().filter(|drift| drift.action == Action::Remove).count();
 
-    let (known, theirs) = if is_removal { (0, parts) } else { (parts, 0) };
+    let known = if is_removal { 0 } else { parts };
 
-    let theirs = theirs + plan.edited_items;
+    let theirs = parts - known + plan.edited_items;
 
     let stay = |number| if number == 1 { "stays" } else { "stay" };
 
