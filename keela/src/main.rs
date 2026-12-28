@@ -21,7 +21,7 @@ use keela_host::SYSTEMS;
 
 use report::Report;
 
-/// The language to define, script and share AI agents.
+/// The language to declare, install and ship AI agents.
 #[derive(Parser)]
 // A fixed name keeps the usage line the same on Windows, where the file is keela.exe.
 #[command(name = "keela", bin_name = "keela", version, arg_required_else_help = true)]
