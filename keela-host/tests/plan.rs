@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::PathBuf;
 
-use keela_host::{Action, Ownership, Plan, PlanRequest, Wanted, plan};
+use keela_host::{Action, Ownership, Plan, PlanRequest, Wanted, apply, plan};
 use keela_target::{Ability, AbilityKind, Output};
 use serde_json::{Value, json};
 
@@ -48,20 +48,10 @@ impl Folder {
         plan(&request, &self.1.borrow(), value_of).unwrap()
     }
 
-    /// Does what a plan says, and nothing else.
     fn apply(&self, plan: Plan) {
         assert_eq!(plan.conflicts, []);
 
-        for file in &plan.files {
-            assert_eq!(self.read(&file.path), file.before);
-
-            match &file.after {
-                Some(text) => self.write(&file.path, text),
-                None => fs::remove_file(self.0.join("project").join(&file.path)).unwrap(),
-            }
-        }
-
-        self.1.borrow_mut().remember(plan.owned, plan.made, plan.able).unwrap();
+        apply(&self.0.join("project"), &plan, &mut self.1.borrow_mut()).unwrap();
     }
 }
 
@@ -783,6 +773,10 @@ fn any_order_of_setups_and_edits_can_be_undone() {
         }
 
         assert_eq!(folder.1.borrow().owned(), [], "{seed}");
+
+        if !is_edited && !is_there {
+            assert_eq!(fs::read_dir(folder.0.join("project")).unwrap().count(), 0, "{seed}");
+        }
 
         if !is_edited {
             assert_eq!(folder.read(path).as_deref(), is_there.then_some(mine), "{seed}");

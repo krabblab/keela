@@ -1,6 +1,6 @@
 # How Keela Plans A Change
 
-Nobody should find out after an apply what a setup did. `keela plan` shows everything first, and `keela apply` may do only that.
+Nobody should find out after an apply what a setup did. `keela plan` shows everything first, and `keela apply` [does only that](applies.md).
 
 ## Decision
 
@@ -25,7 +25,7 @@ Nobody should find out after an apply what a setup did. `keela plan` shows every
 ## A Saved Plan
 
 `keela plan --output FILE` keeps what the plan was made from: checksums of the source, of the plugins, of what they propose, and of
-each file as it is and as it will be. `keela apply FILE` will plan again and go on only when all of it is the same.
+each file as it is and as it will be. `keela apply --plan FILE` plans again and goes on only when all of it is the same.
 
 So the file is no list of orders. Whoever changes it can stop an apply, and cannot make it do something else. It has no value of a
 secret and nothing from the files that are there. Checksums of files are salted, and the salt is not in the plan: it comes from a

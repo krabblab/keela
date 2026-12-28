@@ -1,4 +1,5 @@
 mod agree;
+mod apply;
 mod build;
 mod check;
 mod explain;
@@ -99,6 +100,64 @@ Examples:
         /// Keep the plan in this file. It has no value of a secret.
         #[arg(long, short, value_name = "FILE")]
         output: Option<PathBuf>,
+    },
+
+    /// Give a setup to its agents, after you agree to every change.
+    ///
+    /// It shows the same as `keela plan`, asks, and does all of it or nothing. It asks once more before
+    /// anything new can run. What you wrote yourself is never changed.
+    #[command(after_help = "\
+Examples:
+  keela apply                      Give main.keela to the agents of this folder
+  keela apply team.keela --home    Give it to your agents, for all projects
+  keela apply --plan team.plan     Do exactly what a saved plan says
+  keela apply --yes --allow        Ask nothing, for scripts that you trust")]
+    Apply {
+        /// The file that has the setup.
+        #[arg(default_value = "main.keela")]
+        file: PathBuf,
+
+        /// Apply the setup for this target alone, whatever it is for.
+        #[arg(long, value_name = "NAME")]
+        target: Option<String>,
+
+        /// Apply it for all projects of a person, instead of this folder.
+        #[arg(long)]
+        home: bool,
+
+        /// Do a plan that `keela plan --output` kept, when everything is still the same.
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["file", "target", "home"])]
+        plan: Option<PathBuf>,
+
+        /// Agree to the changes without a question.
+        #[arg(long, short)]
+        yes: bool,
+
+        /// Agree to everything that can run then, without a question.
+        #[arg(long)]
+        allow: bool,
+    },
+
+    /// Take a setup away again, and leave everything else.
+    ///
+    /// It removes what Keela wrote for this setup and nobody changed since. The file of the setup can be
+    /// gone already.
+    Remove {
+        /// The file that has the setup.
+        #[arg(default_value = "main.keela")]
+        file: PathBuf,
+
+        /// Remove it from this target alone.
+        #[arg(long, value_name = "NAME")]
+        target: Option<String>,
+
+        /// Remove it from what a person has for all projects, instead of this folder.
+        #[arg(long)]
+        home: bool,
+
+        /// Agree to the changes without a question.
+        #[arg(long, short)]
+        yes: bool,
     },
 
     /// Write the setup that you have as Keela source, without its secrets.
@@ -281,7 +340,19 @@ fn main() -> ExitCode {
         Command::Fmt { paths, check } => fmt::run(&paths, check),
 
         Command::Plan { file, target, home, output } => {
-            plan::run(&file, &plan::Wish { target, is_home: home, output })
+            plan::run(&file, &plan::Wish { target, is_home: home, output, is_change: false })
+        }
+
+        Command::Apply { file, target, home, plan, yes, allow } => {
+            let wish = plan::Wish { target, is_home: home, output: None, is_change: true };
+
+            apply::run(&file, wish, plan.as_deref(), &apply::Answers { yes, allow })
+        }
+
+        Command::Remove { file, target, home, yes } => {
+            let wish = plan::Wish { target, is_home: home, output: None, is_change: true };
+
+            apply::remove(&file, &wish, &apply::Answers { yes, allow: false })
         }
 
         Command::Run { file, memory, allow } => run::run(&file, memory as usize * 1_000_000, allow),

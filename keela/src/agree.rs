@@ -171,6 +171,18 @@ pub fn review(suspects: &[Suspect]) -> Option<bool> {
     Some(agreed.unwrap_or(false))
 }
 
+/// Shows something and asks about it. `None` means that nobody could be asked.
+pub fn change(shown: &str, question: &str) -> Option<bool> {
+    if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
+        return None;
+    }
+
+    let mut out = anstream::stderr();
+    let agreed = write!(out, "{shown}").and_then(|()| is_agreed(&mut out, question));
+
+    Some(agreed.unwrap_or(false))
+}
+
 /// Asks one question. Everything but a clear yes is a no.
 fn is_agreed(out: &mut impl Write, question: &str) -> io::Result<bool> {
     write!(out, "{question} [y/N] ")?;

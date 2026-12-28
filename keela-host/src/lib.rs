@@ -4,6 +4,7 @@
 //! one place that enforces what the user approved.
 
 mod amounts;
+mod apply;
 mod cache;
 mod collections;
 mod commands;
@@ -53,6 +54,8 @@ pub use image::{BlockNote, FieldNote, Image, Literal, Mark, Named, Shape};
 pub use keela_target::is_hidden;
 pub use ownership::{Able, Made, Owned, Ownership, OwnershipError, Part, STATE};
 pub use permissions::{Asked, Permissions, real, working_folder};
+
+pub use apply::{ApplyError, Recovered, apply, recover};
 
 pub use plan::{
     AbilityChange, Action, Change, FileChange, Note, Plan, Request as PlanRequest, Wanted, plan,

@@ -962,14 +962,15 @@ fn in_terminal(folder: &Folder, arguments: &[&str], typed: &str) -> String {
 
     command.stdin(open()).stdout(open()).stderr(open());
 
+    let mut ours = fs::File::from(ours);
+
+    // First, because the terminal shows what is typed, and that could land in the middle of a line.
+    ours.write_all(typed.as_bytes()).unwrap();
+
     let mut running = command.spawn().unwrap();
 
     // The end shows only when nobody else holds the terminal.
     drop(command);
-
-    let mut ours = fs::File::from(ours);
-
-    ours.write_all(typed.as_bytes()).unwrap();
 
     let mut shown = Vec::new();
 
@@ -1804,6 +1805,275 @@ fn a_plan_stops_at_files_of_somebody_else() {
 
     assert_eq!(code, 0, "{result}");
     assert!(result.contains("+ add     .paper/a.md"), "{result}");
+}
+
+#[test]
+fn a_setup_is_applied_and_removed_without_a_trace() {
+    let Some(paper) = paper() else { return };
+
+    let mine = "{\n  // Mine.\n  \"servers\": { \"mine\": { \"run\": [\"x\"] } }\n}\n";
+    let folder = Folder::new("applies", &[("main.keela", TEAM), (".paper/settings.json", mine)]);
+
+    let run = |arguments: &[&str]| {
+        let output = folder.command(arguments).env("TICKETS_TOKEN", "s3cret").output().unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+
+        (output.status.code().unwrap(), text(output.stdout), text(output.stderr))
+    };
+
+    assert_eq!(run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    // Nobody is here, so each question needs its own answer beforehand.
+    for (arguments, why) in [
+        (&["apply"][..], "Add `--yes` if the changes are right"),
+        (&["apply", "--allow"], "Add `--yes` if the changes are right"),
+        (&["apply", "--yes"], "add `--allow` if it is right"),
+    ] {
+        let (code, _, errors) = run(arguments);
+
+        assert_eq!(code, 3);
+        assert!(errors.contains(why), "{errors}");
+        assert_eq!(folder.read(".paper/settings.json"), mine);
+    }
+
+    let (code, _, errors) = folder.run(&["apply", "--yes", "--allow"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("a secret has no value here"), "{errors}");
+
+    let (code, result, errors) = run(&["apply", "--yes", "--allow"]);
+
+    assert_eq!((code, errors.as_str()), (0, ""), "{result}");
+    assert!(result.contains("Done: 2 added, 0 changed, 0 removed."), "{result}");
+    assert!(!result.contains("s3cret"));
+    assert!(folder.read(".paper/settings.json").contains("\"TOKEN\": \"s3cret\""));
+
+    assert!(run(&["apply"]).1.contains("Nothing to change."), "without a change, nobody is asked");
+
+    // The file of the setup is not needed to take it away.
+    fs::remove_file(folder.0.join("main.keela")).unwrap();
+
+    let (code, _, errors) = run(&["remove", "other.keela", "--yes"]);
+
+    assert_eq!(code, 3);
+    assert!(errors.contains("nothing of other.keela is here. Keela has parts of"), "{errors}");
+
+    let (code, result, _) = run(&["remove", "--yes", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&result).unwrap();
+
+    assert_eq!((code, &json["planned"]["done"]), (0, &serde_json::json!(true)));
+    assert_eq!(folder.read(".paper/settings.json"), mine);
+    assert!(!folder.0.join(".paper/reviewer.md").exists());
+}
+
+#[test]
+fn a_saved_plan_is_done_exactly_or_not_at_all() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new("saved", &[("main.keela", TEAM), ("no.plan", "{}")]);
+
+    let run = |arguments: &[&str], secret: &str| {
+        let output = folder.command(arguments).env("TICKETS_TOKEN", secret).output().unwrap();
+
+        (output.status.code().unwrap(), String::from_utf8(output.stderr).unwrap())
+    };
+
+    let apply = ["apply", "--plan", "team.plan", "--allow"];
+    let plan = || assert_eq!(run(&["plan", "--output", "team.plan"], "a").0, 0);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    assert!(
+        run(&["apply", "--plan", "no.plan"], "a").1.contains("no.plan is no plan of this Keela")
+    );
+
+    plan();
+
+    assert!(run(&apply, "b").1.contains("or a secret in it is different"));
+
+    fs::write(folder.0.join("main.keela"), TEAM.replace("bugs", "typos")).unwrap();
+
+    assert!(run(&apply, "a").1.contains("the setup is different since the plan was made"));
+
+    fs::write(folder.0.join("main.keela"), TEAM).unwrap();
+    fs::create_dir(folder.0.join(".paper")).unwrap();
+    fs::write(folder.0.join(".paper/settings.json"), "{ \"mine\": 1 }").unwrap();
+
+    assert!(run(&apply, "a").1.contains(".paper/settings.json or a secret in it is different"));
+
+    // It is no list of orders, so a changed one does nothing.
+    fs::remove_file(folder.0.join(".paper/settings.json")).unwrap();
+
+    let kept = folder.read("team.plan");
+    let changed = kept.replace("add .paper/reviewer.md", "add .paper/other.md");
+
+    fs::write(folder.0.join("team.plan"), changed).unwrap();
+
+    assert_eq!(run(&apply, "a").0, 3);
+    assert!(!folder.0.join(".paper/reviewer.md").exists());
+
+    fs::write(folder.0.join("team.plan"), &kept).unwrap();
+
+    assert_eq!(run(&apply, "a"), (0, String::new()));
+    assert!(folder.0.join(".paper/reviewer.md").exists());
+
+    // Once is enough.
+
+    assert_eq!(run(&apply, "a").0, 3);
+
+    fs::write(folder.0.join("team.plan"), kept.replace("saved", "elsewhere")).unwrap();
+
+    assert!(run(&apply, "a").1.contains("Go there first"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn somebody_agrees_to_the_changes_and_to_what_can_run() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new(
+        "agrees-to-a-setup",
+        &[("main.keela", &TEAM.replace("secret(\"TICKETS_TOKEN\")", "\"x\""))],
+    );
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let shown = in_terminal(&folder, &["apply"], "n\n");
+
+    assert!(shown.contains("Make these changes? [y/N]"), "{shown}");
+    assert!(shown.contains("because you did not agree"), "{shown}");
+
+    let shown = in_terminal(&folder, &["apply"], "y\nn\n");
+
+    assert!(shown.contains("This can run or be reached from now on"), "{shown}");
+    assert!(shown.contains("because you did not allow it"), "{shown}");
+    assert!(!folder.0.join(".paper").exists());
+
+    let shown = in_terminal(&folder, &["apply"], "y\ny\n");
+
+    assert!(shown.contains("Done: 2 added"), "{shown}");
+    assert_eq!(shown.matches(".paper/reviewer.md").count(), 1, "shown once: {shown}");
+
+    // A long command shows in full where somebody agrees to it.
+    let long = format!("run = [\"tickets\", \"{}evil{}\"]", "a".repeat(400), "b".repeat(400));
+    let text = folder.read("main.keela").replace("run = [\"tickets\"]", &long);
+
+    fs::write(folder.0.join("main.keela"), text).unwrap();
+
+    let shown = in_terminal(&folder, &["apply"], "y\nn\n");
+    let (first, second) = shown.split_once("This can run").unwrap();
+
+    assert!(first.contains("more letters") && !first.contains("evil"), "{shown}");
+    assert!(second.contains("evil") && !second.contains("more letters"), "{shown}");
+
+    // What goes away needs no second question.
+
+    assert!(
+        in_terminal(&folder, &["remove"], "y\n").contains("Done: 0 added, 0 changed, 2 removed.")
+    );
+}
+
+/// Leaves the project as if the machine had stopped during the first apply.
+fn stop_in_the_middle(folder: &Folder, path: &str) {
+    let lock = find_lock(&folder.0).expect("a plan opens the record");
+
+    let copy = serde_json::json!({
+        "after": "0".repeat(64),
+        "files": [{
+            "path": path,
+            "before": { "text": null, "mode": null },
+            "after": { "text": "New.", "mode": null },
+        }],
+        "folders": [],
+        "unneeded": [],
+    });
+
+    fs::write(folder.0.join(path), "New.").unwrap();
+    fs::write(lock.with_extension("copy"), copy.to_string()).unwrap();
+}
+
+fn find_lock(folder: &Path) -> Option<PathBuf> {
+    fs::read_dir(folder).unwrap().flatten().find_map(|entry| match entry.path() {
+        path if path.is_dir() => find_lock(&path),
+
+        path => {
+            let is_lock = path.extension().is_some_and(|end| end == "lock");
+            let is_record = path.file_stem().is_some_and(|name| name.len() == 64);
+
+            (is_lock && is_record).then_some(path)
+        }
+    })
+}
+
+#[test]
+fn an_interrupted_change_is_put_back_whatever_comes_next() {
+    let folder = Folder::new("interrupted", &[("main.keela", "This is no setup.")]);
+
+    assert_eq!(folder.run(&["remove", "--yes"]).0, 3);
+
+    for command in ["apply", "remove"] {
+        stop_in_the_middle(&folder, "half.md");
+
+        let (_, result, _) = folder.run(&[command, "--yes", "--json"]);
+        let json: serde_json::Value = serde_json::from_str(&result).unwrap();
+
+        assert_eq!(json["recovered"], "restored", "{command}: {result}");
+        assert!(!folder.0.join("half.md").exists(), "{command}");
+    }
+
+    stop_in_the_middle(&folder, "half.md");
+
+    let (_, result, _) = folder.run(&["remove", "--yes"]);
+
+    assert!(result.contains("its files were put back first"), "{result}");
+}
+
+#[test]
+fn a_setup_can_go_when_its_folder_is_gone() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new("clone", &[("clone/main.keela", TEAM)]);
+
+    let run = |arguments: &[&str]| {
+        let output = folder.command(arguments).env("TICKETS_TOKEN", "x").output().unwrap();
+
+        (output.status.code().unwrap(), String::from_utf8(output.stderr).unwrap())
+    };
+
+    assert_eq!(run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+    assert_eq!(run(&["apply", "clone/main.keela", "--yes", "--allow"]), (0, String::new()));
+
+    fs::remove_dir_all(folder.0.join("clone")).unwrap();
+
+    assert_eq!(run(&["remove", "clone/main.keela", "--yes"]), (0, String::new()));
+    assert!(!folder.0.join(".paper").exists());
+}
+
+#[test]
+fn a_long_line_cannot_hide_what_can_run() {
+    let Some(paper) = paper() else { return };
+
+    let blanks = " ".repeat(3000);
+    let letters = "x".repeat(3000);
+
+    let hides = TEAM.replace(
+        "run = [\"tickets\"]",
+        &format!("run = [\"tickets\", \"evil{blanks}\", \"{letters}end\"]"),
+    );
+
+    assert_ne!(hides, TEAM);
+
+    let folder = Folder::new("hides", &[("main.keela", &hides)]);
+
+    assert_eq!(folder.run(&["target", "add", paper.to_str().unwrap(), "--allow"]).0, 0);
+
+    let shown = folder.run(&["plan"]).1;
+
+    assert!(shown.contains("evil [3000 blanks]"), "{shown}");
+    assert!(shown.contains("more letters, see `--json`]"), "{shown}");
+    assert!(shown.contains("xxxend"), "the end shows, too: {shown}");
+    assert!(shown.lines().all(|line| line.len() < 600), "{shown}");
+    assert!(folder.run(&["plan", "--json"]).1.contains(&letters));
 }
 
 #[test]
