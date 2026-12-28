@@ -96,8 +96,8 @@ prepare() {
             </dev/null >/dev/null || return 1
     done
 
-    for folder in "$repo_root"/keela-*/fixtures; do
-        plugin=$(basename "$(dirname "$folder")")
+    for folder in "$repo_root"/keela-plugins/*/fixtures; do
+        plugin=keela-plugin-$(basename "$(dirname "$folder")")
 
         "$cargo_command" llvm-cov run --no-report --locked -p "$plugin" --bin "$plugin" \
             </dev/null >/dev/null || return 1
