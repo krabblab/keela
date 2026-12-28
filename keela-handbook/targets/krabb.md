@@ -1,6 +1,6 @@
 # Krabb
 
-The plugin `keela-krabb` sets up [Krabb](https://github.com/krabblab/krabb), for one project or for you. A setup names it as `krabb`. It
+The plugin `keela-plugin-krabb` sets up [Krabb](https://github.com/krabblab/krabb), for one project or for you. A setup names it as `krabb`. It
 writes a `Krabbfile`, and `keela apply` has Krabb import it. Everything here is for Krabb 0.1.4.
 
 > [!WARNING]
@@ -13,8 +13,8 @@ writes a `Krabbfile`, and `keela apply` has Krabb import it. Everything here is 
 No release has it yet, so build it from this repository and install the file:
 
 ```bash
-cargo build --release --package keela-krabb
-keela target add target/release/keela-krabb
+cargo build --release --package keela-plugin-krabb
+keela target add target/release/keela-plugin-krabb
 ```
 
 Keela then says that it shows you commands of `krabb`, and it can show none of another program. It also lists each command that Keela can run itself.
