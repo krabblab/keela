@@ -842,10 +842,12 @@ fn a_pipe_does_not_keep_a_program_waiting() {
 fn a_command_does_not_outlive_its_program() {
     let folder = Folder::new("outlives", &[]);
 
+    // It waits for its own child, because a shell looks at a signal only after a command that it runs
+    // in front, and one that arrives just before that command would be seen a minute later.
     let source = r#"allow { run = ["sh"] }
 
 fn main() -> Result {
-  commands.run("sh", ["-c", "trap 'echo asked > end; exit' TERM; echo ready > begin; sleep 60"])?
+  commands.run("sh", ["-c", "trap 'echo asked > end; exit' TERM; echo ready > begin; sleep 60 & wait"])?
 }
 "#;
 
@@ -1442,6 +1444,34 @@ fn target_test_says_what_a_plugin_is_missing() {
     let (_, result, _) = folder.run(&["--json", "target", "test", "./plugin.sh"]);
 
     assert!(result.contains(r#""met":false,"failure":"it speaks"#), "{result}");
+
+    // Whole setups come from a folder, which has to have some.
+    let (code, result, errors) =
+        folder.run(&["target", "test", "--fixtures", "setups", "./plugin.sh"]);
+
+    assert_eq!((code, result.as_str()), (3, ""));
+    assert!(errors.starts_with("cannot open the fixtures in setups: "), "{errors}");
+    assert_eq!(folder.run(&["target", "test", "--record", "./plugin.sh"]).0, 2);
+}
+
+#[test]
+fn target_test_tries_whole_setups() {
+    let Some(paper) = paper() else { return };
+
+    let folder = Folder::new(
+        "tries-setups",
+        &[("setups/team/project/.paper/writer.md", "Writes.\n\nBe kind.\n")],
+    );
+
+    let paper = paper.to_str().unwrap();
+    let test = ["target", "test", "--fixtures", "setups", "--record", paper];
+    let (_, result, errors) = folder.run(&test);
+
+    assert_eq!(errors, "");
+    assert!(result.contains("yes  It exports every fixture\n"), "{result}");
+    assert!(result.contains("yes  It writes every fixture so that an export says"), "{result}");
+    assert!(folder.read("setups/team/export.json").contains("Be kind."));
+    assert!(folder.read("setups/team/write.json").contains(".paper/writer.md"));
 }
 
 /// A plugin for a target that knows only the instructions and the hooks of an agent.

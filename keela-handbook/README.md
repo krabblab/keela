@@ -14,6 +14,7 @@ example, and every example runs as a test.
 | [Install Keela](install.md) | The installers, checking a download, other systems, and removing Keela |
 | [Commands](commands.md) | Each command, its exit codes and JSON, and the style of `keela fmt` |
 | [Target Plugins](plugins.md) | How a plugin teaches Keela an agent, and how to try one |
+| [Claude Code](targets/claude-code.md) | Where its plugin puts everything, its options, and what an export leaves out |
 | [Errors](errors.md) | What each error means, with an example and its fix |
 
 ## Decisions

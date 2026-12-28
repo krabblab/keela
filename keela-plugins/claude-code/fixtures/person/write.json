@@ -1,0 +1,417 @@
+[
+  {
+    "file": {
+      "path": ".claude/rules/personal.md",
+      "text": "Answer in short sentences.\n\nMy notes are in @~/notes/README.md\n"
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "model"
+      ],
+      "value": {
+        "text": "opus"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "defaultMode"
+      ],
+      "value": {
+        "text": "auto"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "effortLevel"
+      ],
+      "value": {
+        "text": "high"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "outputStyle"
+      ],
+      "value": {
+        "text": "Explanatory"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "language"
+      ],
+      "value": {
+        "text": "italian"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "agent"
+      ],
+      "value": {
+        "text": "planner"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "alwaysThinkingEnabled"
+      ],
+      "value": {
+        "bool": true
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "autoMemoryEnabled"
+      ],
+      "value": {
+        "bool": false
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "cleanupPeriodDays"
+      ],
+      "value": {
+        "int": 20
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "env",
+        "EDITOR"
+      ],
+      "value": {
+        "secret": [
+          {
+            "secret": "EDITOR"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "allow"
+      ],
+      "value": {
+        "text": "Read(~/notes/**)"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "allow"
+      ],
+      "value": {
+        "text": "Edit(drafts/**)"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "allow"
+      ],
+      "value": {
+        "text": "WebSearch"
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "permissions",
+        "deny"
+      ],
+      "value": {
+        "text": "Read(~/.ssh/**)"
+      }
+    }
+  },
+  {
+    "file": {
+      "path": ".claude/skills/tidy/SKILL.md",
+      "text": "---\nname: tidy\ndescription: Sorts the list, and takes out what is there twice.\n---\n\nSorts the list, and takes out what is there twice.\n"
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude.json",
+      "format": "json",
+      "key": [
+        "mcpServers",
+        "calendar"
+      ],
+      "value": {
+        "map": [
+          [
+            "type",
+            {
+              "text": "http"
+            }
+          ],
+          [
+            "url",
+            {
+              "text": "https://mcp.example.com/calendar"
+            }
+          ],
+          [
+            "headers",
+            {
+              "map": [
+                [
+                  "Authorization",
+                  {
+                    "secret": [
+                      {
+                        "text": "Bearer "
+                      },
+                      {
+                        "secret": "CALENDAR_AUTHORIZATION"
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".claude.json",
+      "format": "json",
+      "key": [
+        "mcpServers",
+        "files"
+      ],
+      "value": {
+        "map": [
+          [
+            "command",
+            {
+              "text": "files-server"
+            }
+          ],
+          [
+            "args",
+            {
+              "list": [
+                {
+                  "text": "--folder"
+                },
+                {
+                  "text": "~/notes"
+                }
+              ]
+            }
+          ],
+          [
+            "env",
+            {
+              "map": [
+                [
+                  "FILES_KEY",
+                  {
+                    "secret": [
+                      {
+                        "secret": "FILES_KEY"
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "hooks",
+        "SessionEnd"
+      ],
+      "value": {
+        "map": [
+          [
+            "hooks",
+            {
+              "list": [
+                {
+                  "map": [
+                    [
+                      "type",
+                      {
+                        "text": "command"
+                      }
+                    ],
+                    [
+                      "command",
+                      {
+                        "text": "./tidy.sh"
+                      }
+                    ],
+                    [
+                      "timeout",
+                      {
+                        "int": 10
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "hooks",
+        "Stop"
+      ],
+      "value": {
+        "map": [
+          [
+            "hooks",
+            {
+              "list": [
+                {
+                  "map": [
+                    [
+                      "type",
+                      {
+                        "text": "command"
+                      }
+                    ],
+                    [
+                      "command",
+                      {
+                        "text": "notify-send done"
+                      }
+                    ],
+                    [
+                      "async",
+                      {
+                        "bool": true
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".claude/settings.json",
+      "format": "json",
+      "key": [
+        "hooks",
+        "UserPromptSubmit"
+      ],
+      "value": {
+        "map": [
+          [
+            "hooks",
+            {
+              "list": [
+                {
+                  "map": [
+                    [
+                      "type",
+                      {
+                        "text": "command"
+                      }
+                    ],
+                    [
+                      "command",
+                      {
+                        "text": "date"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "file": {
+      "path": ".claude/agents/planner.md",
+      "text": "---\nname: planner\ndescription: Makes a plan before any change.\nmodel: inherit\nbackground: false\neffort: max\n---\n\nAsk what is unclear, and then write the plan.\n"
+    }
+  }
+]

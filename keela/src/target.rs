@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use keela_host::{Candidate, Plugin, Targets, examine, is_checksum};
+use keela_host::{Candidate, Fixtures, Plugin, Targets, examine, is_checksum};
 
 use keela_target::Description;
 
@@ -124,8 +124,22 @@ pub fn remove(name: &str) -> Report {
 }
 
 /// Asks a plugin everything that Keela can ask one.
-pub fn test(program: PathBuf, arguments: Vec<String>) -> Report {
+pub fn test(
+    program: PathBuf,
+    arguments: Vec<String>,
+    fixtures: Option<&Path>,
+    is_recording: bool,
+) -> Report {
     let mut report = Report::new("target test");
+
+    let fixtures = match fixtures.map(|folder| Fixtures::open(folder, is_recording)).transpose() {
+        Ok(fixtures) => fixtures,
+
+        Err(why) => {
+            report.stop(why);
+            return report;
+        }
+    };
 
     // It runs in another folder, where a path from here leads nowhere. A plain name is looked up.
     let is_path = program.components().count() > 1 || program.is_file();
@@ -139,7 +153,7 @@ pub fn test(program: PathBuf, arguments: Vec<String>) -> Report {
         whole.and_then(|path| path.into_os_string().into_string().ok()).unwrap_or(argument)
     });
 
-    match examine(&Plugin::new(program, arguments.collect())) {
+    match examine(&Plugin::new(program, arguments.collect()), fixtures.as_ref()) {
         Ok(requirements) => {
             let missed = requirements.iter().filter(|one| one.failure.is_some()).count();
 

@@ -105,10 +105,23 @@ impl Target for Paper {
     }
 }
 
+/// The first paragraph says what the agent does, as `write` has it.
 fn agent(name: &str, text: &str) -> Block {
-    let field = serde_json::json!({ "name": "instructions", "value": { "text": text } });
+    let (description, instructions) = text.split_once("\n\n").unwrap_or(("", text));
 
-    let block = serde_json::json!({ "kind": "agent", "name": name, "fields": [field] });
+    let field = |name: &str, text: &str| {
+        (!text.is_empty()).then(|| serde_json::json!({ "name": name, "value": { "text": text } }))
+    };
+
+    let fields: Vec<_> = [
+        field("description", description),
+        field("instructions", instructions.trim_end_matches('\n')),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+
+    let block = serde_json::json!({ "kind": "agent", "name": name, "fields": fields });
 
     serde_json::from_value(block).expect("a block has a kind, a name, and fields")
 }
@@ -192,6 +205,44 @@ fn broken(how: &str) -> io::Result<()> {
 
         "elsewhere" => write!(answer, "{}", sound.replace(".paper/sample-agent.md", ".bashrc")),
         "unknown" => write!(answer, "{}", sound.replace(r#"{"file":{"#, r#"{"file":{"mode":511,"#)),
+
+        "grows" => write!(answer, "{}", sound.replace("kind.", "kind kind.")),
+
+        "mute" => {
+            if asked.contains(r#""export""#) {
+                return writeln!(
+                    answer,
+                    r#"{{"protocol":1,"answer":{{"export":{{"blocks":[]}}}}}}"#
+                );
+            }
+
+            write!(answer, "{sound}")
+        }
+
+        "clobbers" => {
+            let mut answered: Answered = serde_json::from_str(&sound)?;
+
+            if let Answer::Write(outputs) = &mut answered.answer {
+                for output in outputs.iter_mut().filter(|one| matches!(one, Output::Entry { .. })) {
+                    *output = Output::File {
+                        path: SHARED.to_owned(),
+                        text: "{}\n".to_owned(),
+                        is_executable: false,
+                    };
+                }
+            }
+
+            serde_json::to_writer(answer, &answered)?;
+            Ok(())
+        }
+
+        "chokes" => {
+            if asked.contains(r#"{"path":".paper/sample-agent.md""#) {
+                return writeln!(answer, r#"{{"protocol":1,"answer":{{"failed":"too much"}}}}"#);
+            }
+
+            write!(answer, "{sound}")
+        }
 
         "random" => {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
