@@ -142,22 +142,17 @@ $ keela plan setup.keela --home
 ├─ + add server `history` for Codex
 │  └─ Runs `history-server`
 
-├─ + add option `hook finish_1 async` for Codex
-│  └─ True
-
+├─ + add option `hook finish_1 async` for Codex: true
 ├─ + add option `hook start_1 matcher` for Codex: `startup|resume`
 ├─ + add option `setup deep-review approval_policy` for Codex: `never`
 ├─ + add option `setup deep-review model_reasoning_effort` for Codex: `high`
 ├─ + add option `setup deep-review profile` for Codex: `deep-review`
 ├─ + add option `setup deep-review sandbox_mode` for Codex: `read-only`
 ├─ + add option `setup personal file_opener` for Codex: `cursor`
-├─ + add option `setup personal network_access` for Codex
-│  └─ True
-
+├─ + add option `setup personal network_access` for Codex: true
 ├─ + add option `setup personal sandbox_mode` for Codex: `workspace-write`
 ├─ + add option `setup personal writable_roots` for Codex: `/home/ada/cache`
-└─ + add option `skill tidy allow_implicit_invocation` for Codex
-   └─ False
+└─ + add option `skill tidy allow_implicit_invocation` for Codex: false
 
 17 to add, 0 to change, 0 to remove in /home/ada.
 Nothing is changed yet, so do it with `keela apply setup.keela --home`.
@@ -198,24 +193,19 @@ $ keela apply setup.keela --yes --allow --home
 ├─ + add server `history` for Codex
 │  └─ Runs `history-server`
 
-├─ + add option `hook finish_1 async` for Codex
-│  └─ True
-
+├─ + add option `hook finish_1 async` for Codex: true
 ├─ + add option `hook start_1 matcher` for Codex: `startup|resume`
 ├─ + add option `setup deep-review approval_policy` for Codex: `never`
 ├─ + add option `setup deep-review model_reasoning_effort` for Codex: `high`
 ├─ + add option `setup deep-review profile` for Codex: `deep-review`
 ├─ + add option `setup deep-review sandbox_mode` for Codex: `read-only`
 ├─ + add option `setup personal file_opener` for Codex: `cursor`
-├─ + add option `setup personal network_access` for Codex
-│  └─ True
-
+├─ + add option `setup personal network_access` for Codex: true
 ├─ + add option `setup personal sandbox_mode` for Codex: `workspace-write`
 ├─ + add option `setup personal writable_roots` for Codex: `/home/ada/cache`
-└─ + add option `skill tidy allow_implicit_invocation` for Codex
-   └─ False
+└─ + add option `skill tidy allow_implicit_invocation` for Codex: false
 
-✓ Gave the setup `setup` to Codex, with 17 added.
+✓ Gave the setup `setup` to Codex, with 17 added in /home/ada.
 
 # Files After The Apply
 .agents/skills/tidy/SKILL.md
@@ -237,6 +227,7 @@ $ keela plan setup.keela --check --home
    ├─ - sandbox_mode = "read-only"
    └─ + sandbox_mode = "workspace-write"
 
+0 to add, 0 to change, 0 to remove in /home/ada.
 .codex/config.toml is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
 Move the edit into the setup, or overwrite it with `--overwrite .codex/config.toml:sandbox_mode`.
 (exit code 4)
@@ -247,7 +238,7 @@ $ keela apply setup.keela --yes --allow --overwrite .codex/config.toml:sandbox_m
    ├─ - sandbox_mode = "read-only"
    └─ + sandbox_mode = "workspace-write"
 
-✓ Gave the setup `setup` to Codex, with 1 changed.
+✓ Gave the setup `setup` to Codex, with 1 changed in /home/ada.
 
 $ keela remove setup.keela --yes --home
 ▌ Codex
@@ -285,21 +276,16 @@ $ keela remove setup.keela --yes --home
 ├─ - remove server `history` for Codex
 │  └─ Runs `history-server`
 
-├─ - remove option `hook finish_1 async` for Codex
-│  └─ True
-
+├─ - remove option `hook finish_1 async` for Codex: true
 ├─ - remove option `hook start_1 matcher` for Codex: `startup|resume`
 ├─ - remove option `setup deep-review approval_policy` for Codex: `never`
 ├─ - remove option `setup deep-review model_reasoning_effort` for Codex: `high`
 ├─ - remove option `setup deep-review profile` for Codex: `deep-review`
 ├─ - remove option `setup deep-review sandbox_mode` for Codex: `read-only`
 ├─ - remove option `setup personal file_opener` for Codex: `cursor`
-├─ - remove option `setup personal network_access` for Codex
-│  └─ True
-
+├─ - remove option `setup personal network_access` for Codex: true
 ├─ - remove option `setup personal sandbox_mode` for Codex: `workspace-write`
 ├─ - remove option `setup personal writable_roots` for Codex: `/home/ada/cache`
-└─ - remove option `skill tidy allow_implicit_invocation` for Codex
-   └─ False
+└─ - remove option `skill tidy allow_implicit_invocation` for Codex: false
 
-✓ Took the setup `setup` away from Codex, with 17 removed.
+✓ Took the setup `setup` away from Codex, with 17 removed in /home/ada.

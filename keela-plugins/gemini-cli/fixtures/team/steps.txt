@@ -246,36 +246,24 @@ $ keela plan setup.keela
 │  └─ Runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
 
 ├─ + add permission `agent reviewer, tools` for Gemini CLI: `read`, `search`
-├─ + add option `agent planner timeout_mins` for Gemini CLI
-│  └─ 5
-
+├─ + add option `agent planner timeout_mins` for Gemini CLI: 5
 ├─ + add option `agent reviewer display_name` for Gemini CLI: `Reviewer`
-├─ + add option `agent reviewer max_turns` for Gemini CLI
-│  └─ 20
-
+├─ + add option `agent reviewer max_turns` for Gemini CLI: 20
 ├─ + add option `agent reviewer other_tools` for Gemini CLI: `mcp_docs_*`
 ├─ + add option `hook before_tool_1 name` for Gemini CLI: `guard`
-├─ + add option `hook before_tool_1 sequential` for Gemini CLI
-│  └─ True
-
+├─ + add option `hook before_tool_1 sequential` for Gemini CLI: true
 ├─ + add option `hook before_tool_2 matcher` for Gemini CLI: `mcp_.*`
 ├─ + add option `hook start_1 description` for Gemini CLI: `Shows what is open`
 ├─ + add option `hook start_1 matcher` for Gemini CLI: `startup`
 ├─ + add option `mcp docs include_tools` for Gemini CLI: `search`, `read`
-├─ + add option `mcp tickets timeout` for Gemini CLI
-│  └─ 20000
-
-├─ + add option `mcp tickets trust` for Gemini CLI
-│  └─ True
-
+├─ + add option `mcp tickets timeout` for Gemini CLI: 20000
+├─ + add option `mcp tickets trust` for Gemini CLI: true
 ├─ + add option `setup project approval_mode` for Gemini CLI: `plan`
 ├─ + add option `setup project checkpointing` for Gemini CLI: `on`
 ├─ + add option `setup project context_files` for Gemini CLI: `GEMINI.md`, `AGENTS.md`
 ├─ + add option `setup project disable_yolo_mode` for Gemini CLI: `on`
 ├─ + add option `setup project include_directories` for Gemini CLI: `../library`
-├─ + add option `setup project max_session_turns` for Gemini CLI
-│  └─ 80
-
+├─ + add option `setup project max_session_turns` for Gemini CLI: 80
 └─ + add option `setup project sandbox` for Gemini CLI: `docker`
 
 18 to add, 0 to change, 0 to remove in /home/ada/shop.
@@ -324,39 +312,27 @@ $ keela apply setup.keela --yes --allow
 │  └─ Runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
 
 ├─ + add permission `agent reviewer, tools` for Gemini CLI: `read`, `search`
-├─ + add option `agent planner timeout_mins` for Gemini CLI
-│  └─ 5
-
+├─ + add option `agent planner timeout_mins` for Gemini CLI: 5
 ├─ + add option `agent reviewer display_name` for Gemini CLI: `Reviewer`
-├─ + add option `agent reviewer max_turns` for Gemini CLI
-│  └─ 20
-
+├─ + add option `agent reviewer max_turns` for Gemini CLI: 20
 ├─ + add option `agent reviewer other_tools` for Gemini CLI: `mcp_docs_*`
 ├─ + add option `hook before_tool_1 name` for Gemini CLI: `guard`
-├─ + add option `hook before_tool_1 sequential` for Gemini CLI
-│  └─ True
-
+├─ + add option `hook before_tool_1 sequential` for Gemini CLI: true
 ├─ + add option `hook before_tool_2 matcher` for Gemini CLI: `mcp_.*`
 ├─ + add option `hook start_1 description` for Gemini CLI: `Shows what is open`
 ├─ + add option `hook start_1 matcher` for Gemini CLI: `startup`
 ├─ + add option `mcp docs include_tools` for Gemini CLI: `search`, `read`
-├─ + add option `mcp tickets timeout` for Gemini CLI
-│  └─ 20000
-
-├─ + add option `mcp tickets trust` for Gemini CLI
-│  └─ True
-
+├─ + add option `mcp tickets timeout` for Gemini CLI: 20000
+├─ + add option `mcp tickets trust` for Gemini CLI: true
 ├─ + add option `setup project approval_mode` for Gemini CLI: `plan`
 ├─ + add option `setup project checkpointing` for Gemini CLI: `on`
 ├─ + add option `setup project context_files` for Gemini CLI: `GEMINI.md`, `AGENTS.md`
 ├─ + add option `setup project disable_yolo_mode` for Gemini CLI: `on`
 ├─ + add option `setup project include_directories` for Gemini CLI: `../library`
-├─ + add option `setup project max_session_turns` for Gemini CLI
-│  └─ 80
-
+├─ + add option `setup project max_session_turns` for Gemini CLI: 80
 └─ + add option `setup project sandbox` for Gemini CLI: `docker`
 
-✓ Gave the setup `setup` to Gemini CLI, with 18 added.
+✓ Gave the setup `setup` to Gemini CLI, with 18 added in /home/ada/shop.
 
 # Files After The Apply
 .gemini/agents/planner.md
@@ -379,6 +355,7 @@ $ keela plan setup.keela --check
    ├─ - defaultApprovalMode = "default"
    └─ + defaultApprovalMode = "plan"
 
+0 to add, 0 to change, 0 to remove in /home/ada/shop.
 .gemini/settings.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
 Move the edit into the setup, or overwrite it with `--overwrite .gemini/settings.json:general.defaultApprovalMode`.
 (exit code 4)
@@ -389,7 +366,7 @@ $ keela apply setup.keela --yes --allow --overwrite .gemini/settings.json:genera
    ├─ - defaultApprovalMode = "default"
    └─ + defaultApprovalMode = "plan"
 
-✓ Gave the setup `setup` to Gemini CLI, with 1 changed.
+✓ Gave the setup `setup` to Gemini CLI, with 1 changed in /home/ada/shop.
 
 $ keela remove setup.keela --yes
 ▌ Gemini CLI
@@ -434,36 +411,24 @@ $ keela remove setup.keela --yes
 │  └─ Runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
 
 ├─ - remove permission `agent reviewer, tools` for Gemini CLI: `read`, `search`
-├─ - remove option `agent planner timeout_mins` for Gemini CLI
-│  └─ 5
-
+├─ - remove option `agent planner timeout_mins` for Gemini CLI: 5
 ├─ - remove option `agent reviewer display_name` for Gemini CLI: `Reviewer`
-├─ - remove option `agent reviewer max_turns` for Gemini CLI
-│  └─ 20
-
+├─ - remove option `agent reviewer max_turns` for Gemini CLI: 20
 ├─ - remove option `agent reviewer other_tools` for Gemini CLI: `mcp_docs_*`
 ├─ - remove option `hook before_tool_1 name` for Gemini CLI: `guard`
-├─ - remove option `hook before_tool_1 sequential` for Gemini CLI
-│  └─ True
-
+├─ - remove option `hook before_tool_1 sequential` for Gemini CLI: true
 ├─ - remove option `hook before_tool_2 matcher` for Gemini CLI: `mcp_.*`
 ├─ - remove option `hook start_1 description` for Gemini CLI: `Shows what is open`
 ├─ - remove option `hook start_1 matcher` for Gemini CLI: `startup`
 ├─ - remove option `mcp docs include_tools` for Gemini CLI: `search`, `read`
-├─ - remove option `mcp tickets timeout` for Gemini CLI
-│  └─ 20000
-
-├─ - remove option `mcp tickets trust` for Gemini CLI
-│  └─ True
-
+├─ - remove option `mcp tickets timeout` for Gemini CLI: 20000
+├─ - remove option `mcp tickets trust` for Gemini CLI: true
 ├─ - remove option `setup project approval_mode` for Gemini CLI: `plan`
 ├─ - remove option `setup project checkpointing` for Gemini CLI: `on`
 ├─ - remove option `setup project context_files` for Gemini CLI: `GEMINI.md`, `AGENTS.md`
 ├─ - remove option `setup project disable_yolo_mode` for Gemini CLI: `on`
 ├─ - remove option `setup project include_directories` for Gemini CLI: `../library`
-├─ - remove option `setup project max_session_turns` for Gemini CLI
-│  └─ 80
-
+├─ - remove option `setup project max_session_turns` for Gemini CLI: 80
 └─ - remove option `setup project sandbox` for Gemini CLI: `docker`
 
-✓ Took the setup `setup` away from Gemini CLI, with 18 removed.
+✓ Took the setup `setup` away from Gemini CLI, with 18 removed in /home/ada/shop.

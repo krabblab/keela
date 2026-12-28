@@ -128,18 +128,11 @@ $ keela plan setup.keela --home
 
 ├─ + add permission `setup personal, allow read` for OpenCode: `~/notes`
 ├─ + add permission `setup personal, deny connect` for OpenCode: `example.com`
-├─ + add option `agent clerk hidden` for OpenCode
-│  └─ True
-
-├─ + add option `mcp calendar disabled` for OpenCode
-│  └─ True
-
-├─ + add option `setup personal automations` for OpenCode
-│  └─ False
-
+├─ + add option `agent clerk hidden` for OpenCode: true
+├─ + add option `mcp calendar disabled` for OpenCode: true
+├─ + add option `setup personal automations` for OpenCode: false
 ├─ + add option `setup personal rules` for OpenCode: `ask external_directory *`
-└─ + add option `skill notes disable_model_invocation` for OpenCode
-   └─ True
+└─ + add option `skill notes disable_model_invocation` for OpenCode: true
 
 8 to add, 0 to change, 0 to remove in /home/ada.
 Nothing is changed yet, so do it with `keela apply setup.keela --home`.
@@ -163,20 +156,13 @@ $ keela apply setup.keela --yes --allow --home
 
 ├─ + add permission `setup personal, allow read` for OpenCode: `~/notes`
 ├─ + add permission `setup personal, deny connect` for OpenCode: `example.com`
-├─ + add option `agent clerk hidden` for OpenCode
-│  └─ True
-
-├─ + add option `mcp calendar disabled` for OpenCode
-│  └─ True
-
-├─ + add option `setup personal automations` for OpenCode
-│  └─ False
-
+├─ + add option `agent clerk hidden` for OpenCode: true
+├─ + add option `mcp calendar disabled` for OpenCode: true
+├─ + add option `setup personal automations` for OpenCode: false
 ├─ + add option `setup personal rules` for OpenCode: `ask external_directory *`
-└─ + add option `skill notes disable_model_invocation` for OpenCode
-   └─ True
+└─ + add option `skill notes disable_model_invocation` for OpenCode: true
 
-✓ Gave the setup `setup` to OpenCode, with 8 added.
+✓ Gave the setup `setup` to OpenCode, with 8 added in /home/ada.
 
 # Files After The Apply
 .config/opencode/agents/clerk.md
@@ -197,6 +183,7 @@ $ keela plan setup.keela --check --home
    ├─ - Move whatever you like.
    └─ + Move nothing without a question.
 
+0 to add, 0 to change, 0 to remove in /home/ada.
 .config/opencode/agents/clerk.md is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
 Move the edit into the setup, or overwrite it with `--overwrite .config/opencode/agents/clerk.md`.
 (exit code 4)
@@ -207,7 +194,7 @@ $ keela apply setup.keela --yes --allow --overwrite .config/opencode/agents/cler
    ├─ - Move whatever you like.
    └─ + Move nothing without a question.
 
-✓ Gave the setup `setup` to OpenCode, with 1 changed.
+✓ Gave the setup `setup` to OpenCode, with 1 changed in /home/ada.
 
 $ keela remove setup.keela --yes --home
 ▌ OpenCode
@@ -228,17 +215,10 @@ $ keela remove setup.keela --yes --home
 
 ├─ - remove permission `setup personal, allow read` for OpenCode: `~/notes`
 ├─ - remove permission `setup personal, deny connect` for OpenCode: `example.com`
-├─ - remove option `agent clerk hidden` for OpenCode
-│  └─ True
-
-├─ - remove option `mcp calendar disabled` for OpenCode
-│  └─ True
-
-├─ - remove option `setup personal automations` for OpenCode
-│  └─ False
-
+├─ - remove option `agent clerk hidden` for OpenCode: true
+├─ - remove option `mcp calendar disabled` for OpenCode: true
+├─ - remove option `setup personal automations` for OpenCode: false
 ├─ - remove option `setup personal rules` for OpenCode: `ask external_directory *`
-└─ - remove option `skill notes disable_model_invocation` for OpenCode
-   └─ True
+└─ - remove option `skill notes disable_model_invocation` for OpenCode: true
 
-✓ Took the setup `setup` away from OpenCode, with 8 removed.
+✓ Took the setup `setup` away from OpenCode, with 8 removed in /home/ada.

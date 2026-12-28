@@ -14,7 +14,10 @@ use keela_host::{
     read_up_to, real, real_path, recover, shells, strayed, working_folder, write_whole,
 };
 
-use keela_target::{Ability, Block, Command, Description, Output, Scope, abilities, is_in};
+use keela_target::{
+    Ability, AbilityKind, Block, Command, Description, Output, Scope, abilities, is_in,
+};
+
 use keela_types::{Project, Repository};
 use serde::{Deserialize, Serialize};
 
@@ -219,13 +222,19 @@ fn finish(mut worked: Worked, file: &Path, wish: &Wish, report: &mut Report) {
     }
 
     if let Some(file) = &worked.file {
-        let part = shells::word(&file.display().to_string());
+        let part = printable(&shells::word(&file.display().to_string()));
 
-        let _ = write!(
-            report.summary,
-            "\nIt is kept, so do exactly this with `keela apply --plan {}`.",
-            printable(&part)
-        );
+        // A plan is not right any more once a secret has a value, so nobody could do this one.
+        let next = if !worked.plan.missing.is_empty() {
+            "The plan is kept. Make it again when every secret has a value.".to_owned()
+        } else if worked.has_change() {
+            format!("The plan is kept, so do exactly this with `keela apply --plan {part}`.")
+        } else {
+            format!("The plan is kept as {part}.")
+        };
+
+        report.summary.push('\n');
+        report.summary.push_str(&next);
     }
 
     report.planned = Some(worked);
@@ -268,9 +277,12 @@ impl Worked {
         printable(self.titles.get(target).map_or(target, String::as_str))
     }
 
+    fn has_file_change(&self) -> bool {
+        !self.plan.changes.is_empty() || !self.plan.abilities.is_empty()
+    }
+
     pub fn has_change(&self) -> bool {
-        !self.plan.changes.is_empty()
-            || !self.plan.abilities.is_empty()
+        self.has_file_change()
             || self.programs.iter().any(Program::is_act)
             || self.installs.iter().any(Step::is_change)
     }
@@ -471,7 +483,7 @@ impl Worked {
         }
 
         // Somebody who reads a saved plan sees the same.
-        self.saved.changes = change_lines(&self.plan, &self.given.imports);
+        self.saved.changes = saved_lines(&self.plan, &self.given.imports);
     }
 
     fn abilities_for(&self, target: &str) -> impl Iterator<Item = &Ability> {
@@ -858,11 +870,23 @@ fn targets_of<'p>(
 }
 
 /// The titles of all installed targets, because a plan can also be about one that the setup does not name any more.
+/// A title that two of them have comes with the name, so nobody takes one for the other.
 fn titles() -> BTreeMap<String, String> {
     let installed = Targets::open().and_then(|targets| targets.list()).unwrap_or_default();
-    let descriptions = installed.into_iter().map(|one| one.description);
+    let all: Vec<_> = installed.into_iter().map(|one| one.description).collect();
 
-    descriptions.map(|Description { name, title, .. }| (name, title)).collect()
+    let title = |one: &Description| {
+        // Upper and lower case look too much alike to tell two targets apart.
+        let is_same = |other: &&Description| other.title.to_lowercase() == one.title.to_lowercase();
+
+        if all.iter().filter(is_same).count() > 1 {
+            format!("{} (`{}`)", one.title, one.name)
+        } else {
+            one.title.clone()
+        }
+    };
+
+    all.iter().map(|one| (one.name.clone(), title(one))).collect()
 }
 
 fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String> {
@@ -948,7 +972,7 @@ fn compare(
         // Nobody has looked at them yet.
         programs: Vec::new(),
         installs: Vec::new(),
-        changes: change_lines(&plan, imports),
+        changes: saved_lines(&plan, imports),
         missing: plan.missing.clone(),
     };
 
@@ -956,9 +980,9 @@ fn compare(
 }
 
 /// What people read about a plan, without the programs.
-fn change_lines(plan: &Plan, imports: &[Repository]) -> Vec<String> {
+fn saved_lines(plan: &Plan, imports: &[Repository]) -> Vec<String> {
     let from = imports.iter().map(|import| format!("uses {}", import::origin(import)));
-    let changes = lines(plan).into_iter().chain(drift_lines(plan));
+    let changes = change_lines(plan).chain(ability_lines(plan)).chain(drift_lines(plan));
 
     from.chain(changes.map(|line| line.plain())).collect()
 }
@@ -1030,6 +1054,8 @@ pub struct Line {
     what: String,
     /// What an ability does.
     does: Option<String>,
+    /// Whether that is a value or a choice, and nothing that something does.
+    is_value: bool,
     /// What else there is to say, each to be read behind a comma.
     notes: Vec<String>,
 }
@@ -1040,7 +1066,10 @@ impl Line {
         let does = self.does.as_ref().map(|does| format!(": {does}")).unwrap_or_default();
         let notes: String = self.notes.iter().map(|note| format!(", {note}")).collect();
 
-        format!("{} {}{does}  for {}{notes}", self.word(), self.what, self.target)
+        // In a terminal, the end of the plan says so for all of them.
+        let stays = if self.action.is_none() && notes.is_empty() { ", and stays" } else { "" };
+
+        format!("{} {}{does}  for {}{notes}{stays}", self.word(), self.what, self.target)
     }
 
     /// The mark and the word say the same as the color.
@@ -1060,20 +1089,18 @@ impl Line {
     }
 
     /// An ability, with what it does below it.
-    fn ability(&self, title: Option<&str>, most: usize) -> Branch {
-        let whose = title.map(|title| format!(" for {title}")).unwrap_or_default();
+    fn ability(&self, title: &str, most: usize) -> Branch {
+        // A value needs no line of its own.
+        let (value, does) =
+            if self.is_value { (self.does.as_deref(), None) } else { (None, self.does.as_deref()) };
 
-        // An option has a value and does nothing, so it needs no line of its own for that.
-        let (value, does): (Vec<_>, Vec<_>) =
-            self.does.iter().partition(|does| does.starts_with('`'));
-
-        let value: String = value.iter().map(|value| format!(": {}", brief(value, most))).collect();
-        let does = does.into_iter().map(|does| agree::sentence(does));
+        let value = value.map(|value| format!(": {}", brief(value, most))).unwrap_or_default();
+        let does = does.map(agree::sentence);
         let notes = self.notes.iter().map(|note| agree::sentence(note));
 
         Branch::with(
-            self.marked(&format!("{}{whose}{value}", brief(&self.what, most))),
-            does.chain(notes).map(|line| brief(&line, most)),
+            self.marked(&format!("{} for {title}{value}", brief(&self.what, most))),
+            does.into_iter().chain(notes).map(|line| brief(&line, most)),
         )
     }
 
@@ -1130,9 +1157,9 @@ pub fn word(action: Action) -> &'static str {
     }
 }
 
-/// Every change, first where it goes and then what can happen because of it.
-fn lines(plan: &Plan) -> Vec<Line> {
-    let parts = plan.changes.iter().map(|change| {
+/// What changes in the files.
+fn change_lines(plan: &Plan) -> impl Iterator<Item = Line> {
+    plan.changes.iter().map(|change| {
         let Change { action, target, part, secrets, was_deleted } = change;
         let secrets: Vec<_> = secrets.iter().map(|name| format!("`{}`", printable(name))).collect();
         let gets = (!secrets.is_empty()).then(|| format!("gets {}", secrets.join(" and ")));
@@ -1143,11 +1170,15 @@ fn lines(plan: &Plan) -> Vec<Line> {
             target: target.clone(),
             what: place(part),
             does: None,
+            is_value: false,
             notes: gets.into_iter().chain(again).collect(),
         }
-    });
+    })
+}
 
-    let able = plan.abilities.iter().map(|change| {
+/// What can happen because of a change.
+fn ability_lines(plan: &Plan) -> impl Iterator<Item = Line> {
+    plan.abilities.iter().map(|change| {
         let AbilityChange { action, target, ability, before, is_unsure } = change;
         let before = before.as_ref().map(|before| format!("before: {}", printable(before)));
 
@@ -1162,26 +1193,25 @@ fn lines(plan: &Plan) -> Vec<Line> {
             target: target.clone(),
             what: printable(&format!("{} `{}`", ability.kind.text(), ability.name)),
             does: Some(printable(&ability.does)),
+            is_value: matches!(ability.kind, AbilityKind::Option | AbilityKind::Permission),
             notes: before.into_iter().chain(doubt.map(str::to_owned)).collect(),
         }
-    });
-
-    parts.chain(able).collect()
+    })
 }
 
 /// What somebody changed since Keela wrote it. The edits themselves are not in here, because a saved plan
 /// has nothing from the files.
-fn drift_lines(plan: &Plan) -> Vec<Line> {
+fn drift_lines(plan: &Plan) -> impl Iterator<Item = Line> {
     let line = |Drift { target, part, is_overwritten, .. }: &Drift| Line {
         action: None,
         target: target.clone(),
         what: place(part),
         does: None,
-        // One that stays needs no word here, because the end of the plan says so.
+        is_value: false,
         notes: is_overwritten.then(|| "and is overwritten".to_owned()).into_iter().collect(),
     };
 
-    plan.drift.iter().map(line).collect()
+    plan.drift.iter().map(line)
 }
 
 /// An edit with the lines that differ.
@@ -1213,30 +1243,39 @@ type Changed<'p> = (Line, &'p Part, Option<&'p Drift>);
 /// it. A file itself has no mark then, because it can have more than what Keela puts there.
 fn trees(worked: &Worked) -> Vec<String> {
     let plan = &worked.plan;
-    let changes = lines(plan).into_iter().take(plan.changes.len());
+
+    // Items of a list share their part, so each change takes one edit away from here.
+    let mut edits: Vec<_> = drift_lines(plan).zip(&plan.drift).collect();
 
     // A change that goes over an edit is one thing for whoever reads it, and not two.
-    let is_same = |change: &Change, drift: &Drift| {
-        drift.is_overwritten && drift.part == change.part && drift.target == change.target
+    let mut edit_below = |change: &Change| {
+        let found = edits.iter().position(|(_, drift)| {
+            drift.is_overwritten && drift.part == change.part && drift.target == change.target
+        });
+
+        found.map(|at| edits.remove(at).1)
     };
 
-    let changes = changes.zip(&plan.changes).map(|(mut line, change)| {
-        let drift = plan.drift.iter().find(|drift| is_same(change, drift));
+    let changes = change_lines(plan).zip(&plan.changes).map(|(mut line, change)| {
+        let drift = edit_below(change);
 
         line.notes.extend(drift.map(|_| "over what somebody changed there".to_owned()));
 
         (line, &change.part, drift)
     });
 
-    let edits = drift_lines(plan).into_iter().zip(&plan.drift).filter(|(_, drift)| {
-        !worked.is_kept && !plan.changes.iter().any(|change| is_same(change, drift))
-    });
+    let changes: Vec<Changed> = changes.collect();
 
-    let edits = edits.map(|(line, drift)| (line, &drift.part, Some(drift)));
+    // Whoever just kept an edit has seen it.
+    if worked.is_kept {
+        edits.clear();
+    }
+
+    let edits = edits.into_iter().map(|(line, drift)| (line, &drift.part, Some(drift)));
 
     let mut targets: BTreeMap<String, BTreeMap<&str, Vec<Changed>>> = BTreeMap::new();
 
-    for (line, part, drift) in changes.chain(edits) {
+    for (line, part, drift) in changes.into_iter().chain(edits) {
         let files = targets.entry(worked.title(&line.target)).or_default();
 
         files.entry(part.path()).or_default().push((line, part, drift));
@@ -1277,16 +1316,23 @@ pub fn advice_of(worked: &Worked) -> String {
     }
 
     let edits = worked.plan.drift.iter().filter(|drift| !drift.is_overwritten);
-    let lines = edits.map(|drift| advice(drift, worked.given.is_removal, worked.is_done));
+    let mut lines: Vec<String> = Vec::new();
 
-    lines.collect::<Vec<_>>().join("\n")
+    // Parts that share a name share the advice, too.
+    for line in edits.filter_map(|drift| advice(drift, worked.given.is_removal, worked.is_done)) {
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+
+    lines.join("\n")
 }
 
 /// What somebody can do about an edit that stays.
-fn advice(drift: &Drift, is_removal: bool, is_done: bool) -> String {
+fn advice(drift: &Drift, is_removal: bool, is_done: bool) -> Option<String> {
     let what = match drift.action {
-        // Keela knows nothing about it any more.
-        Action::Remove if is_removal && is_done => return "It is yours now.".to_owned(),
+        // Keela knows nothing about it any more, and the summary says that it is theirs.
+        Action::Remove if is_removal && is_done => return None,
 
         Action::Add => {
             "One item is changed or gone. Move the edit into the setup, or add it again with"
@@ -1300,7 +1346,7 @@ fn advice(drift: &Drift, is_removal: bool, is_done: bool) -> String {
         }
     };
 
-    format!("{what} `--overwrite {}`.", shells::word(&drift.part.name()))
+    Some(format!("{what} `--overwrite {}`.", shells::word(&drift.part.name())))
 }
 
 /// An edit that stays, unless somebody chooses otherwise.
@@ -1313,8 +1359,7 @@ pub struct Kept {
 /// The edits that stay for now, by their names. Parts that share a name are one.
 pub fn kept(plan: &Plan) -> BTreeMap<String, Kept> {
     let mut kept = BTreeMap::new();
-    let lines = drift_lines(plan);
-    let edits = lines.iter().zip(&plan.drift).filter(|(_, drift)| !drift.is_overwritten);
+    let edits = drift_lines(plan).zip(&plan.drift).filter(|(_, drift)| !drift.is_overwritten);
 
     for (line, drift) in edits {
         let question = match drift.action {
@@ -1326,7 +1371,7 @@ pub fn kept(plan: &Plan) -> BTreeMap<String, Kept> {
         let one =
             kept.entry(drift.part.name()).or_insert_with(|| Kept { question, shown: Vec::new() });
 
-        one.shown.push(drifted(line, &line.what, drift));
+        one.shown.push(drifted(&line, &line.what, drift));
     }
 
     kept
@@ -1342,21 +1387,32 @@ pub struct Able {
 }
 
 pub fn abilities_of(worked: &Worked) -> Able {
-    let lines = lines(&worked.plan).into_iter().skip(worked.plan.changes.len());
-
     let lines: Vec<_> =
-        lines.filter(|line| line.action.is_some_and(|action| action != Action::Remove)).collect();
+        ability_lines(&worked.plan).filter(|line| line.action != Some(Action::Remove)).collect();
 
-    let branches: Vec<_> = lines
-        .iter()
-        .map(|line| line.ability(Some(&worked.title(&line.target)), usize::MAX))
-        .collect();
+    let branches: Vec<_> =
+        lines.iter().map(|line| line.ability(&worked.title(&line.target), usize::MAX)).collect();
 
     Able {
         shown: look::listing(ABLE, &branches),
-        names: lines.iter().map(|line| line.what.clone()).collect(),
+        names: named(worked, &lines),
         is_long: lines.iter().any(Line::is_long),
     }
+}
+
+/// What can run, by its name. Two things with one name are for two agents.
+fn named(worked: &Worked, lines: &[Line]) -> Vec<String> {
+    let is_alone = |line: &Line| lines.iter().filter(|other| other.what == line.what).count() == 1;
+
+    let name = |line: &Line| {
+        if is_alone(line) {
+            line.what.clone()
+        } else {
+            format!("{} for {}", line.what, worked.title(&line.target))
+        }
+    };
+
+    lines.iter().map(name).collect()
 }
 
 const ABLE: &str = "What Can Run Then";
@@ -1415,14 +1471,14 @@ pub fn text(worked: &Worked) -> String {
 
     all.push(look::listing("Folders That Are Somewhere Else", &moved));
 
-    let able: Vec<_> = lines(plan).into_iter().skip(plan.changes.len()).collect();
-
-    let (gone, able): (Vec<_>, Vec<_>) =
-        able.iter().partition(|line| line.action == Some(Action::Remove));
+    // As long as an edit stays, what goes away can still be there.
+    let (gone, able): (Vec<_>, Vec<_>) = ability_lines(plan)
+        .zip(&plan.abilities)
+        .partition(|(_, change)| change.action == Action::Remove && !change.is_unsure);
 
     for (head, lines) in [(ABLE, able), ("What Can Run No More", gone)] {
         let lines =
-            lines.iter().map(|line| line.ability(Some(&worked.title(&line.target)), MOST_LETTERS));
+            lines.iter().map(|(line, _)| line.ability(&worked.title(&line.target), MOST_LETTERS));
 
         all.push(look::listing(head, &lines.collect::<Vec<_>>()));
     }
@@ -1697,7 +1753,9 @@ pub fn summary_of(worked: &Worked) -> String {
     if let Some(installs) = install::summary(&worked.installs, worked.is_done) {
         summary = match (worked.is_done, summary == NOTHING) {
             (true, true) => look::done(&installs),
-            (true, false) => format!("{summary}\n{installs}"),
+            // The files come first, unless there is only something to say about an edit.
+            (true, false) if worked.has_file_change() => format!("{summary}\n{installs}"),
+            (true, false) => format!("{}\n{summary}", look::done(&installs)),
             (false, true) => format!("{installs}\nNo file to change."),
             (false, false) => format!("{installs}\n{summary}"),
         };
@@ -1729,23 +1787,27 @@ const NOTHING: &str = "Nothing to change.";
 fn summary(worked: &Worked) -> String {
     let Worked { plan, place, given, is_done, .. } = worked;
     let root = printable(&place.root.display().to_string());
-    let has_change = !plan.changes.is_empty() || !plan.abilities.is_empty();
-
     let number = |action| plan.changes.iter().filter(|change| change.action == action).count();
     let (added, changed) = (number(Action::Add), number(Action::Change));
     let removed = number(Action::Remove);
 
-    let counts = match (has_change || !plan.conflicts.is_empty(), is_done) {
-        (false, _) => None,
+    let is_change = worked.has_file_change() || !plan.conflicts.is_empty();
+    let edited = [edits(plan), leftovers(plan, given.is_removal)];
 
-        (_, true) => {
-            Some(done(worked, [(added, "added"), (changed, "changed"), (removed, "removed")]))
+    // The paths of edits begin in this folder, so it shows for them, too.
+    let has_more = is_change || edited.iter().any(Option::is_some);
+
+    let counts = has_more.then(|| match (is_change, is_done) {
+        (true, true) => {
+            done(worked, [(added, "added"), (changed, "changed"), (removed, "removed")])
         }
+
+        (false, true) => format!("No file was changed in {root}."),
 
         (_, false) => {
-            Some(format!("{added} to add, {changed} to change, {removed} to remove in {root}."))
+            format!("{added} to add, {changed} to change, {removed} to remove in {root}.")
         }
-    };
+    });
 
     let deleted = plan.changes.iter().filter(|change| change.was_deleted).count();
 
@@ -1760,10 +1822,7 @@ fn summary(worked: &Worked) -> String {
         format!("{} deleted outside Keela, and {end}.", things(deleted))
     });
 
-    let all: Vec<_> = [counts, deleted, edits(plan), leftovers(plan, given.is_removal)]
-        .into_iter()
-        .flatten()
-        .collect();
+    let all: Vec<_> = [counts, deleted].into_iter().chain(edited).flatten().collect();
 
     if all.is_empty() { NOTHING.to_owned() } else { all.join("\n") }
 }
@@ -1810,7 +1869,14 @@ fn done(worked: &Worked, numbers: [(usize, &str); 3]) -> String {
     let with =
         if numbers.is_empty() { String::new() } else { format!(", with {}", listed(&numbers)) };
 
-    look::done(&format!("{what}{with}."))
+    // Whoever answered the question read it a moment ago.
+    let at = if worked.is_shown {
+        String::new()
+    } else {
+        format!(" in {}", printable(&worked.place.root.display().to_string()))
+    };
+
+    look::done(&format!("{what}{with}{at}."))
 }
 
 /// Things as they stand in a sentence.

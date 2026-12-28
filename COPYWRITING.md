@@ -62,10 +62,10 @@ In a title or a sentence for people, use the name of an agent, such as Claude Co
 
 A mistake has four parts, always in this order:
 
-1. the place, what is wrong, and the code;
-2. the line of the source, with a mark below the part that is meant;
-3. what helps, as something to write or to run;
-4. once at the end, how many there are and the page about the first one.
+1. The place, what is wrong, and the code.
+2. The line of the source, with a mark below the part that is meant.
+3. What helps, as something to write or to run.
+4. Once at the end, how many there are and the page about the first one.
 
 ```text
 team.keela:20:3: this setup has no field `servers` [K304]
@@ -87,7 +87,8 @@ with a capital letter, except for a name such as `main.keela`.
   after it. A group of one or two sentences needs none.
 - **Trees.** Show what there is more than one of as a tree, never as columns. What belongs to
   something stands below it. After a branch with details comes a blank line, and branches
-  without any stay together. A leaf has no period at its end.
+  without any stay together. A leaf has no period at its end, unless it is
+  more than one sentence.
 - **Order.** Begin with what was asked for. Warnings, numbers, and the next step come after it, so
   the end of the output says where somebody stands.
 - **Marks.** `+ add`, `~ change`, `- remove`, and `! drift`: always the mark and the word. `✓` is

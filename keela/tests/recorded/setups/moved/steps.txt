@@ -222,9 +222,7 @@ $ keela plan setup.keela
 ├─ + add option `hook news matcher` for Codex: `startup|resume`
 ├─ + add option `setup project approval_policy` for Codex: `on-request`
 ├─ + add option `setup project sandbox_mode` for Codex: `workspace-write`
-├─ + add option `skill release-notes allow_implicit_invocation` for Codex
-│  └─ False
-
+├─ + add option `skill release-notes allow_implicit_invocation` for Codex: false
 ├─ + add option `agent guide provider` for Krabb: `openai`
 ├─ + add option `agent reviewer provider` for Krabb: `openai`
 └─ + add option `setup project preset` for Krabb: `standard`
@@ -308,9 +306,7 @@ $ keela apply setup.keela --yes --allow
 ├─ + add option `hook news matcher` for Codex: `startup|resume`
 ├─ + add option `setup project approval_policy` for Codex: `on-request`
 ├─ + add option `setup project sandbox_mode` for Codex: `workspace-write`
-├─ + add option `skill release-notes allow_implicit_invocation` for Codex
-│  └─ False
-
+├─ + add option `skill release-notes allow_implicit_invocation` for Codex: false
 ├─ + add option `agent guide provider` for Krabb: `openai`
 ├─ + add option `agent reviewer provider` for Krabb: `openai`
 └─ + add option `setup project preset` for Krabb: `standard`
@@ -333,7 +329,7 @@ Krabb does not get Krabbfile from Keela: there is no program `krabb` in the fold
 Run them in /home/ada/shop, because Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
 
-✓ Gave the setup `setup` to Codex and Krabb, with 17 added.
+✓ Gave the setup `setup` to Codex and Krabb, with 17 added in /home/ada/shop.
 
 # Files After The Apply
 .agents/skills/release-notes/SKILL.md
@@ -388,6 +384,7 @@ $ keela plan setup.keela --check
    ├─ - config.preset = "unrestricted"
    └─ + config.preset = "standard"
 
+0 to add, 0 to change, 0 to remove in /home/ada/shop.
 2 files are not what the setup says: 2 things were changed outside Keela, and stay as they are.
 Move the edit into the setup, or overwrite it with `--overwrite .codex/config.toml:sandbox_mode`.
 Move the edit into the setup, or overwrite it with `--overwrite Krabbfile:config`.
@@ -431,7 +428,7 @@ Krabb does not get Krabbfile from Keela: there is no program `krabb` in the fold
 Run them in /home/ada/shop, because Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
 
-✓ Gave the setup `setup` to Codex and Krabb, with 2 changed.
+✓ Gave the setup `setup` to Codex and Krabb, with 2 changed in /home/ada/shop.
 
 $ keela remove setup.keela --yes
 ▌ Codex
@@ -482,11 +479,9 @@ $ keela remove setup.keela --yes
 ├─ - remove option `hook news matcher` for Codex: `startup|resume`
 ├─ - remove option `setup project approval_policy` for Codex: `on-request`
 ├─ - remove option `setup project sandbox_mode` for Codex: `workspace-write`
-├─ - remove option `skill release-notes allow_implicit_invocation` for Codex
-│  └─ False
-
+├─ - remove option `skill release-notes allow_implicit_invocation` for Codex: false
 ├─ - remove option `agent guide provider` for Krabb: `openai`
 ├─ - remove option `agent reviewer provider` for Krabb: `openai`
 └─ - remove option `setup project preset` for Krabb: `standard`
 
-✓ Took the setup `setup` away from Codex and Krabb, with 17 removed.
+✓ Took the setup `setup` away from Codex and Krabb, with 17 removed in /home/ada/shop.

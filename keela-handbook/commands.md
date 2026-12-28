@@ -480,6 +480,7 @@ $ keela plan team.keela
    ├─ - tickets.environment.TOKEN = [not shown]
    └─ + tickets.environment.TOKEN = "${TICKETS_TOKEN}"
 
+0 to add, 0 to change, 0 to remove in /home/ada/shop.
 2 files are not what the setup says: 2 things were changed outside Keela, and stay as they are.
 Move the edit into the setup, or overwrite it with `--overwrite .paper/reviewer.md`.
 Move the edit into the setup, or overwrite it with `--overwrite .paper/settings.json:servers.tickets`.

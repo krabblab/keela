@@ -219,25 +219,15 @@ $ keela plan setup.keela --home
 ├─ + add schedule `morning-digest` for Hermes
 │  └─ Begins by itself at `0 8 * * 1-5` in `Europe/Rome`, and answers in `telegram` to `12345678`: `Tell me what is in my calendar today, in three lines.`
 
-├─ + add permission `setup personal, memory` for Hermes
-│  └─ True
-
-├─ + add option `mcp calendar timeout` for Hermes
-│  └─ 30
-
-├─ + add option `mcp notes enabled` for Hermes
-│  └─ False
-
+├─ + add permission `setup personal, memory` for Hermes: true
+├─ + add option `mcp calendar timeout` for Hermes: 30
+├─ + add option `mcp notes enabled` for Hermes: false
 ├─ + add option `mcp notes tools` for Hermes: `find`
 ├─ + add option `setup personal approvals` for Hermes: `manual`
 ├─ + add option `setup personal denied_commands` for Hermes: `git push --force*`
 ├─ + add option `setup personal disabled_toolsets` for Hermes: `browser`, `image_gen`
-├─ + add option `setup personal max_turns` for Hermes
-│  └─ 60
-
-├─ + add option `setup personal memory_approval` for Hermes
-│  └─ True
-
+├─ + add option `setup personal max_turns` for Hermes: 60
+├─ + add option `setup personal memory_approval` for Hermes: true
 ├─ + add option `setup personal provider` for Hermes: `openrouter`
 ├─ + add option `setup personal reasoning_effort` for Hermes: `high`
 ├─ + add option `setup personal timezone` for Hermes: `Europe/Rome`
@@ -317,25 +307,15 @@ $ keela apply setup.keela --yes --allow --home
 ├─ + add schedule `morning-digest` for Hermes
 │  └─ Begins by itself at `0 8 * * 1-5` in `Europe/Rome`, and answers in `telegram` to `12345678`: `Tell me what is in my calendar today, in three lines.`
 
-├─ + add permission `setup personal, memory` for Hermes
-│  └─ True
-
-├─ + add option `mcp calendar timeout` for Hermes
-│  └─ 30
-
-├─ + add option `mcp notes enabled` for Hermes
-│  └─ False
-
+├─ + add permission `setup personal, memory` for Hermes: true
+├─ + add option `mcp calendar timeout` for Hermes: 30
+├─ + add option `mcp notes enabled` for Hermes: false
 ├─ + add option `mcp notes tools` for Hermes: `find`
 ├─ + add option `setup personal approvals` for Hermes: `manual`
 ├─ + add option `setup personal denied_commands` for Hermes: `git push --force*`
 ├─ + add option `setup personal disabled_toolsets` for Hermes: `browser`, `image_gen`
-├─ + add option `setup personal max_turns` for Hermes
-│  └─ 60
-
-├─ + add option `setup personal memory_approval` for Hermes
-│  └─ True
-
+├─ + add option `setup personal max_turns` for Hermes: 60
+├─ + add option `setup personal memory_approval` for Hermes: true
 ├─ + add option `setup personal provider` for Hermes: `openrouter`
 ├─ + add option `setup personal reasoning_effort` for Hermes: `high`
 ├─ + add option `setup personal timezone` for Hermes: `Europe/Rome`
@@ -353,7 +333,7 @@ See https://hermesagent.com/docs/getting-started/installation
 Run them in /home/ada, because Keela runs none of them.
 A command can take a whole file, also what others wrote into .hermes/.env and .hermes/SOUL.md and .hermes/config.yaml and .hermes/cron/jobs.json.
 
-✓ Gave the setup `setup` to Hermes, with 34 added.
+✓ Gave the setup `setup` to Hermes, with 34 added in /home/ada.
 
 # Files After The Apply
 .hermes/.env
@@ -384,6 +364,7 @@ Warning: there is no `hermes` here. This official command installs Hermes. Keela
 curl -fsSL https://hermesagent.com/install.sh | bash
 See https://hermesagent.com/docs/getting-started/installation
 
+0 to add, 0 to change, 0 to remove in /home/ada.
 .hermes/config.yaml is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
 Move the edit into the setup, or overwrite it with `--overwrite .hermes/config.yaml:approvals.mode`.
 (exit code 4)
@@ -406,7 +387,7 @@ See https://hermesagent.com/docs/getting-started/installation
 Run them in /home/ada, because Keela runs none of them.
 A command can take a whole file, also what others wrote into .hermes/.env and .hermes/SOUL.md and .hermes/config.yaml and .hermes/cron/jobs.json.
 
-✓ Gave the setup `setup` to Hermes, with 1 changed.
+✓ Gave the setup `setup` to Hermes, with 1 changed in /home/ada.
 
 $ keela remove setup.keela --yes --home
 ▌ Hermes
@@ -467,28 +448,18 @@ $ keela remove setup.keela --yes --home
 ├─ - remove schedule `morning-digest` for Hermes
 │  └─ Begins by itself at `0 8 * * 1-5` in `Europe/Rome`, and answers in `telegram` to `12345678`: `Tell me what is in my calendar today, in three lines.`
 
-├─ - remove permission `setup personal, memory` for Hermes
-│  └─ True
-
-├─ - remove option `mcp calendar timeout` for Hermes
-│  └─ 30
-
-├─ - remove option `mcp notes enabled` for Hermes
-│  └─ False
-
+├─ - remove permission `setup personal, memory` for Hermes: true
+├─ - remove option `mcp calendar timeout` for Hermes: 30
+├─ - remove option `mcp notes enabled` for Hermes: false
 ├─ - remove option `mcp notes tools` for Hermes: `find`
 ├─ - remove option `setup personal approvals` for Hermes: `manual`
 ├─ - remove option `setup personal denied_commands` for Hermes: `git push --force*`
 ├─ - remove option `setup personal disabled_toolsets` for Hermes: `browser`, `image_gen`
-├─ - remove option `setup personal max_turns` for Hermes
-│  └─ 60
-
-├─ - remove option `setup personal memory_approval` for Hermes
-│  └─ True
-
+├─ - remove option `setup personal max_turns` for Hermes: 60
+├─ - remove option `setup personal memory_approval` for Hermes: true
 ├─ - remove option `setup personal provider` for Hermes: `openrouter`
 ├─ - remove option `setup personal reasoning_effort` for Hermes: `high`
 ├─ - remove option `setup personal timezone` for Hermes: `Europe/Rome`
 └─ - remove option `skill notes platforms` for Hermes: `linux`, `macos`
 
-✓ Took the setup `setup` away from Hermes, with 34 removed.
+✓ Took the setup `setup` away from Hermes, with 34 removed in /home/ada.

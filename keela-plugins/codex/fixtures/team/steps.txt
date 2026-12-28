@@ -137,17 +137,11 @@ $ keela plan setup.keela
 ├─ + add option `agent reviewer model_reasoning_effort` for Codex: `high`
 ├─ + add option `hook after_tool_1 status_message` for Codex: `Formatting`
 ├─ + add option `mcp docs enabled_tools` for Codex: `search`
-├─ + add option `mcp tickets startup_timeout_sec` for Codex
-│  └─ 20
-
+├─ + add option `mcp tickets startup_timeout_sec` for Codex: 20
 ├─ + add option `setup project approval_policy` for Codex: `on-request`
-├─ + add option `setup project exclude_slash_tmp` for Codex
-│  └─ True
-
+├─ + add option `setup project exclude_slash_tmp` for Codex: true
 ├─ + add option `setup project model_reasoning_effort` for Codex: `medium`
-├─ + add option `setup project network_access` for Codex
-│  └─ True
-
+├─ + add option `setup project network_access` for Codex: true
 ├─ + add option `setup project project_doc_fallback_filenames` for Codex: `TEAM.md`
 ├─ + add option `setup project sandbox_mode` for Codex: `workspace-write`
 └─ + add option `setup project web_search` for Codex: `cached`
@@ -191,22 +185,16 @@ $ keela apply setup.keela --yes --allow
 ├─ + add option `agent reviewer model_reasoning_effort` for Codex: `high`
 ├─ + add option `hook after_tool_1 status_message` for Codex: `Formatting`
 ├─ + add option `mcp docs enabled_tools` for Codex: `search`
-├─ + add option `mcp tickets startup_timeout_sec` for Codex
-│  └─ 20
-
+├─ + add option `mcp tickets startup_timeout_sec` for Codex: 20
 ├─ + add option `setup project approval_policy` for Codex: `on-request`
-├─ + add option `setup project exclude_slash_tmp` for Codex
-│  └─ True
-
+├─ + add option `setup project exclude_slash_tmp` for Codex: true
 ├─ + add option `setup project model_reasoning_effort` for Codex: `medium`
-├─ + add option `setup project network_access` for Codex
-│  └─ True
-
+├─ + add option `setup project network_access` for Codex: true
 ├─ + add option `setup project project_doc_fallback_filenames` for Codex: `TEAM.md`
 ├─ + add option `setup project sandbox_mode` for Codex: `workspace-write`
 └─ + add option `setup project web_search` for Codex: `cached`
 
-✓ Gave the setup `setup` to Codex, with 15 added.
+✓ Gave the setup `setup` to Codex, with 15 added in /home/ada/shop.
 
 # Files After The Apply
 .agents/skills/release-notes/SKILL.md
@@ -228,6 +216,7 @@ $ keela plan setup.keela --check
    ├─ - Run nothing before you say that something works.
    └─ + Run `make test` before you say that something works.
 
+0 to add, 0 to change, 0 to remove in /home/ada/shop.
 AGENTS.md is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
 Move the edit into the setup, or overwrite it with `--overwrite AGENTS.md:setup`.
 (exit code 4)
@@ -238,7 +227,7 @@ $ keela apply setup.keela --yes --allow --overwrite AGENTS.md:setup
    ├─ - Run nothing before you say that something works.
    └─ + Run `make test` before you say that something works.
 
-✓ Gave the setup `setup` to Codex, with 1 changed.
+✓ Gave the setup `setup` to Codex, with 1 changed in /home/ada/shop.
 
 $ keela remove setup.keela --yes
 ▌ Codex
@@ -276,19 +265,13 @@ $ keela remove setup.keela --yes
 ├─ - remove option `agent reviewer model_reasoning_effort` for Codex: `high`
 ├─ - remove option `hook after_tool_1 status_message` for Codex: `Formatting`
 ├─ - remove option `mcp docs enabled_tools` for Codex: `search`
-├─ - remove option `mcp tickets startup_timeout_sec` for Codex
-│  └─ 20
-
+├─ - remove option `mcp tickets startup_timeout_sec` for Codex: 20
 ├─ - remove option `setup project approval_policy` for Codex: `on-request`
-├─ - remove option `setup project exclude_slash_tmp` for Codex
-│  └─ True
-
+├─ - remove option `setup project exclude_slash_tmp` for Codex: true
 ├─ - remove option `setup project model_reasoning_effort` for Codex: `medium`
-├─ - remove option `setup project network_access` for Codex
-│  └─ True
-
+├─ - remove option `setup project network_access` for Codex: true
 ├─ - remove option `setup project project_doc_fallback_filenames` for Codex: `TEAM.md`
 ├─ - remove option `setup project sandbox_mode` for Codex: `workspace-write`
 └─ - remove option `setup project web_search` for Codex: `cached`
 
-✓ Took the setup `setup` away from Codex, with 15 removed.
+✓ Took the setup `setup` away from Codex, with 15 removed in /home/ada/shop.

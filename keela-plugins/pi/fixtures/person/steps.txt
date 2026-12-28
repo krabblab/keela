@@ -130,31 +130,20 @@ $ keela plan setup.keela --home
 ├─ + add server `notes` for Pi
 │  └─ Connects to `https://notes.example.com/mcp`
 
-├─ + add option `mcp calendar enabled` for Pi
-│  └─ False
-
-├─ + add option `mcp calendar timeout` for Pi
-│  └─ 30
-
+├─ + add option `mcp calendar enabled` for Pi: false
+├─ + add option `mcp calendar timeout` for Pi: 30
 ├─ + add option `mcp notes direct_tools` for Pi: `find`
 ├─ + add option `mcp notes exposure` for Pi: `hidden`
 ├─ + add option `setup personal analytics` for Pi: `off`
 ├─ + add option `setup personal cache_warming` for Pi: `off`
-├─ + add option `setup personal compaction` for Pi
-│  └─ True
-
-├─ + add option `setup personal hide_thinking` for Pi
-│  └─ True
-
-├─ + add option `setup personal max_retries` for Pi
-│  └─ 5
-
+├─ + add option `setup personal compaction` for Pi: true
+├─ + add option `setup personal hide_thinking` for Pi: true
+├─ + add option `setup personal max_retries` for Pi: 5
 ├─ + add option `setup personal project_trust` for Pi: `never`
 ├─ + add option `setup personal share_destination` for Pi: `gist`
 ├─ + add option `setup personal theme` for Pi: `dark`
 ├─ + add option `setup personal tools` for Pi: `read`, `grep`, `find`, `ls`
-└─ + add option `skill notes disable_model_invocation` for Pi
-   └─ True
+└─ + add option `skill notes disable_model_invocation` for Pi: true
 
 15 to add, 0 to change, 0 to remove in /home/ada.
 Nothing is changed yet, so do it with `keela apply setup.keela --home`.
@@ -188,33 +177,22 @@ $ keela apply setup.keela --yes --allow --home
 ├─ + add server `notes` for Pi
 │  └─ Connects to `https://notes.example.com/mcp`
 
-├─ + add option `mcp calendar enabled` for Pi
-│  └─ False
-
-├─ + add option `mcp calendar timeout` for Pi
-│  └─ 30
-
+├─ + add option `mcp calendar enabled` for Pi: false
+├─ + add option `mcp calendar timeout` for Pi: 30
 ├─ + add option `mcp notes direct_tools` for Pi: `find`
 ├─ + add option `mcp notes exposure` for Pi: `hidden`
 ├─ + add option `setup personal analytics` for Pi: `off`
 ├─ + add option `setup personal cache_warming` for Pi: `off`
-├─ + add option `setup personal compaction` for Pi
-│  └─ True
-
-├─ + add option `setup personal hide_thinking` for Pi
-│  └─ True
-
-├─ + add option `setup personal max_retries` for Pi
-│  └─ 5
-
+├─ + add option `setup personal compaction` for Pi: true
+├─ + add option `setup personal hide_thinking` for Pi: true
+├─ + add option `setup personal max_retries` for Pi: 5
 ├─ + add option `setup personal project_trust` for Pi: `never`
 ├─ + add option `setup personal share_destination` for Pi: `gist`
 ├─ + add option `setup personal theme` for Pi: `dark`
 ├─ + add option `setup personal tools` for Pi: `read`, `grep`, `find`, `ls`
-└─ + add option `skill notes disable_model_invocation` for Pi
-   └─ True
+└─ + add option `skill notes disable_model_invocation` for Pi: true
 
-✓ Gave the setup `setup` to Pi, with 15 added.
+✓ Gave the setup `setup` to Pi, with 15 added in /home/ada.
 
 # Files After The Apply
 .pi/agent/AGENTS.md
@@ -235,6 +213,7 @@ $ keela plan setup.keela --check --home
    ├─ - Look anywhere.
    └─ + Look in `~/notes`.
 
+0 to add, 0 to change, 0 to remove in /home/ada.
 .pi/agent/skills/notes/SKILL.md is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
 Move the edit into the setup, or overwrite it with `--overwrite .pi/agent/skills/notes/SKILL.md`.
 (exit code 4)
@@ -245,7 +224,7 @@ $ keela apply setup.keela --yes --allow --overwrite .pi/agent/skills/notes/SKILL
    ├─ - Look anywhere.
    └─ + Look in `~/notes`.
 
-✓ Gave the setup `setup` to Pi, with 1 changed.
+✓ Gave the setup `setup` to Pi, with 1 changed in /home/ada.
 
 $ keela remove setup.keela --yes --home
 ▌ Pi
@@ -276,30 +255,19 @@ $ keela remove setup.keela --yes --home
 ├─ - remove server `notes` for Pi
 │  └─ Connects to `https://notes.example.com/mcp`
 
-├─ - remove option `mcp calendar enabled` for Pi
-│  └─ False
-
-├─ - remove option `mcp calendar timeout` for Pi
-│  └─ 30
-
+├─ - remove option `mcp calendar enabled` for Pi: false
+├─ - remove option `mcp calendar timeout` for Pi: 30
 ├─ - remove option `mcp notes direct_tools` for Pi: `find`
 ├─ - remove option `mcp notes exposure` for Pi: `hidden`
 ├─ - remove option `setup personal analytics` for Pi: `off`
 ├─ - remove option `setup personal cache_warming` for Pi: `off`
-├─ - remove option `setup personal compaction` for Pi
-│  └─ True
-
-├─ - remove option `setup personal hide_thinking` for Pi
-│  └─ True
-
-├─ - remove option `setup personal max_retries` for Pi
-│  └─ 5
-
+├─ - remove option `setup personal compaction` for Pi: true
+├─ - remove option `setup personal hide_thinking` for Pi: true
+├─ - remove option `setup personal max_retries` for Pi: 5
 ├─ - remove option `setup personal project_trust` for Pi: `never`
 ├─ - remove option `setup personal share_destination` for Pi: `gist`
 ├─ - remove option `setup personal theme` for Pi: `dark`
 ├─ - remove option `setup personal tools` for Pi: `read`, `grep`, `find`, `ls`
-└─ - remove option `skill notes disable_model_invocation` for Pi
-   └─ True
+└─ - remove option `skill notes disable_model_invocation` for Pi: true
 
-✓ Took the setup `setup` away from Pi, with 15 removed.
+✓ Took the setup `setup` away from Pi, with 15 removed in /home/ada.

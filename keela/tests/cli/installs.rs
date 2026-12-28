@@ -191,7 +191,8 @@ fn a_program_comes_with_its_settings_and_goes_with_them() {
     assert_eq!(code, 0, "{errors}");
 
     assert!(
-        said.contains("✓ Gave the setup `main` to Loom, with 1 added.\n1 program installed.\n"),
+        said.contains("✓ Gave the setup `main` to Loom, with 1 added in ")
+            && said.contains(".\n1 program installed.\n"),
         "{said}"
     );
 
@@ -221,9 +222,8 @@ fn a_program_comes_with_its_settings_and_goes_with_them() {
     assert!(said.contains("remove Loom 1.4.0, which Keela installed"), "{said}");
 
     assert!(
-        said.contains(
-            "✓ Took the setup `main` away from Loom, with 1 removed.\n1 program removed.\n"
-        ),
+        said.contains("✓ Took the setup `main` away from Loom, with 1 removed in ")
+            && said.contains(".\n1 program removed.\n"),
         "{said}"
     );
 

@@ -302,20 +302,15 @@ $ keela plan setup.keela
 ├─ + add permission `setup project, deny read` for OpenCode: `.env`
 ├─ + add option `agent planner color` for OpenCode: `#ff8800`
 ├─ + add option `agent planner mode` for OpenCode: `primary`
-├─ + add option `agent reviewer steps` for OpenCode
-│  └─ 30
-
+├─ + add option `agent reviewer steps` for OpenCode: 30
 ├─ + add option `agent writer mode` for OpenCode: `all`
 ├─ + add option `agent writer rules` for OpenCode: `ask edit *`, `allow edit docs/*`
-├─ + add option `mcp docs codemode` for OpenCode
-│  └─ False
-
+├─ + add option `mcp docs codemode` for OpenCode: false
 ├─ + add option `setup project default_agent` for OpenCode: `planner`
 ├─ + add option `setup project otherwise` for OpenCode: `ask`
 ├─ + add option `setup project rules` for OpenCode: `allow glob *`
 ├─ + add option `setup project share` for OpenCode: `disabled`
-└─ + add option `setup project snapshots` for OpenCode
-   └─ True
+└─ + add option `setup project snapshots` for OpenCode: true
 
 16 to add, 0 to change, 0 to remove in /home/ada/shop.
 Nothing is changed yet, so do it with `keela apply setup.keela`.
@@ -358,22 +353,17 @@ $ keela apply setup.keela --yes --allow
 ├─ + add permission `setup project, deny read` for OpenCode: `.env`
 ├─ + add option `agent planner color` for OpenCode: `#ff8800`
 ├─ + add option `agent planner mode` for OpenCode: `primary`
-├─ + add option `agent reviewer steps` for OpenCode
-│  └─ 30
-
+├─ + add option `agent reviewer steps` for OpenCode: 30
 ├─ + add option `agent writer mode` for OpenCode: `all`
 ├─ + add option `agent writer rules` for OpenCode: `ask edit *`, `allow edit docs/*`
-├─ + add option `mcp docs codemode` for OpenCode
-│  └─ False
-
+├─ + add option `mcp docs codemode` for OpenCode: false
 ├─ + add option `setup project default_agent` for OpenCode: `planner`
 ├─ + add option `setup project otherwise` for OpenCode: `ask`
 ├─ + add option `setup project rules` for OpenCode: `allow glob *`
 ├─ + add option `setup project share` for OpenCode: `disabled`
-└─ + add option `setup project snapshots` for OpenCode
-   └─ True
+└─ + add option `setup project snapshots` for OpenCode: true
 
-✓ Gave the setup `setup` to OpenCode, with 16 added.
+✓ Gave the setup `setup` to OpenCode, with 16 added in /home/ada/shop.
 
 # Files After The Apply
 .opencode/agents/planner.md
@@ -398,6 +388,7 @@ $ keela plan setup.keela --check
    ├─ - share = "manual"
    └─ + share = "disabled"
 
+0 to add, 0 to change, 0 to remove in /home/ada/shop.
 .opencode/opencode.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
 Move the edit into the setup, or overwrite it with `--overwrite .opencode/opencode.json:share`.
 (exit code 4)
@@ -408,7 +399,7 @@ $ keela apply setup.keela --yes --allow --overwrite .opencode/opencode.json:shar
    ├─ - share = "manual"
    └─ + share = "disabled"
 
-✓ Gave the setup `setup` to OpenCode, with 1 changed.
+✓ Gave the setup `setup` to OpenCode, with 1 changed in /home/ada/shop.
 
 $ keela remove setup.keela --yes
 ▌ OpenCode
@@ -448,19 +439,14 @@ $ keela remove setup.keela --yes
 ├─ - remove permission `setup project, deny read` for OpenCode: `.env`
 ├─ - remove option `agent planner color` for OpenCode: `#ff8800`
 ├─ - remove option `agent planner mode` for OpenCode: `primary`
-├─ - remove option `agent reviewer steps` for OpenCode
-│  └─ 30
-
+├─ - remove option `agent reviewer steps` for OpenCode: 30
 ├─ - remove option `agent writer mode` for OpenCode: `all`
 ├─ - remove option `agent writer rules` for OpenCode: `ask edit *`, `allow edit docs/*`
-├─ - remove option `mcp docs codemode` for OpenCode
-│  └─ False
-
+├─ - remove option `mcp docs codemode` for OpenCode: false
 ├─ - remove option `setup project default_agent` for OpenCode: `planner`
 ├─ - remove option `setup project otherwise` for OpenCode: `ask`
 ├─ - remove option `setup project rules` for OpenCode: `allow glob *`
 ├─ - remove option `setup project share` for OpenCode: `disabled`
-└─ - remove option `setup project snapshots` for OpenCode
-   └─ True
+└─ - remove option `setup project snapshots` for OpenCode: true
 
-✓ Took the setup `setup` away from OpenCode, with 16 removed.
+✓ Took the setup `setup` away from OpenCode, with 16 removed in /home/ada/shop.

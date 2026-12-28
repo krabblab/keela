@@ -212,15 +212,9 @@ $ keela plan setup.keela --home
 ├─ + add channel `telegram` for OpenClaw
 │  └─ Answers on `telegram`: `12345678`, `23456789`, and everybody in the groups `-100200300`, also when nobody names it. It gets `${FAMILY_TOKEN}`
 
-├─ + add permission `setup personal, memory` for OpenClaw
-│  └─ False
-
-├─ + add option `mcp calendar timeout` for OpenClaw
-│  └─ 30000
-
-├─ + add option `mcp notes enabled` for OpenClaw
-│  └─ False
-
+├─ + add permission `setup personal, memory` for OpenClaw: false
+├─ + add option `mcp calendar timeout` for OpenClaw: 30000
+├─ + add option `mcp notes enabled` for OpenClaw: false
 ├─ + add option `mcp notes hidden_tools` for OpenClaw: `delete`
 ├─ + add option `mcp notes tools` for OpenClaw: `find`
 ├─ + add option `setup personal denied_tools` for OpenClaw: `browser`
@@ -231,11 +225,8 @@ $ keela plan setup.keela --home
 ├─ + add option `setup personal thinking` for OpenClaw: `high`
 ├─ + add option `setup personal timezone` for OpenClaw: `Europe/Rome`
 ├─ + add option `setup personal tools_profile` for OpenClaw: `messaging`
-├─ + add option `setup personal workspace_only` for OpenClaw
-│  └─ True
-
-└─ + add option `skill notes user_invocable` for OpenClaw
-   └─ False
+├─ + add option `setup personal workspace_only` for OpenClaw: true
+└─ + add option `skill notes user_invocable` for OpenClaw: false
 
 Warning: there is no `openclaw` here. This official command installs OpenClaw. Keela does not run it, because it is a script without a checksum.
 curl -fsSL https://openclaw.ai/install.sh | bash
@@ -276,15 +267,9 @@ $ keela apply setup.keela --yes --allow --home
 ├─ + add channel `telegram` for OpenClaw
 │  └─ Answers on `telegram`: `12345678`, `23456789`, and everybody in the groups `-100200300`, also when nobody names it. It gets `${FAMILY_TOKEN}`
 
-├─ + add permission `setup personal, memory` for OpenClaw
-│  └─ False
-
-├─ + add option `mcp calendar timeout` for OpenClaw
-│  └─ 30000
-
-├─ + add option `mcp notes enabled` for OpenClaw
-│  └─ False
-
+├─ + add permission `setup personal, memory` for OpenClaw: false
+├─ + add option `mcp calendar timeout` for OpenClaw: 30000
+├─ + add option `mcp notes enabled` for OpenClaw: false
 ├─ + add option `mcp notes hidden_tools` for OpenClaw: `delete`
 ├─ + add option `mcp notes tools` for OpenClaw: `find`
 ├─ + add option `setup personal denied_tools` for OpenClaw: `browser`
@@ -295,17 +280,14 @@ $ keela apply setup.keela --yes --allow --home
 ├─ + add option `setup personal thinking` for OpenClaw: `high`
 ├─ + add option `setup personal timezone` for OpenClaw: `Europe/Rome`
 ├─ + add option `setup personal tools_profile` for OpenClaw: `messaging`
-├─ + add option `setup personal workspace_only` for OpenClaw
-│  └─ True
-
-└─ + add option `skill notes user_invocable` for OpenClaw
-   └─ False
+├─ + add option `setup personal workspace_only` for OpenClaw: true
+└─ + add option `skill notes user_invocable` for OpenClaw: false
 
 Warning: there is no `openclaw` here. This official command installs OpenClaw. Keela does not run it, because it is a script without a checksum.
 curl -fsSL https://openclaw.ai/install.sh | bash
 See https://docs.openclaw.ai/install
 
-✓ Gave the setup `setup` to OpenClaw, with 17 added.
+✓ Gave the setup `setup` to OpenClaw, with 17 added in /home/ada.
 
 # Files After The Apply
 .openclaw/openclaw.json
@@ -333,6 +315,7 @@ Warning: there is no `openclaw` here. This official command installs OpenClaw. K
 curl -fsSL https://openclaw.ai/install.sh | bash
 See https://docs.openclaw.ai/install
 
+0 to add, 0 to change, 0 to remove in /home/ada.
 .openclaw/openclaw.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
 Move the edit into the setup, or overwrite it with `--overwrite .openclaw/openclaw.json:tools.exec.mode`.
 (exit code 4)
@@ -347,7 +330,7 @@ Warning: there is no `openclaw` here. This official command installs OpenClaw. K
 curl -fsSL https://openclaw.ai/install.sh | bash
 See https://docs.openclaw.ai/install
 
-✓ Gave the setup `setup` to OpenClaw, with 1 changed.
+✓ Gave the setup `setup` to OpenClaw, with 1 changed in /home/ada.
 
 $ keela remove setup.keela --yes --home
 ▌ OpenClaw
@@ -381,15 +364,9 @@ $ keela remove setup.keela --yes --home
 ├─ - remove channel `telegram` for OpenClaw
 │  └─ Answers on `telegram`: `12345678`, `23456789`, and everybody in the groups `-100200300`, also when nobody names it. It gets `${FAMILY_TOKEN}`
 
-├─ - remove permission `setup personal, memory` for OpenClaw
-│  └─ False
-
-├─ - remove option `mcp calendar timeout` for OpenClaw
-│  └─ 30000
-
-├─ - remove option `mcp notes enabled` for OpenClaw
-│  └─ False
-
+├─ - remove permission `setup personal, memory` for OpenClaw: false
+├─ - remove option `mcp calendar timeout` for OpenClaw: 30000
+├─ - remove option `mcp notes enabled` for OpenClaw: false
 ├─ - remove option `mcp notes hidden_tools` for OpenClaw: `delete`
 ├─ - remove option `mcp notes tools` for OpenClaw: `find`
 ├─ - remove option `setup personal denied_tools` for OpenClaw: `browser`
@@ -400,10 +377,7 @@ $ keela remove setup.keela --yes --home
 ├─ - remove option `setup personal thinking` for OpenClaw: `high`
 ├─ - remove option `setup personal timezone` for OpenClaw: `Europe/Rome`
 ├─ - remove option `setup personal tools_profile` for OpenClaw: `messaging`
-├─ - remove option `setup personal workspace_only` for OpenClaw
-│  └─ True
+├─ - remove option `setup personal workspace_only` for OpenClaw: true
+└─ - remove option `skill notes user_invocable` for OpenClaw: false
 
-└─ - remove option `skill notes user_invocable` for OpenClaw
-   └─ False
-
-✓ Took the setup `setup` away from OpenClaw, with 17 removed.
+✓ Took the setup `setup` away from OpenClaw, with 17 removed in /home/ada.

@@ -3,6 +3,7 @@
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 
+use clap::CommandFactory;
 use clap::error::ErrorKind;
 use terminal_size::{Width, terminal_size};
 
@@ -36,7 +37,7 @@ pub fn show(asked: &clap::Error) -> ExitCode {
 
     let text = match asked.kind() {
         ErrorKind::DisplayVersion => text,
-        _ if is_help && is_first(&text) => first(&text, is_terminal && has_room()),
+        _ if is_help && is_first(&text) => first(is_terminal && has_room()),
         _ if is_help => styled(&text),
         _ => wrong(&text),
     };
@@ -62,38 +63,37 @@ fn has_room() -> bool {
     terminal_size().is_none_or(|(Width(width), _)| usize::from(width) >= needed)
 }
 
-/// The help of Keela itself.
-fn first(text: &str, has_banner: bool) -> String {
-    let about = text.lines().next().unwrap_or_default();
+/// The help of Keela itself. The texts come from the commands, because clap wraps its own to the terminal.
+fn first(has_banner: bool) -> String {
+    let mut keela = crate::Cli::command();
 
+    // Only then is the command `help` in there.
+    keela.build();
+
+    let about = keela.get_about().map(|about| format!("{about}.")).unwrap_or_default();
     let banner = if has_banner { format!("{ACCENT}{BANNER}{ACCENT:#}") } else { String::new() };
 
     let usage = look::title("Usage") + "keela <command> [options]";
 
-    let groups = GROUPS.iter().map(|(head, commands)| {
-        let lines = commands.iter().filter_map(|command| {
-            text.lines().find(|line| line.split_whitespace().next() == Some(command))
+    let longest = GROUPS.iter().flat_map(|(_, names)| *names).map(|name| name.len()).max();
+    let width = longest.unwrap_or_default();
+
+    let groups = GROUPS.iter().map(|(head, names)| {
+        let lines = names.iter().filter_map(|name| keela.find_subcommand(name)).map(|command| {
+            let does = command.get_about().map(ToString::to_string).unwrap_or_default();
+
+            format!("{BOLD}{:width$}{BOLD:#}  {does}\n", command.get_name())
         });
 
-        look::title(head) + &lines.map(|line| named(line) + "\n").collect::<String>()
+        look::title(head) + &lines.collect::<String>()
     });
 
-    let more = "See the options of a command with `keela <command> --help`.".to_owned();
+    let more = look::code("See the options of a command with `keela <command> --help`.");
 
     // The first line of the banner would begin behind the prompt of some terminals.
     let above = if has_banner { "\n" } else { "" };
 
-    above.to_owned()
-        + &look::groups(
-            [banner, about.to_owned(), usage].into_iter().chain(groups).chain([look::code(&more)]),
-        )
-}
-
-/// A command in bold, with what it does.
-fn named(line: &str) -> String {
-    let name = line.split_whitespace().next().unwrap_or_default();
-
-    line.replacen(name, &format!("{BOLD}{name}{BOLD:#}"), 1)
+    above.to_owned() + &look::groups([banner, about, usage].into_iter().chain(groups).chain([more]))
 }
 
 /// The help of one command.
@@ -138,8 +138,6 @@ fn wrong(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use clap::CommandFactory;
-
     use super::*;
 
     #[test]

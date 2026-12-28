@@ -280,7 +280,7 @@ fn agree_to_abilities(worked: &Worked, answers: &Answers) -> Result<(), String> 
         return Ok(());
     }
 
-    // It stands right above the question, unless the plan was not shown or left out some of it.
+    // It stands above in the plan, unless the plan was not shown or left out some of it.
     let shown = if worked.is_shown && !able.is_long {
         String::new()
     } else {

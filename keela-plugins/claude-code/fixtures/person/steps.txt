@@ -190,28 +190,19 @@ $ keela plan setup.keela --home
 ├─ + add permission `setup personal, allow read` for Claude Code: `~/notes/**`
 ├─ + add permission `setup personal, allow write` for Claude Code: `drafts`
 ├─ + add permission `setup personal, deny read` for Claude Code: `~/.ssh/**`
-├─ + add option `agent planner background` for Claude Code
-│  └─ False
-
+├─ + add option `agent planner background` for Claude Code: false
 ├─ + add option `agent planner effort` for Claude Code: `max`
-├─ + add option `hook finish_1 async` for Claude Code
-│  └─ True
-
+├─ + add option `hook finish_1 async` for Claude Code: true
 ├─ + add option `setup personal allow_rules` for Claude Code: `WebSearch`
-├─ + add option `setup personal auto_memory` for Claude Code
-│  └─ False
-
-├─ + add option `setup personal cleanup_days` for Claude Code
-│  └─ 20
-
+├─ + add option `setup personal auto_memory` for Claude Code: false
+├─ + add option `setup personal cleanup_days` for Claude Code: 20
 ├─ + add option `setup personal effort` for Claude Code: `high`
 ├─ + add option `setup personal environment` for Claude Code: `EDITOR` is `${EDITOR}`
 ├─ + add option `setup personal language` for Claude Code: `italian`
 ├─ + add option `setup personal main_agent` for Claude Code: `planner`
 ├─ + add option `setup personal output_style` for Claude Code: `Explanatory`
 ├─ + add option `setup personal permission_mode` for Claude Code: `auto`
-└─ + add option `setup personal thinking` for Claude Code
-   └─ True
+└─ + add option `setup personal thinking` for Claude Code: true
 
 22 to add, 0 to change, 0 to remove in /home/ada.
 Nothing is changed yet, so do it with `keela apply setup.keela --home`.
@@ -264,30 +255,21 @@ $ keela apply setup.keela --yes --allow --home
 ├─ + add permission `setup personal, allow read` for Claude Code: `~/notes/**`
 ├─ + add permission `setup personal, allow write` for Claude Code: `drafts`
 ├─ + add permission `setup personal, deny read` for Claude Code: `~/.ssh/**`
-├─ + add option `agent planner background` for Claude Code
-│  └─ False
-
+├─ + add option `agent planner background` for Claude Code: false
 ├─ + add option `agent planner effort` for Claude Code: `max`
-├─ + add option `hook finish_1 async` for Claude Code
-│  └─ True
-
+├─ + add option `hook finish_1 async` for Claude Code: true
 ├─ + add option `setup personal allow_rules` for Claude Code: `WebSearch`
-├─ + add option `setup personal auto_memory` for Claude Code
-│  └─ False
-
-├─ + add option `setup personal cleanup_days` for Claude Code
-│  └─ 20
-
+├─ + add option `setup personal auto_memory` for Claude Code: false
+├─ + add option `setup personal cleanup_days` for Claude Code: 20
 ├─ + add option `setup personal effort` for Claude Code: `high`
 ├─ + add option `setup personal environment` for Claude Code: `EDITOR` is `${EDITOR}`
 ├─ + add option `setup personal language` for Claude Code: `italian`
 ├─ + add option `setup personal main_agent` for Claude Code: `planner`
 ├─ + add option `setup personal output_style` for Claude Code: `Explanatory`
 ├─ + add option `setup personal permission_mode` for Claude Code: `auto`
-└─ + add option `setup personal thinking` for Claude Code
-   └─ True
+└─ + add option `setup personal thinking` for Claude Code: true
 
-✓ Gave the setup `setup` to Claude Code, with 22 added.
+✓ Gave the setup `setup` to Claude Code, with 22 added in /home/ada.
 
 # Files After The Apply
 .claude/agents/planner.md
@@ -309,6 +291,7 @@ $ keela plan setup.keela --check --home
    ├─ - files.args[1] = "~/everything"
    └─ + files.args[1] = "~/notes"
 
+0 to add, 0 to change, 0 to remove in /home/ada.
 .claude.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
 Move the edit into the setup, or overwrite it with `--overwrite .claude.json:mcpServers.files`.
 (exit code 4)
@@ -319,7 +302,7 @@ $ keela apply setup.keela --yes --allow --overwrite .claude.json:mcpServers.file
    ├─ - files.args[1] = "~/everything"
    └─ + files.args[1] = "~/notes"
 
-✓ Gave the setup `setup` to Claude Code, with 1 changed.
+✓ Gave the setup `setup` to Claude Code, with 1 changed in /home/ada.
 
 $ keela remove setup.keela --yes --home
 ▌ Claude Code
@@ -369,27 +352,18 @@ $ keela remove setup.keela --yes --home
 ├─ - remove permission `setup personal, allow read` for Claude Code: `~/notes/**`
 ├─ - remove permission `setup personal, allow write` for Claude Code: `drafts`
 ├─ - remove permission `setup personal, deny read` for Claude Code: `~/.ssh/**`
-├─ - remove option `agent planner background` for Claude Code
-│  └─ False
-
+├─ - remove option `agent planner background` for Claude Code: false
 ├─ - remove option `agent planner effort` for Claude Code: `max`
-├─ - remove option `hook finish_1 async` for Claude Code
-│  └─ True
-
+├─ - remove option `hook finish_1 async` for Claude Code: true
 ├─ - remove option `setup personal allow_rules` for Claude Code: `WebSearch`
-├─ - remove option `setup personal auto_memory` for Claude Code
-│  └─ False
-
-├─ - remove option `setup personal cleanup_days` for Claude Code
-│  └─ 20
-
+├─ - remove option `setup personal auto_memory` for Claude Code: false
+├─ - remove option `setup personal cleanup_days` for Claude Code: 20
 ├─ - remove option `setup personal effort` for Claude Code: `high`
 ├─ - remove option `setup personal environment` for Claude Code: `EDITOR` is `${EDITOR}`
 ├─ - remove option `setup personal language` for Claude Code: `italian`
 ├─ - remove option `setup personal main_agent` for Claude Code: `planner`
 ├─ - remove option `setup personal output_style` for Claude Code: `Explanatory`
 ├─ - remove option `setup personal permission_mode` for Claude Code: `auto`
-└─ - remove option `setup personal thinking` for Claude Code
-   └─ True
+└─ - remove option `setup personal thinking` for Claude Code: true
 
-✓ Took the setup `setup` away from Claude Code, with 22 removed.
+✓ Took the setup `setup` away from Claude Code, with 22 removed in /home/ada.

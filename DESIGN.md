@@ -99,12 +99,13 @@ A plan's colors carry meaning, so they stay apart from the brand color:
 ## Terminal
 
 [COPYWRITING.md](COPYWRITING.md#terminal-text) says how the text is laid out. The code is in
-`keela/src/look.rs`, and every command takes its titles, trees, and questions from there.
+`keela/src/look.rs`, and every command takes its titles and trees from there. The questions are in
+`keela/src/agree.rs`.
 
 | What | Look |
 | --- | --- |
 | Titles, with their `▌` | Bold Middle, `#2C9186` |
-| The banner, `✓`, `›`, and commands between backticks | Bold Middle |
+| The banner, `✓`, `›`, and commands in a next step | Bold Middle |
 | The lines of a tree, checksums, places in a source, and `[y/N]` | Dim |
 | Names of things in a list, and what is wrong | Bold |
 | `+ add`, `~ change`, `- remove` | The terminal's own green, yellow, and red |

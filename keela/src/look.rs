@@ -1,4 +1,4 @@
-//! How Keela looks in a terminal: titles, trees, questions, and the space between groups. DESIGN.md has the
+//! How Keela looks in a terminal: titles, trees, marks, and the space between groups. DESIGN.md has the
 //! rules, and COPYWRITING.md the words.
 
 use anstyle::{Color, RgbColor, Style};

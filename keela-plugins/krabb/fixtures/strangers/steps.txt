@@ -107,7 +107,7 @@ Krabb does not get Krabbfile from Keela: there is no program `krabb` in the fold
 Run them in /home/ada/shop, because Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
 
-✓ Gave the setup `setup` to Krabb, with 3 added.
+✓ Gave the setup `setup` to Krabb, with 3 added in /home/ada/shop.
 
 # Files After The Apply
 Krabbfile
@@ -127,6 +127,7 @@ $ keela plan setup.keela --check
    ├─ - config.preset = "unrestricted"
    └─ + config.preset = "standard"
 
+0 to add, 0 to change, 0 to remove in /home/ada/shop.
 Krabbfile is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
 Move the edit into the setup, or overwrite it with `--overwrite Krabbfile:config`.
 (exit code 4)
@@ -155,7 +156,7 @@ Krabb does not get Krabbfile from Keela: there is no program `krabb` in the fold
 Run them in /home/ada/shop, because Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
 
-✓ Gave the setup `setup` to Krabb, with 1 changed.
+✓ Gave the setup `setup` to Krabb, with 1 changed in /home/ada/shop.
 
 $ keela remove setup.keela --yes
 ▌ Krabb
@@ -170,4 +171,4 @@ $ keela remove setup.keela --yes
 ├─ - remove option `setup discord shell` for Krabb: `off`
 └─ - remove option `setup project preset` for Krabb: `standard`
 
-✓ Took the setup `setup` away from Krabb, with 3 removed.
+✓ Took the setup `setup` away from Krabb, with 3 removed in /home/ada/shop.

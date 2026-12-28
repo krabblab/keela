@@ -220,7 +220,7 @@ fn installing(description: &Description) -> impl Iterator<Item = String> {
     }
 
     // Keela downloads in no other way, so the scheme says nothing.
-    fn brief(address: &str) -> &str {
+    fn host(address: &str) -> &str {
         address.strip_prefix("https://").unwrap_or(address).trim_end_matches('/')
     }
 
@@ -244,7 +244,7 @@ fn installing(description: &Description) -> impl Iterator<Item = String> {
         [
             format!(
                 "lets Keela download {commands} from {}{on}, for a setup that names a version",
-                quoted(install.sources().into_iter().map(brief))
+                quoted(install.sources().into_iter().map(host))
             ),
             format!(
                 "lets Keela run `{} {}` to ask for its version",

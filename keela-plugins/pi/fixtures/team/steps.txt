@@ -184,7 +184,7 @@ $ keela apply setup.keela --yes --allow
 ├─ + add option `setup project thinking_level` for Pi: `high`
 └─ + add option `setup project tools` for Pi: `-bash`
 
-✓ Gave the setup `setup` to Pi, with 12 added.
+✓ Gave the setup `setup` to Pi, with 12 added in /home/ada/shop.
 
 # Files After The Apply
 .pi/mcp.json
@@ -206,6 +206,7 @@ $ keela plan setup.keela --check
    ├─ - defaultThinkingLevel = "low"
    └─ + defaultThinkingLevel = "high"
 
+0 to add, 0 to change, 0 to remove in /home/ada/shop.
 .pi/settings.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
 Move the edit into the setup, or overwrite it with `--overwrite .pi/settings.json:defaultThinkingLevel`.
 (exit code 4)
@@ -216,7 +217,7 @@ $ keela apply setup.keela --yes --allow --overwrite .pi/settings.json:defaultThi
    ├─ - defaultThinkingLevel = "low"
    └─ + defaultThinkingLevel = "high"
 
-✓ Gave the setup `setup` to Pi, with 1 changed.
+✓ Gave the setup `setup` to Pi, with 1 changed in /home/ada/shop.
 
 $ keela remove setup.keela --yes
 ▌ Pi
@@ -257,4 +258,4 @@ $ keela remove setup.keela --yes
 ├─ - remove option `setup project thinking_level` for Pi: `high`
 └─ - remove option `setup project tools` for Pi: `-bash`
 
-✓ Took the setup `setup` away from Pi, with 12 removed.
+✓ Took the setup `setup` away from Pi, with 12 removed in /home/ada/shop.

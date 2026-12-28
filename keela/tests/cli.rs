@@ -181,6 +181,13 @@ fn the_banner_needs_a_terminal_with_room() {
     let narrow = with(30);
 
     assert!(!narrow.contains("██╗") && narrow.contains("▌ Set Up Agents"), "{narrow}");
+
+    // The terminal wraps it, so nothing is left out.
+
+    assert!(
+        narrow.contains("build    Make one executable from a program, or the files of a setup")
+    );
+
     assert!(!folder.run(&["--help"]).1.contains("██╗"));
 }
 
@@ -2338,7 +2345,12 @@ fn a_setup_is_applied_and_removed_without_a_trace() {
     let (code, result, errors) = run(&["apply", "--yes", "--allow"]);
 
     assert_eq!((code, errors.as_str()), (0, ""), "{result}");
-    assert!(result.contains("✓ Gave the setup `main` to Paper, with 2 added.\n"), "{result}");
+
+    // Nobody answered a question right before, so it says where that was.
+    let done =
+        format!("✓ Gave the setup `main` to Paper, with 2 added in {}.\n", folder.0.display());
+
+    assert!(result.contains(&done), "{result}");
     assert!(!result.contains("s3cret"));
     assert!(folder.read(".paper/settings.json").contains("\"TOKEN\": \"s3cret\""));
 
@@ -2407,7 +2419,13 @@ fn an_edit_is_shown_and_stays_until_somebody_names_it() {
     let (code, result, errors) = run(&["plan"]);
 
     assert_eq!((code, errors.as_str()), (0, ""), "{result}");
-    assert!(result.contains(EDITED), "{result}");
+
+    let numbers = format!("0 to add, 0 to change, 0 to remove in {}.\n", folder.0.display());
+
+    assert!(
+        result.contains(&EDITED.replace("2 files are", &format!("{numbers}2 files are"))),
+        "{result}"
+    );
 
     let (_, result, _) = run(&["plan", "--overwrite", ".paper/reviewer.md", "--json"]);
     let json: serde_json::Value = serde_json::from_str(&result).unwrap();
@@ -2454,9 +2472,10 @@ fn an_edit_is_shown_and_stays_until_somebody_names_it() {
     assert_eq!((code, errors.as_str()), (0, ""), "{result}");
 
     assert!(
-        result.contains(
-            "✓ Gave the setup `main` to Paper, with 1 added.\n2 files are not what the setup says: 2 things"
-        ),
+        result.contains(&format!(
+            "with 1 added in {}.\n2 files are not what the setup says: 2 things",
+            folder.0.display()
+        )),
         "{result}"
     );
 
@@ -2472,7 +2491,12 @@ fn an_edit_is_shown_and_stays_until_somebody_names_it() {
     let (code, result, _) = run(&["apply", "--yes", "--overwrite", name]);
 
     assert_eq!(code, 0, "{result}");
-    assert!(result.contains("with 1 changed.\n.paper/"), "{result}");
+
+    assert!(
+        result.contains(&format!("with 1 changed in {}.\n.paper/", folder.0.display())),
+        "{result}"
+    );
+
     assert!(folder.read(".paper/settings.json").contains("s3cret"));
     assert!(folder.read(".paper/reviewer.md").contains("typos"));
 
@@ -2480,10 +2504,12 @@ fn an_edit_is_shown_and_stays_until_somebody_names_it() {
     let (code, result, _) = run(&["remove", "--yes"]);
 
     assert_eq!(code, 0, "{result}");
-    assert!(result.contains("\nIt is yours now.\n"), "{result}");
 
     assert!(
-        result.contains(" removed.\n1 thing was changed outside Keela, and stays as yours.\n"),
+        result.contains(&format!(
+            " removed in {}.\n1 thing was changed outside Keela, and stays as yours.\n",
+            folder.0.display()
+        )),
         "{result}"
     );
 
@@ -3298,12 +3324,15 @@ fn a_script_can_tell_that_something_is_not_as_the_setup_says() {
 
         let (is_different, last, json) = differs();
 
-        assert_eq!((is_different, last.as_str()), (true, edit));
+        let at = folder.0.display();
+
+        assert!(is_different);
+        assert_eq!(last, format!("0 to add, 0 to change, 0 to remove in {at}.\n{edit}"));
         assert!(!json.to_string().contains("hunter2x"));
 
         let (code, last, json) = looked_at(&folder, &["apply", "--yes", "--allow"]);
 
-        assert_eq!((code, last.as_str()), (0, edit));
+        assert_eq!((code, last), (0, format!("No file was changed in {at}.\n{edit}")));
 
         assert_eq!(
             (&json["planned"]["done"], &json["planned"]["differs"]),
@@ -3356,9 +3385,10 @@ fn a_script_can_tell_that_something_is_not_as_the_setup_says() {
     let (_, shown, _) = with_secret(&folder, &["apply", "--yes", "--allow"]);
 
     assert!(
-        shown.ends_with(
-            "✓ Gave the setup `main` to Paper, with 1 added.\n1 thing was deleted outside Keela, and is back.\n"
-        ),
+        shown.ends_with(&format!(
+            " with 1 added in {}.\n1 thing was deleted outside Keela, and is back.\n",
+            folder.0.display()
+        )),
         "{shown}"
     );
 
@@ -4198,6 +4228,108 @@ fn an_edit_of_another_setup_holds_a_command_back() {
     let result = run(&["plan", "two.keela", "--commands"]);
 
     assert!(result.contains(LEFT_TO_YOU), "{result}");
+}
+
+/// A plugin that calls itself `Desk`, with any name, and that writes two items into one list.
+#[cfg(unix)]
+fn add_desk(folder: &Folder, name: &str) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let script = r#"#!/bin/sh
+read -r question
+case "$question" in
+  *'"describe"'*) cat << 'END'
+{"protocol":3,"answer":{"description":{"name":"NAME","title":"Desk","version":"1","features":[{"of":"agent","field":"mcp"},{"of":"mcp","field":"run"}],"places":[{"scope":"project","path":".desk/"}]}}}
+END
+  ;;
+  *) cat << 'END'
+{"protocol":3,"answer":{"write":{"outputs":[
+  {"item":{"path":".desk/NAME.json","format":"json","key":["notes"],"value":{"text":"first"}}},
+  {"item":{"path":".desk/NAME.json","format":"json","key":["notes"],"value":{"text":"second"}}}
+]}}}
+END
+  ;;
+esac
+"#;
+
+    let file = folder.0.join(name);
+
+    fs::write(&file, script.replace("NAME", name).replace("\n  {", "{").replace("\n]", "]"))
+        .unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, _, errors) = folder.run(&["target", "add", &format!("./{name}"), "--allow"]);
+
+    assert_eq!(code, 0, "{errors}");
+}
+
+#[cfg(unix)]
+#[test]
+fn two_agents_with_one_title_are_told_apart() {
+    let main = "mcp files { run = [\"files\"] }\n\
+                pub agent a { targets = [desk, other], mcp = [files] }\n";
+
+    let folder = Folder::new("one-title", &[("main.keela", main)]);
+
+    add_desk(&folder, "desk");
+    add_desk(&folder, "other");
+
+    let (code, result, errors) = folder.run(&["plan"]);
+
+    assert_eq!((code, errors.as_str()), (0, ""), "{result}");
+
+    for said in [
+        "▌ Desk (`desk`)\n└─ .desk/desk.json\n",
+        "▌ Desk (`other`)\n└─ .desk/other.json\n",
+        "add server `files` for Desk (`desk`)\n",
+        "add server `files` for Desk (`other`)\n",
+    ] {
+        assert!(result.contains(said), "{said}\n{result}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_question_says_whose_when_two_agents_get_the_same() {
+    let main = "mcp files { run = [\"files\"] }\n\
+                pub agent a { targets = [desk, other], mcp = [files] }\n";
+
+    let folder = Folder::new("whose", &[("main.keela", main)]);
+
+    add_desk(&folder, "desk");
+    add_desk(&folder, "other");
+
+    let result = in_terminal(&folder, &["apply"], "y\nn\n");
+
+    let asked =
+        "Let server `files` for Desk (`desk`) and server `files` for Desk (`other`) run or connect";
+
+    assert!(result.contains(asked), "{result}");
+}
+
+/// Items of a list share their place, so only the edits themselves tell them apart.
+#[cfg(unix)]
+#[test]
+fn each_overwritten_item_of_a_list_shows_its_own_edit() {
+    let main = "mcp files { run = [\"files\"] }\n\
+                pub agent a { targets = [desk], mcp = [files] }\n";
+
+    let folder = Folder::new("two-items", &[("main.keela", main)]);
+
+    add_desk(&folder, "desk");
+
+    assert_eq!(folder.run(&["apply", "--yes", "--allow"]).0, 0);
+
+    let there = folder.read(".desk/desk.json");
+    let edited = there.replace("first", "1st").replace("second", "2nd");
+
+    fs::write(folder.0.join(".desk/desk.json"), edited).unwrap();
+
+    let (_, result, errors) = folder.run(&["plan", "--overwrite", ".desk/desk.json:notes"]);
+
+    assert_eq!(result.matches("over what somebody changed there").count(), 2, "{result}{errors}");
+    assert_eq!(result.matches("first").count(), 1, "{result}");
+    assert_eq!(result.matches("second").count(), 1, "{result}");
 }
 
 /// The value can stand in the setup as a text, and a plugin repeats it without knowing.

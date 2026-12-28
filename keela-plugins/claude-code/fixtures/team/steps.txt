@@ -382,9 +382,7 @@ $ keela plan setup.keela
 ├─ + add option `agent planner permission_mode` for Claude Code: `default`
 ├─ + add option `agent reviewer color` for Claude Code: `purple`
 ├─ + add option `agent reviewer disallowed_tools` for Claude Code: `Write`
-├─ + add option `agent reviewer max_turns` for Claude Code
-│  └─ 30
-
+├─ + add option `agent reviewer max_turns` for Claude Code: 30
 ├─ + add option `agent reviewer memory` for Claude Code: `project`
 ├─ + add option `agent reviewer other_tools` for Claude Code: `mcp__tickets__*`
 ├─ + add option `agent reviewer permission_mode` for Claude Code: `plan`
@@ -401,15 +399,11 @@ $ keela plan setup.keela
 ├─ + add option `setup project permission_mode` for Claude Code: `acceptEdits`
 ├─ + add option `setup project plugins` for Claude Code: `formatter@acme`, `noise@acme=off`
 ├─ + add option `setup project pull_request_attribution` for Claude Code: ``
-├─ + add option `setup project sandbox` for Claude Code
-│  └─ True
-
+├─ + add option `setup project sandbox` for Claude Code: true
 ├─ + add option `setup project status_line` for Claude Code: `git branch --show-current`
 ├─ + add option `skill release-notes allowed_tools` for Claude Code: `Bash(git log *)`, `Read`
 ├─ + add option `skill release-notes argument_hint` for Claude Code: `[version] [format]`
-├─ + add option `skill release-notes disable_model_invocation` for Claude Code
-│  └─ True
-
+├─ + add option `skill release-notes disable_model_invocation` for Claude Code: true
 └─ + add option `skill release-notes shell` for Claude Code: `bash`
 
 37 to add, 0 to change, 0 to remove in /home/ada/shop.
@@ -497,9 +491,7 @@ $ keela apply setup.keela --yes --allow
 ├─ + add option `agent planner permission_mode` for Claude Code: `default`
 ├─ + add option `agent reviewer color` for Claude Code: `purple`
 ├─ + add option `agent reviewer disallowed_tools` for Claude Code: `Write`
-├─ + add option `agent reviewer max_turns` for Claude Code
-│  └─ 30
-
+├─ + add option `agent reviewer max_turns` for Claude Code: 30
 ├─ + add option `agent reviewer memory` for Claude Code: `project`
 ├─ + add option `agent reviewer other_tools` for Claude Code: `mcp__tickets__*`
 ├─ + add option `agent reviewer permission_mode` for Claude Code: `plan`
@@ -516,18 +508,14 @@ $ keela apply setup.keela --yes --allow
 ├─ + add option `setup project permission_mode` for Claude Code: `acceptEdits`
 ├─ + add option `setup project plugins` for Claude Code: `formatter@acme`, `noise@acme=off`
 ├─ + add option `setup project pull_request_attribution` for Claude Code: ``
-├─ + add option `setup project sandbox` for Claude Code
-│  └─ True
-
+├─ + add option `setup project sandbox` for Claude Code: true
 ├─ + add option `setup project status_line` for Claude Code: `git branch --show-current`
 ├─ + add option `skill release-notes allowed_tools` for Claude Code: `Bash(git log *)`, `Read`
 ├─ + add option `skill release-notes argument_hint` for Claude Code: `[version] [format]`
-├─ + add option `skill release-notes disable_model_invocation` for Claude Code
-│  └─ True
-
+├─ + add option `skill release-notes disable_model_invocation` for Claude Code: true
 └─ + add option `skill release-notes shell` for Claude Code: `bash`
 
-✓ Gave the setup `setup` to Claude Code, with 37 added.
+✓ Gave the setup `setup` to Claude Code, with 37 added in /home/ada/shop.
 
 # Files After The Apply
 .claude/agents/guide.md
@@ -556,6 +544,7 @@ $ keela plan setup.keela --check
    ├─ - defaultMode = "plan"
    └─ + defaultMode = "acceptEdits"
 
+0 to add, 0 to change, 0 to remove in /home/ada/shop.
 .claude/settings.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
 Move the edit into the setup, or overwrite it with `--overwrite .claude/settings.json:permissions.defaultMode`.
 (exit code 4)
@@ -566,7 +555,7 @@ $ keela apply setup.keela --yes --allow --overwrite .claude/settings.json:permis
    ├─ - defaultMode = "plan"
    └─ + defaultMode = "acceptEdits"
 
-✓ Gave the setup `setup` to Claude Code, with 1 changed.
+✓ Gave the setup `setup` to Claude Code, with 1 changed in /home/ada/shop.
 
 $ keela remove setup.keela --yes
 ▌ Claude Code
@@ -650,9 +639,7 @@ $ keela remove setup.keela --yes
 ├─ - remove option `agent planner permission_mode` for Claude Code: `default`
 ├─ - remove option `agent reviewer color` for Claude Code: `purple`
 ├─ - remove option `agent reviewer disallowed_tools` for Claude Code: `Write`
-├─ - remove option `agent reviewer max_turns` for Claude Code
-│  └─ 30
-
+├─ - remove option `agent reviewer max_turns` for Claude Code: 30
 ├─ - remove option `agent reviewer memory` for Claude Code: `project`
 ├─ - remove option `agent reviewer other_tools` for Claude Code: `mcp__tickets__*`
 ├─ - remove option `agent reviewer permission_mode` for Claude Code: `plan`
@@ -669,15 +656,11 @@ $ keela remove setup.keela --yes
 ├─ - remove option `setup project permission_mode` for Claude Code: `acceptEdits`
 ├─ - remove option `setup project plugins` for Claude Code: `formatter@acme`, `noise@acme=off`
 ├─ - remove option `setup project pull_request_attribution` for Claude Code: ``
-├─ - remove option `setup project sandbox` for Claude Code
-│  └─ True
-
+├─ - remove option `setup project sandbox` for Claude Code: true
 ├─ - remove option `setup project status_line` for Claude Code: `git branch --show-current`
 ├─ - remove option `skill release-notes allowed_tools` for Claude Code: `Bash(git log *)`, `Read`
 ├─ - remove option `skill release-notes argument_hint` for Claude Code: `[version] [format]`
-├─ - remove option `skill release-notes disable_model_invocation` for Claude Code
-│  └─ True
-
+├─ - remove option `skill release-notes disable_model_invocation` for Claude Code: true
 └─ - remove option `skill release-notes shell` for Claude Code: `bash`
 
-✓ Took the setup `setup` away from Claude Code, with 37 removed.
+✓ Took the setup `setup` away from Claude Code, with 37 removed in /home/ada/shop.

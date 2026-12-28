@@ -43,9 +43,9 @@ agent that cannot be held to it does not get the setup.
 
 ### Show, Ask, Then Do
 
-A plan shows everything, one yes is for all of it, and what is done is what was shown. What can
-run commands gets a question of its own, and so does what comes from the internet. In a script, a
-flag says yes to each of them.
+A plan shows everything, and what is done is what was shown. One yes is for all changes. What can
+run commands gets a second question, and so does what comes from the internet. In a script, a flag
+says yes to each of them.
 
 ### What Is Yours Stays Yours
 

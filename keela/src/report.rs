@@ -707,7 +707,7 @@ struct JsonRequirement<'a> {
     failure: Option<&'a str>,
 }
 
-/// A sentence with a capital letter, unless it begins with a name that is written as it is.
+/// The same as `agree::sentence`, but not for a name such as `main.keela`, which is written as it is.
 fn begun(text: &str) -> String {
     let first = text.split([' ', ',', ':']).next().unwrap_or_default();
 
