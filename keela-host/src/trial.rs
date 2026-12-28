@@ -135,6 +135,7 @@ impl<'d> Trial<'d> {
             only: None,
             overwrite: &BTreeSet::new(),
             is_unread: &|_| false,
+            is_end: false,
         };
 
         plan(&request, &self.ownership, |name| Some(format!("value of {name}"))).map_err(text)

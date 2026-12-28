@@ -68,6 +68,7 @@ impl Folder {
             only,
             overwrite: &overwrite,
             is_unread: &|name| name == "LOCKED",
+            is_end: wanted.is_empty(),
         };
 
         let value_of = |name: &str| match name {
@@ -1575,6 +1576,7 @@ fn a_name_that_cannot_be_used_stops_the_plan() {
         only: None,
         overwrite: &BTreeSet::new(),
         is_unread: &|_| false,
+        is_end: false,
     };
 
     let plan = plan(&request, &folder.1.borrow(), |_| None).unwrap();
@@ -2222,6 +2224,7 @@ fn an_edit_of_another_setup_in_the_same_file_is_named() {
                 only: None,
                 overwrite: &BTreeSet::new(),
                 is_unread: &|_| false,
+                is_end: false,
             };
 
             plan(&request, &folder.1.borrow(), |_| None).unwrap()
@@ -2522,4 +2525,56 @@ fn two_folders_that_are_really_one_do_not_get_the_same_file() {
 
     assert_eq!(plan.conflicts.len(), 1);
     assert!(plan.conflicts[0].why.contains("it is the same file as .desk/a.md"), "{plan:?}");
+}
+
+#[test]
+fn an_edit_that_leaves_the_setup_is_named_until_it_is_settled() {
+    let folder = Folder::new("drift-stays");
+    let path = ".desk/settings.json";
+    let both = [wanted(json!([file("One."), entry(&["a"], "1")]))];
+    let less = [wanted(json!([file("One.")]))];
+
+    let edit = || {
+        folder.apply(folder.plan(&both));
+        folder.write(path, &folder.read(path).unwrap().replace("\"1\"", "\"mine\""));
+
+        // An apply that leaves it alone settles nothing.
+        for _ in 0..2 {
+            let plan = folder.plan(&less);
+
+            assert_eq!(drifts(&plan).len(), 1);
+            assert!(plan.changes.is_empty() && plan.differs(true));
+
+            folder.apply(plan);
+        }
+    };
+
+    edit();
+
+    let name = format!("{path}:a");
+
+    folder.apply(folder.plan_over("/team.keela", &less, None, &[&name]));
+
+    assert_eq!(folder.read(path), None, "also the file that Keela made");
+    assert!(!folder.plan(&less).differs(false));
+
+    edit();
+
+    // Another setup cannot take what is not settled.
+    let plan = folder.plan_of("/other.keela", &[wanted(json!([entry(&["a"], "2")]))], None);
+
+    assert_eq!(plan.conflicts.len(), 1);
+
+    let again = [wanted(json!([file("One."), entry(&["a"], "mine")]))];
+    let plan = folder.plan(&again);
+
+    assert!(plan.drift.is_empty() && plan.changes.is_empty() && plan.conflicts.is_empty());
+
+    folder.apply(plan);
+
+    assert!(!folder.plan(&again).differs(false));
+
+    folder.apply(folder.plan(&[]));
+
+    assert_eq!(folder.read(path), None);
 }

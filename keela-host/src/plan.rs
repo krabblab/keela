@@ -55,6 +55,8 @@ pub struct Request<'a> {
     pub overwrite: &'a BTreeSet<String>,
     /// Whether a secret has a value that could not be read.
     pub is_unread: &'a dyn Fn(&str) -> bool,
+    /// Whether the whole setup goes away, so that an edit has nothing to agree with any more.
+    pub is_end: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -197,6 +199,7 @@ pub fn plan(
         shared: Vec::new(),
         held: Vec::new(),
         dropped: Vec::new(),
+        is_end: request.is_end,
         plan: Plan {
             made: ownership.made().clone(),
             unended: ownership.unended().clone(),
@@ -339,8 +342,10 @@ struct Planner<'a> {
     shared: Vec<(&'a Output, &'a str)>,
     /// The parts that stay as somebody made them, and that the setup still has.
     held: Vec<Held>,
-    /// The edited ones that the setup has no more. They stay, and are not Keela's any longer.
+    /// The edited ones that the setup has no more. They stay.
     dropped: Vec<Owned>,
+    /// Whether those belong to whoever made them from now on. Otherwise Keela names them each time.
+    is_end: bool,
     plan: Plan,
 }
 
@@ -595,7 +600,10 @@ impl<'w> Planner<'w> {
 
         let was_there: Vec<_> = mine.iter().chain(&others).map(|owned| &owned.part).collect();
 
-        let edited: Vec<_> = self.dropped.iter().map(|owned| owned.part.clone()).collect();
+        // What Keela still knows is not theirs yet.
+        let is_theirs = |owned: &&Owned| !self.plan.owned.contains(owned);
+        let edited = self.dropped.iter().filter(is_theirs);
+        let edited: Vec<_> = edited.map(|owned| owned.part.clone()).collect();
         let past = Past { edited: &edited, removed: &removed };
 
         let mut records = Vec::new();
@@ -1302,6 +1310,11 @@ impl<'w> Planner<'w> {
 
         if !may_remove {
             self.dropped.push(owned.clone());
+
+            // It is still known what Keela wrote there, so the next plan says the same.
+            if !self.is_end {
+                self.plan.owned.push(owned.clone());
+            }
         }
 
         may_remove
