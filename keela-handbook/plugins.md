@@ -615,6 +615,17 @@ same in every version, and lists all versions that the plugin knows. A later Kee
 The version is 3. No release of Keela had an earlier one, so Keela does not ask in one any more. For a plugin that only knows such a version, it says
 `Update the plugin`. An older Keela that asks one with version 3 says `Update Keela`.
 
+```json answer
+{ "protocol": 3, "answer": { "failed": "settings.json is no JSON: line 3" } }
+```
+
+```json answer
+{ "protocol": 3, "answer": { "speaks": [3] } }
+```
+
+Keela refuses an answer with a field or a kind of change that it does not know, because leaving it out would
+change what somebody agrees to.
+
 ### From Version 2 To Version 3
 
 Change the number in every answer to 3, also in `speaks`. Then look at these, because they can change what your plugin does:
