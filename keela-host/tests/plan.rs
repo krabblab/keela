@@ -2667,7 +2667,8 @@ fn a_named_folder_that_is_gone_only_stops_what_is_in_it() {
         assert!(refused.contains("has .pen/b.md, and it is not in that folder"), "{refused}");
     }
 
-    // What Keela has went with the folder.
+    // What Keela has went with the folder, also when its agent made an empty one in the old place.
+    fs::create_dir(&real).unwrap();
     named(&folder, ".pen", "moved");
 
     assert!(!folder.plan(&setup).differs(false));
@@ -2771,4 +2772,25 @@ fn two_folders_with_something_of_keela_cannot_become_one() {
     folder.apply(folder.plan(&[]));
 
     assert!(!real.join("a.md").exists());
+}
+
+/// Each of them has a place of its own, so somebody names one after the other.
+#[test]
+fn two_named_folders_inside_of_each_other_can_move_together() {
+    let folder = Folder::new("named-both");
+
+    named(&folder, ".pen", "dots/pen");
+    named(&folder, ".pen/skills", "dots/skills");
+
+    let part = |path: &str| json!({ "file": { "path": path, "text": "One." } });
+    let setup = [wanted(json!([part(".pen/a.md"), part(".pen/skills/b.md")]))];
+
+    folder.apply(folder.plan(&setup));
+
+    fs::rename(folder.0.join("dots"), folder.0.join("other")).unwrap();
+
+    named(&folder, ".pen", "other/pen");
+    named(&folder, ".pen/skills", "other/skills");
+
+    assert!(!folder.plan(&setup).differs(false));
 }
