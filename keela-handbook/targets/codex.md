@@ -179,7 +179,8 @@ everyone who works there:
 - `sandbox_mode = "danger-full-access"`, `network_access`, and `writable_roots`
 - `default_tools_approval_mode = "approve"` of a server
 
-`keela plan` shows each of them, and nothing changes without your yes. Look for them before you apply the setup of somebody else. When you
+`keela plan` shows each that it would write, and nothing changes without your yes. A file that came with
+the project counts for its agent already, and the plan only says that it is there, so look into the setup, too. When you
 only want them for yourself, apply them with `--home`.
 
 ## What Each Field Means

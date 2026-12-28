@@ -135,6 +135,14 @@ fn no_tools_at_home_stay_none_in_every_project() {
     }
 }
 
+/// Keela writes an empty list as one that takes each tool away, so this one could not come back as it was.
+#[test]
+fn an_empty_list_of_tools_is_left_with_what_to_do() {
+    let left = exported(".pi/settings.json", "{ \"defaultTools\": [] }").left;
+
+    assert!(left[0].why.contains("Give the setup `tools = []`"), "{left:?}");
+}
+
 #[test]
 fn a_server_or_a_skill_that_pi_would_leave_out_is_refused() {
     let server = server("a", vec![field("timeout", Value::Int(0))]);

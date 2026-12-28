@@ -158,7 +158,8 @@ says the same: what keeps Pi away from something is only what it cannot reach. W
 
 - **Give it fewer tools.** At home, `tools = ["read", "grep", "find", "ls"]` lets it read, and not change or run anything. In a project, take some
   away instead, as in `["-bash", "-edit", "-write"]`, because a whole list there gives back what somebody took away for themselves. This is what Pi begins with: people can turn a tool on again while they work.
-- **For no tools at all,** write `tools = []` at home. Keela writes it as `["-read", "-bash", "-edit", "-write"]`. An empty `defaultTools` that you
+- **For no tools at all,** write `tools = []` at home. In a project, that only takes away the usual ones, and not what people added for
+  themselves. Keela writes it as `["-read", "-bash", "-edit", "-write"]`. An empty `defaultTools` that you
   write yourself does not hold: when a project takes one tool away, Pi begins with its usual ones again.
 - **Hide tools of a server** with `hidden_tools`, or all but some with `exposure = "hidden"` and `direct_tools`.
 - **Run it in a container** or as another user of the computer. [Pi says how](https://docs.earendil.com/pi/latest/containerization).
@@ -219,7 +220,8 @@ These go into a block `pi { ... }` inside of the block that they are for. Most h
 | `mcp` | `hidden_tools` | `List<String>` | The tools of it that nobody can use, as in `delete` or `delete_*` |
 
 A setup of a project counts more than what people have for themselves. So it can make Pi less careful with them than they chose, as with
-`tools`, `block_images`, or `session_folder`. `keela plan` shows each option. Look at them before you apply the setup of somebody else.
+`tools`, `block_images`, or `session_folder`. `keela plan` shows each option that it would write. A file that came with
+the project counts for its agent already, and the plan only says that it is there, so look into the setup, too.
 
 ## What An Export Leaves Out
 

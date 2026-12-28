@@ -285,7 +285,8 @@ Whoever imports the file of a project gets all that it says. These take limits a
 - `home` and `system` for the files of a role, and every elevation but `none`
 - a plugin that is not from the official index, because it runs with all your rights
 
-`keela plan` shows each of them, and nothing changes without your yes. Look for them before you apply the setup of somebody else.
+`keela plan` shows each that it would write, and nothing changes without your yes. When the `Krabbfile` came with the project, the plan only
+says that it is there, so look into the setup, too, before you import it.
 
 ### Tools And Commands
 

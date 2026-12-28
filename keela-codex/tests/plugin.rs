@@ -69,6 +69,7 @@ fn a_project_shows_each_setting_that_loosens_a_guard() {
         "approvals_reviewer = \"auto_review\"",
         "sandbox_mode = \"danger-full-access\"",
         "network_access = true",
+        "writable_roots = [\"/\"]",
     ];
 
     let setup = format!(
@@ -89,6 +90,7 @@ fn a_project_shows_each_setting_that_loosens_a_guard() {
             "setup team approvals_reviewer",
             "setup team network_access",
             "setup team sandbox_mode",
+            "setup team writable_roots",
         ]
     );
 }

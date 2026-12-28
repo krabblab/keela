@@ -146,6 +146,18 @@ pub fn read(
     own.retain(|one| {
         let tools = texts(&one.value).filter(|_| one.name == TOOLS.name).unwrap_or_default();
 
+        // Keela writes no tools in another way, because this list does not hold.
+        if one.name == TOOLS.name && tools.is_empty() {
+            left.push((
+                TOOLS.key.to_owned(),
+                "it is empty, and Pi begins with its usual tools again when a project takes one away. Give the \
+                 setup `tools = []` once this line is gone"
+                    .to_owned(),
+            ));
+
+            return false;
+        }
+
         match check_tools(&tools) {
             Ok(()) => true,
 

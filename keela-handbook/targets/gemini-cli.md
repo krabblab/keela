@@ -156,6 +156,7 @@ who gets it. Only the command of a hook can have them, as in `"$GEMINI_PROJECT_D
 They need `--home`. For a project, `keela plan` refuses them, because
 [Gemini CLI does not read the rules of a project](https://geminicli.com/docs/reference/policy-engine), and nobody should count on a limit
 that is not there.
+For whole tools, `tools.exclude` in `.gemini/settings.json` works in a project that people trust. No option has it, so write it there yourself.
 
 ```keela
 pub setup mine {
@@ -193,7 +194,8 @@ changes files.
 ### Your Setup And The One Of A Project
 
 The settings of a project count more than yours, one by one. So it can open what you closed, as with `sandbox`,
-`approval_mode`, or `trust` for a server, and `keela plan` shows each. **A server of a project takes the place of yours with the same name,** as a whole: your `exclude_tools` for it are
+`approval_mode`, or `trust` for a server, and `keela plan` shows each that it would write. A file that came with
+the project counts for its agent already, and the plan only says that it is there, so look into the setup, too. **A server of a project takes the place of yours with the same name,** as a whole: your `exclude_tools` for it are
 gone, what you allowed for its tools counts for the other one, and a sign-in that Gemini CLI keeps for this name could go there. So look at the servers in `keela plan` before you
 apply the setup of somebody else, and give your own ones names that no project has.
 

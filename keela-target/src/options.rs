@@ -111,7 +111,6 @@ impl Own {
             Takes::Text => OptionType::Text,
             Takes::List => OptionType::TextList,
             Takes::Choice(choices) => choice(choices),
-            // A sample has the first one, so it is one that a project can have.
             Takes::Switch => choice(&[OFF, ON]),
         };
 
@@ -130,7 +129,7 @@ impl Own {
     ///
     /// # Errors
     ///
-    /// Fails for what only a person can choose.
+    /// Fails for what the target does not read in a project.
     pub fn of<'b>(&self, scope: Scope, block: &'b Block) -> Result<Option<&'b Value>, String> {
         let Owner { name: target, title } = self.owner;
 
@@ -203,7 +202,7 @@ fn is_below_zero(value: &Value) -> bool {
 ///
 /// # Errors
 ///
-/// Fails for what only a person can choose.
+/// Fails for what the target does not read in a project.
 pub fn write(
     scope: Scope,
     all: &[Own],

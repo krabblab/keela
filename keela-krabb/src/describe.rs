@@ -1,6 +1,6 @@
 //! What Krabb has for the fields of Keela, and what only it has.
 
-use keela_target::{Description, Feature, OptionField, Scope};
+use keela_target::{Description, Feature, OptionField};
 
 use crate::whole::CHANNELS;
 use crate::{commands, install, options, places, takes};
@@ -18,7 +18,7 @@ pub const TITLE: &str = "Krabb";
 const FEATURES: [(&str, &[&str]); 2] =
     [("agent", &["instructions", "model"]), ("setup", &["model", "agents"])];
 
-/// Who can write to Krabb. Those are real people, so it is not for a project.
+/// Who can write to Krabb.
 ///
 /// It has nothing for `groups`: once somebody is named, nobody else gets an answer, also not in a group. And its
 /// `mention` is a word that a message needs.
@@ -39,7 +39,7 @@ pub fn description() -> Description {
         of: (*of).to_owned(),
         field: (*field).to_owned(),
         words: (*field == "platform").then(|| CHANNELS.map(str::to_owned).to_vec()),
-        scope: Some(Scope::Home),
+        scope: None,
     });
 
     Description {

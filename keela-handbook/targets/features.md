@@ -73,7 +73,7 @@ The fields of [`setup`](../language/setups.md#setups).
 | `mcp` | Yes | Yes | Yes | In part | No | In part | Yes | Yes |
 | `hooks` | Yes | Yes | Yes | No | No | No | No | No |
 | `agents` | Yes | Yes | Yes | No | Yes | No | Yes | No |
-| `channels` | No | No | No | In part | In part | In part | No | No |
+| `channels` | No | No | No | In part | Yes | In part | No | No |
 | `schedules` | No | No | No | In part | No | In part | No | No |
 | `memory` | No | No | No | In part | No | In part | No | No |
 | `allow` | Yes | No | In part | No | No | No | Yes | No |
@@ -86,7 +86,7 @@ The same in words:
 - Codex has nothing for `tools`, `channels`, `schedules`, `memory`, `allow`, `confirm`, and `deny`.
 - Gemini CLI has nothing for `tools`, `channels`, `schedules`, and `memory`. Of `allow`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`. Of `confirm`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`. Of `deny`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`.
 - Hermes has nothing for `tools`, `hooks`, `agents`, `allow`, `confirm`, and `deny`. Of `instructions`, it has all only at home. Of `model`, it has all only at home. Of `skills`, it has all only at home. Of `mcp`, it has all only at home. Of `channels`, it has all only at home. Of `schedules`, it has all only at home. Of `memory`, it has all only at home.
-- Krabb has nothing for `instructions`, `tools`, `skills`, `mcp`, `hooks`, `schedules`, `memory`, `allow`, `confirm`, and `deny`. Of `channels`, it has all only at home.
+- Krabb has nothing for `instructions`, `tools`, `skills`, `mcp`, `hooks`, `schedules`, `memory`, `allow`, `confirm`, and `deny`.
 - OpenClaw has nothing for `tools`, `hooks`, `agents`, `allow`, `confirm`, and `deny`. Of `instructions`, it has all only at home. Of `model`, it has all only at home. Of `skills`, it has all only at home. Of `mcp`, it has all only at home. Of `channels`, it has all only at home. Of `schedules`, it has all only at home. Of `memory`, it has all only at home.
 - OpenCode has nothing for `tools`, `hooks`, `channels`, `schedules`, and `memory`.
 - Pi has nothing for `tools`, `hooks`, `agents`, `channels`, `schedules`, `memory`, `allow`, `confirm`, and `deny`.
@@ -164,7 +164,7 @@ The fields of [`channel`](../language/setups.md#channels).
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `platform` | No | No | No | In part | In part | In part | No | No |
 | `token` | No | No | No | In part | No | In part | No | No |
-| `people` | No | No | No | In part | In part | In part | No | No |
+| `people` | No | No | No | In part | Yes | In part | No | No |
 | `groups` | No | No | No | In part | No | In part | No | No |
 | `mention` | No | No | No | In part | No | In part | No | No |
 
@@ -174,7 +174,7 @@ The same in words:
 - Codex has nothing for any of it.
 - Gemini CLI has nothing for any of it.
 - Hermes has something for all of it. Of `platform`, only at home, it has `telegram`, `discord`, and `whatsapp`. Of `token`, it has all only at home. Of `people`, it has all only at home. Of `groups`, it has all only at home. Of `mention`, it has all only at home.
-- Krabb has nothing for `token`, `groups`, and `mention`. Of `platform`, only at home, it has `telegram`, `discord`, `slack`, `signal`, and `whatsapp`. Of `people`, it has all only at home.
+- Krabb has nothing for `token`, `groups`, and `mention`. Of `platform`, it has `telegram`, `discord`, `slack`, `signal`, and `whatsapp`.
 - OpenClaw has something for all of it. Of `platform`, only at home, it has `telegram`, `discord`, and `whatsapp`. Of `token`, it has all only at home. Of `people`, it has all only at home. Of `groups`, it has all only at home. Of `mention`, it has all only at home.
 - OpenCode has nothing for any of it.
 - Pi has nothing for any of it.
