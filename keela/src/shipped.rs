@@ -103,11 +103,47 @@ fn came_with_keela(from: &str, now: &Path) -> bool {
     let from = Path::new(from);
     let is_alike = from.ends_with(Path::new(FOLDER).join(now.file_name().unwrap_or_default()));
 
-    is_alike && (!from.exists() || real(now).is_ok_and(|now| now == from))
+    let is_same = || real(from).and_then(|from| Ok(from == real(now)?)).unwrap_or_default();
+
+    is_alike && (!from.exists() || is_same())
 }
 
 fn names(all: &[Shipped]) -> String {
     let names: Vec<_> = all.iter().map(|one| format!("`{}`", one.name)).collect();
 
     names.join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn only_a_plugin_from_this_keela_or_one_that_is_gone_came_with_it() {
+        let folder = env::temp_dir().join(format!("keela-shipped-{}", std::process::id()));
+        let [here, elsewhere] = ["here", "elsewhere"].map(|name| folder.join(name).join(FOLDER));
+
+        for place in [&here, &elsewhere] {
+            fs::create_dir_all(place).unwrap();
+            fs::write(place.join("keela-desk"), "").unwrap();
+        }
+
+        let now = here.join("keela-desk");
+
+        // Windows writes a path in another way there.
+        let noted = |path: &Path| path.canonicalize().unwrap().display().to_string();
+        let other = noted(&elsewhere.join("keela-desk"));
+
+        assert!(came_with_keela(&noted(&now), &now));
+        assert!(!came_with_keela(&other, &now));
+
+        fs::remove_dir_all(&elsewhere).unwrap();
+
+        assert!(came_with_keela(&other, &now));
+        assert!(!came_with_keela("/gone/keela-desk", &now));
+
+        fs::remove_dir_all(&folder).unwrap();
+    }
 }

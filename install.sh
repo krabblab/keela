@@ -193,10 +193,12 @@ download() {
 
 # Everything is copied before anything gets its name, so a full disk leaves what was there. A move replaces a
 # program at once, also while it runs. A folder cannot be replaced like that, so the old one steps aside first.
+# Keela itself comes last: as long as its copy waits, the old one is in use.
 place() {
     new="$bin/.keela.$$.new"
     new_runtime="$bin/.keela-runtime.$$.new"
     new_plugins="$bin/.keela-plugins.$$.new"
+    old_runtime="$bin/.keela-runtime.$$.old"
     old_plugins="$bin/.keela-plugins.$$.old"
     is_placing=1
 
@@ -204,25 +206,27 @@ place() {
         cp "$folder/$name/keela" "$new" && chmod 755 "$new" &&
             cp "$folder/$name/keela-runtime" "$new_runtime" && chmod 755 "$new_runtime" &&
             cp -R "$folder/$name/keela-plugins" "$new_plugins" && chmod -R u=rwX,go=rX "$new_plugins" &&
+            { [ ! -e "$bin/keela-runtime" ] || cp -p "$bin/keela-runtime" "$old_runtime"; } &&
             { [ ! -e "$bin/keela-plugins" ] || mv "$bin/keela-plugins" "$old_plugins"; } &&
             mv "$new_plugins" "$bin/keela-plugins" &&
             mv -f "$new_runtime" "$bin/keela-runtime" && mv -f "$new" "$bin/keela"
     } || die "Cannot write to $bin. Check the space on the disk and who owns the folder, then try again."
-
-    is_placing=''
-    rm -rf "$old_plugins"
 }
 
-# However the installer ends, the old Keela gets its own plugins back when the new one did not take its place.
+# However the installer ends, an old Keela that is still in use gets what belongs to it back. What cannot be put
+# back stays under its other name.
 clean() {
-    if [ -n "$is_placing" ]; then
-        rm -f "$new" "$new_runtime" || true
-        rm -rf "$new_plugins" || true
+    trap '' INT TERM HUP
 
-        if [ -e "$old_plugins" ]; then
-            rm -rf "$bin/keela-plugins" && mv "$old_plugins" "$bin/keela-plugins" || true
+    if [ -n "$is_placing" ]; then
+        if [ -e "$new" ]; then
+            [ ! -e "$old_runtime" ] || mv -f "$old_runtime" "$bin/keela-runtime" || true
+            [ ! -e "$old_plugins" ] || { rm -rf "$bin/keela-plugins" && mv "$old_plugins" "$bin/keela-plugins"; } || true
+        else
+            rm -rf "$old_runtime" "$old_plugins" || true
         fi
 
+        rm -rf "$new" "$new_runtime" "$new_plugins" || true
         [ -e "$bin/keela" ] || rm -rf "$bin/keela-runtime" "$bin/keela-plugins" || true
     fi
 

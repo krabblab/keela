@@ -128,35 +128,56 @@ class Install(unittest.TestCase):
 
         plugins = self.bin / 'keela-plugins'
 
-        # Only the plugins of before have it.
+        # Only what was there before has it.
         (plugins / 'keela-older').write_text('old', encoding='utf-8')
+
+        with (self.bin / 'keela-runtime').open('a', encoding='utf-8') as runtime:
+            runtime.write('# old\n')
 
         tools = self.folder / 'tools'
 
         tools.mkdir()
 
+        # Somebody who is in a hurry stops it again, while it puts everything back.
+        (tools / 'rm').write_text(
+            '#!/bin/sh\n/bin/rm "$@"\n'
+            'case "$*" in *bin/keela-plugins) kill -TERM "$PPID" ;; esac\n',
+            encoding='utf-8')
+
+        (tools / 'rm').chmod(0o755)
+
         moves = {'plugins': '*/keela-plugins', 'runtime': '*/keela-runtime', 'keela': '*/keela'}
         ends = {'fails': 'exit 1', 'is stopped': 'kill -TERM "$PPID"; exit 1'}
+
+        def interrupt(target, end):
+            (tools / 'mv').write_text(
+                '#!/bin/sh\nfor last; do :; done\n'
+                f'case "$*:$last" in *.new\\ *:{target}) {end} ;; esac\n'
+                'exec /bin/mv "$@"\n', encoding='utf-8')
+
+            (tools / 'mv').chmod(0o755)
+
+            result = self.install(PATH=f'{tools}{os.pathsep}{os.environ["PATH"]}')
+
+            self.assertIn(result.returncode, (2, 130), result.stdout)
+
+            self.assertEqual(
+                sorted(file.name for file in self.bin.iterdir()),
+                ['keela', 'keela-plugins', 'keela-runtime'])
 
         for what, target in moves.items():
             for how, end in ends.items():
                 with self.subTest(what=what, how=how):
-                    # The old plugins come back with the same command, which then has to work.
-                    (tools / 'mv').write_text(
-                        '#!/bin/sh\nfor last; do :; done\n'
-                        f'case "$*:$last" in *.new\\ *:{target}) {end} ;; esac\n'
-                        'exec /bin/mv "$@"\n', encoding='utf-8')
+                    interrupt(target, end)
 
-                    (tools / 'mv').chmod(0o755)
-
-                    result = self.install(PATH=f'{tools}{os.pathsep}{os.environ["PATH"]}')
-
-                    self.assertIn(result.returncode, (2, 130), result.stdout)
                     self.assertTrue((plugins / 'keela-older').is_file())
+                    self.assertIn('# old', (self.bin / 'keela-runtime').read_text(encoding='utf-8'))
 
-                    self.assertEqual(
-                        sorted(file.name for file in self.bin.iterdir()),
-                        ['keela', 'keela-plugins', 'keela-runtime'])
+        # The new Keela is there already, so the rest of it stays, too.
+        interrupt('*/keela', '/bin/mv "$@"; kill -TERM "$PPID"; exit 0')
+
+        self.assertFalse((plugins / 'keela-older').exists())
+        self.assertNotIn('# old', (self.bin / 'keela-runtime').read_text(encoding='utf-8'))
 
     def test_parts_without_keela_belong_to_somebody_else(self):
         self.bin.mkdir(parents=True)

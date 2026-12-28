@@ -105,50 +105,60 @@ $stamp = ''
     }
 
     # Everything is copied before anything gets its name, so a full disk leaves what was there. A folder
-    # cannot be replaced at once, so the old one steps aside first.
+    # cannot be replaced at once, so the old one steps aside first. Keela itself comes last, and cannot be
+    # replaced while it runs.
     function Install-Programs {
-        $names = 'keela-runtime.exe', 'keela.exe'
+        $keela = Join-Path $bin 'keela.exe'
+        $runtime = Join-Path $bin 'keela-runtime.exe'
         $plugins = Join-Path $bin 'keela-plugins'
+        $new = Join-Path $bin ".keela.exe.$PID.new"
+        $newRuntime = Join-Path $bin ".keela-runtime.exe.$PID.new"
         $newPlugins = Join-Path $bin ".keela-plugins.$PID.new"
+        $oldRuntime = Join-Path $bin ".keela-runtime.exe.$PID.old"
         $oldPlugins = Join-Path $bin ".keela-plugins.$PID.old"
+        $isPlaced = $false
+        $failure = $null
 
         try {
-            foreach ($name in $names) {
-                Copy-Item -LiteralPath (Join-Path $unpacked $name) (Join-Path $bin ".$name.$PID.new")
-            }
-
+            Copy-Item -LiteralPath (Join-Path $unpacked 'keela.exe') $new
+            Copy-Item -LiteralPath (Join-Path $unpacked 'keela-runtime.exe') $newRuntime
             Copy-Item -Recurse -LiteralPath (Join-Path $unpacked 'keela-plugins') $newPlugins
 
+            if (Test-Path -LiteralPath $runtime) { Copy-Item -LiteralPath $runtime $oldRuntime }
             if (Test-Path -LiteralPath $plugins) { Move-Item -LiteralPath $plugins $oldPlugins }
 
             Move-Item -LiteralPath $newPlugins $plugins
-
-            foreach ($name in $names) {
-                Move-Item -Force -LiteralPath (Join-Path $bin ".$name.$PID.new") (Join-Path $bin $name)
-            }
+            Move-Item -Force -LiteralPath $newRuntime $runtime
+            Move-Item -Force -LiteralPath $new $keela
+            $isPlaced = $true
         } catch {
-            foreach ($name in $names) {
-                Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath (Join-Path $bin ".$name.$PID.new")
+            $failure = $_
+        } finally {
+            # Ctrl-C gets here, too. An old Keela that is still in use gets what belongs to it back.
+            if (-not $isPlaced -and (Test-Path -LiteralPath $keela)) {
+                if (Test-Path -LiteralPath $oldRuntime) {
+                    Move-Item -Force -ErrorAction SilentlyContinue -LiteralPath $oldRuntime $runtime
+                }
+
+                if (Test-Path -LiteralPath $oldPlugins) {
+                    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $plugins
+                    Move-Item -ErrorAction SilentlyContinue -LiteralPath $oldPlugins $plugins
+                }
             }
 
-            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $newPlugins
+            $left = @($new, $newRuntime, $newPlugins)
 
-            # The old Keela gets its own plugins back. It cannot be replaced while it runs.
-            if (Test-Path -LiteralPath $oldPlugins) {
-                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $plugins
-                Move-Item -LiteralPath $oldPlugins $plugins
+            if ($isPlaced) { $left += $oldRuntime, $oldPlugins }
+            if (-not (Test-Path -LiteralPath $keela)) { $left += $runtime, $plugins }
+
+            foreach ($path in $left) {
+                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $path
             }
-
-            if (-not (Test-Path -LiteralPath (Join-Path $bin 'keela.exe'))) {
-                Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath (Join-Path $bin 'keela-runtime.exe')
-                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $plugins
-            }
-
-            Stop-Install "Cannot write to $bin. Close every program that uses Keela, then try again. $_"
         }
 
-        # Nothing uses it any more, and one that stays does no harm.
-        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $oldPlugins
+        if ($failure) {
+            Stop-Install "Cannot write to $bin. Close every program that uses Keela, then try again. $failure"
+        }
     }
 
     function Add-ToPath {

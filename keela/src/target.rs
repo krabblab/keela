@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use keela_host::{Candidate, Fixtures, Installed, Plugin, Targets, examine, is_checksum};
+use keela_host::{Candidate, Fixtures, Installed, Plugin, Targets, examine, is_checksum, real};
 
 use keela_target::Description;
 
@@ -51,7 +51,7 @@ fn install(
     }
 
     if !is_trusted {
-        agree::trust(Path::new(&candidate.from), &candidate.sha256)?;
+        agree::trust(&real(program).unwrap_or_else(|_| program.to_owned()), &candidate.sha256)?;
     }
 
     // Somebody who trusts a program does not expect that it takes the place of another one.
