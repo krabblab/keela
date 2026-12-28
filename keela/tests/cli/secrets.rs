@@ -195,6 +195,10 @@ fn a_vault_that_gives_nothing_says_why_and_changes_nothing() {
             "echo '(node:1) Warning: old.' >&2; echo 'Vault is locked.' >&2; exit 1",
             "1Password says: Vault is locked.",
         ),
+        (
+            "echo 'gpg: old'; printf 'gpg: a\\ngpg: no terminal\\ngpg: failed\\n' >&2; exit 1",
+            "1Password says: gpg: no terminal gpg: failed.",
+        ),
         ("exit 0", "what 1Password has there is empty."),
         ("printf '\\377'", "what 1Password has is no text."),
     ] {
@@ -362,7 +366,7 @@ fn another_setup_costs_no_question_until_something_could_show_its_secret() {
 
     assert!(
         planned.contains(
-            "Another setup here uses `TICKETS_TOKEN`, so the lines of every edit are covered: 1Password says: locked.\n"
+            "The value of `TICKETS_TOKEN` was used here before, so what could show it is covered: 1Password says: locked.\n"
         ),
         "{planned}"
     );

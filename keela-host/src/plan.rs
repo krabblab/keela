@@ -1440,7 +1440,9 @@ impl<'w> Planner<'w> {
             _ => None,
         };
 
-        self.used.iter().filter_map(value_of).collect()
+        let mine = self.secrets.iter().filter(|(_, value)| value.is_none()).map(|(name, _)| name);
+
+        self.used.iter().chain(mine).filter_map(value_of).collect()
     }
 
     fn take(&self, file: &mut Working<'_>, edited: Edited) {
@@ -1567,7 +1569,9 @@ impl<'w> Planner<'w> {
     }
 
     fn is_secret(&self, text: &str) -> bool {
-        let is_in = |value: &&str| value.len() >= SHORTEST_SECRET && text.contains(*value);
+        let is_in = |value: &&str| {
+            value.is_empty() || value.len() >= SHORTEST_SECRET && text.contains(*value)
+        };
 
         self.values().iter().any(is_in)
     }
