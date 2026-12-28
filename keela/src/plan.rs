@@ -14,7 +14,7 @@ use keela_host::{
     real, real_path, recover, shells, strayed, working_folder, write_whole,
 };
 
-use keela_target::{Ability, Command, Description, Output, Scope, abilities, is_in};
+use keela_target::{Ability, Block, Command, Description, Output, Scope, abilities, is_in};
 use keela_types::{Project, Repository};
 use serde::{Deserialize, Serialize};
 
@@ -615,6 +615,7 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
                 hiding: target.hiding.iter().filter(|one| one.scope == scope).cloned().collect(),
                 locks: target.locks_in(scope),
                 commands: proposal.commands,
+                secrets: blocks.iter().flat_map(Block::secrets).collect(),
             });
         }
 

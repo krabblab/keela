@@ -1,5 +1,7 @@
 //! What a file declares, once everything in it is worked out.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 /// An agent, a setup, a skill, a hook, or an MCP server.
@@ -96,6 +98,11 @@ impl Block {
         items.iter().filter_map(Value::as_text)
     }
 
+    /// The names of all secrets in it.
+    pub fn secrets(&self) -> BTreeSet<String> {
+        self.fields.iter().flat_map(|field| field.value.secrets()).collect()
+    }
+
     /// Whether two blocks say the same, wherever they stand.
     pub fn is_same(&self, other: &Self) -> bool {
         self.kind == other.kind
@@ -121,6 +128,24 @@ impl Value {
         match self {
             Self::Text(text) => Some(text),
             _ => None,
+        }
+    }
+
+    /// The names of all secrets in it.
+    pub fn secrets(&self) -> BTreeSet<String> {
+        match self {
+            Self::Secret(parts) => parts
+                .iter()
+                .filter_map(|part| match part {
+                    Part::Secret(name) => Some(name.clone()),
+                    Part::Text(_) => None,
+                })
+                .collect(),
+
+            Self::List(items) => items.iter().flat_map(Self::secrets).collect(),
+            Self::Map(entries) => entries.iter().flat_map(|(_, value)| value.secrets()).collect(),
+            Self::Block(block) => block.secrets(),
+            _ => BTreeSet::new(),
         }
     }
 

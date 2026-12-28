@@ -103,6 +103,7 @@ fn wanted(outputs: Value) -> Wanted {
         hiding: Vec::new(),
         locks: Vec::new(),
         commands: Vec::new(),
+        secrets: BTreeSet::new(),
     }
 }
 

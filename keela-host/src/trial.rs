@@ -124,6 +124,7 @@ impl<'d> Trial<'d> {
             hiding: Vec::new(),
             locks: self.description.locks_in(self.scope),
             commands: Vec::new(),
+            secrets: BTreeSet::new(),
         }];
 
         let request = Request {

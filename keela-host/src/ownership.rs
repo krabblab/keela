@@ -148,9 +148,9 @@ struct Record {
     locks: Locks,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     undone: Vec<Undone>,
-    /// The names of the secrets that setups put into a part here, as long as an edit could still have one.
+    /// The secrets of the setups here. One that its setup has no more stays as long as an edit could have it.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    secrets: BTreeSet<String>,
+    secrets: BTreeSet<Known>,
     /// The folders of the home that are really somewhere else, as its person said.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     elsewhere: Folders,
@@ -172,13 +172,24 @@ pub struct Undone {
     pub undo: Undo,
 }
 
+/// A secret that Keela knows by its name only.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Known {
+    /// The setup that has or had it.
+    pub source: String,
+    pub name: String,
+    /// Whether Keela wrote its value into a file, and not only its name.
+    pub is_written: bool,
+}
+
 /// What Keela remembers about the files next to what it owns in them.
 #[derive(Debug, Default, Clone)]
 pub struct Beside {
     pub unended: Unended,
     pub locks: Locks,
     pub undone: Vec<Undone>,
-    pub secrets: BTreeSet<String>,
+    pub secrets: BTreeSet<Known>,
 }
 
 /// What Keela owns in one folder. No other Keela can change anything there until this is dropped.
@@ -790,7 +801,7 @@ impl Record {
                 .elsewhere
                 .iter()
                 .all(|(usual, real)| is_inside(usual) && Path::new(real).is_absolute())
-            && self.secrets.iter().all(|name| is_variable(name))
+            && self.secrets.iter().all(|secret| is_variable(&secret.name))
             && is_around(&self.owned, &self.made)
             && is_of(&self.owned, &self.able)
             && is_together(&self.owned)

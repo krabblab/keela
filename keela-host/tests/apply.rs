@@ -19,6 +19,11 @@ struct Folder {
     abilities: Vec<Ability>,
     /// The value of each secret here.
     value: Option<&'static str>,
+    /// Whether a password manager has it, and does not answer.
+    is_locked: bool,
+    source: &'static str,
+    /// The secrets that the setup has, also when a file only names them.
+    secrets: BTreeSet<String>,
 }
 
 impl Folder {
@@ -39,6 +44,9 @@ impl Folder {
             commands: Vec::new(),
             abilities: Vec::new(),
             value: Some("s3cret"),
+            is_locked: false,
+            source: "/team.keela",
+            secrets: BTreeSet::new(),
         }
     }
 
@@ -72,21 +80,27 @@ impl Folder {
             hiding: Vec::new(),
             locks: self.locks.clone(),
             commands: self.commands.clone(),
+            secrets: self.secrets.clone(),
         };
 
         let request = PlanRequest {
             root: &root,
             is_home: false,
-            source: "/team.keela",
+            source: self.source,
             section: "team",
             wanted: &targets.iter().map(wanted).collect::<Vec<_>>(),
             only: None,
             overwrite: &BTreeSet::new(),
-            is_unread: &|_| false,
+            is_unread: &|_| self.is_locked,
             is_end: false,
         };
 
         plan(&request, &self.ownership, |_| self.value.map(str::to_owned)).unwrap()
+    }
+
+    /// The names of the secrets that the record has.
+    fn remembered(&self) -> BTreeSet<String> {
+        self.ownership.beside().secrets.into_iter().map(|secret| secret.name).collect()
     }
 
     fn apply(&mut self, plan: Plan) -> Result<(), ApplyError> {
@@ -663,7 +677,7 @@ fn a_secret_that_the_setup_has_no_more_stays_covered() {
 
         folder.apply(plan).unwrap();
 
-        assert_eq!(folder.ownership.beside().secrets, BTreeSet::from(["TOKEN".to_owned()]));
+        assert_eq!(folder.remembered(), BTreeSet::from(["TOKEN".to_owned()]));
     }
 
     let record = fs::read_to_string(folder.record()).unwrap();
@@ -684,7 +698,65 @@ fn a_secret_that_the_setup_has_no_more_stays_covered() {
 
     folder.apply(plan).unwrap();
 
-    assert!(folder.ownership.beside().secrets.is_empty());
+    assert!(folder.remembered().is_empty());
+}
+
+/// In a project, some agents read the variable themselves, and Keela writes only its name.
+#[test]
+fn a_secret_that_a_file_only_names_is_covered_too() {
+    let mut folder = Folder::new("named-secret");
+
+    folder.secrets = BTreeSet::from(["TOKEN".to_owned()]);
+
+    let plan = folder.plan(json!([file("a.md", "One.\n")]));
+
+    folder.apply(plan).unwrap();
+    folder.write("a.md", "One.\nIt is s3cret.\nMine.\n");
+    folder.secrets.clear();
+
+    for _ in 0..3 {
+        let plan = folder.plan(json!([file("a.md", "Two.\n")]));
+        let shown = format!("{:?}", plan.drift);
+
+        assert!(shown.contains("Mine.") && !shown.contains("s3cret"), "{shown}");
+
+        folder.apply(plan).unwrap();
+    }
+
+    // Keela never had its value, and many people never set it.
+    folder.value = None;
+
+    let shown = format!("{:?}", folder.plan(json!([file("a.md", "Two.\n")])).drift);
+
+    assert!(shown.contains("Mine."), "{shown}");
+}
+
+/// Each setup answers for its own secrets, so the ones of another setup keep no old name here.
+#[test]
+fn a_secret_goes_although_another_setup_has_one() {
+    let mut folder = Folder::new("two-setups");
+    let plan = folder.plan(json!([token("b.json"), file("a.md", "One.\n")]));
+
+    folder.apply(plan).unwrap();
+    folder.source = "/other.keela";
+
+    let other = json!([{ "entry": {
+        "path": "c.json", "format": "json", "key": ["token"], "value": { "secret": [{ "secret": "OTHER" }] }
+    } }]);
+
+    let plan = folder.plan(other.clone());
+
+    folder.apply(plan).unwrap();
+
+    assert_eq!(folder.remembered(), BTreeSet::from(["OTHER".to_owned(), "TOKEN".to_owned()]));
+
+    folder.source = "/team.keela";
+
+    let plan = folder.plan(json!([file("a.md", "One.\n")]));
+
+    folder.apply(plan).unwrap();
+
+    assert_eq!(folder.remembered(), BTreeSet::from(["OTHER".to_owned()]));
 }
 
 /// Only a secret that Keela put somewhere can be in an edit. A hook also reads variables that its agent sets.
@@ -732,6 +804,35 @@ fn a_secret_without_a_value_hides_no_command() {
     folder.apply(plan).unwrap();
 
     assert_eq!(folder.ownership.beside().undone.len(), 1);
+}
+
+/// Nobody could take the command back any more, only because a password manager was locked once.
+#[test]
+fn a_locked_password_manager_loses_no_undo() {
+    let mut folder = Folder::new("locked-undo");
+
+    folder.commands = serde_json::from_value(json!([{
+        "words": ["desk", "add", "one"], "why": "So", "when": "Now",
+        "undo": { "of": "one.md", "words": ["desk", "drop", "one"], "why": "It stays" },
+    }]))
+    .unwrap();
+
+    let setup = json!([token("b.json"), file("one.md", "One.")]);
+    let plan = folder.plan(setup.clone());
+
+    folder.apply(plan).unwrap();
+
+    let before = folder.ownership.beside().undone;
+
+    assert_eq!(before.len(), 1);
+
+    folder.value = None;
+    folder.is_locked = true;
+
+    let plan = folder.plan(setup);
+
+    assert!(plan.commands[0].command.is_none(), "{:?}", plan.commands);
+    assert_eq!(plan.beside.undone, before);
 }
 
 /// A record can have been changed, and what is in it is shown to be copied.
