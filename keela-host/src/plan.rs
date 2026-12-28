@@ -195,7 +195,8 @@ pub fn plan(
         overwrite: request.overwrite,
         salt: ownership.salt(),
         secrets: BTreeMap::new(),
-        used: &used_secrets(ownership.able()) | &ownership.beside().retired,
+        used: used_secrets(ownership.able()),
+        put: ownership.beside().secrets,
         known: OnceCell::new(),
         ask: &value_of,
         is_unread: request.is_unread,
@@ -299,7 +300,7 @@ pub fn plan(
     planner.compare_abilities(request.wanted, ownership.able(), is_mine);
 
     planner.look_elsewhere(request.wanted, &others);
-    planner.retire(&others);
+    planner.remember_secrets(&others);
     planner.leave(request.wanted);
     planner.plan.hidden = planner.hidden(request.wanted);
 
@@ -336,6 +337,15 @@ struct Sides<'a> {
     wanted: Vec<(&'a str, &'a Output)>,
 }
 
+/// What Keela can find out of the secrets that others use, or that no setup has any more.
+#[derive(Default)]
+struct Known {
+    /// An empty one stands for a password manager that did not answer, and hides everything.
+    values: Vec<String>,
+    /// Whether one that Keela put here has no value now.
+    is_any_unread: bool,
+}
+
 struct Planner<'a> {
     folder: Root,
     source: &'a str,
@@ -346,10 +356,12 @@ struct Planner<'a> {
     salt: &'a str,
     /// The values of the secrets that somebody needs. One without a value has none here.
     secrets: BTreeMap<String, Option<String>>,
-    /// The secrets that setups here already use, also when their source is gone, and those that an edit could still have.
+    /// The secrets that setups here already use, also when their source is gone. Some can be other variables.
     used: BTreeSet<String>,
+    /// The secrets that Keela put into a part here, also those that no setup has any more.
+    put: BTreeSet<String>,
     /// Their values, once something is about to be shown. A password manager can ask a person for each.
-    known: OnceCell<Vec<String>>,
+    known: OnceCell<Known>,
     ask: &'a dyn Fn(&str) -> Option<String>,
     is_unread: &'a dyn Fn(&str) -> bool,
     /// The targets that need a part which another one of the setup has.
@@ -1445,26 +1457,36 @@ impl<'w> Planner<'w> {
         self.secrets.get(name).cloned().flatten().unwrap_or_default()
     }
 
-    /// The values of the secrets, so that none of them is shown.
+    /// The values of the secrets, so that none of them is shown in what somebody changed.
     fn values(&self) -> Vec<&str> {
-        let known = self.known.get_or_init(|| self.known_values());
+        // Every line has an empty text, and a value that nobody can read can be in any line.
+        let unread = self.known().is_any_unread.then_some("");
 
-        self.secrets.values().flatten().chain(known).map(String::as_str).collect()
+        self.known_values().chain(unread).collect()
     }
 
-    fn known_values(&self) -> Vec<String> {
-        let value_of = |name: &String| match (self.ask)(name) {
-            Some(value) if !value.is_empty() => Some(value),
+    fn known_values(&self) -> impl Iterator<Item = &str> {
+        self.secrets.values().flatten().chain(&self.known().values).map(String::as_str)
+    }
 
-            // It was here before, so it can be in any line, and every line has an empty text.
-            _ if self.used.contains(name) || (self.is_unread)(name) => Some(String::new()),
+    fn known(&self) -> &Known {
+        self.known.get_or_init(|| {
+            let mine = self.secrets.iter().filter(|(_, value)| value.is_none());
+            let names = self.used.iter().chain(&self.put).chain(mine.map(|(name, _)| name));
+            let names = names.collect::<BTreeSet<_>>();
 
-            _ => None,
-        };
+            let mut known = Known::default();
 
-        let mine = self.secrets.iter().filter(|(_, value)| value.is_none()).map(|(name, _)| name);
+            for name in names {
+                match (self.ask)(name).filter(|value| !value.is_empty()) {
+                    Some(value) => known.values.push(value),
+                    None if (self.is_unread)(name) => known.values.push(String::new()),
+                    None => known.is_any_unread |= self.put.contains(name),
+                }
+            }
 
-        self.used.iter().chain(mine).filter_map(value_of).collect()
+            known
+        })
     }
 
     fn take(&self, file: &mut Working<'_>, edited: Edited) {
@@ -1553,22 +1575,23 @@ impl<'w> Planner<'w> {
         }
     }
 
-    /// Keeps the names of the secrets that no setup has any more, until no part here has an edit that one could be in.
-    fn retire(&mut self, others: &[Owned]) {
-        let is_edited = |other: &Owned| {
-            let text = read_in(&self.folder, other.part.path()).ok().flatten();
-
-            text.is_none_or(|(text, _)| !self.is_as_written(&text, other))
+    /// Remembers the names of the secrets that Keela put here. Those of this setup alone are known for sure, so an
+    /// older one goes only when no other setup has a secret, and no part has an edit that it could be in.
+    fn remember_secrets(&mut self, others: &[Owned]) {
+        let is_edited = |other: &Owned| match read_in(&self.folder, other.part.path()) {
+            Ok(Some((text, _))) => !self.is_as_written(&text, other),
+            Ok(None) => false,
+            Err(_) => true,
         };
 
-        let has_edit = self.plan.kept().next().is_some()
+        let is_needed = self.plan.kept().next().is_some()
             || self.plan.edited_items > 0
-            || others.iter().any(is_edited);
+            || others.iter().any(|other| !other.secrets.is_empty() || is_edited(other));
 
-        self.plan.beside.retired = BTreeSet::new();
+        self.plan.beside.secrets = self.secrets.keys().cloned().collect();
 
-        if has_edit {
-            self.plan.beside.retired = &self.used - &used_secrets(&self.plan.able);
+        if is_needed {
+            self.plan.beside.secrets.extend(self.put.iter().cloned());
         }
     }
 
@@ -1669,7 +1692,8 @@ impl<'w> Planner<'w> {
             value.is_empty() || value.len() >= SHORTEST_SECRET && text.contains(*value)
         };
 
-        self.values().iter().any(is_in)
+        // A command is what somebody wrote into the setup. Hiding each one for a value that is not set helps nobody.
+        self.known_values().any(|value| is_in(&value))
     }
 
     /// Looks which files hide something that the setup writes, once the plan is done.

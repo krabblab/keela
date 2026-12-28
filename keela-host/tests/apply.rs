@@ -649,22 +649,12 @@ fn what_a_person_did_for_a_file_can_be_undone_once_it_goes() {
 /// Somebody can have put a secret into any part, and the setup that would name it is not there to say so.
 #[test]
 fn a_secret_that_the_setup_has_no_more_stays_covered() {
-    let mut folder = Folder::new("retired");
-
-    folder.abilities = vec![Ability {
-        kind: AbilityKind::Server,
-        name: "files".to_owned(),
-        does: "gets `${TOKEN}`".to_owned(),
-    }];
-
+    let mut folder = Folder::new("dropped-secret");
     let plan = folder.plan(json!([file("a.md", "One.\n"), token("b.json")]));
 
     folder.apply(plan).unwrap();
     folder.write("a.md", "One.\nIt is s3cret.\nMine.\n");
 
-    folder.abilities.clear();
-
-    // The first plan without it still knows the name from what was there, and each one after that from the record.
     for _ in 0..3 {
         let plan = folder.plan(json!([file("a.md", "Two.\n")]));
         let shown = format!("{:?}", plan.drift);
@@ -673,7 +663,7 @@ fn a_secret_that_the_setup_has_no_more_stays_covered() {
 
         folder.apply(plan).unwrap();
 
-        assert_eq!(folder.ownership.beside().retired, BTreeSet::from(["TOKEN".to_owned()]));
+        assert_eq!(folder.ownership.beside().secrets, BTreeSet::from(["TOKEN".to_owned()]));
     }
 
     let record = fs::read_to_string(folder.record()).unwrap();
@@ -694,7 +684,54 @@ fn a_secret_that_the_setup_has_no_more_stays_covered() {
 
     folder.apply(plan).unwrap();
 
-    assert!(folder.ownership.beside().retired.is_empty());
+    assert!(folder.ownership.beside().secrets.is_empty());
+}
+
+/// Only a secret that Keela put somewhere can be in an edit. A hook also reads variables that its agent sets.
+#[test]
+fn a_variable_of_a_hook_covers_nothing() {
+    let mut folder = Folder::new("hook-variable");
+
+    folder.value = None;
+
+    folder.abilities = vec![Ability {
+        kind: AbilityKind::Hook,
+        name: "format".to_owned(),
+        does: "sh ${PROJECT_DIR}/fmt.sh".to_owned(),
+    }];
+
+    let plan = folder.plan(json!([file("a.md", "One.\n")]));
+
+    folder.apply(plan).unwrap();
+    folder.write("a.md", "One.\nMine.\n");
+
+    let shown = format!("{:?}", folder.plan(json!([file("a.md", "One.\n")])).drift);
+
+    assert!(shown.contains("Mine."), "{shown}");
+}
+
+/// The value can be missing in one terminal. A command shows what somebody wrote into the setup, and not an edit.
+#[test]
+fn a_secret_without_a_value_hides_no_command() {
+    let mut folder = Folder::new("unset-secret");
+    let plan = folder.plan(json!([token("b.json"), file("one.md", "One.")]));
+
+    folder.apply(plan).unwrap();
+    folder.value = None;
+
+    folder.commands = serde_json::from_value(json!([{
+        "words": ["desk", "add", "one"], "why": "So", "when": "Now",
+        "undo": { "of": "one.md", "words": ["desk", "drop", "one"], "why": "It stays" },
+    }]))
+    .unwrap();
+
+    let plan = folder.plan(json!([file("one.md", "One.")]));
+
+    assert!(plan.commands[0].command.is_some(), "{:?}", plan.commands);
+
+    folder.apply(plan).unwrap();
+
+    assert_eq!(folder.ownership.beside().undone.len(), 1);
 }
 
 /// A record can have been changed, and what is in it is shown to be copied.

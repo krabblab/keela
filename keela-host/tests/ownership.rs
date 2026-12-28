@@ -221,7 +221,7 @@ fn a_record_that_keela_did_not_write_like_this_is_refused() {
 
             record["able"].as_array_mut().unwrap().push(first);
         }),
-        ("retired", |record| record["retired"] = json!(["s3cret-value"])),
+        ("secrets", |record| record["secrets"] = json!(["s3cret-value"])),
         ("twice", |record| {
             let first = record["owned"][0].clone();
 
