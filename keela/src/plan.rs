@@ -682,12 +682,17 @@ impl Placed {
             .flat_map(|installs| installs.of(&self.source))
             .any(|(target, _)| is_of(target))
     }
-}
 
-impl Placed {
     /// Where one of its files really is.
     pub fn path_of(&self, file: &str) -> PathBuf {
         real_path(&self.root, self.ownership.elsewhere(), file)
+    }
+
+    /// How somebody finds a file or a folder of it from here.
+    fn name_of(&self, path: &str) -> String {
+        let real = self.path_of(path);
+
+        if real == self.root.join(path) { path.to_owned() } else { real.display().to_string() }
     }
 }
 
@@ -1206,7 +1211,7 @@ pub fn text(worked: &Worked) -> String {
     }
 
     for one in &plan.exposed {
-        let _ = writeln!(text, "{WARN}Warning{WARN:#}: {}", exposed(one));
+        let _ = writeln!(text, "{WARN}Warning{WARN:#}: {}", exposed(&worked.place, one));
     }
 
     for Note { path, why } in plan.conflicts.iter().take(MOST_CONFLICTS) {
@@ -1259,7 +1264,7 @@ pub fn text(worked: &Worked) -> String {
 const GIT: &str = "git -c core.fsmonitor=false";
 
 /// Who can get to a secret, and what somebody does about it.
-fn exposed(one: &Exposed) -> String {
+fn exposed(place: &Placed, one: &Exposed) -> String {
     let shown = printable(&one.path);
 
     // Somebody copies it into a shell, and a plugin chose the path.
@@ -1275,7 +1280,7 @@ fn exposed(one: &Exposed) -> String {
     let folder = if one.folder.is_empty() {
         "this folder".to_owned()
     } else {
-        format!("the folder {}", printable(&one.folder))
+        format!("the folder {}", printable(&place.name_of(&one.folder)))
     };
 
     let ignore = format!("write `/{}` into its `.gitignore`", printable(one.name()));
@@ -1297,7 +1302,7 @@ fn exposed(one: &Exposed) -> String {
 
         Exposure::Readable => format!(
             "Others on this computer can read {shown}, and a secret of this setup goes there. In this folder, close it with `{}`.",
-            command("chmod go-r", &one.path)
+            command("chmod go-r", &place.name_of(&one.path))
         ),
     }
 }

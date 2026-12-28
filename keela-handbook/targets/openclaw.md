@@ -93,9 +93,9 @@ pub setup home {
 | `instructions` of a `schedule` | `~/.openclaw/workspace/schedules/NAME.md` |
 | The time of a `schedule` | The database of OpenClaw, by a [command](#schedules) |
 
-On Windows, `~` is `%USERPROFILE%`. If you moved the folder with `OPENCLAW_STATE_DIR` or a profile, or the workspace with a setting,
-say where it is with [`keela folder add`](../commands.md#a-folder-somewhere-else), as in
-`keela folder add .openclaw PATH`. In `AGENTS.md` and `openclaw.json`, Keela only changes its own part.
+On Windows, `~` is `%USERPROFILE%`. If you moved the folder with `OPENCLAW_STATE_DIR` or a profile, say where it is with
+[`keela folder add .openclaw PATH`](../commands.md#a-folder-somewhere-else). For a workspace that is somewhere else by itself, as with
+`OPENCLAW_WORKSPACE_DIR` or a setting, it is `keela folder add .openclaw/workspace PATH`. In `AGENTS.md` and `openclaw.json`, Keela only changes its own part.
 
 - **What it knows and remembers is its own.** Keela never reads, changes, or exports `USER.md`, `MEMORY.md`, `memory/`, or its database.
 - **A running Gateway takes a change at once.** It skips one that it cannot read, and goes on with the settings from before. `openclaw config validate`

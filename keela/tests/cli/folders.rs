@@ -147,8 +147,8 @@ fn a_link_is_refused_until_somebody_says_that_it_is_right() {
 
     assert!(
         planned.contains(&format!(
-            ".paper is a link, and Keela writes through none. Put the real folder there, or, when {desk} is the \
-             right one, say so with `keela folder add .paper {desk}`"
+            ".paper is a link, and Keela writes through none. Put the real folder there. Or, when you made that \
+             link and {desk} is right, say so with `keela folder add .paper {desk}`"
         )),
         "{planned}"
     );
@@ -183,6 +183,37 @@ fn a_link_is_refused_until_somebody_says_that_it_is_right() {
 
     assert_eq!(code, 3);
     assert!(planned.contains(".paper/reviewer.md is a link"), "{planned}");
+}
+
+/// What most people do one day: the folder moves to their settings, and a link takes its place.
+#[cfg(unix)]
+#[test]
+fn a_folder_can_move_with_what_keela_has_in_it() {
+    let Some(folder) = place("folder-moves-on") else { return };
+
+    assert_eq!(folder.run(&APPLY).0, 0);
+
+    let link = home(&folder).join(".paper");
+    let real = folder.0.join("dots/paper");
+
+    fs::rename(&link, &real).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+
+    assert_eq!(folder.run(&["plan", "--home"]).0, 3);
+
+    let (code, _, said) = folder.run(&["folder", "add", ".paper", "dots/paper"]);
+
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(folder.run(&["plan", "--home", "--check"]).0, 0);
+
+    // One folder of many in there, as that of a skill, can have a link of its own.
+    fs::create_dir(folder.0.join("dots/skill")).unwrap();
+    std::os::unix::fs::symlink(folder.0.join("dots/skill"), real.join("skill")).unwrap();
+
+    assert_eq!(folder.run(&["folder", "add", ".paper/skill", "dots/skill"]).0, 0);
+
+    assert_eq!(folder.run(&["remove", "--home", "--yes"]).0, 0);
+    assert!(!real.join("reviewer.md").exists());
 }
 
 /// The repository around the real folder counts, and not the one around the home.

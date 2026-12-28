@@ -2523,3 +2523,160 @@ fn two_folders_that_are_really_one_do_not_get_the_same_file() {
     assert_eq!(plan.conflicts.len(), 1);
     assert!(plan.conflicts[0].why.contains("it is the same file as .desk/a.md"), "{plan:?}");
 }
+
+/// A folder that is really `path` in the folder of a test. Nothing has to be in its usual place.
+fn named(folder: &Folder, usual: &str, path: &str) -> std::path::PathBuf {
+    let real = folder.0.join(path);
+
+    fs::create_dir_all(&real).unwrap();
+
+    let real = keela_host::real(&real).unwrap();
+    let text = real.to_str().unwrap().to_owned();
+
+    folder.1.borrow_mut().place(usual, Some(text)).unwrap();
+
+    real
+}
+
+/// The agent of a named folder can have no other folder in the usual place, and not even the one around it.
+#[test]
+fn what_is_in_a_named_folder_counts_without_the_one_around_it() {
+    let folder = Folder::new("named-deep");
+    let real = named(&folder, ".deep/desk", "dots");
+    let settings = real.join("settings.json");
+
+    fs::write(&settings, "{ \"mine\": 1 }").unwrap();
+
+    let entry = json!({ "entry": {
+        "path": ".deep/desk/settings.json", "format": "json", "key": ["a"], "value": { "text": "1" }
+    } });
+
+    let into = json!({ "file": { "path": ".deep/desk/skills/a.md", "text": "One." } });
+    let setup = [wanted(json!([entry, into]))];
+
+    folder.apply(folder.plan(&setup));
+
+    assert!(fs::read_to_string(&settings).unwrap().contains("mine"));
+    assert_eq!(fs::read_to_string(real.join("skills/a.md")).unwrap(), "One.");
+    assert!(!folder.0.join("project/.deep").exists(), "no folder that nobody needs");
+    assert!(!folder.plan(&setup).differs(false));
+
+    folder.apply(folder.plan(&[]));
+
+    let left = fs::read_to_string(&settings).unwrap();
+
+    assert!(left.contains("mine") && !left.contains("\"a\""), "{left}");
+    assert!(!real.join("skills").exists());
+}
+
+#[test]
+fn a_named_folder_that_is_gone_only_stops_what_is_in_it() {
+    let folder = Folder::new("named-gone");
+    let real = named(&folder, ".pen", "dots");
+    let pen = json!({ "file": { "path": ".pen/b.md", "text": "Two." } });
+    let setup = [wanted(json!([pen]))];
+
+    folder.apply(folder.plan(&setup));
+
+    // As long as it is there, another one would leave this behind.
+
+    assert!(folder.1.borrow_mut().place(".pen", None).is_err());
+
+    let moved = folder.0.join("moved");
+
+    fs::rename(&real, &moved).unwrap();
+
+    let plan = folder.plan(&setup);
+
+    assert_eq!(plan.conflicts.len(), 1);
+    assert!(plan.conflicts[0].why.contains("is gone, or a link now. Put it back"), "{plan:?}");
+
+    // It must not look as if somebody had deleted the file, because then nobody would find it again.
+
+    assert_eq!(folder.plan(&[]).conflicts.len(), 1);
+
+    let other = folder.plan_of("/other.keela", &[wanted(json!([file("One.")]))], None);
+
+    folder.apply(other);
+
+    // What Keela has went with the folder.
+    named(&folder, ".pen", "moved");
+
+    assert!(!folder.plan(&setup).differs(false));
+
+    folder.apply(folder.plan(&[]));
+
+    assert!(!moved.join("b.md").exists());
+}
+
+/// A repository with settings can bring a link with any update.
+#[cfg(unix)]
+#[test]
+fn nothing_goes_through_a_named_folder_that_became_a_link() {
+    use std::os::unix::fs::symlink;
+
+    let folder = Folder::new("named-link");
+    let real = named(&folder, ".pen", "dots");
+    let victim = folder.0.join("victim");
+
+    fs::create_dir(&victim).unwrap();
+
+    let pen = json!({ "file": { "path": ".pen/b.md", "text": "Two." } });
+    let setup = [wanted(json!([pen]))];
+    let agreed = folder.plan(&setup);
+
+    fs::remove_dir(&real).unwrap();
+    symlink(&victim, &real).unwrap();
+
+    assert_eq!(folder.plan(&setup).conflicts.len(), 1);
+
+    // The same goes for a link that comes while somebody answers the question.
+    let applied = apply(&folder.0.join("project"), &agreed, &mut folder.1.borrow_mut());
+
+    assert!(applied.is_err());
+    assert_eq!(fs::read_dir(&victim).unwrap().count(), 0);
+}
+
+/// An outer folder can lead somewhere else although the inner one has its own name.
+#[cfg(unix)]
+#[test]
+fn a_link_around_a_named_folder_has_to_be_right_too() {
+    use std::os::unix::fs::symlink;
+
+    let folder = Folder::new("named-around");
+    let link = folder.0.join("project/.pen");
+    let outer = named(&folder, ".pen", "dots");
+
+    named(&folder, ".pen/skills", "skills");
+    symlink(&outer, &link).unwrap();
+
+    let skill = json!({ "file": { "path": ".pen/skills/a.md", "text": "One." } });
+    let setup = [wanted(json!([skill]))];
+
+    assert_eq!(folder.plan(&setup).conflicts, []);
+
+    fs::remove_file(&link).unwrap();
+    symlink(folder.0.join("state"), &link).unwrap();
+
+    let plan = folder.plan(&setup);
+
+    assert_eq!(plan.conflicts.len(), 1);
+    assert!(plan.conflicts[0].why.starts_with(".pen is a link that does not lead to"), "{plan:?}");
+}
+
+/// Taking one of the setups away would take the file of the other one.
+#[test]
+fn two_setups_do_not_get_one_file_by_two_names() {
+    let folder = Folder::new("named-shared");
+
+    fs::create_dir_all(folder.0.join("project/.desk")).unwrap();
+    named(&folder, ".pen", "project/.desk");
+
+    folder.apply(folder.plan(&[wanted(json!([file("One.")]))]));
+
+    let same = json!({ "file": { "path": ".pen/a.md", "text": "One." } });
+    let plan = folder.plan_of("/other.keela", &[wanted(json!([same]))], None);
+
+    assert_eq!(plan.conflicts.len(), 1);
+    assert!(plan.conflicts[0].why.contains("it is the same file as .desk/a.md"), "{plan:?}");
+}

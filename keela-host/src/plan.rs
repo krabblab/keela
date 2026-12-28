@@ -13,7 +13,7 @@ use keela_target::{
 };
 
 use crate::drift::{self, Beyond, Diff, Drift};
-use crate::elsewhere::{self, Root};
+use crate::elsewhere::{Root, Seen, check};
 use crate::exposed::{self, Exposed};
 use crate::ownership::{Able, Locks, Made, Owned, Ownership, Part, Unended};
 use crate::shared::{self, Edited};
@@ -244,10 +244,23 @@ pub fn plan(
     let gone: Vec<_> =
         paths.iter().filter(|(_, sides)| sides.wanted.is_empty()).map(|(path, _)| *path).collect();
 
-    let mut seen = BTreeMap::new();
+    let elsewhere = ownership.elsewhere();
+    let root = crate::permissions::real(request.root)?;
+    let mut seen = Seen::default();
+
+    for owned in &others {
+        seen.note(&root, elsewhere, owned.part.path());
+    }
 
     for (path, Sides { mine, wanted }) in paths {
-        let is_right = elsewhere::check(request.root, ownership.elsewhere(), path, &mut seen);
+        let is_right = match seen.note(&root, elsewhere, path) {
+            None => check(&root, elsewhere, path),
+
+            Some(same) => Err(format!(
+                "it is the same file as {same}, because one of their folders is somewhere else"
+            )),
+        };
+
         let is_moved = |old: &&&str| !wanted.is_empty() && is_one_place(old, path);
 
         let compared = match gone.iter().find(is_moved) {
@@ -300,9 +313,7 @@ pub fn plan(
 
 /// Whether there is a file, or a link in its place. It looks through no link, and into no file.
 fn is_there(folder: &Root, path: &str) -> bool {
-    let mut folders = path.match_indices('/').map(|(end, _)| &path[..end]);
-
-    folders.all(|at| folder.symlink_metadata(at).is_ok_and(|found| found.is_dir()))
+    folder.above(path).all(|at| folder.symlink_metadata(at).is_ok_and(|found| found.is_dir()))
         && match folder.symlink_metadata(path) {
             Ok(found) => !found.is_dir(),
             // Nobody can say so, and a warning too much is better than one that is missing.
@@ -1850,11 +1861,8 @@ fn clean<'k>(
 /// Reads a file that is in the folder itself, and not somewhere a link leads.
 pub(crate) fn read_in(folder: &Root, path: &str) -> Result<Option<(String, bool)>, String> {
     let failed = |error: io::Error| format!("it cannot be read: {error}");
-    let ends = path.match_indices('/').map(|(end, _)| end).chain([path.len()]);
 
-    for end in ends {
-        let here = &path[..end];
-
+    for here in folder.above(path).chain([path]) {
         let found = match folder.symlink_metadata(here) {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             found => found.map_err(failed)?,
@@ -1866,11 +1874,11 @@ pub(crate) fn read_in(folder: &Root, path: &str) -> Result<Option<(String, bool)
             return Err(format!("{here} is a link, and Keela writes through none{around}"));
         }
 
-        if end < path.len() && !found.is_dir() {
+        if here != path && !found.is_dir() {
             return Err(format!("{here} is a file, and has to be a folder"));
         }
 
-        if end == path.len() && !found.is_file() {
+        if here == path && !found.is_file() {
             return Err("it is no file. Move it away".to_owned());
         }
     }
