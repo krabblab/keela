@@ -348,7 +348,12 @@ impl Target for Plugin {
                 text: text.to_owned(),
                 is_executable: false,
             }],
-            commands: vec![Command { words, why: "So".to_owned(), when: "Then".to_owned() }],
+            commands: vec![Command {
+                words,
+                why: "So".to_owned(),
+                when: "Then".to_owned(),
+                undo: None,
+            }],
         })
     }
 

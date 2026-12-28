@@ -50,7 +50,7 @@ pub use outputs::Outputs;
 
 pub use protocol::{
     Answer, Answered, Asked, Command, Envelope, Existing, Export, Format, Hiding, Left, Location,
-    Lock, MAX_MESSAGE_BYTES, Output, PROTOCOL, Pattern, Proposal, Question, Scope, Speaks,
+    Lock, MAX_MESSAGE_BYTES, Output, PROTOCOL, Pattern, Proposal, Question, Scope, Speaks, Undo,
     Versions,
 };
 

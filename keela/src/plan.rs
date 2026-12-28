@@ -224,16 +224,21 @@ impl Worked {
     /// The commands that Keela leaves to a person, because it does not run them itself.
     pub fn left(&self) -> impl Iterator<Item = &Left> {
         self.plan.commands.iter().filter(|left| {
-            self.programs.iter().all(|program| program.target != left.target || program.is_left())
+            left.is_undo
+                || self
+                    .programs
+                    .iter()
+                    .all(|program| program.target != left.target || program.is_left())
         })
     }
 
     /// The commands that are left to a person, with the target of each, and whether they are due now.
     pub fn commands(&self) -> impl Iterator<Item = (&Left, bool)> {
         self.left().map(|left| {
-            let is_due = self.is_touched(&left.target)
-                && !self.is_held(&left.target)
-                && left.command.is_some();
+            let is_due =
+                left.is_undo || (self.is_touched(&left.target) && !self.is_held(&left.target));
+
+            let is_due = is_due && left.command.is_some();
 
             (left, is_due)
         })
@@ -1336,7 +1341,9 @@ pub fn commands(worked: &Worked) -> String {
     let targets: BTreeSet<_> = worked.left().map(|left| &left.target).collect();
 
     for target in targets {
-        let is_touched = worked.is_touched(target);
+        let mut undone = worked.left().filter(|left| left.target == *target && left.is_undo);
+        let has_undo = undone.next().is_some();
+        let is_touched = has_undo || worked.is_touched(target);
 
         let is_asked = worked.has_commands || (is_touched && is_free);
 
@@ -1345,9 +1352,14 @@ pub fn commands(worked: &Worked) -> String {
             continue;
         }
 
-        if worked.is_held(target) {
-            let _ = writeln!(text, "{}", not_yet(worked, target));
+        let is_held = worked.is_held(target);
 
+        // It takes no edit along, and nobody would see it again.
+        if is_held && worked.left().any(|left| left.target == *target && !left.is_undo) {
+            let _ = writeln!(text, "{}", not_yet(worked, target));
+        }
+
+        if is_held && !has_undo {
             continue;
         }
 
@@ -1362,7 +1374,7 @@ pub fn commands(worked: &Worked) -> String {
         let shared: Vec<_> = worked.shared(target).into_iter().map(printable).collect();
 
         // What somebody else put there is not Keela's to judge, and an edit can be theirs by now.
-        if !shared.is_empty() {
+        if !shared.is_empty() && !is_held {
             let _ = writeln!(
                 text,
                 "A command can take a whole file, also what others wrote into {}.",
@@ -1370,7 +1382,9 @@ pub fn commands(worked: &Worked) -> String {
             );
         }
 
-        for left in worked.left().filter(|left| left.target == *target) {
+        let mine = worked.left().filter(|left| left.target == *target);
+
+        for left in mine.filter(|left| left.is_undo || !is_held) {
             let Some(Command { why, when, .. }) = &left.command else {
                 text.push_str("  One is not shown, because it has the value of a secret in it.\n");
                 continue;

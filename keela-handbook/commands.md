@@ -333,6 +333,8 @@ A command can take a whole file, also what others wrote into .paper/settings.jso
 - **They wait until everything is as the setup says.** A command takes what is in the file, so as long as an edit outside Keela stays there,
   or a secret has no value, you only read that something is left to you later. The same goes for an edit in a part of another setup in the
   same file, and Keela names that setup.
+- **Some take back an earlier one.** When a file goes that you ran a command for, such as the one of a schedule in OpenClaw, you see once more what is left to you. An
+  edit does not hold this back.
 - **What Keela did not write is not looked at.** That is also an edit that `keela remove` left behind,
   because it is yours then. So look at the file itself before you run a command that takes all of it.
 - **They come from the plugin, and Keela checks their form.** Each is one program that `keela target add` showed you, with plain words, so

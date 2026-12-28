@@ -8,13 +8,14 @@ use keela_host::{
     ApplyError, Ownership, Plan, PlanRequest, Recovered, Wanted, apply, checksum, plan, recover,
 };
 
-use keela_target::Lock;
+use keela_target::{Command, Lock};
 use serde_json::{Value, json};
 
 struct Folder {
     folder: PathBuf,
     ownership: Ownership,
     locks: Vec<Lock>,
+    commands: Vec<Command>,
 }
 
 impl Folder {
@@ -28,7 +29,7 @@ impl Folder {
 
         let ownership = Ownership::open_in(&folder.join("state"), &folder.join("project"));
 
-        Self { folder, ownership: ownership.unwrap(), locks: Vec::new() }
+        Self { folder, ownership: ownership.unwrap(), locks: Vec::new(), commands: Vec::new() }
     }
 
     fn path(&self, path: &str) -> PathBuf {
@@ -60,7 +61,7 @@ impl Folder {
             abilities: Vec::new(),
             hiding: Vec::new(),
             locks: self.locks.clone(),
-            commands: Vec::new(),
+            commands: self.commands.clone(),
         };
 
         let request = PlanRequest {
@@ -555,12 +556,78 @@ fn what_an_agent_locks_is_held_for_a_change() {
     agent.join().unwrap();
 
     assert_eq!(folder.read("cron/jobs.json"), None);
-    assert!(folder.ownership.locks().is_empty());
+    assert!(folder.ownership.beside().locks.is_empty());
 
     // It is free again once a change is done.
     let agent = fs::File::open(folder.path("cron/.jobs.lock")).unwrap();
 
     agent.try_lock().unwrap();
+}
+
+#[test]
+fn what_a_person_did_for_a_file_can_be_undone_once_it_goes() {
+    let mut folder = Folder::new("undone");
+
+    let command = |name: &str, does: &str| -> Command {
+        serde_json::from_value(json!({
+            "words": ["desk", "add", name], "why": "So", "when": "Now",
+            "undo": { "of": format!("{name}.md"), "words": ["desk", does, name], "why": "It stays" },
+        }))
+        .unwrap()
+    };
+
+    let undone = |plan: &Plan| {
+        let left = plan.commands.iter().filter(|left| left.is_undo);
+
+        left.map(|left| left.command.as_ref().map_or_else(String::new, Command::line))
+            .collect::<Vec<_>>()
+    };
+
+    let both = json!([file("one.md", "One."), file("two.md", "Two.")]);
+
+    folder.commands = vec![command("one", "forget"), command("two", "forget")];
+
+    let plan = folder.plan(both.clone());
+
+    assert_eq!(undone(&plan), [""; 0]);
+    folder.apply(plan).unwrap();
+
+    // What the plugin says now is what counts later.
+    folder.commands = vec![command("one", "drop"), command("two", "s3cret")];
+
+    let plan =
+        folder.plan(json!([file("one.md", "One."), file("two.md", "Two."), token("a.json")]));
+
+    folder.apply(plan).unwrap();
+
+    let known: Vec<_> = folder.ownership.beside().undone;
+
+    // One with the value of a secret is not even written down.
+    assert_eq!(known.len(), 1);
+    assert_eq!(known[0].undo.words, ["desk", "drop", "one"]);
+
+    // An edit holds the file, so nothing is undone yet.
+    folder.write("one.md", "Mine.");
+    folder.commands.clear();
+
+    let plan = folder.plan(json!([file("two.md", "Two.")]));
+
+    assert_eq!(undone(&plan), [""; 0]);
+    folder.apply(plan).unwrap();
+    assert_eq!(folder.ownership.beside().undone.len(), 1);
+
+    // It needs neither the setup nor the plugin, and is told until the change is made.
+    folder.write("one.md", "One.");
+
+    let plan = folder.plan_for(&[], json!([]));
+
+    assert_eq!(undone(&plan), ["desk drop one"]);
+
+    let command = plan.commands[0].command.as_ref().unwrap();
+
+    assert_eq!(command.when, "Once the setup has no one.md any more");
+    folder.apply(plan).unwrap();
+    assert!(folder.ownership.beside().undone.is_empty());
 }
 
 #[test]

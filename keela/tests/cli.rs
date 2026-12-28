@@ -3594,6 +3594,50 @@ fn a_plugin_of_another_version_says_which_side_is_behind() {
     }
 }
 
+/// A plugin whose agent keeps something of its own for a file.
+#[cfg(unix)]
+const DIARY: &str = r#"#!/bin/sh
+read -r question
+case "$question" in
+  *'"describe"'*) echo '{"protocol":3,"answer":{"description":{"name":"desk","title":"Desk","version":"1",
+"features":[{"of":"agent","field":"instructions"}],"places":[{"scope":"project","path":".desk/"}],"programs":["desk"]}}}' | tr -d '\n' ;;
+  *) echo '{"protocol":3,"answer":{"write":{"outputs":[{"file":{"path":".desk/a.md","text":"One."}},{"file":{"path":".desk/b.md","text":"Two."}}],
+"commands":[{"words":["desk","add","a"],"why":"Desk has times of its own","when":"Once",
+"undo":{"of":".desk/a.md","words":["desk","drop","a"],"why":"Its job stays"}}]}}}' | tr -d '\n' ;;
+esac
+"#;
+
+#[cfg(unix)]
+#[test]
+fn a_command_is_taken_back_when_its_file_goes() {
+    let main = "pub agent a {\n    targets = [desk]\n    instructions = \"One.\"\n}\n";
+    let folder = Folder::new("taken-back", &[("main.keela", main), ("desk.sh", DIARY)]);
+
+    assert_eq!(folder.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
+    let (_, result, _) = folder.run(&["apply", "--yes", "--allow"]);
+
+    assert!(result.contains("desk add a"), "{result}");
+    assert!(!result.contains("desk drop a"), "{result}");
+
+    // The plugin can be gone, and an edit somewhere else does not hide it.
+    assert_eq!(folder.run(&["target", "remove", "desk"]).0, 0);
+
+    fs::write(folder.0.join(".desk/b.md"), "Mine.").unwrap();
+
+    let (_, result, errors) = folder.run(&["remove", "--yes"]);
+
+    assert!(result.contains("These are left to you for desk, in "), "{result}{errors}");
+    assert!(
+        result.contains("  desk drop a\n      When: Once the setup has no .desk/a.md any more\n"),
+        "{result}"
+    );
+    assert!(!result.contains("desk add a"), "{result}");
+    assert!(!folder.0.join(".desk/a.md").exists());
+
+    assert!(!folder.run(&["remove", "--yes"]).1.contains("desk drop a"));
+}
+
 /// A plugin whose agent has a list that others share, and a file that only a command takes.
 #[cfg(unix)]
 const STALL: &str = r#"#!/bin/sh

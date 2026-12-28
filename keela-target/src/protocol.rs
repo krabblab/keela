@@ -222,6 +222,20 @@ pub struct Command {
     pub why: String,
     /// When it is needed, for people, such as `After the import`.
     pub when: String,
+    /// What takes it back once a setup has the file no more that it is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo: Option<Undo>,
+}
+
+/// What takes a command back. Keela remembers it, because the setup and the plugin can be gone by then.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Undo {
+    /// The path of the file that it is about, which the same answer writes as a whole.
+    pub of: String,
+    pub words: Vec<String>,
+    /// What is still there, and what this does about it.
+    pub why: String,
 }
 
 /// Something that a setup needs. An unknown kind or field is an error, because leaving it out would

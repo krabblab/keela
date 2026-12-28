@@ -5,7 +5,7 @@
 //! which only names that file. It can run again: a job with the same key is changed and not added once more.
 
 use keela_target::values::text;
-use keela_target::{Block, Command, Output, Proposal, Refused, frontmatter};
+use keela_target::{Block, Command, Output, Proposal, Refused, Undo, frontmatter};
 
 use crate::channels;
 use crate::describe::description;
@@ -36,7 +36,7 @@ pub fn file(schedule: &Block) -> Result<Output, Refused> {
         .filter_map(|(key, value)| Some((key.to_owned(), text(value?))));
 
     Ok(Output::File {
-        path: format!("{SCHEDULES}{name}.md"),
+        path: path(name),
         text: frontmatter::write(&fields.collect::<Vec<_>>(), instructions),
         is_executable: false,
     })
@@ -93,6 +93,7 @@ pub fn command(schedule: &Block) -> Result<Command, Refused> {
             "OpenClaw keeps its times itself, and this sets the one of `{name}`. It adds nothing twice"
         ),
         when: "Once, and again when the time or the receiver at the top of its file changes. The Gateway has to run".to_owned(),
+        undo: Some(undo(name)),
     };
 
     let alone = Proposal { outputs: vec![file(schedule)?], commands: vec![command.clone()] };
@@ -106,6 +107,22 @@ pub fn command(schedule: &Block) -> Result<Command, Refused> {
              digits, and `-_./:=@,+` in its `timezone`"
         )))
     }
+}
+
+/// Its job stays when the file goes, and only its ID leads to it, which OpenClaw makes up itself.
+fn undo(name: &str) -> Undo {
+    Undo {
+        of: path(name),
+        words: [PROGRAM, "automations", "show", name].map(str::to_owned).into(),
+        why: format!(
+            "A job `{name}` that you added stays, and finds no file. This shows its ID, and `openclaw automations rm ID` \
+             removes it"
+        ),
+    }
+}
+
+fn path(name: &str) -> String {
+    format!("{SCHEDULES}{name}.md")
 }
 
 /// Who gets the answer, as OpenClaw needs it. On Discord, a number alone is a room: <https://docs.openclaw.ai/automation/cron-jobs/delivery>.

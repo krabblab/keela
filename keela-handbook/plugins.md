@@ -357,6 +357,25 @@ command would take that edit along.
 | `words` | The program and each word after it, for itself. No shell splits them, and Keela adds the quotes that somebody needs to copy them |
 | `why` | What the command does, or what happens without it. When it takes something away, say so here |
 | `when` | When it is needed, as in `After the import` |
+| `undo` | What takes it back, when something stays without it. It is optional |
+
+An `undo` is about one `file` of the same answer, and Keela shows it once that file goes, also when the setup or the plugin is gone by then:
+
+```json
+{
+  "words": ["paper", "jobs", "add", "digest"],
+  "why": "Paper keeps its times itself",
+  "when": "Once",
+  "undo": {
+    "of": ".paper/digest.md",
+    "words": ["paper", "jobs", "remove", "digest"],
+    "why": "The job stays, and finds no file"
+  }
+}
+```
+
+`of` is the path of the file, and each has only one. The rules below count for its `words` and its `why`, too. Keela cannot know whether somebody
+ran the first command, so the second one has to be fine without it.
 
 - **Somebody copies this, so it can only be one plain command.** The first word is one of the `programs` in the description. Every word
   has only plain letters, digits, and `-_./:=@,+`, so also no `;`, `|`, `$`, or quote. One that is no flag can have single blanks, also with a `*` between

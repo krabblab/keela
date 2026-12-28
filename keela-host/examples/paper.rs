@@ -117,6 +117,7 @@ impl Target for Paper {
             words: ["paper", "restart"].map(str::to_owned).into(),
             why: "Paper reads its servers only when it starts".to_owned(),
             when: "After the change".to_owned(),
+            undo: None,
         };
 
         Ok(Proposal { outputs, commands: has_servers.then_some(restart).into_iter().collect() })

@@ -2,7 +2,7 @@
 
 use keela_target::{
     Answer, Answered, Asked, Block, Command, Description, Existing, Export, Output, Proposal,
-    Question, Refused, Scope, Target, differences, hide, samples, serve, source, verify,
+    Question, Refused, Scope, Target, Undo, differences, hide, samples, serve, source, verify,
 };
 
 use serde_json::{Value, from_str, from_value, json, to_value};
@@ -461,6 +461,7 @@ fn command(words: &[&str], why: &str, when: &str) -> Command {
         words: words.iter().map(ToString::to_string).collect(),
         why: why.to_owned(),
         when: when.to_owned(),
+        undo: None,
     }
 }
 
@@ -588,10 +589,60 @@ fn a_command_for_a_person_has_no_secret() {
 }
 
 #[test]
+fn what_undoes_a_command_is_one_too_and_about_a_file_of_the_setup() {
+    let undone = |of: &str, words: &[&str], why: &str| {
+        let plain = command(words, why, "Now");
+        let undo = Undo { of: of.to_owned(), words: plain.words, why: plain.why };
+
+        Command { undo: Some(undo), ..command(&["paper", of], "So", "Now") }
+    };
+
+    let sound = undone(".paper/a.md", &["paper", "forget", "a"], "Its job stays");
+    let is_no_file =
+        "what undoes command 1 is not about a file of its own that this writes as a whole";
+
+    let mistakes = |commands| {
+        let outputs = [
+            json!({ "file": { "path": ".paper/a.md", "text": "a" } }),
+            json!({ "section": { "path": "AGENTS.md", "text": "a" } }),
+        ];
+
+        let outputs = outputs.map(|one| serde_json::from_value(one).unwrap()).into();
+
+        description().mistakes_in_commands(&Proposal { outputs, commands })
+    };
+
+    assert_eq!(mistakes(vec![sound.clone()]), [""; 0]);
+
+    for (one, wanted) in [
+        (undone(".paper/b.md", &["paper"], "So"), is_no_file),
+        (undone("AGENTS.md", &["paper"], "So"), is_no_file),
+        (
+            undone(".paper/a.md", &["rm", "-rf", "."], "So"),
+            "what undoes command 1 does not begin with a program that the description names",
+        ),
+        (
+            undone(".paper/a.md", &["paper"], "a\nb"),
+            "what undoes command 1 needs one short line for each reason",
+        ),
+        (
+            undone(".paper/a.md", &["paper", "--token", "x"], "So"),
+            "what undoes command 1 has something that looks like a secret",
+        ),
+    ] {
+        assert_eq!(mistakes(vec![one]), [wanted]);
+    }
+
+    let again = Command { words: command(&["paper", "2"], "", "").words, ..sound.clone() };
+
+    assert_eq!(mistakes(vec![sound, again]), [is_no_file.replace('1', "2")]);
+}
+
+#[test]
 fn the_commands_for_a_person_stay_few_and_short() {
     let plain = |number: usize| command(&["paper", &number.to_string()], "So", "Now");
     let long = "command 1 for a person is longer than 20 words or 300 characters";
-    let lines = "command 1 for a person needs one short line for why, and one for when";
+    let lines = "command 1 for a person needs one short line for each reason";
     let longest = "a".repeat(200);
 
     assert_eq!(mistakes_with((0..10).map(plain).collect()), [""; 0]);

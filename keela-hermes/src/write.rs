@@ -35,6 +35,7 @@ fn commands(channels: &[(Written, String)]) -> Vec<Command> {
         words: [PROGRAM].iter().chain(words).map(|word| (*word).to_owned()).collect(),
         why: why.to_owned(),
         when: when.to_owned(),
+        undo: None,
     };
 
     let is_on = |platform: &str| channels.iter().any(|(channel, _)| channel.platform == platform);

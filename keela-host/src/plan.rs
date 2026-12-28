@@ -8,14 +8,14 @@ use std::io::{self, ErrorKind, Read};
 use std::path::Path;
 
 use keela_target::{
-    Ability, Command, Format, Hiding, Lock, Output, Part as TextPart, Value, is_inside, is_name,
-    is_variable, record_in,
+    Ability, Command, Format, Hiding, Lock, Output, Part as TextPart, Undo, Value, is_inside,
+    is_name, is_variable, record_in,
 };
 
 use crate::drift::{self, Beyond, Diff, Drift};
 use crate::elsewhere::{Root, Seen, check};
 use crate::exposed::{self, Exposed};
-use crate::ownership::{Able, Locks, Made, Owned, Ownership, Part, Unended};
+use crate::ownership::{Able, Beside, Made, Owned, Ownership, Part, Undone, is_owned_by};
 use crate::shared::{self, Edited};
 
 /// Larger than any file of an agent, and small enough to work on in memory.
@@ -115,6 +115,8 @@ pub struct Left {
     pub target: String,
     /// Nothing, when it has the value of a secret in it.
     pub command: Option<Command>,
+    /// Whether it takes back what a person did for a file that goes. Then it takes no edit along.
+    pub is_undo: bool,
 }
 
 /// A file of this setup with a part of another one that is not as Keela wrote it.
@@ -164,8 +166,7 @@ pub struct Plan {
     pub owned: Vec<Owned>,
     pub made: BTreeSet<Made>,
     pub able: Vec<Able>,
-    pub unended: Unended,
-    pub locks: Locks,
+    pub beside: Beside,
 }
 
 /// Compares what a setup needs with what is there. `value_of` gives the value of a secret, when
@@ -202,8 +203,7 @@ pub fn plan(
         is_end: request.is_end,
         plan: Plan {
             made: ownership.made().clone(),
-            unended: ownership.unended().clone(),
-            locks: ownership.locks().clone(),
+            beside: ownership.beside(),
             ..Plan::default()
         },
     };
@@ -215,14 +215,14 @@ pub fn plan(
     // What a plugin says now takes the place of what it said before. Where it writes no more, the old lock is still held
     // while Keela's last part there goes.
     for wanted in request.wanted {
-        for (path, locks) in &mut planner.plan.locks {
+        for (path, locks) in &mut planner.plan.beside.locks {
             if wanted.outputs.iter().any(|output| output.path() == path) {
                 locks.remove(&wanted.target);
             }
         }
 
         for Lock { path, lock, .. } in &wanted.locks {
-            let locks = planner.plan.locks.entry(path.clone()).or_default();
+            let locks = planner.plan.beside.locks.entry(path.clone()).or_default();
 
             locks.insert(wanted.target.clone(), lock.clone());
         }
@@ -703,7 +703,7 @@ impl<'w> Planner<'w> {
     /// Remembers that the last line of a file had no end, and takes the end away again with the last part
     /// of Keela. When somebody changed anything else in the file, the end can be theirs, and stays.
     fn end(&mut self, file: &mut Working<'_>, before: Option<&str>, is_shared: bool) {
-        let old = self.plan.unended.remove(file.path);
+        let old = self.plan.beside.unended.remove(file.path);
 
         let (Some(before), Some(text)) = (before, &file.text) else { return };
 
@@ -713,7 +713,7 @@ impl<'w> Planner<'w> {
             let is_new = !before.is_empty() && !before.ends_with('\n') && ended.is_some();
             let print = old.or_else(|| is_new.then(|| shared::print_text(before, self.salt)));
 
-            self.plan.unended.extend(print.map(|print| (file.path.to_owned(), print)));
+            self.plan.beside.unended.extend(print.map(|print| (file.path.to_owned(), print)));
 
             return;
         }
@@ -1575,17 +1575,63 @@ impl<'w> Planner<'w> {
     /// Takes over the commands, without those that show a secret. A plugin only gets its name, but somebody can
     /// have written the value into the setup, too.
     fn leave(&mut self, wanted: &[Wanted]) {
+        // It is not written down with such a value either.
+        for Wanted { target, outputs, commands, .. } in wanted {
+            let is_here = |undo: &Undo| outputs.iter().any(|output| output.path() == undo.of);
+
+            let new = commands.iter().filter_map(|command| command.undo.clone());
+            let new = new.filter(|Undo { words, why, .. }| self.is_open(words, &[why]));
+            let new = new.map(|undo| Undone { target: target.clone(), undo }).collect::<Vec<_>>();
+
+            let undone = &mut self.plan.beside.undone;
+
+            undone.retain(|one| one.target != *target || !is_here(&one.undo));
+            undone.extend(new);
+        }
+
         let commands = wanted.iter().flat_map(|Wanted { target, commands, .. }| {
             commands.iter().map(|command| {
-                let Command { words, why, when } = command;
-                let is_open =
-                    [&words.join(" "), why, when].iter().all(|text| !self.is_secret(text));
+                let Command { words, why, when, .. } = command;
+                let is_open = self.is_open(words, &[why, when]);
 
-                Left { target: target.clone(), command: is_open.then(|| command.clone()) }
+                Left {
+                    target: target.clone(),
+                    command: is_open.then(|| command.clone()),
+                    is_undo: false,
+                }
             })
         });
 
-        self.plan.commands = commands.collect();
+        // With something in the way, nobody knows what goes.
+        let undone = self
+            .plan
+            .beside
+            .undone
+            .iter()
+            .filter(|_| self.plan.conflicts.is_empty())
+            .filter(|one| !is_owned_by(&self.plan.owned, &one.undo.of, &one.target));
+
+        let undone = undone.map(|Undone { target, undo: Undo { of, words, why } }| {
+            let command = Command {
+                words: words.clone(),
+                why: why.clone(),
+                when: format!("Once the setup has no {of} any more"),
+                undo: None,
+            };
+
+            Left {
+                target: target.clone(),
+                command: self.is_open(words, &[why]).then_some(command),
+                is_undo: true,
+            }
+        });
+
+        self.plan.commands = commands.chain(undone).collect();
+    }
+
+    /// Whether a command and the lines about it can be shown.
+    fn is_open(&self, words: &[String], lines: &[&String]) -> bool {
+        !self.is_secret(&words.join(" ")) && !lines.iter().any(|line| self.is_secret(line))
     }
 
     fn is_secret(&self, text: &str) -> bool {

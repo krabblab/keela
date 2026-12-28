@@ -2277,6 +2277,7 @@ fn a_command_with_the_value_of_a_secret_is_covered() {
         words: words.iter().map(|word| (*word).to_owned()).collect(),
         why: why.to_owned(),
         when: when.to_owned(),
+        undo: None,
     };
 
     let commands = vec![
@@ -2304,7 +2305,7 @@ fn a_command_with_the_value_of_a_secret_is_covered() {
     };
 
     let plan = folder.plan(&[setup]);
-    let left = |command| Left { target: "desk".to_owned(), command };
+    let left = |command| Left { target: "desk".to_owned(), command, is_undo: false };
 
     assert_eq!(
         plan.commands,

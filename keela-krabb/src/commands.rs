@@ -21,6 +21,7 @@ fn all() -> Vec<Command> {
         words: words.iter().map(|word| (*word).to_owned()).collect(),
         why: why.to_owned(),
         when: when.to_owned(),
+        undo: None,
     };
 
     vec![
