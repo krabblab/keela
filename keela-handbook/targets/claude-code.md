@@ -1,6 +1,6 @@
 # Claude Code
 
-The plugin `keela-claude-code` sets up [Claude Code](https://code.claude.com/docs), for one project or for you. A setup names it as
+The plugin `keela-plugin-claude-code` sets up [Claude Code](https://code.claude.com/docs), for one project or for you. A setup names it as
 `claude_code`.
 
 ## Get The Plugin
@@ -8,8 +8,8 @@ The plugin `keela-claude-code` sets up [Claude Code](https://code.claude.com/doc
 No release has it yet, so build it from this repository and install the file:
 
 ```bash
-cargo build --release --package keela-claude-code
-keela target add target/release/keela-claude-code
+cargo build --release --package keela-plugin-claude-code
+keela target add target/release/keela-plugin-claude-code
 ```
 
 ## Install Claude Code
