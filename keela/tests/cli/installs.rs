@@ -979,7 +979,7 @@ fn with_node(name: &str, version: &str) -> Place {
     fs::write(releases.join("gemini-cli-bundle.zip"), whole).unwrap();
     fs::write(about.join("v0.74.1"), said).unwrap();
 
-    let plugin = built("keela-gemini-cli");
+    let plugin = built("keela-plugin-gemini-cli");
     let (code, said, errors) = place.run(&["target", "add", plugin.to_str().unwrap(), "--allow"]);
 
     assert_eq!(code, 0, "{said}{errors}");
