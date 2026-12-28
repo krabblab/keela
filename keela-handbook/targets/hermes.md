@@ -1,6 +1,6 @@
 # Hermes
 
-The plugin `keela-hermes` sets up [Hermes](https://hermes-agent.nousresearch.com/docs), an assistant that is always there and that you write to from
+The plugin `keela-plugin-hermes` sets up [Hermes](https://hermes-agent.nousresearch.com/docs), an assistant that is always there and that you write to from
 your chats. A setup names it as `hermes`. It is made for the version 1.1.1.
 
 It is always for one person, so every command needs `--home`. In a project, Hermes reads the `AGENTS.md` that other targets write.
@@ -13,8 +13,8 @@ a channel.
 No release has it yet, so build it from this repository and install the file:
 
 ```bash
-cargo build --release --package keela-hermes
-keela target add target/release/keela-hermes
+cargo build --release --package keela-plugin-hermes
+keela target add target/release/keela-plugin-hermes
 ```
 
 Keela does not install Hermes itself, because it has no finished program with a checksum. When it is not there, `keela plan` shows you the official command. [Install it](https://hermes-agent.nousresearch.com/docs/getting-started/installation) first, and give it your
