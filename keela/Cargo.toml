@@ -1,6 +1,6 @@
 [package]
 name = "keela"
-description = "The language to define, script and share AI agents"
+description = "The language to declare, install and ship AI agents"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
