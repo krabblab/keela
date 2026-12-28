@@ -1,5 +1,5 @@
 [package]
-name = "keela-claude-code"
+name = "keela-plugin-claude-code"
 description = "The target plugin that lets Keela set up Claude Code"
 version.workspace = true
 edition.workspace = true

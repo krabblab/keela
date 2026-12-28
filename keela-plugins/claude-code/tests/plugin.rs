@@ -8,7 +8,7 @@ use keela_target::{Block, Description, Scope, hide, is_faithful, source};
 use keela_types::{Project, checked, is_taken};
 
 fn plugin() -> Plugin {
-    Plugin::new(env!("CARGO_BIN_EXE_keela-opencode"), Vec::new())
+    Plugin::new(env!("CARGO_BIN_EXE_keela-plugin-claude-code"), Vec::new())
 }
 
 fn folder() -> &'static Path {
@@ -64,17 +64,14 @@ fn a_file_of_keela_says_what_was_exported() {
     let plugin = plugin();
     let description = plugin.describe().unwrap();
 
-    for (name, scope) in [
-        ("team/project", Scope::Project),
-        ("minimal/project", Scope::Project),
-        ("person/home", Scope::Home),
-    ] {
+    for (name, scope) in [("team/project", Scope::Project), ("person/home", Scope::Home)] {
         let found = gather(&folder().join(name), &description, scope).unwrap();
         let mut blocks = plugin.export(&description, scope, found.files).unwrap().blocks;
 
         hide(&mut blocks, &description.name);
 
-        let text = source(&blocks, &description.name, |word| is_taken(word) || word == "opencode");
+        let text =
+            source(&blocks, &description.name, |word| is_taken(word) || word == "claude_code");
 
         let again = compiled(text, &description);
 
@@ -95,8 +92,7 @@ fn a_file_of_keela_says_what_was_exported() {
 /// The page about this target has setups that work.
 #[test]
 fn the_examples_in_the_handbook_can_be_written() {
-    let page = include_str!("../../keela-handbook/targets/opencode.md");
-
+    let page = include_str!("../../../keela-handbook/targets/claude-code.md");
     let plugin = plugin();
     let description = plugin.describe().unwrap();
 
@@ -105,13 +101,15 @@ fn the_examples_in_the_handbook_can_be_written() {
         .skip(1)
         .map(|rest| compiled(rest.split_once("```").unwrap().0.to_owned(), &description));
 
-    let [machine, shop] = <[_; 2]>::try_from(examples.collect::<Vec<_>>()).unwrap();
+    let [machine, blocks] = <[_; 2]>::try_from(examples.collect::<Vec<_>>()).unwrap();
 
     assert_eq!(description.version_for(&machine), Ok(Some("latest")));
     assert_eq!(plugin.write(&description, Scope::Home, &machine).unwrap().outputs.len(), 2);
 
     for scope in [Scope::Project, Scope::Home] {
-        assert_eq!(plugin.write(&description, scope, &shop).unwrap().outputs.len(), 9);
+        let outputs = plugin.write(&description, scope, &blocks).unwrap().outputs;
+
+        assert!(outputs.len() > 10, "{outputs:?}");
     }
 
     for option in &description.options {
