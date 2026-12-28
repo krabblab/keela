@@ -96,14 +96,16 @@ pub struct Note {
     pub why: String,
 }
 
-/// A file that is there, and that an agent reads instead of one that the setup writes.
+/// Two files of which an agent reads only one, and at least one of them is of the setup.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hidden {
     pub target: String,
-    /// What the setup writes.
+    /// What the agent does not read.
     pub path: String,
-    /// What hides it.
+    /// What it reads instead.
     pub by: String,
+    /// Whether the setup brings that one, so that the agent stops reading a file that was there before.
+    pub is_new: bool,
     pub why: String,
     /// The setup that Keela wrote that file for, unless somebody else did.
     pub setup: Option<String>,
@@ -1648,12 +1650,22 @@ impl<'w> Planner<'w> {
 
         for Wanted { target, outputs, hiding, .. } in wanted {
             for Hiding { path, hides, why, .. } in hiding {
-                let is_there = match self.plan.files.iter().find(|file| file.path == *path) {
+                let change = |path: &str| self.plan.files.iter().find(|file| file.path == path);
+
+                let is_there = |path: &str| match change(path) {
                     Some(file) => file.after.is_some(),
                     None => is_there(&self.folder, path),
                 };
 
-                if !is_there || outputs.iter().all(|output| output.path() != hides) {
+                let is_mine = |path: &str| outputs.iter().any(|output| output.path() == path);
+
+                // Once it is there, its person has heard of it.
+                let is_new = !is_mine(hides)
+                    && is_mine(path)
+                    && is_there(hides)
+                    && change(path).is_some_and(|file| file.before.is_none());
+
+                if !is_there(path) || !(is_new || is_mine(hides)) {
                     continue;
                 }
 
@@ -1663,6 +1675,7 @@ impl<'w> Planner<'w> {
                     target: target.clone(),
                     path: hides.clone(),
                     by: path.clone(),
+                    is_new,
                     why: if self.is_secret(why) { drift::COVERED.to_owned() } else { why.clone() },
                     setup: owner.map(|owned| owned.source.clone()),
                 });

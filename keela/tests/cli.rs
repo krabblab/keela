@@ -3523,6 +3523,7 @@ fn a_file_that_hides_what_a_setup_writes_is_a_warning() {
             "target": "paper",
             "path": ".paper/settings.json",
             "by": mine,
+            "new": false,
             "why": "Paper reads only that one when it is there",
         }])
     );
@@ -3621,6 +3622,7 @@ fn a_command_is_taken_back_when_its_file_goes() {
     assert!(!result.contains("desk drop a"), "{result}");
 
     // The plugin can be gone, and an edit somewhere else does not hide it.
+
     assert_eq!(folder.run(&["target", "remove", "desk"]).0, 0);
 
     fs::write(folder.0.join(".desk/b.md"), "Mine.").unwrap();
@@ -3628,14 +3630,63 @@ fn a_command_is_taken_back_when_its_file_goes() {
     let (_, result, errors) = folder.run(&["remove", "--yes"]);
 
     assert!(result.contains("These are left to you for desk, in "), "{result}{errors}");
+
     assert!(
         result.contains("  desk drop a\n      When: Once the setup has no .desk/a.md any more\n"),
         "{result}"
     );
+
     assert!(!result.contains("desk add a"), "{result}");
     assert!(!folder.0.join(".desk/a.md").exists());
 
     assert!(!folder.run(&["remove", "--yes"]).1.contains("desk drop a"));
+}
+
+/// An agent that looks for its files somewhere else would never read what Keela wrote.
+#[cfg(unix)]
+#[test]
+fn a_variable_that_moves_a_folder_is_told_before_anything_is_written() {
+    let desk = DIARY.replace(r#""scope":"project""#, r#""scope":"home""#).replace(
+        r#""programs""#,
+        r#""moved_by":[{"variable":"DESK_HOME","folder":".desk"}],"programs""#,
+    );
+
+    let main = "pub agent a {\n    targets = [desk]\n    instructions = \"One.\"\n}\n";
+
+    let folder =
+        Folder::new("strayed", &[("main.keela", main), ("desk.sh", desk.as_str()), ("mine/a", "")]);
+
+    assert_eq!(folder.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
+    let mine = folder.0.join("mine").canonicalize().unwrap();
+    let mine = mine.to_str().unwrap();
+
+    let plan = |arguments: &[&str]| {
+        let output = folder.command(arguments).env("DESK_HOME", mine).output().unwrap();
+
+        String::from_utf8(output.stdout).unwrap()
+    };
+
+    let warning = "Warning: `DESK_HOME` is set, so Desk looks in ";
+    let result = plan(&["plan", "--home"]);
+
+    assert!(result.contains(&format!("{warning}{mine}, and Keela writes to ")), "{result}");
+    assert!(result.contains(&format!("run `keela folder add .desk \"{mine}\"`.")), "{result}");
+
+    let result = plan(&["plan", "--home", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&result).unwrap();
+
+    assert_eq!(
+        json["planned"]["strayed"],
+        serde_json::json!([{ "target": "desk", "variable": "DESK_HOME", "folder": ".desk", "path": mine }])
+    );
+
+    assert!(!folder.run(&["plan", "--home"]).1.contains("DESK_HOME"));
+    assert_eq!(folder.run(&["folder", "add", ".desk", mine]).0, 0);
+
+    let result = plan(&["plan", "--home"]);
+
+    assert!(result.contains(".desk is ") && !result.contains(warning), "{result}");
 }
 
 /// A plugin whose agent has a list that others share, and a file that only a command takes.

@@ -60,6 +60,7 @@ fn a_plugin_refuses_only_what_it_was_asked_about() {
     let ask = |plugin: &Plugin| plugin.write(&description, Scope::Project, &whole).unwrap_err();
 
     let PluginError::Refused(parts) = ask(&plugin) else { panic!() };
+
     let agent = whole.iter().find(|block| block.kind == "agent").unwrap();
 
     assert_eq!(parts[0].place_in(&whole), Some(agent.place));

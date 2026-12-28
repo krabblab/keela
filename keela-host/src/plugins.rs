@@ -258,6 +258,7 @@ impl Plugin {
             }
 
             Ok(Answered { answer: Answer::Refused(_), .. }) => return Ok(answer),
+
             _ => {}
         }
 

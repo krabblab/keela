@@ -19,7 +19,8 @@ pub fn write(scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, Refused> {
                      Add it to the list",
                     setup.name
                 ),
-            ));
+            )
+            .of(setup));
         }
 
         writer.outputs.add(section)?;

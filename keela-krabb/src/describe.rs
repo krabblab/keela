@@ -55,6 +55,8 @@ pub fn description() -> Description {
         programs: vec![commands::PROGRAM.to_owned()],
         takes: Some(takes::takes()),
         install: Some(install::install()),
+        by_hand: None,
+        moved_by: Vec::new(),
     }
 }
 

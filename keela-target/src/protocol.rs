@@ -149,7 +149,7 @@ pub struct Hiding {
     pub scope: Scope,
     /// The file that hides the other one. It begins in the folder of its scope.
     pub path: String,
-    /// The file that a setup writes.
+    /// The file that the agent does not read then. A setup writes at least one of the two.
     pub hides: String,
     /// How that happens, for people.
     pub why: String,

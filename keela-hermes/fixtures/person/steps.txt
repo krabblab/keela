@@ -182,6 +182,9 @@ What it can do then
   + add     option setup personal reasoning_effort: `high`  for hermes
   + add     option setup personal timezone: `Europe/Rome`  for hermes
   + add     option skill notes platforms: `linux`, `macos`  for hermes
+Warning: there is no `hermes` here. This official command installs Hermes. Keela does not run it, because it is a script without a checksum.
+  curl -fsSL https://hermesagent.com/install.sh | bash
+  See https://hermesagent.com/docs/getting-started/installation
 Once this is applied, these are left to you for hermes, in /home/ada. Keela runs none of them.
 A command can take a whole file, also what others wrote into .hermes/.env and .hermes/SOUL.md and .hermes/config.yaml and .hermes/cron/jobs.json.
   hermes gateway restart
@@ -244,6 +247,9 @@ What it can do then
   + add     option setup personal reasoning_effort: `high`  for hermes
   + add     option setup personal timezone: `Europe/Rome`  for hermes
   + add     option skill notes platforms: `linux`, `macos`  for hermes
+Warning: there is no `hermes` here. This official command installs Hermes. Keela does not run it, because it is a script without a checksum.
+  curl -fsSL https://hermesagent.com/install.sh | bash
+  See https://hermesagent.com/docs/getting-started/installation
 These are left to you for hermes, in /home/ada. Keela runs none of them.
 A command can take a whole file, also what others wrote into .hermes/.env and .hermes/SOUL.md and .hermes/config.yaml and .hermes/cron/jobs.json.
   hermes gateway restart
@@ -260,6 +266,9 @@ Done: 34 added, 0 changed, 0 removed.
 .hermes/skills/notes/scripts/find.sh  (can run)
 
 $ keela plan setup.keela --check --home
+Warning: there is no `hermes` here. This official command installs Hermes. Keela does not run it, because it is a script without a checksum.
+  curl -fsSL https://hermesagent.com/install.sh | bash
+  See https://hermesagent.com/docs/getting-started/installation
 Nothing to change.
 
 # Somebody Edits .hermes/config.yaml
@@ -272,6 +281,9 @@ In /home/ada
       - mode = "off"
       + mode = "manual"
       To write what the setup has, add `--overwrite .hermes/config.yaml:approvals.mode`.
+Warning: there is no `hermes` here. This official command installs Hermes. Keela does not run it, because it is a script without a checksum.
+  curl -fsSL https://hermesagent.com/install.sh | bash
+  See https://hermesagent.com/docs/getting-started/installation
 .hermes/config.yaml is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
 (exit code 4)
 
@@ -281,6 +293,9 @@ In /home/ada
   ! drift   .hermes/config.yaml, `approvals.mode`  for hermes, and is overwritten
       - mode = "off"
       + mode = "manual"
+Warning: there is no `hermes` here. This official command installs Hermes. Keela does not run it, because it is a script without a checksum.
+  curl -fsSL https://hermesagent.com/install.sh | bash
+  See https://hermesagent.com/docs/getting-started/installation
 These are left to you for hermes, in /home/ada. Keela runs none of them.
 A command can take a whole file, also what others wrote into .hermes/.env and .hermes/SOUL.md and .hermes/config.yaml and .hermes/cron/jobs.json.
   hermes gateway restart

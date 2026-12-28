@@ -327,6 +327,8 @@ impl Target for Plugin {
             programs: vec![self.name.to_owned()],
             takes: Some(self.takes()),
             install: self.install(),
+            by_hand: None,
+            moved_by: Vec::new(),
         }
     }
 

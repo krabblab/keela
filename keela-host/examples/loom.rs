@@ -63,6 +63,8 @@ impl Target for Loom {
             programs: Vec::new(),
             takes: None,
             install: Some(install()),
+            by_hand: None,
+            moved_by: Vec::new(),
         }
     }
 

@@ -55,6 +55,7 @@ pub fn write(agent: &Block) -> Result<Value, Refused> {
 
 pub fn read(scope: Scope, name: &str, agent: &Value) -> Result<Block, String> {
     let mut left = Vec::new();
+
     let own = options::read(scope, &AGENT, agent, &mut left);
 
     let known = |key: &str| matches!(key, "provider" | "model" | "instructions");

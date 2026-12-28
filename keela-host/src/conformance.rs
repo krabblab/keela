@@ -200,9 +200,11 @@ fn names(plugin: &Plugin, description: &Description) -> Result<(), String> {
         let locks = description.locks.iter().filter(|one| one.scope == scope);
 
         let mut left: Vec<_> = hiding
-            .map(|one| (&one.hides, format!("{} hides {}", one.path, one.hides)))
+            .map(|one| (vec![&one.path, &one.hides], format!("{} hides {}", one.path, one.hides)))
             .chain(
-                locks.map(|one| (&one.path, format!("{} is the lock of {}", one.lock, one.path))),
+                locks.map(|one| {
+                    (vec![&one.path], format!("{} is the lock of {}", one.lock, one.path))
+                }),
             )
             .collect();
 
@@ -216,7 +218,10 @@ fn names(plugin: &Plugin, description: &Description) -> Result<(), String> {
 
             // It can need what is left out, and says so then.
             if let Ok(proposal) = plugin.write(description, scope, &blocks) {
-                left.retain(|(path, _)| proposal.outputs.iter().all(|out| out.path() != *path));
+                let is_written =
+                    |path: &&String| proposal.outputs.iter().any(|out| out.path() == *path);
+
+                left.retain(|(paths, _)| !paths.iter().any(is_written));
                 programs
                     .retain(|one| proposal.commands.iter().all(|command| command.words[0] != *one));
             }

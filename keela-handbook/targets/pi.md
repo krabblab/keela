@@ -128,7 +128,7 @@ as in `keela folder add .pi/agent PATH`. In `AGENTS.md` and both `.json` files, 
 
 - **Pi reads one file with instructions in each folder:** `AGENTS.override.md`, or else `AGENTS.md`, or else `CLAUDE.md`. The last two can end
   with `.MD`, too. So a new `AGENTS.md`
-  hides a `CLAUDE.md` beside it. Move its text to `AGENTS.md`, or into the setup. `keela plan` warns you about an `AGENTS.override.md`.
+  hides a `CLAUDE.md` beside it. Move its text to `AGENTS.md`, or into the setup. `keela plan` warns you about both.
 - **Other agents read `AGENTS.md`, too.** With several of them in `targets`, one can find the same text twice.
 - **A project counts only after you trust it.** Pi asks once, and until then, it takes nothing from `.pi/` but the folder for conversations. `pi -p` cannot ask, and leaves it out
   without a word. Start it with `--approve`, or say yes with `/trust`. Pi always reads `AGENTS.md`, also without trust.

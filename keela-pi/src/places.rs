@@ -74,13 +74,16 @@ pub fn instructions(scope: Scope) -> String {
 
 pub fn hiding() -> Vec<Hiding> {
     let of = |scope| {
-        let [path, hides, ..] = all_instructions(scope);
-        let why = "Pi reads only that one in this folder, also when it is empty".to_owned();
+        let [first, ours, _, other, _] = all_instructions(scope);
 
-        Hiding { scope, path, hides, why }
+        [(first, ours.clone()), (ours, other)].map(|(path, hides)| {
+            let why = "Pi reads only that one in this folder, also when it is empty".to_owned();
+
+            Hiding { scope, path, hides, why }
+        })
     };
 
-    [Scope::Project, Scope::Home].map(of).into()
+    [Scope::Project, Scope::Home].into_iter().flat_map(of).collect()
 }
 
 /// Everything that a setup can change.

@@ -556,6 +556,11 @@ fn host_in(address: &str) -> Option<&str> {
     address.strip_prefix("https://")?.split_once('/').map(|(host, _)| host)
 }
 
+/// Whether an address is one on its own that every shell and every person reads in the same way.
+pub(crate) fn is_open_address(address: &str) -> bool {
+    host_in(address).is_some_and(is_host) && !address.contains(VERSION) && is_readable(address)
+}
+
 /// Whether each part of the path of an address is itself, and leads no way back.
 fn is_readable(address: &str) -> bool {
     let is_part = |part: &str| !part.is_empty() && !part.starts_with('.') && is_plain(part);

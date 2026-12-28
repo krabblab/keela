@@ -1,6 +1,6 @@
 //! What Codex has for the fields of Keela, and what only it has.
 
-use keela_target::{Description, Feature, OptionField};
+use keela_target::{Description, Feature, MovedBy, OptionField};
 
 use crate::{hooks, install, options, places};
 
@@ -52,6 +52,12 @@ pub fn description() -> Description {
         programs: Vec::new(),
         takes: None,
         install: Some(install::install()),
+        by_hand: None,
+        moved_by: vec![MovedBy {
+            variable: "CODEX_HOME".to_owned(),
+            folder: ".codex".to_owned(),
+            below: String::new(),
+        }],
     }
 }
 

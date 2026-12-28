@@ -1,7 +1,7 @@
 //! What OpenClaw has for the fields of Keela, and what only it has.
 
 use keela_target::options::Owner;
-use keela_target::{Description, Feature, Scope};
+use keela_target::{ByHand, Description, Feature, MovedBy, Scope};
 
 use crate::{channels, options, places, schedules};
 
@@ -49,5 +49,23 @@ pub fn description() -> Description {
         programs: vec![schedules::PROGRAM.to_owned()],
         takes: None,
         install: None,
+        by_hand: Some(ByHand {
+            program: "openclaw".to_owned(),
+            page: "https://docs.openclaw.ai/install".to_owned(),
+            unix: "https://openclaw.ai/install.sh".to_owned(),
+            windows: "https://openclaw.ai/install.ps1".to_owned(),
+        }),
+        moved_by: vec![
+            MovedBy {
+                variable: "OPENCLAW_STATE_DIR".to_owned(),
+                folder: ".openclaw".to_owned(),
+                below: String::new(),
+            },
+            MovedBy {
+                variable: "OPENCLAW_WORKSPACE_DIR".to_owned(),
+                folder: ".openclaw/workspace".to_owned(),
+                below: String::new(),
+            },
+        ],
     }
 }

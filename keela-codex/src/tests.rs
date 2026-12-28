@@ -148,6 +148,7 @@ fn a_project_can_have_whatever_codex_takes_there() {
     }
 
     let profile = [setup(json!([own(json!([text("profile", "deep")]))]))];
+
     let found = misplaced(&profile, &description(), Scope::Project);
 
     assert_eq!(found[0].message, "Codex has no `profile` for a project");

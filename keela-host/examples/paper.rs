@@ -51,6 +51,8 @@ impl Target for Paper {
             programs: vec!["paper".to_owned()],
             takes: Some(takes()),
             install: None,
+            by_hand: None,
+            moved_by: Vec::new(),
         }
     }
 

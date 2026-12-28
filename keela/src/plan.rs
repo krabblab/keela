@@ -8,10 +8,10 @@ use anstyle::{AnsiColor, Style};
 use keela_compiler::Setup;
 
 use keela_host::{
-    AbilityChange, Action, Change, Copied, Drift, Elsewhere, Exposed, Exposure, Folders, Hidden,
-    Installs, Left, Note, Ownership, Part, Plan, PlanRequest, Values, Vaults, Wanted, beside,
-    checksum, count_blanks, home, plan, print_text, printable, read_up_to, real, real_path,
-    recover, shells, working_folder, write_whole,
+    AbilityChange, Absent, Action, Change, Copied, Drift, Elsewhere, Exposed, Exposure, Folders,
+    Hidden, Installs, Left, Note, Ownership, Part, Plan, PlanRequest, Strayed, Values, Vaults,
+    Wanted, absent, beside, checksum, count_blanks, home, plan, print_text, printable, read_up_to,
+    real, real_path, recover, shells, strayed, working_folder, write_whole,
 };
 
 use keela_target::{Ability, Command, Description, Output, Scope, abilities};
@@ -66,6 +66,10 @@ pub struct Worked {
     pub programs: Vec<Program>,
     /// The programs that come and go.
     pub installs: Vec<Step>,
+    /// The folders that an agent looks for somewhere else.
+    pub strayed: Vec<Strayed>,
+    /// The programs that are not there, and that only a person installs.
+    pub absent: Vec<Absent>,
     given: Given,
     pub saved: Saved,
     /// Where the plan is kept, when somebody asked for that.
@@ -580,17 +584,27 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
 
     let worked = place.map_err(Unmade::from).and_then(|place| {
         let scope = if wish.is_home { Scope::Home } else { Scope::Project };
+
         let targets = targets_of(file, &place, &project, &setup, chosen)?;
         let mut wanted = Vec::new();
         let mut plugins = BTreeMap::new();
         let mut folders = BTreeMap::new();
         let mut versions = BTreeMap::new();
+        let mut astray = Vec::new();
 
+        let absent = targets.iter().filter_map(|target| absent(target)).collect();
         let proposals = generate::proposals(&setup, &targets, scope, chosen.is_some())?;
 
         for Proposed { target, blocks, proposal, sha256 } in proposals {
             if let Some(version) = target.version_for(&blocks)? {
                 versions.insert(target.name.clone(), version.to_owned());
+            }
+
+            if wish.is_home {
+                let elsewhere = place.ownership.elsewhere();
+                let value_of = |name: &str| std::env::var_os(name);
+
+                astray.extend(strayed(&place.root, elsewhere, target, &proposal.outputs, value_of));
             }
 
             plugins.insert(target.name.clone(), sha256);
@@ -622,6 +636,8 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
             wish,
         )?;
 
+        worked.strayed = astray;
+        worked.absent = absent;
         worked.installs = install::work_out(&worked.place, &targets, &worked.given.versions, wish)?;
 
         // One of them can come with this plan.
@@ -799,6 +815,8 @@ fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String
         place,
         programs: Vec::new(),
         installs: Vec::new(),
+        strayed: Vec::new(),
+        absent: Vec::new(),
         given,
         saved,
         file: None,
@@ -1214,9 +1232,52 @@ pub fn text(worked: &Worked) -> String {
         let _ = writeln!(text, "Left alone {}: {}.", printable(path), printable(why));
     }
 
-    for Hidden { path, by, why, setup, .. } in &plan.hidden {
+    for one in &worked.absent {
+        let Absent { title, program, command, page, .. } = one;
+        let title = printable(title);
+
+        let _ = writeln!(
+            text,
+            "{WARN}Warning{WARN:#}: there is no `{program}` here. This official command installs {title}. Keela does not run it, because \
+             it is a script without a checksum.\n  {command}\n  {DIM}See {page}{DIM:#}"
+        );
+    }
+
+    for one in &worked.strayed {
+        let Strayed { title, variable, folder, real, .. } = one;
+        let begin = format!("{WARN}Warning{WARN:#}: `{variable}` is set, so {}", printable(title));
+        let at = printable(&place.path_of(folder).display().to_string());
+
+        let _ = match real {
+            Some(real) => {
+                let real = printable(&real.display().to_string());
+
+                writeln!(
+                    text,
+                    "{begin} looks in {real}, and Keela writes to {at}. When that is the folder that you use, run \
+                     `keela folder add {folder} \"{real}\"`."
+                )
+            }
+
+            None => writeln!(
+                text,
+                "{begin} can look somewhere else than in {at}, where Keela writes. `keela folder add {folder} PATH` says where."
+            ),
+        };
+    }
+
+    for Hidden { path, by, is_new, why, setup, .. } in &plan.hidden {
         let shown = |text: &str| brief(&printable(text), MOST_LETTERS);
         let (path, by, why) = (shown(path), shown(by), shown(why));
+
+        if *is_new {
+            let _ = writeln!(
+                text,
+                "{WARN}Warning{WARN:#}: {by} is new, and hides {path}. {why}. Move what it still needs from {path} into the setup."
+            );
+
+            continue;
+        }
 
         let advice = match setup {
             // Whoever moves it away would only have it back with the next apply.

@@ -54,6 +54,7 @@ fn everything_together_is_written_for_a_person_and_for_no_project() {
     assert_eq!(description().mistakes_in_commands(&proposal), Vec::<String>::new());
 
     // Keela asks nothing for a project, because there is no place for it.
+
     assert!(description().places.iter().all(|place| place.scope == Scope::Home));
 }
 

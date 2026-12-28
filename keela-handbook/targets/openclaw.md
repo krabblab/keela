@@ -17,7 +17,7 @@ cargo build --release --package keela-openclaw
 keela target add target/release/keela-openclaw
 ```
 
-Keela does not install OpenClaw itself yet. [Install it](https://docs.openclaw.ai/install) first, and give it your provider with `openclaw onboard`.
+Keela does not install OpenClaw itself, because it has no finished program with a checksum. When it is not there, `keela plan` shows you the official command. [Install it](https://docs.openclaw.ai/install) first, and give it your provider with `openclaw onboard`.
 Keela never sees your keys for it.
 
 ## Begin With What You Have

@@ -133,7 +133,8 @@ get.
           }
         ],
         "commands": [{ "name": "paper", "file": "bin/paper" }]
-      }
+      },
+      "moved_by": [{ "variable": "PAPER_HOME", "folder": ".paper" }]
     }
   }
 }
@@ -148,7 +149,9 @@ get.
 | `options` | Fields that only this target has. Each takes a `bool`, an `int`, a `text`, a `choice`, a `text_list`, or a `text_map`, whose values can hold secrets. One with a `scope` is only for a `project` or only for the `home`, and Keela refuses it in the other one before it asks. When a target refuses some texts, an `example` that it takes lets `keela target test` try the option. One that keeps the agent from something says so in its [`limits`](#options-that-are-limits) |
 | `places` | The files and folders that a setup can change, in the folder of a `project` or in the `home` of a person. A folder ends with `/`. In a folder, one `*` in the name of a file stands for any letters, as in `.paper/*.paper.toml`, for a target that keeps files beside others that are none of its setup. Keela writes nowhere else for it |
 | `reads` | What an export needs to see, in the same form. Keep it narrow: the folder of an agent often holds keys and old conversations too. What Keela cannot read of a file or pattern named here is always listed, before all else that is left out |
-| `hiding` | The files that the agent reads instead of one that a setup writes: the `path` of each, the file that it `hides`, and `why`. See [Files That Hide Others](#files-that-hide-others) |
+| `moved_by` | The variables of the environment that move a folder of the agent. See [A Folder That A Variable Moves](#a-folder-that-a-variable-moves) |
+| `by_hand` | How a person installs the program, when Keela cannot. See [A Program That A Person Installs](#a-program-that-a-person-installs) |
+| `hiding` | Two files of which the agent reads only one, when a setup writes one of them: the `path` of the one that it reads, the one that it `hides`, and `why`. See [Files That Hide Others](#files-that-hide-others) |
 | `locks` | What the agent locks while it changes a file that a setup writes, too: the `path` of that file, and its `lock`. See [Files That An Agent Changes, Too](#files-that-an-agent-changes-too) |
 | `programs` | The programs whose commands the plugin can [leave to a person](#what-is-left-to-a-person), at most 5, by their plain names. `keela target add` and `keela target list` show them |
 | `takes` | How a program [takes a file](#a-program-that-takes-a-file) that a setup wrote, when it keeps its settings itself |
@@ -170,6 +173,37 @@ Somebody who moves a setup to another agent has to hear which limits do not come
 
 A limit is about what the agent can reach, what it does without a question, and who can write to it. How long it works, what it costs, and how it looks are none. When a setup with one goes to a target that does not read it, Keela names it, unless the setup has a limit for that target in the same block.
 
+### A Folder That A Variable Moves
+
+Many agents look for their folder somewhere else when a variable of the environment says so. Keela would then write where nobody reads. Name each one in
+`moved_by`:
+
+| Field | Holds |
+| --- | --- |
+| `variable` | The name of the variable, in capital letters, such as `PAPER_HOME`. The rules are those for the variables in [`takes`](#a-program-that-takes-a-file) |
+| `folder` | The folder that it moves, by its usual path in the home, such as `.paper`. It has one of the `places` in it |
+| `below` | Where the folder is below the one that the variable has, such as `paper` for `XDG_CONFIG_HOME`. Leave it out when the variable has the folder itself |
+
+When the variable is set and leads somewhere else, `keela plan --home` says so, with the `keela folder add` that helps. It shows the value only when there is a
+folder at it. Once somebody named the folder, Keela does not look at the variable any more.
+
+### A Program That A Person Installs
+
+Keela [installs a program](#where-the-program-comes-from) only when its release has checksums. For one that has only a script, name its official addresses in `by_hand`,
+in the place of `install`:
+
+```json
+{
+  "program": "paper",
+  "page": "https://docs.paper.example/install",
+  "unix": "https://paper.example/install.sh",
+  "windows": "https://paper.example/install.ps1"
+}
+```
+
+When there is no such `program`, a plan shows the command with the script for this system, and the `page`. Keela never runs it, and writes the
+command itself, so an address is all that comes from you. `keela target add` shows it, too.
+
 ### Files That Hide Others
 
 Some agents read another file instead of the one that a setup writes, as long as it is there. A plugin never sees that when it writes, so
@@ -181,7 +215,14 @@ wrote that one for a setup, they name the setup instead:
 Warning: .paper/settings.mine.json hides .paper/settings.json. Paper reads only that one when it is there. Move .paper/settings.mine.json away, so that what the setup says counts.
 ```
 
-`path` is one file in the folder of its `scope`, and `hides` one file in the `places`. Neither can look like a secret. List only what
+It also works the other way around. When a setup brings the file at `path` and there is one at `hides` that is not of the setup, the agent stops
+reading that one. The plan says so once, before the new file is there:
+
+```text
+Warning: AGENTS.md is new, and hides CLAUDE.md. Paper reads only the first one. Move what it still needs from CLAUDE.md into the setup.
+```
+
+Both are one file in the folder of the `scope`, and at least one of them is in the `places`. Neither can look like a secret. List only what
 takes the place of the whole file. One that adds something, or changes a setting or two, would give a warning that people learn to skip.
 
 ### Files That An Agent Changes, Too
@@ -571,20 +612,25 @@ what, and one of at most 200 characters for why. One block that breaks a rule ma
 Every version of the protocol has the field `protocol`, so look at it before everything else. The answer `speaks` stays the
 same in every version, and lists all versions that the plugin knows. A later Keela can then ask again in one of them.
 
-The version is 2. In version 1, `write` was a list of outputs, and there was no `hiding`. No release of Keela had that one, so Keela
-does not ask in it any more. For a plugin that only knows version 1, it says `Update the plugin`. An older Keela that asks one with
-version 2 says `Update Keela`.
+The version is 3. No release of Keela had an earlier one, so Keela does not ask in one any more. For a plugin that only knows such a version, it says
+`Update the plugin`. An older Keela that asks one with version 3 says `Update Keela`.
 
-```json answer
-{ "protocol": 3, "answer": { "failed": "settings.json is no JSON: line 3" } }
-```
+### From Version 2 To Version 3
 
-```json answer
-{ "protocol": 3, "answer": { "speaks": [2] } }
-```
+Change the number in every answer to 3, also in `speaks`. Then look at these, because they can change what your plugin does:
 
-Keela refuses an answer with a field or a kind of change that it does not know, because leaving it out would
-change what somebody agrees to.
+- **A refusal has a place.** Answer with [`refused`](#what-cannot-be-written) where a part of a setup cannot be written. `failed` still works, and shows no place.
+- **Keela refuses what is in the wrong `scope`,** so take your own check for that out.
+- **A command can have an `undo`** for the time when its file goes. See [What Is Left To A Person](#what-is-left-to-a-person).
+- **`hiding` works in both directions.** Add the files of a person that a new one of yours hides. See [Files That Hide Others](#files-that-hide-others).
+- **`moved_by` and `by_hand` are new,** for a [variable that moves a folder](#a-folder-that-a-variable-moves) and for a [program without checksums](#a-program-that-a-person-installs).
+
+Version 2 got these while no release had it, so a plugin from its first days may not know them. None is needed:
+
+- `scope`, `words`, `limits`, and `example` in the description
+- `locks`, for a file that the agent changes, too
+- `takes` and `install`, for the program of the agent
+- `yaml` and `env` as formats, and a way to one record of a list in `json`
 
 ## Try A Plugin
 
@@ -602,7 +648,7 @@ and `failure` for each.
 | It refuses a version of the protocol that it does not know | It answers with `speaks` |
 | It answers what is no question with an error | It answers with `failed`, and does not crash |
 | It writes a setup that uses all it has | One setup with every feature and option becomes files in its places, and what it leaves to a person follows the rules above |
-| What it names in its description is in what it writes | That setup, or one without one of its features or options, has each file that `hiding` names in `hides` and `locks` in `path`, and a command of each of the `programs` |
+| What it names in its description is in what it writes | That setup, or one without one of its features or options, has one of the two files of each `hiding`, each file that `locks` names in `path`, and a command of each of the `programs` |
 | Everything it says it has changes something | Without a feature or an option, the answer is another one, or `failed`. What a block always has, such as `hook.run`, gets another value. For `words`, only the first ones are tried. The option in the `folder` of [`takes`](#a-program-that-takes-a-file) is for Keela, so it does not count |
 | It writes the same for the same setup | Two answers are equal |
 | What it writes can be applied and removed | Keela applies that setup in an empty folder, has nothing to change then, and leaves nothing once it is removed |

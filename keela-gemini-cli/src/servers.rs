@@ -96,6 +96,7 @@ pub fn write(scope: Scope, server: &Block) -> Result<Value, Refused> {
                 format!("the server `{name}`: {why}"),
             )
         })?;
+
         add(key, more);
     }
 

@@ -2020,6 +2020,7 @@ fn a_file_that_hides_what_is_written_is_named_and_holds_nothing_up() {
         target: "desk".to_owned(),
         path: ".desk/a.md".to_owned(),
         by: ".desk/a.mine.md".to_owned(),
+        is_new: false,
         why: "Desk reads only that one".to_owned(),
         setup: None,
     }];
@@ -2151,6 +2152,35 @@ fn a_secret_in_the_place_of_a_key_is_not_shown() {
     for text in [conflict, edit] {
         assert!(!text.contains(&token), "{text}");
     }
+}
+
+/// Nobody expects that a new file makes an agent forget another one.
+#[test]
+fn a_new_file_that_hides_one_of_a_person_is_named_once() {
+    let folder = Folder::new("hides-mine");
+
+    let hiding = Hiding {
+        scope: Scope::Project,
+        path: ".desk/a.md".to_owned(),
+        hides: "mine.md".to_owned(),
+        why: "Desk reads only that one".to_owned(),
+    };
+
+    let setup = [Wanted { hiding: vec![hiding], ..wanted(json!([file("One.")])) }];
+
+    assert_eq!(folder.plan(&setup).hidden, []);
+
+    folder.write("mine.md", "Mine.");
+
+    let plan = folder.plan(&setup);
+
+    assert_eq!(plan.hidden.len(), 1);
+    assert_eq!((plan.hidden[0].path.as_str(), plan.hidden[0].is_new), ("mine.md", true));
+
+    folder.apply(plan);
+
+    assert_eq!(folder.plan(&setup).hidden, []);
+    assert_eq!(folder.plan(&[wanted(json!([]))]).hidden, []);
 }
 
 /// "Move it away" would only bring it back with the next apply of the other setup.

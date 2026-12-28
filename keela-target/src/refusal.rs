@@ -159,6 +159,7 @@ mod tests {
         let deny = block("deny", "", vec![at(3, field("run", list(["rm".to_owned()])))]);
 
         let mut agent = block("agent", "a", vec![at(2, field("deny", Value::Block(deny)))]);
+
         agent.place = Place(1);
 
         block("setup", "all", vec![field("agents", Value::List(vec![Value::Block(agent)]))])
@@ -191,6 +192,7 @@ mod tests {
     #[test]
     fn all_parts_are_there_once_and_belong_to_the_block_that_is_wrong() {
         let setup = setup();
+
         let agent = setup.listed("agents").next().unwrap();
         let wrong = || Refused::field("model", "it is wrong").of(agent);
 
@@ -198,6 +200,7 @@ mod tests {
             Refused::each([wrong(), wrong().of(&setup), Refused::from("no").of(&setup)], Err);
 
         let Err(Refused::Parts(parts)) = &refused else { panic!("{refused:?}") };
+
         let blocks: Vec<_> = parts.iter().map(|part| part.name.as_str()).collect();
 
         assert_eq!(blocks, ["a", "all"]);

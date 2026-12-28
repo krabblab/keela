@@ -590,6 +590,7 @@ fn what_a_person_did_for_a_file_can_be_undone_once_it_goes() {
     let plan = folder.plan(both.clone());
 
     assert_eq!(undone(&plan), [""; 0]);
+
     folder.apply(plan).unwrap();
 
     // What the plugin says now is what counts later.
@@ -603,6 +604,7 @@ fn what_a_person_did_for_a_file_can_be_undone_once_it_goes() {
     let known: Vec<_> = folder.ownership.beside().undone;
 
     // One with the value of a secret is not even written down.
+
     assert_eq!(known.len(), 1);
     assert_eq!(known[0].undo.words, ["desk", "drop", "one"]);
 
@@ -613,7 +615,9 @@ fn what_a_person_did_for_a_file_can_be_undone_once_it_goes() {
     let plan = folder.plan(json!([file("two.md", "Two.")]));
 
     assert_eq!(undone(&plan), [""; 0]);
+
     folder.apply(plan).unwrap();
+
     assert_eq!(folder.ownership.beside().undone.len(), 1);
 
     // It needs neither the setup nor the plugin, and is told until the change is made.
@@ -626,7 +630,9 @@ fn what_a_person_did_for_a_file_can_be_undone_once_it_goes() {
     let command = plan.commands[0].command.as_ref().unwrap();
 
     assert_eq!(command.when, "Once the setup has no one.md any more");
+
     folder.apply(plan).unwrap();
+
     assert!(folder.ownership.beside().undone.is_empty());
 }
 

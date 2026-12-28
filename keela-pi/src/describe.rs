@@ -1,7 +1,7 @@
 //! What Pi has for the fields of Keela, and what only it has.
 
 use keela_target::options::Owner;
-use keela_target::{Description, Feature};
+use keela_target::{Description, Feature, MovedBy};
 
 use crate::{install, options, places};
 
@@ -45,5 +45,11 @@ pub fn description() -> Description {
         programs: Vec::new(),
         takes: None,
         install: Some(install::install()),
+        by_hand: None,
+        moved_by: vec![MovedBy {
+            variable: "PI_CODING_AGENT_DIR".to_owned(),
+            folder: ".pi/agent".to_owned(),
+            below: String::new(),
+        }],
     }
 }
