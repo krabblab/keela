@@ -1,5 +1,5 @@
 [package]
-name = "keela-krabb"
+name = "keela-plugin-krabb"
 description = "The target plugin that lets Keela set up Krabb"
 version.workspace = true
 edition.workspace = true

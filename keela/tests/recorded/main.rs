@@ -23,14 +23,14 @@ fn plugins() -> Option<Vec<Program>> {
     let built = Path::new(env!("CARGO_BIN_EXE_keela")).parent().unwrap();
     let mut found = Vec::new();
 
-    for entry in fs::read_dir(repository()).unwrap() {
+    for entry in fs::read_dir(repository().join("keela-plugins")).unwrap() {
         let folder = entry.unwrap().path();
 
         if !folder.join("fixtures").is_dir() || !folder.join("src/main.rs").is_file() {
             continue;
         }
 
-        let name = folder.file_name().unwrap().to_str().unwrap();
+        let name = format!("keela-plugin-{}", folder.file_name().unwrap().to_str().unwrap());
         let path = built.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
 
         // Where somebody promised to build them, a test must not leave itself out.

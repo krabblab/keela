@@ -1,6 +1,6 @@
 [package]
-name = "keela-opencode"
-description = "The target plugin that lets Keela set up OpenCode"
+name = "keela-plugin-gemini-cli"
+description = "The target plugin that lets Keela set up Gemini CLI"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

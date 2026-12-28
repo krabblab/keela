@@ -1021,28 +1021,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "keela-claude-code"
-version = "0.1.0"
-dependencies = [
- "keela-compiler",
- "keela-host",
- "keela-target",
- "keela-types",
- "serde_json",
-]
-
-[[package]]
-name = "keela-codex"
-version = "0.1.0"
-dependencies = [
- "keela-compiler",
- "keela-host",
- "keela-target",
- "keela-types",
- "serde_json",
-]
-
-[[package]]
 name = "keela-compiler"
 version = "0.1.0"
 dependencies = [
@@ -1056,17 +1034,6 @@ dependencies = [
  "thiserror",
  "wasm-encoder 0.264.0",
  "wasmtime",
-]
-
-[[package]]
-name = "keela-gemini-cli"
-version = "0.1.0"
-dependencies = [
- "keela-compiler",
- "keela-host",
- "keela-target",
- "keela-types",
- "serde_json",
 ]
 
 [[package]]
@@ -1100,7 +1067,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "keela-krabb"
+name = "keela-plugin-claude-code"
 version = "0.1.0"
 dependencies = [
  "keela-compiler",
@@ -1111,7 +1078,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "keela-opencode"
+name = "keela-plugin-codex"
 version = "0.1.0"
 dependencies = [
  "keela-compiler",
@@ -1122,7 +1089,40 @@ dependencies = [
 ]
 
 [[package]]
-name = "keela-pi"
+name = "keela-plugin-gemini-cli"
+version = "0.1.0"
+dependencies = [
+ "keela-compiler",
+ "keela-host",
+ "keela-target",
+ "keela-types",
+ "serde_json",
+]
+
+[[package]]
+name = "keela-plugin-krabb"
+version = "0.1.0"
+dependencies = [
+ "keela-compiler",
+ "keela-host",
+ "keela-target",
+ "keela-types",
+ "serde_json",
+]
+
+[[package]]
+name = "keela-plugin-opencode"
+version = "0.1.0"
+dependencies = [
+ "keela-compiler",
+ "keela-host",
+ "keela-target",
+ "keela-types",
+ "serde_json",
+]
+
+[[package]]
+name = "keela-plugin-pi"
 version = "0.1.0"
 dependencies = [
  "keela-compiler",

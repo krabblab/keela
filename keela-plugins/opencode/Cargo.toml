@@ -1,6 +1,6 @@
 [package]
-name = "keela-codex"
-description = "The target plugin that lets Keela set up Codex"
+name = "keela-plugin-opencode"
+description = "The target plugin that lets Keela set up OpenCode"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

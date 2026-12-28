@@ -8,7 +8,7 @@ use keela_target::{Block, Description, Scope, hide, is_faithful, source};
 use keela_types::{Project, checked, is_taken};
 
 fn plugin() -> Plugin {
-    Plugin::new(env!("CARGO_BIN_EXE_keela-gemini-cli"), Vec::new())
+    Plugin::new(env!("CARGO_BIN_EXE_keela-plugin-opencode"), Vec::new())
 }
 
 fn folder() -> &'static Path {
@@ -74,8 +74,7 @@ fn a_file_of_keela_says_what_was_exported() {
 
         hide(&mut blocks, &description.name);
 
-        let text =
-            source(&blocks, &description.name, |word| is_taken(word) || word == "gemini_cli");
+        let text = source(&blocks, &description.name, |word| is_taken(word) || word == "opencode");
 
         let again = compiled(text, &description);
 
@@ -96,7 +95,7 @@ fn a_file_of_keela_says_what_was_exported() {
 /// The page about this target has setups that work.
 #[test]
 fn the_examples_in_the_handbook_can_be_written() {
-    let page = include_str!("../../keela-handbook/targets/gemini-cli.md");
+    let page = include_str!("../../../keela-handbook/targets/opencode.md");
 
     let plugin = plugin();
     let description = plugin.describe().unwrap();
@@ -106,13 +105,13 @@ fn the_examples_in_the_handbook_can_be_written() {
         .skip(1)
         .map(|rest| compiled(rest.split_once("```").unwrap().0.to_owned(), &description));
 
-    let [shop, person] = <[_; 2]>::try_from(examples.collect::<Vec<_>>()).unwrap();
+    let [machine, shop] = <[_; 2]>::try_from(examples.collect::<Vec<_>>()).unwrap();
 
-    assert_eq!(plugin.write(&description, Scope::Home, &person).unwrap().outputs.len(), 5);
-    assert!(plugin.write(&description, Scope::Project, &person).is_err());
+    assert_eq!(description.version_for(&machine), Ok(Some("latest")));
+    assert_eq!(plugin.write(&description, Scope::Home, &machine).unwrap().outputs.len(), 2);
 
     for scope in [Scope::Project, Scope::Home] {
-        assert_eq!(plugin.write(&description, scope, &shop).unwrap().outputs.len(), 8);
+        assert_eq!(plugin.write(&description, scope, &shop).unwrap().outputs.len(), 9);
     }
 
     for option in &description.options {
