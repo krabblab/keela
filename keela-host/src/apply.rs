@@ -109,7 +109,7 @@ struct State {
 }
 
 impl State {
-    fn read(folder: &Dir, path: &str) -> io::Result<Self> {
+    fn read(folder: &Root, path: &str) -> io::Result<Self> {
         let found = read_in(folder, path).map_err(io::Error::other)?;
 
         Ok(Self { text: found.map(|(text, _)| text), mode: mode_of(folder, path) })
@@ -145,7 +145,7 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
         return Err(ApplyError::Interrupted);
     }
 
-    let folder = open(root)?;
+    let folder = open(root, ownership)?;
 
     let locks = plan.files.iter().filter_map(|file| plan.locks.get(&file.path));
     let locks: BTreeSet<_> = locks.flat_map(BTreeMap::values).cloned().collect();
@@ -235,7 +235,7 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
 pub fn recover(root: &Path, ownership: &mut Ownership) -> Result<Option<Recovered>, ApplyError> {
     let Some(copy) = ownership.copy()? else { return Ok(None) };
 
-    let folder = open(root)?;
+    let folder = open(root, ownership)?;
     let _held = hold(&folder, &copy.locks)?;
 
     // The record comes last, so it is all meant to be there. After a power cut, a file can still be old.
@@ -281,14 +281,14 @@ fn stuck(root: &Path, left: Vec<String>, ownership: &Ownership) -> ApplyError {
     }
 }
 
-fn open(root: &Path) -> Result<Dir, ApplyError> {
-    Dir::open_ambient_dir(root, ambient_authority())
+fn open(root: &Path, ownership: &Ownership) -> Result<Root, ApplyError> {
+    Root::open(root, ownership.elsewhere())
         .map_err(|error| ApplyError::Folder { path: root.to_owned(), error })
 }
 
 /// Holds what agents lock, until the result is dropped. An agent that never locked its file has not written there,
 /// and Keela leaves no file behind that nobody asked for.
-fn hold(folder: &Dir, locks: &BTreeSet<String>) -> Result<Vec<File>, ApplyError> {
+fn hold(folder: &Root, locks: &BTreeSet<String>) -> Result<Vec<File>, ApplyError> {
     let mut held = Vec::new();
 
     for path in locks {
@@ -326,7 +326,7 @@ fn hold(folder: &Dir, locks: &BTreeSet<String>) -> Result<Vec<File>, ApplyError>
 
 /// Puts back the files that were changed, and says how that went. The one that failed is still as it was.
 fn undo(
-    folder: &Dir,
+    folder: &Root,
     copy: &Copy,
     changed: usize,
     ownership: &mut Ownership,
@@ -348,7 +348,7 @@ fn undo(
 
 /// Puts the first files back, and gives the ones that it could not. Somebody else can have changed one
 /// since, and their work is not Keela's to throw away.
-fn restore(folder: &Dir, copy: &Copy, changed: usize) -> Vec<String> {
+fn restore(folder: &Root, copy: &Copy, changed: usize) -> Vec<String> {
     let mut left = Vec::new();
 
     for file in &copy.files {
@@ -380,7 +380,7 @@ fn restore(folder: &Dir, copy: &Copy, changed: usize) -> Vec<String> {
 }
 
 /// Changes one file, unless it is not as expected any more.
-fn put(folder: &Dir, Kept { path, .. }: &Kept, now: &State, next: &State) -> io::Result<()> {
+fn put(folder: &Root, Kept { path, .. }: &Kept, now: &State, next: &State) -> io::Result<()> {
     let is_expected = || {
         if State::read(folder, path)?.text == now.text {
             Ok(())
@@ -442,7 +442,7 @@ fn next_mode(
 
 /// Makes sure that the names of the files are on the disk, and not only what is in them. Not every
 /// system can do that, and without it a power cut only makes the next Keela do more.
-fn settle(folder: &Dir, copy: &Copy) {
+fn settle(folder: &Root, copy: &Copy) {
     let files = copy.files.iter().map(|file| file.path.as_str());
 
     // A new folder has a name in the one above it, too.
@@ -453,13 +453,13 @@ fn settle(folder: &Dir, copy: &Copy) {
 
     if cfg!(unix) {
         for path in parents {
-            let _ = folder.open(path).and_then(|folder| folder.sync_all());
+            let _ = folder.open_file(path).and_then(|folder| folder.sync_all());
         }
     }
 }
 
 /// An empty folder does no harm, so nothing fails because of one.
-fn remove_folders(folder: &Dir, paths: &[String]) {
+fn remove_folders(folder: &Root, paths: &[String]) {
     for path in paths.iter().rev() {
         let _ = folder.remove_dir(path);
     }
@@ -470,12 +470,12 @@ fn part_of(path: &str) -> String {
 }
 
 /// Removes what is left of a file that was not complete yet. It can have a secret.
-fn remove_part(folder: &Dir, path: &str) {
+fn remove_part(folder: &Root, path: &str) {
     let _ = folder.remove_file(part_of(path));
 }
 
 /// The folders above a file that are not there yet, from the outside in.
-fn missing_folders(folder: &Dir, path: &str) -> Vec<String> {
+fn missing_folders(folder: &Root, path: &str) -> Vec<String> {
     let ends = path.match_indices('/').map(|(end, _)| &path[..end]);
 
     ends.filter(|path| !folder.exists(path)).map(str::to_owned).collect()
@@ -484,7 +484,7 @@ fn missing_folders(folder: &Dir, path: &str) -> Vec<String> {
 /// Writes a file that is there completely or as before. The last look comes when all is ready, so that an
 /// edit of somebody else has the shortest moment to get lost.
 fn write_in(
-    folder: &Dir,
+    folder: &Root,
     path: &str,
     text: &str,
     mode: Option<u32>,
@@ -517,7 +517,7 @@ fn write_in(
     let written = written
         .and_then(|()| set_mode(folder, &part, mode))
         .and_then(|()| last_look())
-        .and_then(|()| folder.rename(&part, folder, path));
+        .and_then(|()| folder.rename(&part, path));
 
     if written.is_err() {
         let _ = folder.remove_file(&part);
@@ -527,19 +527,19 @@ fn write_in(
 }
 
 #[cfg(unix)]
-fn mode_of(folder: &Dir, path: &str) -> Option<u32> {
+fn mode_of(folder: &Root, path: &str) -> Option<u32> {
     use cap_std::fs::PermissionsExt;
 
     folder.symlink_metadata(path).ok().map(|found| found.permissions().mode() & 0o777)
 }
 
 #[cfg(not(unix))]
-fn mode_of(_: &Dir, _: &str) -> Option<u32> {
+fn mode_of(_: &Root, _: &str) -> Option<u32> {
     None
 }
 
 #[cfg(unix)]
-fn set_mode(folder: &Dir, path: &str, mode: Option<u32>) -> io::Result<()> {
+fn set_mode(folder: &Root, path: &str, mode: Option<u32>) -> io::Result<()> {
     use cap_std::fs::{Permissions, PermissionsExt};
 
     match mode {
@@ -552,6 +552,6 @@ fn set_mode(folder: &Dir, path: &str, mode: Option<u32>) -> io::Result<()> {
 }
 
 #[cfg(not(unix))]
-fn set_mode(_: &Dir, _: &str, _: Option<u32>) -> io::Result<()> {
+fn set_mode(_: &Root, _: &str, _: Option<u32>) -> io::Result<()> {
     Ok(())
 }

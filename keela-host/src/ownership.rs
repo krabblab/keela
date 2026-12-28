@@ -44,6 +44,8 @@ pub enum OwnershipError {
     Damaged(PathBuf),
     #[error("{} has a name that Keela cannot write down. Rename the folder, with letters that Unicode has", .0.display())]
     Unnamed(PathBuf),
+    #[error("the setup {source} has something in {folder}. Take it away with `keela remove --home`, change the folder, and apply the setup again")]
+    Inhabited { folder: String, source: String },
     #[error("cannot use {}: {error}", .path.display())]
     File { path: PathBuf, error: io::Error },
 }
@@ -126,6 +128,9 @@ struct Record {
     unended: Unended,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     locks: Locks,
+    /// The folders of the home that are really somewhere else, as its person said.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    elsewhere: Folders,
 }
 
 /// The files whose last line had no end before Keela wrote behind it, each with the salted checksum of all of it
@@ -234,6 +239,52 @@ impl Ownership {
         &self.record.locks
     }
 
+    /// The folders that are really somewhere else.
+    pub fn elsewhere(&self) -> &Folders {
+        &self.record.elsewhere
+    }
+
+    /// Notes where a folder really is, or with nothing, that it is in its usual place again. Gives what was noted before.
+    ///
+    /// # Errors
+    ///
+    /// Fails when Keela has something in that folder, because nobody would find it again.
+    pub fn place(
+        &mut self,
+        usual: &str,
+        real: Option<String>,
+    ) -> Result<Option<String>, OwnershipError> {
+        let has = |owned: &&Owned| touches(usual, owned.part.path());
+
+        if let Some(owned) = self.record.owned.iter().find(has) {
+            return Err(OwnershipError::Inhabited {
+                folder: usual.to_owned(),
+                source: owned.source.clone(),
+            });
+        }
+
+        let mut elsewhere = self.record.elsewhere.clone();
+
+        let old = match real {
+            Some(real) => elsewhere.insert(usual.to_owned(), real),
+            None => elsewhere.remove(usual),
+        };
+
+        let Next(mut next) = self.next(
+            self.record.owned.clone(),
+            self.record.made.clone(),
+            self.record.able.clone(),
+            self.record.unended.clone(),
+            self.record.locks.clone(),
+            &[],
+        )?;
+
+        next.elsewhere = elsewhere;
+        self.commit(Next(next))?;
+
+        Ok(old)
+    }
+
     /// Whether all of this could be written down together.
     pub(crate) fn is_possible(owned: &[Owned], made: &BTreeSet<Made>, able: &[Able]) -> bool {
         is_together(owned) && is_around(owned, made) && is_of(owned, able)
@@ -298,6 +349,7 @@ impl Ownership {
             folders,
             unended,
             locks,
+            elsewhere: self.record.elsewhere.clone(),
         };
 
         // One that nobody could read again must not take the place of a good one.
@@ -314,7 +366,7 @@ impl Ownership {
     }
 
     pub(crate) fn commit(&mut self, Next(record): Next) -> Result<(), OwnershipError> {
-        if record.owned.is_empty() {
+        if record.owned.is_empty() && record.elsewhere.is_empty() {
             match fs::remove_file(&self.path) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => {
                     return Err(self.failed(error));
@@ -615,6 +667,7 @@ impl Record {
             folders: BTreeSet::new(),
             unended: Unended::new(),
             locks: Locks::new(),
+            elsewhere: Folders::new(),
         }
     }
 
@@ -652,6 +705,9 @@ impl Record {
                 locks
                     .iter()
                     .all(|(target, lock)| is_owned_by(&self.owned, path, target) && is_inside(lock))
+            })
+            && self.elsewhere.iter().all(|(usual, real)| {
+                is_inside(usual) && Path::new(real).is_absolute()
             })
             && is_around(&self.owned, &self.made)
             && is_of(&self.owned, &self.able)

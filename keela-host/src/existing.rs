@@ -60,8 +60,13 @@ pub struct Gathered {
 /// # Errors
 ///
 /// Fails when `root` cannot be opened.
-pub fn gather(root: &Path, target: &Description, scope: Scope) -> io::Result<Gathered> {
-    let folder = Dir::open_ambient_dir(root, ambient_authority())?;
+pub fn gather(
+    root: &Path,
+    elsewhere: &Folders,
+    target: &Description,
+    scope: Scope,
+) -> io::Result<Gathered> {
+    let folder = Root::open(root, elsewhere)?;
     let mut gathered = Gathered::default();
 
     let reads = || target.reads.iter().filter(|place| place.scope == scope);
@@ -117,7 +122,7 @@ pub fn gather(root: &Path, target: &Description, scope: Scope) -> io::Result<Gat
 }
 
 impl Gathered {
-    fn look(&mut self, folder: &Dir, path: &str, deeper: usize) {
+    fn look(&mut self, folder: &Root, path: &str, deeper: usize) {
         if !self.seen.insert(path.to_owned()) {
             return;
         }
@@ -158,7 +163,7 @@ impl Gathered {
         let mut bytes = Vec::new();
 
         let read =
-            folder.open(path).and_then(|file| file.take(MOST_BYTES + 1).read_to_end(&mut bytes));
+            folder.open_file(path).and_then(|file| file.take(MOST_BYTES + 1).read_to_end(&mut bytes));
 
         if let Err(error) = read {
             return self.leave(path, &error.to_string());
@@ -182,7 +187,7 @@ impl Gathered {
         }
     }
 
-    fn look_into(&mut self, folder: &Dir, path: &str, deeper: usize) {
+    fn look_into(&mut self, folder: &Root, path: &str, deeper: usize) {
         let Some(deeper) = deeper.checked_sub(1) else {
             return self.leave(path, "it is too deep inside of other folders");
         };
@@ -199,7 +204,7 @@ impl Gathered {
     }
 
     /// Reads the files in one folder whose names fit. The others there are none of its business.
-    fn look_for(&mut self, folder: &Dir, pattern: Pattern<'_>) {
+    fn look_for(&mut self, folder: &Root, pattern: Pattern<'_>) {
         if !folder.is_dir(pattern.folder) {
             return;
         }
@@ -225,7 +230,7 @@ impl Gathered {
     }
 
     /// What is in a folder, in order. Nothing comes back when there is too much.
-    fn names_in(&mut self, folder: &Dir, path: &str) -> Vec<OsString> {
+    fn names_in(&mut self, folder: &Root, path: &str) -> Vec<OsString> {
         // One more than fits shows that there are too many.
         let room = MOST_ENTRIES.saturating_sub(self.entries).min(MOST_IN_FOLDER);
 

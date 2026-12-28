@@ -179,7 +179,7 @@ pub fn plan(
     };
 
     let mut planner = Planner {
-        folder: Dir::open_ambient_dir(request.root, ambient_authority())?,
+        folder: Root::open(request.root, ownership.elsewhere())?,
         source: request.source,
         section: request.section,
         is_only: request.only.is_some(),
@@ -274,7 +274,7 @@ pub fn plan(
 
     let mut plan = planner.plan;
 
-    plan.exposed = exposed::exposed(request.root, request.source, &plan);
+    plan.exposed = exposed::exposed(request.root, ownership.elsewhere(), request.source, &plan);
 
     if plan.conflicts.is_empty() && !Ownership::is_possible(&plan.owned, &plan.made, &plan.able) {
         plan.conflicts.push(Note {
@@ -287,7 +287,7 @@ pub fn plan(
 }
 
 /// Whether there is a file, or a link in its place. It looks through no link, and into no file.
-fn is_there(folder: &Dir, path: &str) -> bool {
+fn is_there(folder: &Root, path: &str) -> bool {
     let mut folders = path.match_indices('/').map(|(end, _)| &path[..end]);
 
     folders.all(|at| folder.symlink_metadata(at).is_ok_and(|found| found.is_dir()))
@@ -308,7 +308,7 @@ struct Sides<'a> {
 }
 
 struct Planner<'a> {
-    folder: Dir,
+    folder: Root,
     source: &'a str,
     section: &'a str,
     /// Whether the other targets of the setup are left alone.
@@ -1813,7 +1813,7 @@ fn clean<'k>(
 }
 
 /// Reads a file that is in the folder itself, and not somewhere a link leads.
-pub(crate) fn read_in(folder: &Dir, path: &str) -> Result<Option<(String, bool)>, String> {
+pub(crate) fn read_in(folder: &Root, path: &str) -> Result<Option<(String, bool)>, String> {
     let failed = |error: io::Error| format!("it cannot be read: {error}");
     let ends = path.match_indices('/').map(|(end, _)| end).chain([path.len()]);
 
@@ -1840,7 +1840,7 @@ pub(crate) fn read_in(folder: &Dir, path: &str) -> Result<Option<(String, bool)>
         }
     }
 
-    let file = folder.open(path).map_err(failed)?;
+    let file = folder.open_file(path).map_err(failed)?;
     let is_executable = is_executable(&file.metadata().map_err(failed)?);
     let mut bytes = Vec::new();
 
