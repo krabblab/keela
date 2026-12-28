@@ -1,6 +1,6 @@
 # Gemini CLI
 
-The plugin `keela-gemini-cli` sets up [Gemini CLI](https://geminicli.com/docs), the coding agent of Google for the terminal, for one project or
+The plugin `keela-plugin-gemini-cli` sets up [Gemini CLI](https://geminicli.com/docs), the coding agent of Google for the terminal, for one project or
 for you. A setup names it as `gemini_cli`. It is made for the version 0.74.1.
 
 ## Get The Plugin

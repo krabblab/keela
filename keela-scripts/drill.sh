@@ -93,7 +93,7 @@ plugins=("$work/keela/bin/keela-plugins/"*)
 
 for plugin in "${plugins[@]}"; do
     name=$(basename "$plugin" "$suffix")
-    name=${name#keela-}
+    name=${name#keela-plugin-}
     "$keela" target add "${name//-/_}" --allow
 done
 

@@ -85,14 +85,14 @@ class Archives(Folder):
         pages = {page.stem for page in (ROOT / 'keela-handbook/targets').glob('*.md')}
 
         self.assertEqual(
-            {f'keela-{name}' for name in pages - {'features'}}, set(release.PLUGINS))
+            {f'keela-plugin-{name}' for name in pages - {'features'}}, set(release.PLUGINS))
 
     def test_a_release_without_a_plugin_is_refused(self):
         binaries = self.binaries()
 
-        (binaries / 'keela-codex').unlink()
+        (binaries / 'keela-plugin-codex').unlink()
 
-        with self.assertRaisesRegex(SystemExit, 'keela-codex is missing'):
+        with self.assertRaisesRegex(SystemExit, 'keela-plugin-codex is missing'):
             release.archive('linux-x86_64', binaries, self.folder / 'output')
 
         self.assertFalse((self.folder / 'output').exists())

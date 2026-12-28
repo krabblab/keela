@@ -40,9 +40,9 @@ SYSTEMS = tuple(
     for system in ('linux', 'macos', 'windows') for processor in ('x86_64', 'aarch64'))
 
 # Each one sets up an agent, and has a page in keela-handbook/targets.
-PLUGINS = (
-    'keela-claude-code', 'keela-codex', 'keela-gemini-cli', 'keela-hermes', 'keela-krabb',
-    'keela-openclaw', 'keela-opencode', 'keela-pi')
+PLUGINS = tuple(
+    f'keela-plugin-{manifest.parent.name}'
+    for manifest in sorted((ROOT / 'keela-plugins').glob('*/Cargo.toml')))
 
 INSTALLERS = {'install.sh': "stamp=''", 'install.ps1': "$stamp = ''"}
 VERSION = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?')

@@ -1,6 +1,6 @@
 # Krabb
 
-The plugin `keela-krabb` sets up [Krabb](https://github.com/krabblab/krabb), for one project or for you. A setup names it as `krabb`. It
+The plugin `keela-plugin-krabb` sets up [Krabb](https://github.com/krabblab/krabb), for one project or for you. A setup names it as `krabb`. It
 writes a `Krabbfile`, and `keela apply` has Krabb import it. Everything here is for Krabb 0.1.4.
 
 > [!WARNING]

@@ -10,7 +10,7 @@ use keela_target::is_name;
 const FOLDER: &str = "keela-plugins";
 
 /// Each program is called this and the name of its target.
-const PREFIX: &str = "keela-";
+const PREFIX: &str = "keela-plugin-";
 
 /// A plugin that somebody could install.
 pub struct Shipped {
@@ -127,14 +127,14 @@ mod tests {
 
         for place in [&here, &elsewhere] {
             fs::create_dir_all(place).unwrap();
-            fs::write(place.join("keela-desk"), "").unwrap();
+            fs::write(place.join("keela-plugin-desk"), "").unwrap();
         }
 
-        let now = here.join("keela-desk");
+        let now = here.join("keela-plugin-desk");
 
         // Windows writes a path in another way there.
         let noted = |path: &Path| path.canonicalize().unwrap().display().to_string();
-        let other = noted(&elsewhere.join("keela-desk"));
+        let other = noted(&elsewhere.join("keela-plugin-desk"));
 
         assert!(came_with_keela(&noted(&now), &now));
         assert!(!came_with_keela(&other, &now));
@@ -142,7 +142,7 @@ mod tests {
         fs::remove_dir_all(&elsewhere).unwrap();
 
         assert!(came_with_keela(&other, &now));
-        assert!(!came_with_keela("/gone/keela-desk", &now));
+        assert!(!came_with_keela("/gone/keela-plugin-desk", &now));
 
         fs::remove_dir_all(&folder).unwrap();
     }

@@ -1,6 +1,6 @@
 # Claude Code
 
-The plugin `keela-claude-code` sets up [Claude Code](https://code.claude.com/docs), for one project or for you. A setup names it as
+The plugin `keela-plugin-claude-code` sets up [Claude Code](https://code.claude.com/docs), for one project or for you. A setup names it as
 `claude_code`.
 
 ## Get The Plugin

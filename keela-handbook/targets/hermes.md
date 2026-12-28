@@ -1,6 +1,6 @@
 # Hermes
 
-The plugin `keela-hermes` sets up [Hermes](https://hermes-agent.nousresearch.com/docs), an assistant that is always there and that you write to from
+The plugin `keela-plugin-hermes` sets up [Hermes](https://hermes-agent.nousresearch.com/docs), an assistant that is always there and that you write to from
 your chats. A setup names it as `hermes`. It is made for the version 1.1.1.
 
 It is always for one person, so every command needs `--home`. In a project, Hermes reads the `AGENTS.md` that other targets write.

@@ -30,8 +30,8 @@ a copy, asks it to describe itself, and knows its target, so a setup can name it
 - **An update of Keela brings new plugins, and changes none that you installed.** `keela target list` says which ones have another
   version by then, and `keela target add NAME` takes it. The folder `keela-plugins` beside Keela is replaced as a whole, so keep a plugin of
   your own somewhere else.
-- **A Keela that you built comes with none.** Build the plugin, too, as in `cargo build --release --package keela-codex`, and install the
-  file `target/release/keela-codex`.
+- **A Keela that you built comes with none.** Build the plugin, too, as in `cargo build --release --package keela-plugin-codex`, and install the
+  file `target/release/keela-plugin-codex`.
 - **It names the programs whose commands it can [show you](#what-is-left-to-a-person).** Keela lists them once it is installed, in
   `keela target list`, and before another version that names more takes its place. Remove it when one surprises you.
 - **It names the commands that Keela can [run itself](#a-program-that-takes-a-file).** Keela lists every one in the same places, and before another version, each that is new.

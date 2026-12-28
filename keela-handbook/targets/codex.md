@@ -1,6 +1,6 @@
 # Codex
 
-The plugin `keela-codex` sets up [Codex](https://learn.chatgpt.com/docs), the coding agent of OpenAI, for one project or for you. A
+The plugin `keela-plugin-codex` sets up [Codex](https://learn.chatgpt.com/docs), the coding agent of OpenAI, for one project or for you. A
 setup names it as `codex`.
 
 ## Get The Plugin

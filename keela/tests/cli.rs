@@ -1701,8 +1701,8 @@ fn a_plugin_that_comes_with_keela_is_installed_by_name() {
     let folder = Folder::new(
         "shipped",
         &[
-            ("bin/keela-plugins/keela-desk", DESK),
-            ("bin/keela-plugins/keela-cell-phone", phone),
+            ("bin/keela-plugins/keela-plugin-desk", DESK),
+            ("bin/keela-plugins/keela-plugin-cell-phone", phone),
             ("bin/keela-plugins/README.md", "Not a plugin."),
             ("main.keela", setup),
         ],
@@ -1772,13 +1772,17 @@ fn a_plugin_that_comes_with_keela_is_installed_by_name() {
     let (code, _, said) = run(&["target", "add", "desk"]);
 
     assert_eq!(code, 3);
-    assert!(said.contains("/bin/keela-plugins/keela-desk would run with your rights"), "{said}");
+
+    assert!(
+        said.contains("/bin/keela-plugins/keela-plugin-desk would run with your rights"),
+        "{said}"
+    );
 
     let (code, result, said) = run(&["target", "add", "desk", "--allow"]);
 
     assert_eq!(code, 0, "{said}");
     assert!(result.starts_with("desk  Desk 1.2\n"), "{result}");
-    assert_eq!(run(&["target", "add", "keela-cell-phone", "--allow"]).0, 0);
+    assert_eq!(run(&["target", "add", "keela-plugin-cell-phone", "--allow"]).0, 0);
     assert_eq!(run(&["check"]).0, 0);
 
     let (_, result, _) = run(&["target", "list", "--json"]);
@@ -1788,7 +1792,7 @@ fn a_plugin_that_comes_with_keela_is_installed_by_name() {
     // An update of Keela brings new files, and what somebody trusted stays until they take the new one.
     let newer = DESK.replace(r#""version":"1.2""#, r#""version":"1.3""#);
 
-    fs::write(folder.0.join("bin/keela-plugins/keela-desk"), newer).unwrap();
+    fs::write(folder.0.join("bin/keela-plugins/keela-plugin-desk"), newer).unwrap();
 
     let (_, result, _) = run(&["target", "list"]);
 
@@ -1807,7 +1811,7 @@ fn a_plugin_that_comes_with_keela_is_installed_by_name() {
     assert!(!run(&["target", "list"]).1.contains("another version"));
 
     // A Keela that is somewhere else by now still knows which ones came with it.
-    let moved = folder.0.join("bin/keela-plugins/keela-desk");
+    let moved = folder.0.join("bin/keela-plugins/keela-plugin-desk");
 
     fs::write(&moved, DESK).unwrap();
     fs::rename(folder.0.join("bin"), folder.0.join("programs")).unwrap();
