@@ -88,7 +88,7 @@ fn own(fields: serde_json::Value) -> serde_json::Value {
 }
 
 fn refused(scope: Scope, fields: serde_json::Value) -> String {
-    ClaudeCode.write(scope, &[setup(fields)]).unwrap_err()
+    ClaudeCode.write(scope, &[setup(fields)]).unwrap_err().to_string()
 }
 
 #[test]
@@ -234,7 +234,10 @@ fn two_ways_for_one_place_are_a_mistake() {
     };
 
     assert_eq!(
-        ClaudeCode.write(Scope::Home, &[model("a", "opus"), model("b", "haiku")]).unwrap_err(),
+        ClaudeCode
+            .write(Scope::Home, &[model("a", "opus"), model("b", "haiku")])
+            .unwrap_err()
+            .to_string(),
         "the setup needs `model` in .claude/settings.json in two different ways. Keep one of them"
     );
 

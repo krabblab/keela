@@ -4,7 +4,7 @@
 
 use keela_target::options::{self};
 use keela_target::values::{block, entries, field, get, list, part, text, texts};
-use keela_target::{Block, Field, Scope, Value};
+use keela_target::{Block, Field, Refused, Scope, Value};
 
 use crate::describe::NAME;
 use crate::options::SERVER;
@@ -55,7 +55,7 @@ const NEVER_GIVEN: [&str; 31] = [
 ///
 /// People commit the file of a project, and Gemini CLI fills in `${NAME}` there itself. So no secret goes into it, only
 /// the name. The settings of a person get the value.
-pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
+pub fn write(scope: Scope, server: &Block) -> Result<Value, Refused> {
     let Block { name, .. } = server;
 
     check_name(name).map_err(|why| format!("the server `{name}`: {why}"))?;
@@ -85,14 +85,21 @@ pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
 
     if let Some(more) = more {
         if key == "env" {
-            check_variables(&more).map_err(|why| format!("the server `{name}`: {why}"))?;
+            check_variables(&more).map_err(|why| {
+                Refused::field("environment", format!("the server `{name}`: {why}"))
+            })?;
         }
 
-        look_at_expanded(&more).map_err(|why| format!("the server `{name}`: {why}"))?;
+        look_at_expanded(&more).map_err(|why| {
+            Refused::field(
+                if key == "env" { "environment" } else { "headers" },
+                format!("the server `{name}`: {why}"),
+            )
+        })?;
         add(key, more);
     }
 
-    for (key, one) in options::write(scope, &SERVER, server)? {
+    for (key, one) in options::write(&SERVER, server)? {
         add(&key.join("."), one);
     }
 

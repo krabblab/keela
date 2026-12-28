@@ -3,7 +3,7 @@
 //! See <https://learn.chatgpt.com/docs/extend/mcp>.
 
 use keela_target::values::{block, entries, field, get, list, part, text, texts};
-use keela_target::{Block, Part, Scope, Value};
+use keela_target::{Block, Part, Refused, Scope, Value};
 
 use crate::describe::NAME;
 use crate::options::{self, SERVER};
@@ -49,7 +49,7 @@ fn bearer(header: &str, value: &Value) -> Option<String> {
 ///
 /// Codex takes most secrets by the name of a variable, so only the name goes into the file, also at home. What
 /// it cannot take like that is written as it is, and never in a project, whose file people commit.
-pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
+pub fn write(scope: Scope, server: &Block) -> Result<Value, Refused> {
     let map =
         |name: &str| server.field(name).map(|field| entries(&field.value)).unwrap_or_default();
 
@@ -68,11 +68,14 @@ pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
             } else if let Some(name) = only_secret(value) {
                 names.push((header.clone(), text(name)));
             } else if scope == Scope::Project && matches!(value, Value::Secret(_)) {
-                return Err(format!(
-                    "the header `{header}` of the server `{}` has more than a secret in it, and in a project Codex \
-                     only takes a whole header by its name. Make all of it the secret, or apply the setup with \
-                     `--home`",
-                    server.name
+                return Err(Refused::field(
+                    "headers",
+                    format!(
+                        "the header `{header}` of the server `{}` has more than a secret in it, and in a project Codex \
+                         only takes a whole header by its name. Make all of it the secret, or apply the setup with \
+                         `--home`",
+                        server.name
+                    ),
                 ));
             } else {
                 texts.push((header.clone(), value.clone()));
@@ -104,11 +107,14 @@ pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
             if only_secret(value) == Some(variable) {
                 names.push(variable.clone());
             } else if scope == Scope::Project && matches!(value, Value::Secret(_)) {
-                return Err(format!(
-                    "the variable `{variable}` of the server `{}` is not the secret of the same name, and in a \
-                     project Codex only passes on what it has under that name. Write `{variable:?} = \
-                     secret({variable:?})`, use a plain text when it is no secret, or apply the setup with `--home`",
-                    server.name
+                return Err(Refused::field(
+                    "environment",
+                    format!(
+                        "the variable `{variable}` of the server `{}` is not the secret of the same name, and in a \
+                         project Codex only passes on what it has under that name. Write `{variable:?} = \
+                         secret({variable:?})`, use a plain text when it is no secret, or apply the setup with `--home`",
+                        server.name
+                    ),
                 ));
             } else {
                 texts.push((variable.clone(), value.clone()));
@@ -124,7 +130,7 @@ pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
         }
     }
 
-    for (key, one) in options::write(scope, &SERVER, server)? {
+    for (key, one) in options::write(&SERVER, server)? {
         value.push((key.join("."), one));
     }
 

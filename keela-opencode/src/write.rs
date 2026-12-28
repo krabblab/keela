@@ -1,13 +1,13 @@
 //! Says which files and entries make a setup.
 
-use keela_target::{Block, Format, Output, Outputs, Scope, Value};
+use keela_target::{Block, Format, Output, Outputs, Refused, Scope, Value};
 
 use crate::rules::{self, Rule};
 use crate::{agents, config, instructions, places, servers, settings, skills};
 
-pub fn write(scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, String> {
+pub fn write(scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, Refused> {
     let setups: Vec<_> = blocks.iter().filter(|block| block.kind == "setup").collect();
-    let rules = rules::write(scope, &setups)?;
+    let rules = rules::write(&setups)?;
 
     let mut servers = Vec::new();
 
@@ -31,9 +31,7 @@ pub fn write(scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, String> {
         writer.entry(vec![rules::KEY.to_owned()], value)?;
     }
 
-    for block in blocks {
-        writer.block(block)?;
-    }
+    Refused::each(blocks, |block| writer.block(block))?;
 
     Ok(writer.outputs.into_vec())
 }
@@ -57,7 +55,11 @@ struct Writer<'w> {
 }
 
 impl Writer<'_> {
-    fn block(&mut self, block: &Block) -> Result<(), String> {
+    fn block(&mut self, block: &Block) -> Result<(), Refused> {
+        self.part(block).map_err(|refused| refused.of(block))
+    }
+
+    fn part(&mut self, block: &Block) -> Result<(), Refused> {
         match block.kind.as_str() {
             "setup" => self.setup(block),
 
@@ -81,11 +83,11 @@ impl Writer<'_> {
                 self.entry(key.into(), value)
             }
 
-            other => Err(format!("OpenCode has nothing for a block like `{other}`")),
+            other => Err(Refused::from(format!("OpenCode has nothing for a block like `{other}`"))),
         }
     }
 
-    fn setup(&mut self, setup: &Block) -> Result<(), String> {
+    fn setup(&mut self, setup: &Block) -> Result<(), Refused> {
         if let Some((file, name)) = instructions::write(self.scope, setup) {
             self.outputs.add(file)?;
 
@@ -105,11 +107,13 @@ impl Writer<'_> {
     }
 
     /// Writes what stands in some fields of a block. Several blocks can share it.
-    fn inner(&mut self, block: &Block, fields: &[&str]) -> Result<(), String> {
-        fields.iter().flat_map(|field| block.listed(field)).try_for_each(|inner| self.block(inner))
+    fn inner(&mut self, block: &Block, fields: &[&str]) -> Result<(), Refused> {
+        Refused::each(fields.iter().flat_map(|field| block.listed(field)), |inner| {
+            self.block(inner)
+        })
     }
 
-    fn entry(&mut self, key: Vec<String>, value: Value) -> Result<(), String> {
+    fn entry(&mut self, key: Vec<String>, value: Value) -> Result<(), Refused> {
         self.outputs.add(Output::Entry {
             path: self.config.clone(),
             format: Format::Json,

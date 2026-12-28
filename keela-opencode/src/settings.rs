@@ -3,7 +3,7 @@
 //! See <https://opencode.ai/docs/config#schema>.
 
 use keela_target::values::{entries, field, get, option, text};
-use keela_target::{Block, Field, Scope, Value, options};
+use keela_target::{Block, Field, Refused, Scope, Value, options};
 
 use crate::config::look_at;
 use crate::describe::NAME;
@@ -19,7 +19,7 @@ pub const SERVERS: &str = "mcp";
 const UPDATE: &str = "update";
 
 /// All settings of a setup, each with the names that lead to it.
-pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, String> {
+pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, Refused> {
     let mut found = Vec::new();
 
     if let Some(model) = setup.field("model").and_then(|field| field.value.as_text()) {
@@ -28,16 +28,19 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, S
         check_model(&whose, model)?;
 
         if model.contains('#') {
-            return Err(format!(
-                "the model {model:?} of {whose} has a variant after its `#`, and OpenCode only keeps that for an \
-                 agent. Take it out"
+            return Err(Refused::field(
+                "model",
+                format!(
+                    "the model {model:?} of {whose} has a variant after its `#`, and OpenCode only keeps that for an \
+                     agent. Take it out"
+                ),
             ));
         }
 
         found.push((vec!["model".to_owned()], text(model)));
     }
 
-    found.extend(options::write(scope, &SETTINGS, setup)?);
+    found.extend(options::write(&SETTINGS, setup)?);
 
     // It would put another version in the place of the one that Keela installed.
     if scope == Scope::Home && option(setup, NAME, "version").is_some() {
@@ -52,7 +55,7 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, S
 }
 
 /// OpenCode has models of many companies, and only finds one with the name of its provider.
-pub fn check_model(whose: &str, model: &str) -> Result<(), String> {
+pub fn check_model(whose: &str, model: &str) -> Result<(), Refused> {
     let is_known = model.split_once('/').is_some_and(|(provider, name)| {
         !provider.is_empty()
             && !provider.contains('#')
@@ -66,9 +69,12 @@ pub fn check_model(whose: &str, model: &str) -> Result<(), String> {
         return Ok(());
     }
 
-    Err(format!(
-        "OpenCode needs the provider of a model before its name, and {whose} has {model:?}. Write it as in \
-         \"anthropic/claude-sonnet-5-5\""
+    Err(Refused::field(
+        "model",
+        format!(
+            "OpenCode needs the provider of a model before its name, and {whose} has {model:?}. Write it as in \
+             \"anthropic/claude-sonnet-5-5\""
+        ),
     ))
 }
 

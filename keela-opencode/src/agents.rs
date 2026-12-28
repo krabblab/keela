@@ -3,7 +3,7 @@
 //! See <https://opencode.ai/docs/agents>.
 
 use keela_target::values::{block, entries, field, get, list, part, text};
-use keela_target::{Block, Scope, Value, frontmatter, options};
+use keela_target::{Block, Refused, Scope, Value, frontmatter, options};
 
 use crate::describe::NAME;
 use crate::options::{AGENT, AGENT_RULES, MODE};
@@ -28,7 +28,7 @@ pub fn write(
     agent: &Block,
     shared: &[Rule],
     servers: &[&str],
-) -> Result<String, String> {
+) -> Result<String, Refused> {
     let Block { name, .. } = agent;
     let word = |field: &str| agent.field(field).and_then(|field| field.value.as_text());
 
@@ -41,7 +41,7 @@ pub fn write(
 
     let default = (!is_shipped(name)).then(|| text(DEFAULT));
 
-    if let Some(mode) = MODE.of(scope, agent)?.cloned().or(default) {
+    if let Some(mode) = MODE.of(agent)?.cloned().or(default) {
         add("mode", mode);
     }
 
@@ -50,13 +50,15 @@ pub fn write(
         add("model", text(model));
     }
 
-    for (key, value) in options::write(scope, &AGENT, agent)? {
+    for (key, value) in options::write(&AGENT, agent)? {
         if !is_taken(&key[0], &value) {
-            return Err(format!(
+            let why = format!(
                 "the agent `{name}` has another `{}` than OpenCode takes. The steps are at least 1, and a color \
                  is one like `#ff8800`",
                 key[0]
-            ));
+            );
+
+            return Err(Refused::field(format!("{NAME}.{}", key[0]), why));
         }
 
         add(&key.join("."), value);
@@ -74,11 +76,11 @@ pub fn write(
             agents: given("agents"),
         };
 
-        look_at_servers(name, &only.servers, servers)?;
+        look_at_servers(name, &only.servers, servers).map_err(|why| Refused::field("mcp", why))?;
         all = rules::only(&places::skills(scope), scope, &only, shared);
     }
 
-    all.extend(rules::own(scope, &AGENT_RULES, agent)?);
+    all.extend(rules::own(&AGENT_RULES, agent)?);
 
     if !all.is_empty() {
         add(rules::KEY, rules::values(&all));
@@ -174,7 +176,7 @@ pub fn read(
         let model =
             variant.map_or_else(|| model.to_owned(), |variant| format!("{model}#{variant}"));
 
-        settings::check_model("it", &model)?;
+        settings::check_model("it", &model).map_err(|refused| refused.to_string())?;
         fields.push(field("model", text(&model)));
     }
 

@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::protocol::{Existing, Output};
+use crate::refusal::Refused;
 use crate::setup::{Block, Field, Value};
 use crate::values::{block, entries, field, get, text};
 use crate::{frontmatter, is_inside, repository_in};
@@ -34,16 +35,16 @@ impl Skills<'_> {
     /// # Errors
     ///
     /// Fails for a skill that the target would not find, and for a file that would do more than a skill does.
-    pub fn write(&self, skill: &Block, more: Vec<(String, Value)>) -> Result<Vec<Output>, String> {
+    pub fn write(&self, skill: &Block, more: Vec<(String, Value)>) -> Result<Vec<Output>, Refused> {
         let Self { title, folder, .. } = self;
         let Block { name, .. } = skill;
         let word = |name: &str| skill.field(name).and_then(|field| field.value.as_text());
 
         if self.skipped.contains(&name.as_str()) {
-            return Err(format!(
+            return Err(Refused::from(format!(
                 "{title} does not look into folders called `{name}`, so it would never find the skill `{name}`. Give \
                  it another name"
-            ));
+            )));
         }
 
         let mut fields = vec![
@@ -59,24 +60,33 @@ impl Skills<'_> {
         let files = skill.field("files").map(|field| entries(&field.value)).unwrap_or_default();
 
         if let Some(path) = repository_in(files.iter().map(|(path, _)| path.as_str())) {
-            return Err(format!(
-                "the skill `{name}` has a file `{path}` of a Git repository, and Git runs commands that one names, also \
-                 when somebody only looks at it. Take the repository out"
+            return Err(Refused::field(
+                "files",
+                format!(
+                    "the skill `{name}` has a file `{path}` of a Git repository, and Git runs commands that one names, also \
+                     when somebody only looks at it. Take the repository out"
+                ),
             ));
         }
 
         for (path, inner) in files {
             if path.eq_ignore_ascii_case(MAIN) {
-                return Err(format!(
-                    "the skill `{name}` has a file `{path}`, and that is the skill itself. Write its text into \
-                     `instructions`"
+                return Err(Refused::field(
+                    "files",
+                    format!(
+                        "the skill `{name}` has a file `{path}`, and that is the skill itself. Write its text into \
+                         `instructions`"
+                    ),
                 ));
             }
 
             if let Some(why) = self.out_of_place(path) {
-                return Err(format!(
-                    "the skill `{name}` has a file `{path}`, and {why}. Take it out, and give a skill in there to the \
-                     setup"
+                return Err(Refused::field(
+                    "files",
+                    format!(
+                        "the skill `{name}` has a file `{path}`, and {why}. Take it out, and give a skill in there to the \
+                         setup"
+                    ),
                 ));
             }
 
@@ -256,7 +266,7 @@ mod tests {
             ("a", "b/SKILL.md", "Desk finds no skill inside of another one"),
             ("a", ".Desk/x", "Desk or another agent loads a `.desk` in there by itself"),
         ] {
-            let why = DESK.write(&skill(name, path), Vec::new()).unwrap_err();
+            let why = DESK.write(&skill(name, path), Vec::new()).unwrap_err().to_string();
 
             assert!(why.contains(wanted), "{why}");
         }

@@ -2,7 +2,7 @@
 //!
 //! See <https://code.claude.com/docs/en/mcp#mcp-installation-scopes>.
 
-use keela_target::{Block, Scope, Value};
+use keela_target::{Block, Refused, Scope, Value};
 
 use crate::values::{
     block, entries, field, from_json, get, list, text, texts, with_secrets, with_variables,
@@ -26,12 +26,12 @@ const RESERVED: [&str; 3] = ["workspace", "claude-in-chrome", "computer-use"];
 ///
 /// People commit the file of a project, and Claude Code fills in `${NAME}` there itself. So no secret goes into
 /// it, only the name. The file of a person gets the value.
-pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
+pub fn write(scope: Scope, server: &Block) -> Result<Value, Refused> {
     if RESERVED.contains(&server.name.as_str()) {
-        return Err(format!(
+        return Err(Refused::from(format!(
             "Claude Code has a server `{}` of its own, and skips another one. Give it another name",
             server.name
-        ));
+        )));
     }
 
     let filled = |value: &Value| match scope {
@@ -67,7 +67,7 @@ pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
     Ok(Value::Map(value))
 }
 
-fn look_at_headers(server: &Block) -> Result<(), String> {
+fn look_at_headers(server: &Block) -> Result<(), Refused> {
     let headers = server.field("headers").map(|field| entries(&field.value)).unwrap_or_default();
 
     for (_, value) in headers {
@@ -75,10 +75,13 @@ fn look_at_headers(server: &Block) -> Result<(), String> {
         let shown = shown.as_text().unwrap_or_default();
 
         if let Some(name) = NEVER_SENT.iter().find(|name| shown.contains(&format!("${{{name}}}"))) {
-            return Err(format!(
-                "Claude Code never sends `{name}` to a server, so `{}` would get an empty header. Give the \
-                 secret another name",
-                server.name
+            return Err(Refused::field(
+                "headers",
+                format!(
+                    "Claude Code never sends `{name}` to a server, so `{}` would get an empty header. Give the \
+                     secret another name",
+                    server.name
+                ),
             ));
         }
     }

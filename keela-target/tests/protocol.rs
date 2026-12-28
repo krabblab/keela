@@ -1,8 +1,8 @@
 //! The protocol as the handbook shows it, and what Keela refuses to take from a plugin.
 
 use keela_target::{
-    Answer, Answered, Asked, Command, Description, Existing, Export, Output, Proposal, Question,
-    Scope, Target, differences, hide, samples, serve, source, verify,
+    Answer, Answered, Asked, Block, Command, Description, Existing, Export, Output, Proposal,
+    Question, Refused, Scope, Target, differences, hide, samples, serve, source, verify,
 };
 
 use serde_json::{Value, from_str, from_value, json, to_value};
@@ -47,7 +47,7 @@ fn mistakes_in(outputs: &Value) -> Vec<String> {
 fn the_examples_are_the_protocol() {
     let (questions, answers) = (examples("question"), examples("answer"));
 
-    assert_eq!((questions.len(), answers.len()), (5, 7));
+    assert_eq!((questions.len(), answers.len()), (5, 8));
 
     for text in questions {
         let message: Asked = from_str(text).unwrap();
@@ -385,7 +385,7 @@ impl Target for Nothing {
         Err("there is no paper".to_owned())
     }
 
-    fn write(&self, _: Scope, _: &[keela_target::Block]) -> Result<Proposal, String> {
+    fn write(&self, _: Scope, _: &[Block]) -> Result<Proposal, Refused> {
         Ok(Proposal::default())
     }
 }
@@ -414,13 +414,13 @@ fn the_side_of_a_plugin_answers_everything_with_one_line() {
         assert_eq!(ask(question), json!({ "failed": "nothing takes the file of a setup here" }));
     }
 
-    assert_eq!(ask(r#"{"protocol":3,"new":1}"#), json!({ "speaks": [2] }));
+    assert_eq!(ask(r#"{"protocol":4,"new":1}"#), json!({ "speaks": [3] }));
 
     // An older Keela asks in the first version, and knows then what to say.
 
-    assert_eq!(ask(r#"{"protocol":1,"ask":"describe"}"#), json!({ "speaks": [2] }));
+    assert_eq!(ask(r#"{"protocol":1,"ask":"describe"}"#), json!({ "speaks": [3] }));
 
-    for question in ["", "[]", r#"{"protocol":2}"#, r#"{"protocol":2,"ask":"dance"}"#] {
+    for question in ["", "[]", r#"{"protocol":3}"#, r#"{"protocol":3,"ask":"dance"}"#] {
         assert!(ask(question)["failed"].is_string());
     }
 }

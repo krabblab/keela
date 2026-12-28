@@ -5,7 +5,7 @@
 //! settings. One without a value counts as if it was not there, so a list of nobody needs a word that is no ID.
 
 use keela_target::values::{block, field, list, text};
-use keela_target::{Block, Field, Part, Value};
+use keela_target::{Block, Field, Part, Refused, Value};
 
 /// What stands for no room and no role.
 const NOWHERE: &str = "none";
@@ -137,11 +137,14 @@ pub fn leads(key: &str) -> bool {
         || PLATFORMS.iter().any(|platform| strangers(platform.name).join(".").starts_with(&inner))
 }
 
-fn platform_of(channel: &Block) -> Result<&'static Platform, String> {
+fn platform_of(channel: &Block) -> Result<&'static Platform, Refused> {
     let word = channel.field("platform").and_then(|field| field.value.as_text());
 
     PLATFORMS.iter().find(|platform| Some(platform.name) == word).ok_or_else(|| {
-        format!("the channel `{}` has a platform that Hermes does not know", channel.name)
+        Refused::field(
+            "platform",
+            format!("the channel `{}` has a platform that Hermes does not know", channel.name),
+        )
     })
 }
 
@@ -155,7 +158,7 @@ pub struct Written {
     pub setting: (Vec<String>, Value),
 }
 
-pub fn write(channel: &Block) -> Result<Written, String> {
+pub fn write(channel: &Block) -> Result<Written, Refused> {
     let name = &channel.name;
 
     let Platform { name: platform, kind, token, people: named, everybody, rules } =
@@ -165,26 +168,38 @@ pub fn write(channel: &Block) -> Result<Written, String> {
     let groups: Vec<_> = channel.words("groups").collect();
 
     if *kind != Kind::Telegram && !groups.is_empty() {
-        return Err(format!(
-            "the channel `{name}` has groups on {platform}. As soon as Hermes has a list of people there, only those get an answer \
-             in a group, and not everybody in it. Take `groups` out"
+        return Err(Refused::field(
+            "groups",
+            format!(
+                "the channel `{name}` has groups on {platform}. As soon as Hermes has a list of people there, only those get an answer \
+                 in a group, and not everybody in it. Take `groups` out"
+            ),
         ));
     }
 
     let odd_person = people.iter().find(|id| !kind.is_id(id, false));
     let odd_group = groups.iter().find(|id| !kind.is_id(id, true));
 
-    if let Some(id) = odd_person.or(odd_group) {
-        return Err(format!(
-            "the channel `{name}` has {id:?}, which is no ID of one person or group on {platform}. The page about Hermes says how \
-             they look"
+    let odd_person = odd_person.map(|id| ("people", id));
+    let odd_group = odd_group.map(|id| ("groups", id));
+
+    if let Some((field, id)) = odd_person.or(odd_group) {
+        return Err(Refused::field(
+            field,
+            format!(
+                "the channel `{name}` has {id:?}, which is no ID of one person or group on {platform}. The page about Hermes says how \
+                 they look"
+            ),
         ));
     }
 
     // Without one, a setting for all platforms decides, which can let in everybody.
     if people.is_empty() {
-        return Err(format!(
-            "the channel `{name}` names nobody in `people`, and Hermes needs at least one to keep the others out"
+        return Err(Refused::field(
+            "people",
+            format!(
+                "the channel `{name}` names nobody in `people`, and Hermes needs at least one to keep the others out"
+            ),
         ));
     }
 
@@ -222,9 +237,12 @@ pub fn write(channel: &Block) -> Result<Written, String> {
         (None, _) => {}
 
         (Some(_), None) => {
-            return Err(format!(
-                "the channel `{name}` has a token, and there is none on {platform}. Take it out, and sign in there with \
-                 `hermes whatsapp`"
+            return Err(Refused::field(
+                "token",
+                format!(
+                    "the channel `{name}` has a token, and there is none on {platform}. Take it out, and sign in there with \
+                     `hermes whatsapp`"
+                ),
             ));
         }
     }
@@ -236,7 +254,7 @@ pub fn write(channel: &Block) -> Result<Written, String> {
 
 /// Who gets the answer of a schedule, as Hermes needs it:
 /// <https://hermes-agent.nousresearch.com/docs/user-guide/features/cron#delivery-options>.
-pub fn receiver(schedule: &Block) -> Result<Option<String>, String> {
+pub fn receiver(schedule: &Block) -> Result<Option<String>, Refused> {
     let to = schedule.field("to").and_then(|field| field.value.as_text());
 
     let (Some(channel), Some(to)) = (schedule.listed("channels").next(), to) else {
@@ -249,10 +267,13 @@ pub fn receiver(schedule: &Block) -> Result<Option<String>, String> {
     if platform_of(channel)?.kind == Kind::Telegram {
         Ok(Some(format!("{platform}:{to}")))
     } else {
-        Err(format!(
-            "the schedule `{}` answers on {platform}, and Hermes only has a way to name one person or group on Telegram. Take \
-             `channels` and `to` out. The answer is in `.hermes/cron/output/` then",
-            schedule.name
+        Err(Refused::field(
+            "to",
+            format!(
+                "the schedule `{}` answers on {platform}, and Hermes only has a way to name one person or group on Telegram. Take \
+                 `channels` and `to` out. The answer is in `.hermes/cron/output/` then",
+                schedule.name
+            ),
         ))
     }
 }

@@ -1,6 +1,7 @@
 //! Collects what a plugin writes, where many blocks can ask for the same thing.
 
 use crate::protocol::Output;
+use crate::refusal::Refused;
 use crate::values::shown;
 
 /// The files and entries for a setup, each of them once.
@@ -13,7 +14,7 @@ impl Outputs {
     /// # Errors
     ///
     /// Two different things in one place are a mistake in the setup.
-    pub fn add(&mut self, output: Output) -> Result<(), String> {
+    pub fn add(&mut self, output: Output) -> Result<(), Refused> {
         if self.0.contains(&output) {
             return Ok(());
         }
@@ -32,7 +33,9 @@ impl Outputs {
                 output => output.path().to_owned(),
             };
 
-            return Err(format!("the setup needs {what} in two different ways. Keep one of them"));
+            return Err(
+                format!("the setup needs {what} in two different ways. Keep one of them").into()
+            );
         }
 
         self.0.push(output);

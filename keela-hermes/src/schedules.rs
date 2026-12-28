@@ -6,7 +6,7 @@
 //! (`_evaluate_due_job` in `cron/jobs.py`), so another time makes another record.
 
 use keela_target::values::{block, entries, field, get, text};
-use keela_target::{Block, Value, is_name, json};
+use keela_target::{Block, Refused, Value, is_name, json};
 use serde_json::Value as Json;
 
 use crate::channels;
@@ -70,14 +70,16 @@ fn schedule_of(id: &str) -> Option<&str> {
 }
 
 /// The parts of a job, each with the names that lead to it.
-pub fn write(schedule: &Block) -> Result<Vec<(Vec<String>, Value)>, String> {
+pub fn write(schedule: &Block) -> Result<Vec<(Vec<String>, Value)>, Refused> {
     let Block { name, .. } = schedule;
     let word = |key: &str| schedule.field(key).and_then(|field| field.value.as_text());
 
-    let cron = word("cron").ok_or_else(|| format!("the schedule `{name}` has no time"))?;
+    let cron = word("cron")
+        .ok_or_else(|| Refused::field("cron", format!("the schedule `{name}` has no time")))?;
 
-    let instructions =
-        word("instructions").ok_or_else(|| format!("the schedule `{name}` has no instructions"))?;
+    let instructions = word("instructions").ok_or_else(|| {
+        Refused::field("instructions", format!("the schedule `{name}` has no instructions"))
+    })?;
 
     let when = [("kind", "cron"), ("expr", cron), ("display", cron)];
     let when = when.map(|(key, value)| (key.to_owned(), text(value))).to_vec();

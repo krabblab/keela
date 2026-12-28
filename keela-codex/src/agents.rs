@@ -3,7 +3,7 @@
 //! See <https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agents>.
 
 use keela_target::values::{block, entries, field, get, part, text};
-use keela_target::{Block, Scope, Value, toml};
+use keela_target::{Block, Refused, Scope, Value, toml};
 
 use crate::describe::{NAME, TITLE};
 use crate::options::{self, AGENT};
@@ -16,7 +16,7 @@ const INHERITED: [&str; 5] =
     ["sandbox_mode", "approval_policy", "model_provider", "mcp_servers", "service_tier"];
 
 /// The file of an agent. The files of what it needs are for others to write.
-pub fn write(scope: Scope, agent: &Block) -> Result<String, String> {
+pub fn write(agent: &Block) -> Result<String, Refused> {
     let Block { name, .. } = agent;
 
     let word = |field: &str| {
@@ -27,7 +27,12 @@ pub fn write(scope: Scope, agent: &Block) -> Result<String, String> {
 
     let needed = |field: &str| {
         word(field).ok_or_else(|| {
-            format!("the agent `{name}` needs `{field}`, because Codex refuses an agent without it")
+            Refused::field(
+                field,
+                format!(
+                    "the agent `{name}` needs `{field}`, because Codex refuses an agent without it"
+                ),
+            )
         })
     };
 
@@ -35,7 +40,7 @@ pub fn write(scope: Scope, agent: &Block) -> Result<String, String> {
 
     fields.extend(word("model").map(|model| ("model", model)));
 
-    let own = options::write(scope, &AGENT, agent)?;
+    let own = options::write(&AGENT, agent)?;
 
     for (key, value) in &own {
         fields.extend(key.first().map(String::as_str).zip(value.as_text()));

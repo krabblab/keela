@@ -3,10 +3,10 @@
 //! See <https://docs.openclaw.ai/cli/mcp/transports>.
 
 use keela_target::values::{block, entries, field, get, list, part, text, texts};
-use keela_target::{Block, Field, Scope, Value, options};
+use keela_target::{Block, Field, Refused, Scope, Value, options};
 
 use crate::describe::NAME;
-use crate::options::SERVER;
+use crate::options::{Own, SERVER};
 use crate::variables;
 
 /// Where the servers stand in the file.
@@ -20,7 +20,7 @@ const TRANSPORT: &str = "transport";
 const HTTP: &str = "streamable-http";
 
 /// The entry of a server.
-pub fn write(server: &Block) -> Result<Value, String> {
+pub fn write(server: &Block) -> Result<Value, Refused> {
     let map = |name: &str| {
         let value = &server.field(name)?.value;
 
@@ -49,16 +49,18 @@ pub fn write(server: &Block) -> Result<Value, String> {
         add(key, more);
     }
 
-    for (key, one) in options::write(Scope::Home, &SERVER, server)? {
+    for (key, one) in options::write(&SERVER, server)? {
         // OpenClaw would refuse its whole file.
         if matches!(&one, Value::Int(0)) || matches!(&one, Value::List(all) if all.is_empty()) {
-            let name =
-                SERVER.iter().find(|own| own.key == key.join(".")).map_or("", |own| own.name);
+            let own = SERVER.iter().find(|own| own.key == key.join("."));
 
-            return Err(format!(
-                "the server `{}` has an empty list or a 0 for `{name}`, which OpenClaw refuses. Take it out",
-                server.name
-            ));
+            let why = format!(
+                "the server `{}` has an empty list or a 0 for `{}`, which OpenClaw refuses. Take it out",
+                server.name,
+                own.map_or("", |own| own.name)
+            );
+
+            return Err(Refused::Whole { field: own.map(Own::field), why });
         }
 
         put(&mut value, &key, one);

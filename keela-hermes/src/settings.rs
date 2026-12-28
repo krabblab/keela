@@ -3,7 +3,7 @@
 //! See <https://hermes-agent.nousresearch.com/docs/user-guide/configuration>.
 
 use keela_target::values::{entries, field, get, text};
-use keela_target::{Block, Field, Scope, Value, options};
+use keela_target::{Block, Field, Refused, Scope, Value, options};
 
 use crate::channels;
 use crate::options::SETTINGS;
@@ -52,7 +52,7 @@ fn at<'v>(settings: &'v Value, key: &str) -> Option<&'v Value> {
 }
 
 /// All settings of a setup, each with the names that lead to it.
-pub fn write(setup: &Block) -> Result<Vec<(Vec<String>, Value)>, String> {
+pub fn write(setup: &Block) -> Result<Vec<(Vec<String>, Value)>, Refused> {
     let mut found = Vec::new();
 
     if let Some(model) = setup.field("model").and_then(|field| field.value.as_text()) {
@@ -63,7 +63,7 @@ pub fn write(setup: &Block) -> Result<Vec<(Vec<String>, Value)>, String> {
         found.extend(MEMORY.map(|key| (path(key), is_on.clone())));
     }
 
-    found.extend(options::write(Scope::Home, &SETTINGS, setup)?);
+    found.extend(options::write(&SETTINGS, setup)?);
 
     Ok(found)
 }

@@ -3,7 +3,7 @@
 //! See <https://opencode.ai/docs/mcp-servers>.
 
 use keela_target::values::{block, entries, field, get, list, part, text, texts};
-use keela_target::{Block, Scope, Value};
+use keela_target::{Block, Refused, Scope, Value};
 
 use crate::config::{look_at, with_secrets, with_variables};
 use crate::describe::NAME;
@@ -22,14 +22,14 @@ pub const NOTHING: &str = "a setup has nothing for this part of a server";
 ///
 /// People commit the file of a project, and OpenCode fills in `{env:NAME}` there itself. So no secret goes into it,
 /// only the name. The file of a person gets the value.
-pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
+pub fn write(scope: Scope, server: &Block) -> Result<Value, Refused> {
     let Block { name, .. } = server;
 
     if RESERVED.contains(&name.as_str()) {
-        return Err(format!(
+        return Err(Refused::from(format!(
             "OpenCode has tools of its own that begin with `{name}_`, and a rule for the server `{name}` would \
              count for them too. Give it another name"
-        ));
+        )));
     }
 
     let map = |name: &str| {
@@ -57,7 +57,7 @@ pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
         add(key, more);
     }
 
-    for (key, one) in keela_target::options::write(scope, &SERVER, server)? {
+    for (key, one) in keela_target::options::write(&SERVER, server)? {
         add(&key.join("."), one);
     }
 

@@ -44,7 +44,7 @@ them once somebody has agreed.
 | --- | --- | --- |
 | `describe` | What does the target have? | `description` |
 | `export` | What do these files say, as blocks? | `export` |
-| `write` | Which files and entries make this setup, and what is left to a person? | `write` |
+| `write` | Which files and entries make this setup, and what is left to a person? | `write`, or [`refused`](#what-cannot-be-written) |
 | `took` | What did a command say that Keela ran, so that a program takes a file? | `took` |
 
 One `write` serves the whole way from looking at files to installing them, so what somebody looks at is what they
@@ -53,12 +53,12 @@ get.
 ## Describe
 
 ```json question
-{ "protocol": 2, "ask": "describe" }
+{ "protocol": 3, "ask": "describe" }
 ```
 
 ```json answer
 {
-  "protocol": 2,
+  "protocol": 3,
   "answer": {
     "description": {
       "name": "paper",
@@ -144,8 +144,8 @@ get.
 | `name` | What a setup calls the target: small letters, digits, and `_`, and no word of the language or name of a field |
 | `title` | What people call it |
 | `version` | The version of the plugin. The same one writes the same for the same setup |
-| `features` | The [fields](language/setups.md) that it has something for, and for some the only `words` it knows. A field that is not here is a mistake in a setup for this target, so list only what works. One with a `scope` is only for a `project` or only for the `home`, and the plugin refuses it in the other one. `groups` of a channel needs `mention` too, which is on when a setup does not say it. `channels` and `to` of a schedule only go together |
-| `options` | Fields that only this target has. Each takes a `bool`, an `int`, a `text`, a `choice`, a `text_list`, or a `text_map`, whose values can hold secrets. One with a `scope` is only for a `project` or only for the `home`, and the plugin refuses it in the other one. When a target refuses some texts, an `example` that it takes lets `keela target test` try the option. One that keeps the agent from something says so in its [`limits`](#options-that-are-limits) |
+| `features` | The [fields](language/setups.md) that it has something for, and for some the only `words` it knows. A field that is not here is a mistake in a setup for this target, so list only what works. One with a `scope` is only for a `project` or only for the `home`, and Keela refuses it in the other one before it asks. `groups` of a channel needs `mention` too, which is on when a setup does not say it. `channels` and `to` of a schedule only go together |
+| `options` | Fields that only this target has. Each takes a `bool`, an `int`, a `text`, a `choice`, a `text_list`, or a `text_map`, whose values can hold secrets. One with a `scope` is only for a `project` or only for the `home`, and Keela refuses it in the other one before it asks. When a target refuses some texts, an `example` that it takes lets `keela target test` try the option. One that keeps the agent from something says so in its [`limits`](#options-that-are-limits) |
 | `places` | The files and folders that a setup can change, in the folder of a `project` or in the `home` of a person. A folder ends with `/`. In a folder, one `*` in the name of a file stands for any letters, as in `.paper/*.paper.toml`, for a target that keeps files beside others that are none of its setup. Keela writes nowhere else for it |
 | `reads` | What an export needs to see, in the same form. Keep it narrow: the folder of an agent often holds keys and old conversations too. What Keela cannot read of a file or pattern named here is always listed, before all else that is left out |
 | `hiding` | The files that the agent reads instead of one that a setup writes: the `path` of each, the file that it `hides`, and `why`. See [Files That Hide Others](#files-that-hide-others) |
@@ -203,7 +203,7 @@ where the copy from before is.
 
 ```json question
 {
-  "protocol": 2,
+  "protocol": 3,
   "ask": {
     "write": {
       "scope": "project",
@@ -243,7 +243,7 @@ where the copy from before is.
 
 ```json answer
 {
-  "protocol": 2,
+  "protocol": 3,
   "answer": {
     "write": {
       "outputs": [
@@ -293,7 +293,7 @@ where the copy from before is.
   write stays as it is.
 - A secret is always its name, and stands only in the value of an entry or an item. Keela puts the real value there,
   quoted for the format, on the machine that applies the setup. A `file` or a `section` cannot have one. When a setup
-  needs that, answer with `failed` and say so.
+  needs that, [refuse it](#what-cannot-be-written).
 - A value is a `bool`, an `int`, a `decimal` in digits, a `text`, a `secret`, a `list`, or a `map` with its keys in order. Blocks also
   hold a `duration` in seconds, `tokens`, and money as `usd`, `eur`, or `gbp`, which no file has.
 - A path uses `/`, plain letters, digits, `-`, `_`, `.`, and spaces, and stays in the places of the target.
@@ -302,6 +302,37 @@ where the copy from before is.
 Keela has checked the blocks against the description before, and left out what the target does not have, so a plugin does not
 have to look for it. An agent with an empty list of `tools` gets no tools. A hook that was only for tools that the target does
 not have is left out as a whole.
+
+### What Cannot Be Written
+
+A setup can be right for Keela and still ask for something that the agent would not do, such as a name that it does not take. Do not leave it
+out in silence. Answer with every part that you refuse, instead of `write`:
+
+```json answer
+{
+  "protocol": 3,
+  "answer": {
+    "refused": [
+      {
+        "kind": "agent",
+        "name": "reviewer",
+        "field": "deny.read",
+        "why": "Paper only takes names of files there. Write one such as `notes.md`"
+      }
+    ]
+  }
+}
+```
+
+Keela shows each one at its place in the source, as it shows its own mistakes:
+
+| Field | Holds |
+| --- | --- |
+| `kind`, `name` | The block, also one inside of another. It has to be one from the question |
+| `field` | The field, when it is one. In a permission or the part for one target, it has the name of that before it, as in `deny.read` or `paper.color`. Name it also when it is missing: then the block is shown |
+| `why` | What is wrong, and then what helps. Name the value when there are several |
+
+At most 20 are shown at once. When the mistake is in no single part, such as in how many there are, answer with `failed`.
 
 ### What Is Left To A Person
 
@@ -376,7 +407,7 @@ After each step, Keela asks what it means:
 
 ```json question
 {
-  "protocol": 2,
+  "protocol": 3,
   "ask": {
     "took": {
       "does": "look",
@@ -394,7 +425,7 @@ After each step, Keela asks what it means:
 
 ```json answer
 {
-  "protocol": 2,
+  "protocol": 3,
   "answer": {
     "took": {
       "stands": { "version": "1.2.0", "home": "/home/ada/.paper", "is_set_up": true, "is_running": true }
@@ -414,14 +445,14 @@ After each step, Keela asks what it means:
 
 ```json question
 {
-  "protocol": 2,
+  "protocol": 3,
   "ask": { "took": { "does": "show", "ended": [], "file": "{\"servers\":{\"tickets\":{}}}" } }
 }
 ```
 
 ```json answer
 {
-  "protocol": 2,
+  "protocol": 3,
   "answer": { "took": { "settings": [{ "name": "servers", "value": { "tickets": {} } }] } }
 }
 ```
@@ -475,7 +506,7 @@ version is never another one. `latest` cannot have it. An address has at most 30
 
 ```json question
 {
-  "protocol": 2,
+  "protocol": 3,
   "ask": {
     "export": {
       "scope": "project",
@@ -490,7 +521,7 @@ version is never another one. `latest` cannot have it. An address has at most 30
 
 ```json answer
 {
-  "protocol": 2,
+  "protocol": 3,
   "answer": {
     "export": {
       "blocks": [
@@ -526,11 +557,11 @@ does not ask in it any more. For a plugin that only knows version 1, it says `Up
 version 2 says `Update Keela`.
 
 ```json answer
-{ "protocol": 2, "answer": { "failed": "settings.json is no JSON: line 3" } }
+{ "protocol": 3, "answer": { "failed": "settings.json is no JSON: line 3" } }
 ```
 
 ```json answer
-{ "protocol": 2, "answer": { "speaks": [2] } }
+{ "protocol": 3, "answer": { "speaks": [2] } }
 ```
 
 Keela refuses an answer with a field or a kind of change that it does not know, because leaving it out would

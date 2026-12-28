@@ -16,6 +16,7 @@ pub mod options;
 mod outputs;
 mod protocol;
 mod reduce;
+mod refusal;
 mod repository;
 mod sample;
 mod secrets;
@@ -54,6 +55,7 @@ pub use protocol::{
 };
 
 pub use reduce::only_for;
+pub use refusal::{Refusal, Refused};
 pub use repository::repository_in;
 pub use sample::{differences, samples};
 
@@ -65,4 +67,6 @@ pub use serve::{Target, serve};
 pub use setup::{Block, Field, Part, Place, Value};
 pub use source::{is_faithful, source};
 pub use takes::{Does, Ended, Folder, Ran, Setting, Stands, Step, Takes, Took, Word};
-pub use verify::{Finding, Omission, PERMISSIONS, Verified, targets_of, verify, verify_for};
+pub use verify::{
+    Finding, Omission, PERMISSIONS, Verified, misplaced, targets_of, verify, verify_for,
+};

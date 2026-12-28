@@ -3,7 +3,7 @@
 //! See <https://learn.chatgpt.com/docs/hooks>.
 
 use keela_target::values::{block, entries, field, get, list, option, part, text};
-use keela_target::{Block, Scope, Value};
+use keela_target::{Block, Refused, Scope, Value};
 
 use crate::describe::NAME;
 use crate::options::{self, HOOK};
@@ -31,24 +31,29 @@ const WITHOUT_MATCHER: [&str; 2] = ["prompt", "finish"];
 const LONGEST_END: i64 = 3;
 
 /// The event of a hook, and its group with the one command.
-pub fn write(scope: Scope, hook: &Block) -> Result<(String, Value), String> {
+pub fn write(hook: &Block) -> Result<(String, Value), Refused> {
     let Block { name, .. } = hook;
     let word = hook.field("on").and_then(|field| field.value.as_text()).unwrap_or_default();
 
-    let (_, event) = EVENTS
-        .iter()
-        .find(|(known, _)| *known == word)
-        .ok_or_else(|| format!("the hook `{name}` waits for `{word}`, which nothing here is"))?;
+    let (_, event) = EVENTS.iter().find(|(known, _)| *known == word).ok_or_else(|| {
+        Refused::field("on", format!("the hook `{name}` waits for `{word}`, which nothing here is"))
+    })?;
 
     if option(hook, NAME, "matcher").is_some() && WITHOUT_MATCHER.contains(&word) {
-        return Err(format!(
-            "the hook `{name}` has a `matcher`, and Codex does not look at it on `{word}`. Take it out"
+        return Err(Refused::field(
+            "codex.matcher",
+            format!(
+                "the hook `{name}` has a `matcher`, and Codex does not look at it on `{word}`. Take it out"
+            ),
         ));
     }
 
     if word == "end" && option(hook, NAME, "async") == Some(&Value::Bool(true)) {
-        return Err(format!(
-            "the hook `{name}` is `async`, and Codex always waits for one on `end`. Take it out"
+        return Err(Refused::field(
+            "codex.async",
+            format!(
+                "the hook `{name}` is `async`, and Codex always waits for one on `end`. Take it out"
+            ),
         ));
     }
 
@@ -62,28 +67,34 @@ pub fn write(scope: Scope, hook: &Block) -> Result<(String, Value), String> {
 
     if let Some(Value::Duration(seconds)) = hook.field("timeout").map(|field| &field.value) {
         let seconds: i64 = seconds.parse().map_err(|_| {
-            format!("the hook `{name}` has a `timeout` of {seconds} seconds, and Codex only takes whole ones")
+            Refused::field("timeout", format!("the hook `{name}` has a `timeout` of {seconds} seconds, and Codex only takes whole ones"))
         })?;
 
         // Codex reads its whole configuration, or none of it, and no number there is below zero.
         if seconds < 0 {
-            return Err(format!(
-                "the hook `{name}` has a `timeout` of {seconds} seconds, and with less than 0 Codex cannot read its \
-                 configuration. Give it another one"
+            return Err(Refused::field(
+                "timeout",
+                format!(
+                    "the hook `{name}` has a `timeout` of {seconds} seconds, and with less than 0 Codex cannot read its \
+                     configuration. Give it another one"
+                ),
             ));
         }
 
         if word == "end" && seconds > LONGEST_END {
-            return Err(format!(
-                "the hook `{name}` has a `timeout` of {seconds} seconds, and on `end` Codex waits {LONGEST_END} at \
-                 the most"
+            return Err(Refused::field(
+                "timeout",
+                format!(
+                    "the hook `{name}` has a `timeout` of {seconds} seconds, and on `end` Codex waits {LONGEST_END} at \
+                     the most"
+                ),
             ));
         }
 
         handler.push(("timeout".to_owned(), Value::Int(seconds)));
     }
 
-    let own = options::write(scope, &HOOK, hook)?;
+    let own = options::write(&HOOK, hook)?;
 
     handler.extend(own.into_iter().map(|(key, value)| (key.join("."), value)));
 

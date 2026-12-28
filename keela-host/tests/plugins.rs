@@ -53,6 +53,26 @@ fn a_plugin_describes_writes_and_exports() {
 }
 
 #[test]
+fn a_plugin_refuses_only_what_it_was_asked_about() {
+    let plugin = broken("picky");
+    let description = plugin.describe().unwrap();
+    let [_, whole] = samples(&description);
+    let ask = |plugin: &Plugin| plugin.write(&description, Scope::Project, &whole).unwrap_err();
+
+    let PluginError::Refused(parts) = ask(&plugin) else { panic!() };
+    let agent = whole.iter().find(|block| block.kind == "agent").unwrap();
+
+    assert_eq!(parts[0].place_in(&whole), Some(agent.place));
+    assert_eq!(parts[1].place_in(&whole), Some(agent.field("instructions").unwrap().place));
+    assert_eq!(parts[1].why, "they are \u{fffd}[31mwet");
+
+    assert_eq!(
+        ask(&broken("confused")).to_string(),
+        "it refuses the agent \"nobody\", which is not in the setup"
+    );
+}
+
+#[test]
 fn a_broken_plugin_ends_with_a_reason() {
     for (how, wanted) in [
         ("silent", "it ended without an answer"),
@@ -61,7 +81,7 @@ fn a_broken_plugin_ends_with_a_reason() {
         ("nonsense", "its answer cannot be read: expected value at line 1 column 1"),
         (
             "old",
-            "it speaks version 0, and this Keela speaks version 2 of the protocol. Update the plugin",
+            "it speaks version 0, and this Keela speaks version 3 of the protocol. Update the plugin",
         ),
     ] {
         assert_eq!(broken(how).describe().unwrap_err().to_string(), wanted, "{how}");

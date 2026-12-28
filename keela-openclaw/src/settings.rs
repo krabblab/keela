@@ -3,7 +3,7 @@
 //! See <https://docs.openclaw.ai/gateway/configuration-reference>.
 
 use keela_target::values::{entries, field, get, option, text, texts};
-use keela_target::{Block, Field, Scope, Value, options};
+use keela_target::{Block, Field, Refused, Scope, Value, options};
 
 use crate::channels;
 use crate::describe::NAME;
@@ -51,16 +51,19 @@ const REASONS: [(&str, &str); 14] = [
 ];
 
 /// All settings of a setup, each with the names that lead to it. `people` is how many can write to it alone.
-pub fn write(setup: &Block, people: usize) -> Result<Vec<(Vec<String>, Value)>, String> {
+pub fn write(setup: &Block, people: usize) -> Result<Vec<(Vec<String>, Value)>, Refused> {
     let mut found = Vec::new();
     let key = |names: [&str; 3]| names.map(str::to_owned).to_vec();
 
     if let Some(model) = setup.field("model").and_then(|field| field.value.as_text()) {
         if !is_model(model) {
-            return Err(format!(
-                "OpenClaw needs the provider of a model before its name, and the setup `{}` has {model:?}. Write it as in \
-                 \"anthropic/claude-sonnet-5-5\"",
-                setup.name
+            return Err(Refused::field(
+                "model",
+                format!(
+                    "OpenClaw needs the provider of a model before its name, and the setup `{}` has {model:?}. Write it as in \
+                     \"anthropic/claude-sonnet-5-5\"",
+                    setup.name
+                ),
             ));
         }
 
@@ -71,7 +74,7 @@ pub fn write(setup: &Block, people: usize) -> Result<Vec<(Vec<String>, Value)>, 
         found.push((key(MEMORY), text(if *is_on { MEMORY_ON } else { MEMORY_OFF })));
     }
 
-    found.extend(options::write(Scope::Home, &SETTINGS, setup)?);
+    found.extend(options::write(&SETTINGS, setup)?);
 
     let scope: Vec<_> = DM_SCOPE.key.split('.').map(str::to_owned).collect();
 

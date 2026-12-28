@@ -53,9 +53,8 @@ fn everything_together_is_written_for_a_person_and_for_no_project() {
     assert_eq!(description().mistakes_in(Scope::Home, &proposal.outputs), Vec::<String>::new());
     assert_eq!(description().mistakes_in_commands(&proposal), Vec::<String>::new());
 
-    let refused = Hermes.write(Scope::Project, &whole).unwrap_err();
-
-    assert!(refused.ends_with("Apply it with `--home`"), "{refused}");
+    // Keela asks nothing for a project, because there is no place for it.
+    assert!(description().places.iter().all(|place| place.scope == Scope::Home));
 }
 
 /// A channel with a token, and with some more fields.
@@ -83,7 +82,8 @@ fn setup(blocks: Vec<Block>) -> Block {
 }
 
 fn written(block: Block) -> Result<Proposal, String> {
-    let proposal = Hermes.write(Scope::Home, &[setup(vec![block])])?;
+    let proposal =
+        Hermes.write(Scope::Home, &[setup(vec![block])]).map_err(|why| why.to_string())?;
 
     assert_eq!(description().mistakes_in(Scope::Home, &proposal.outputs), Vec::<String>::new());
     assert_eq!(description().mistakes_in_commands(&proposal), Vec::<String>::new());
@@ -212,7 +212,7 @@ fn a_channel_that_would_let_in_others_is_refused() {
 
     other.name = "work".to_owned();
 
-    let why = Hermes.write(Scope::Home, &[setup(vec![one, other])]).unwrap_err();
+    let why = Hermes.write(Scope::Home, &[setup(vec![one, other])]).unwrap_err().to_string();
 
     assert!(why.starts_with("the channels `family` and `work` are both on telegram"), "{why}");
 }

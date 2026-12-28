@@ -4,9 +4,13 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use keela_compiler::Setup;
-use keela_host::{Generated, Rendered, Targets, printable, render, working_folder};
+use keela_host::{Generated, PluginError, Rendered, Targets, printable, render, working_folder};
+use keela_syntax::MAX_ERRORS;
 use keela_target::{Block, Description, Proposal, Scope, only_for, targets_of};
 
+use keela_types::{Problem, Project};
+
+use crate::check;
 use crate::report::{Files, GeneratedFile, NeededSecret, Report, count};
 
 const FOLDER: &str = "build";
@@ -16,7 +20,7 @@ pub struct Request<'a> {
     pub setup: &'a Setup,
     /// The file it is in.
     pub file: &'a Path,
-    pub installed: &'a [Description],
+    pub project: &'a Project,
     pub targets: &'a [&'a Description],
     /// Whether somebody named the target, which gets everything then.
     pub is_chosen: bool,
@@ -32,7 +36,29 @@ pub fn run(request: &Request<'_>, report: &mut Report) {
             report.files = Some(files);
         }
 
-        Err(why) => report.stop(why),
+        Err(why) => why.tell(request.file, request.project, report),
+    }
+}
+
+/// Why there are no files for a setup.
+pub enum Unmade {
+    /// Something in the source is wrong, and it shows only once a target gets the setup.
+    Mistakes(Vec<Problem>),
+    Stopped(String),
+}
+
+impl From<String> for Unmade {
+    fn from(why: String) -> Self {
+        Self::Stopped(why)
+    }
+}
+
+impl Unmade {
+    pub fn tell(self, file: &Path, project: &Project, report: &mut Report) {
+        match self {
+            Self::Mistakes(problems) => check::add(report, file, project, problems),
+            Self::Stopped(why) => report.stop(why),
+        }
     }
 }
 
@@ -47,18 +73,15 @@ pub fn named<'d>(setup: &Setup, targets: &'d [Description]) -> Vec<&'d Descripti
     found
 }
 
-fn generate(request: &Request<'_>) -> Result<Files, String> {
-    let Request { setup, file, installed, targets, is_chosen, scope, output } = request;
+fn generate(request: &Request<'_>) -> Result<Files, Unmade> {
+    let Request { setup, file, project, targets, is_chosen, scope, output } = request;
     let output = output.clone().unwrap_or_else(|| PathBuf::from(FOLDER));
 
     let mut rendered = Vec::new();
     let mut owners = BTreeMap::new();
 
-    for target in *targets {
-        let blocks = blocks_for(setup, target, *is_chosen);
-        let outputs = proposal_of(target, *scope, &blocks)?.0.outputs;
-
-        for made in render(&outputs, |secret| format!("${{{secret}}}")) {
+    for Proposed { target, proposal, .. } in proposals(setup, targets, *scope, *is_chosen)? {
+        for made in render(&proposal.outputs, |secret| format!("${{{secret}}}")) {
             let path = format!("{}/{}", target.name, made.path);
 
             owners.insert(path.clone(), target.name.clone());
@@ -69,7 +92,8 @@ fn generate(request: &Request<'_>) -> Result<Files, String> {
     let from = file.parent().filter(|folder| !folder.as_os_str().is_empty()).map(Path::to_owned);
     let projects: Vec<_> = working_folder().ok().into_iter().chain(from).collect();
 
-    Generated::put(&output, &rendered, installed, &projects).map_err(|error| error.to_string())?;
+    Generated::put(&output, &rendered, project.targets(), &projects)
+        .map_err(|error| error.to_string())?;
 
     let mut gone = Vec::new();
 
@@ -112,22 +136,54 @@ fn collect<'b>(block: &'b Block, found: &mut Vec<(&'b str, &'b str)>) {
 }
 
 /// The blocks that name a target, or all of them when somebody chose it.
-pub fn blocks_for(setup: &Setup, target: &Description, is_chosen: bool) -> Vec<Block> {
+fn blocks_for(setup: &Setup, target: &Description, is_chosen: bool) -> Vec<Block> {
     let is_for = |block: &&Block| is_chosen || targets_of(block).contains(&target.name.as_str());
 
     setup.blocks.iter().filter(is_for).cloned().collect()
 }
 
-/// Asks the plugin of a target what it needs, and gives the checksum of the plugin, too.
-pub fn proposal_of(
-    target: &Description,
+/// What the plugin of a target proposes for a setup.
+pub struct Proposed<'t> {
+    pub target: &'t Description,
+    pub blocks: Vec<Block>,
+    pub proposal: Proposal,
+    /// The checksum of the plugin.
+    pub sha256: String,
+}
+
+/// Asks every target what it needs, and goes on after one that refuses a part, so that people hear of all of them.
+pub fn proposals<'t>(
+    setup: &Setup,
+    targets: &[&'t Description],
     scope: Scope,
-    blocks: &[Block],
-) -> Result<(Proposal, String), String> {
+    is_chosen: bool,
+) -> Result<Vec<Proposed<'t>>, Unmade> {
+    let mut found = Vec::new();
+    let mut mistakes = Vec::new();
+
+    for target in targets {
+        match proposal_of(setup, target, scope, blocks_for(setup, target, is_chosen)) {
+            Ok(proposed) => found.push(proposed),
+            Err(Unmade::Mistakes(more)) => mistakes.extend(more),
+            Err(stopped) => return Err(stopped),
+        }
+    }
+
+    mistakes.truncate(MAX_ERRORS);
+
+    if mistakes.is_empty() { Ok(found) } else { Err(Unmade::Mistakes(mistakes)) }
+}
+
+fn proposal_of<'t>(
+    setup: &Setup,
+    target: &'t Description,
+    scope: Scope,
+    blocks: Vec<Block>,
+) -> Result<Proposed<'t>, Unmade> {
     let Description { name, title, .. } = target;
 
     if !target.places.iter().any(|place| place.scope == scope) {
-        return Err(match scope {
+        let why = match scope {
             Scope::Project => format!(
                 "{title} keeps nothing in the folder of a project. Add `--home`, or choose another \
                  target with `--target`"
@@ -137,7 +193,16 @@ pub fn proposal_of(
                 "{title} keeps nothing for all projects. Leave out `--home`, or choose another \
                  target with `--target`"
             ),
-        });
+        };
+
+        return Err(why.into());
+    }
+
+    let reduced = only_for(&blocks, target);
+    let misplaced = setup.misplaced(&reduced, target, scope);
+
+    if !misplaced.is_empty() {
+        return Err(Unmade::Mistakes(misplaced));
     }
 
     let targets = Targets::open().map_err(|error| error.to_string())?;
@@ -146,11 +211,12 @@ pub fn proposal_of(
     let installed = installed.ok_or_else(|| format!("the plugin for `{name}` was just removed"))?;
     let plugin = targets.plugin(&installed).map_err(|error| error.to_string())?;
 
-    let proposal = plugin
-        .write(target, scope, &only_for(blocks, target))
-        .map_err(|error| format!("the plugin for {title} makes no files: {error}"))?;
+    let proposal = plugin.write(target, scope, &reduced).map_err(|error| match error {
+        PluginError::Refused(parts) => Unmade::Mistakes(setup.refused(&reduced, title, &parts)),
+        error => format!("the plugin for {title} makes no files: {error}").into(),
+    })?;
 
-    Ok((proposal, installed.sha256))
+    Ok(Proposed { target, blocks, proposal, sha256: installed.sha256 })
 }
 
 fn summary(files: &Files, targets: &[&Description], scope: Scope) -> String {

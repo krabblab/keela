@@ -248,7 +248,7 @@ mod scripts {
             r#"#!/bin/sh
 cat > /dev/null
 {first}
-echo '{{"protocol":2,"answer":{{"description":{{"name":"{name}","title":"{name}","version":"{version}",
+echo '{{"protocol":3,"answer":{{"description":{{"name":"{name}","title":"{name}","version":"{version}",
 "features":[],"options":[],"places":[{{"scope":"home","path":".{name}/"}}]}}}}}}'
 "#
         );

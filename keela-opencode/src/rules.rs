@@ -6,7 +6,7 @@
 
 use keela_target::options::Own;
 use keela_target::values::{block, field, get, list, part, text, texts};
-use keela_target::{Block, Field, Scope, Value};
+use keela_target::{Block, Field, Refused, Scope, Value};
 
 use crate::options::{OTHERWISE, RULES};
 
@@ -123,16 +123,16 @@ pub fn of_values(value: &Value) -> Option<Vec<Rule>> {
 }
 
 /// The rules of an option that has them as they are.
-pub fn own(scope: Scope, option: &Own, block: &Block) -> Result<Vec<Rule>, String> {
-    let lines = option.of(scope, block)?.and_then(texts).unwrap_or_default();
+pub fn own(option: &Own, block: &Block) -> Result<Vec<Rule>, Refused> {
+    let lines = option.of(block)?.and_then(texts).unwrap_or_default();
 
     let rule = |line: String| {
         Rule::of_line(&line).ok_or_else(|| {
-            format!(
+            Refused::field(option.field(), format!(
                 "{line:?} in `{}` of the {} `{}` is no rule. Write what it does, the action, and what it is \
                  about, as in \"ask shell git push *\"",
                 option.name, block.kind, block.name
-            )
+            ))
         })
     };
 
@@ -145,25 +145,26 @@ pub fn option(option: &Own, rules: &[Rule]) -> Option<Field> {
 }
 
 /// The one list of all setups.
-pub fn write(scope: Scope, setups: &[&Block]) -> Result<Vec<Rule>, String> {
+pub fn write(setups: &[&Block]) -> Result<Vec<Rule>, Refused> {
     let mut first: Option<Rule> = None;
     let mut all = Vec::new();
 
     for setup in setups {
-        let word = OTHERWISE.of(scope, setup)?.and_then(Value::as_text);
+        let word = OTHERWISE.of(setup)?.and_then(Value::as_text);
 
         if let Some(effect) = word.and_then(Effect::of) {
             let rule = Rule::new(effect, ALL, ALL);
 
             if first.as_ref().is_some_and(|first| *first != rule) {
-                return Err("two setups have another `otherwise`, and OpenCode has one for all of them. Keep one"
-                    .to_owned());
+                let why = "two setups have another `otherwise`, and OpenCode has one for all of them. Keep one";
+
+                return Err(Refused::field(OTHERWISE.field(), why).of(setup));
             }
 
             first = Some(rule);
         }
 
-        all.extend(own(scope, &RULES, setup)?);
+        all.extend(own(&RULES, setup).map_err(|refused| refused.of(setup))?);
     }
 
     for (permission, effect) in PERMISSIONS {
@@ -175,7 +176,7 @@ pub fn write(scope: Scope, setups: &[&Block]) -> Result<Vec<Rule>, String> {
                 continue;
             };
 
-            for rule in shared(&setup.name, block, effect)? {
+            for rule in shared(&setup.name, block, effect).map_err(|refused| refused.of(setup))? {
                 if !group.contains(&rule) {
                     group.push(rule);
                 }
@@ -189,15 +190,18 @@ pub fn write(scope: Scope, setups: &[&Block]) -> Result<Vec<Rule>, String> {
 }
 
 /// The rules for the fields of one permission.
-fn shared(setup: &str, permission: &Block, effect: Effect) -> Result<Vec<Rule>, String> {
+fn shared(setup: &str, permission: &Block, effect: Effect) -> Result<Vec<Rule>, Refused> {
     let mut found = Vec::new();
 
     for field in FIELDS {
         for text in permission.words(field) {
             let rules = rules_for(effect, field, text).map_err(|why| {
-                format!(
-                    "`{field}` of `{}` in the setup `{setup}` cannot have {text:?}: {why}",
-                    permission.kind
+                Refused::field(
+                    format!("{}.{field}", permission.kind),
+                    format!(
+                        "`{field}` of `{}` in the setup `{setup}` cannot have {text:?}: {why}",
+                        permission.kind
+                    ),
                 )
             })?;
 
@@ -374,7 +378,7 @@ fn fields(rules: &[Rule]) -> Option<Vec<Field>> {
 
     // The same thing twice would only be written once.
     let again = block("setup", "a", found.clone());
-    let is_same = write(Scope::Home, &[&again]).is_ok_and(|made| made == rules);
+    let is_same = write(&[&again]).is_ok_and(|made| made == rules);
 
     is_same.then_some(found)
 }

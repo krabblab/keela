@@ -5,7 +5,7 @@
 
 use keela_target::options::Own;
 use keela_target::values::{entries, field, get, list, part, text, texts};
-use keela_target::{Block, Field, Scope, Value};
+use keela_target::{Block, Field, Refused, Value};
 
 use crate::agents::TAKEN;
 use crate::options::TOOL_RULES;
@@ -33,24 +33,20 @@ const KINDS: [(&str, &str, i64, Option<Own>); 3] = [
 ];
 
 /// All rules of a setup.
-pub fn write(scope: Scope, setup: &Block) -> Result<Vec<Value>, String> {
+pub fn write(setup: &Block) -> Result<Vec<Value>, Refused> {
     let mut rules = Vec::new();
 
     for (kind, decision, priority, tools) in KINDS {
         let permission = setup.field(kind).and_then(|field| field.value.as_block());
 
-        if permission.is_some_and(|block| !block.fields.is_empty()) && scope == Scope::Project {
-            return Err(format!(
-                "no project can have `{kind}`, because Gemini CLI reads no rules of a project. Take it out, or apply \
-                 the setup with `--home`"
-            ));
-        }
-
         for command in permission.iter().flat_map(|permission| permission.words("run")) {
             look_at(command).map_err(|why| {
-                format!(
-                    "`run` of `{kind}` in the setup `{}` cannot have {command:?}: {why}",
-                    setup.name
+                Refused::field(
+                    format!("{kind}.run"),
+                    format!(
+                        "`run` of `{kind}` in the setup `{}` cannot have {command:?}: {why}",
+                        setup.name
+                    ),
                 )
             })?;
 
@@ -61,9 +57,11 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<Value>, String> {
             continue;
         };
 
-        for tool in tools.of(scope, setup)?.and_then(texts).unwrap_or_default() {
+        for tool in tools.of(setup)?.and_then(texts).unwrap_or_default() {
             if let Some(why) = mistake_in(&tool) {
-                return Err(format!("`{}` of the setup `{}`: {why}", tools.name, setup.name));
+                let why = format!("`{}` of the setup `{}`: {why}", tools.name, setup.name);
+
+                return Err(Refused::field(tools.field(), why));
             }
 
             rules.push(rule(&tool, None, decision, priority));

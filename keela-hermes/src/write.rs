@@ -3,26 +3,17 @@
 use std::collections::BTreeSet;
 
 use keela_target::{
-    Block, Command, Format, Output, Outputs, Part, Proposal, Scope, Value, section,
+    Block, Command, Format, Output, Outputs, Part, Proposal, Refused, Value, section,
 };
 
 use crate::channels::{self, Written};
 use crate::describe::PROGRAM;
 use crate::{places, schedules, servers, settings, skills, variables};
 
-pub fn write(scope: Scope, blocks: &[Block]) -> Result<Proposal, String> {
-    if scope == Scope::Project && !blocks.is_empty() {
-        return Err(
-            "Hermes has one setup for each person and none for a project. Apply it with `--home`"
-                .to_owned(),
-        );
-    }
-
+pub fn write(blocks: &[Block]) -> Result<Proposal, Refused> {
     let mut writer = Writer::default();
 
-    for block in blocks {
-        writer.block(block)?;
-    }
+    Refused::each(blocks, |block| writer.block(block))?;
 
     for name in std::mem::take(&mut writer.secrets) {
         let value = Value::Secret(vec![Part::Secret(name.clone())]);
@@ -79,7 +70,11 @@ struct Writer {
 }
 
 impl Writer {
-    fn block(&mut self, block: &Block) -> Result<(), String> {
+    fn block(&mut self, block: &Block) -> Result<(), Refused> {
+        self.part(block).map_err(|refused| refused.of(block))
+    }
+
+    fn part(&mut self, block: &Block) -> Result<(), Refused> {
         match block.kind.as_str() {
             "setup" => self.setup(block),
 
@@ -104,11 +99,11 @@ impl Writer {
                 })
             }),
 
-            other => Err(format!("Hermes has nothing for a block like `{other}`")),
+            other => Err(Refused::from(format!("Hermes has nothing for a block like `{other}`"))),
         }
     }
 
-    fn setup(&mut self, setup: &Block) -> Result<(), String> {
+    fn setup(&mut self, setup: &Block) -> Result<(), Refused> {
         if let Some(text) = setup.field("instructions").and_then(|field| field.value.as_text())
             && !self.instructions.iter().any(|other| other == text)
         {
@@ -120,24 +115,24 @@ impl Writer {
         }
 
         // Several setups can share these.
-        ["skills", "mcp", "channels", "schedules"]
-            .iter()
-            .flat_map(|field| setup.listed(field))
-            .try_for_each(|inner| self.block(inner))
+        let inner =
+            ["skills", "mcp", "channels", "schedules"].iter().flat_map(|field| setup.listed(field));
+
+        Refused::each(inner, |inner| self.block(inner))
     }
 
-    fn channel(&mut self, channel: &Block) -> Result<(), String> {
+    fn channel(&mut self, channel: &Block) -> Result<(), Refused> {
         let written = channels::write(channel)?;
 
         let platform = written.platform;
 
         match self.channels.iter().find(|(other, _)| other.platform == platform) {
             Some((other, name)) if *other != written => {
-                return Err(format!(
+                return Err(Refused::from(format!(
                     "the channels `{name}` and `{}` are both on {platform}, and a setup has one bot there. Put their people \
                      and groups into one of them",
                     channel.name
-                ));
+                )));
             }
 
             Some(_) => return Ok(()),
@@ -157,7 +152,7 @@ impl Writer {
         Ok(())
     }
 
-    fn setting(&mut self, key: Vec<String>, value: Value) -> Result<(), String> {
+    fn setting(&mut self, key: Vec<String>, value: Value) -> Result<(), Refused> {
         let value = variables::write(value, &mut self.secrets)?;
 
         self.outputs.add(Output::Entry {
@@ -168,7 +163,7 @@ impl Writer {
         })
     }
 
-    fn variable(&mut self, name: &str, value: Value) -> Result<(), String> {
+    fn variable(&mut self, name: &str, value: Value) -> Result<(), Refused> {
         self.outputs.add(Output::Entry {
             path: places::VARIABLES.to_owned(),
             format: Format::Env,

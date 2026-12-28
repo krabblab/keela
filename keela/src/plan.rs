@@ -18,6 +18,7 @@ use keela_target::{Ability, Command, Description, Output, Scope, abilities};
 use keela_types::{Project, Repository};
 use serde::{Deserialize, Serialize};
 
+use crate::generate::{Proposed, Unmade};
 use crate::install::{self, SavedInstall, Step};
 use crate::report::{Report, count};
 use crate::take::{Act, Program, SavedProgram, Want};
@@ -572,22 +573,20 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
 
     report.omitted = omitted;
 
-    let worked = place.and_then(|place| {
+    let worked = place.map_err(Unmade::from).and_then(|place| {
+        let scope = if wish.is_home { Scope::Home } else { Scope::Project };
         let targets = targets_of(file, &place, &project, &setup, chosen)?;
         let mut wanted = Vec::new();
         let mut plugins = BTreeMap::new();
         let mut folders = BTreeMap::new();
         let mut versions = BTreeMap::new();
 
-        for target in &targets {
-            let blocks = generate::blocks_for(&setup, target, chosen.is_some());
-            let scope = if wish.is_home { Scope::Home } else { Scope::Project };
+        let proposals = generate::proposals(&setup, &targets, scope, chosen.is_some())?;
 
+        for Proposed { target, blocks, proposal, sha256 } in proposals {
             if let Some(version) = target.version_for(&blocks)? {
                 versions.insert(target.name.clone(), version.to_owned());
             }
-
-            let (proposal, sha256) = generate::proposal_of(target, scope, &blocks)?;
 
             plugins.insert(target.name.clone(), sha256);
             folders.insert(target.name.clone(), target.folder_in(&blocks));
@@ -627,7 +626,7 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
         Ok(worked)
     });
 
-    worked.map_err(|why| report.stop(why)).ok()
+    worked.map_err(|why| why.tell(file, &project, report)).ok()
 }
 
 /// Works out how a setup goes away. Its file is not read, so it can be broken or gone.

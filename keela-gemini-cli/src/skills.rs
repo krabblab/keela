@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use keela_target::skills::Skills;
 use keela_target::values::get;
-use keela_target::{Block, Existing, Output, Value};
+use keela_target::{Block, Existing, Output, Refused, Value};
 
 use crate::describe::TITLE;
 use crate::places::SKILLS;
@@ -19,7 +19,7 @@ const ALL: Skills = Skills {
     loaded: &[".gemini", ".agents", ".claude", ".codex"],
 };
 
-pub fn write(skill: &Block) -> Result<Vec<Output>, String> {
+pub fn write(skill: &Block) -> Result<Vec<Output>, Refused> {
     ALL.write(skill, Vec::new())
 }
 

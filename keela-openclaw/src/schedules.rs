@@ -5,7 +5,7 @@
 //! which only names that file. It can run again: a job with the same key is changed and not added once more.
 
 use keela_target::values::text;
-use keela_target::{Block, Command, Output, Proposal, frontmatter};
+use keela_target::{Block, Command, Output, Proposal, Refused, frontmatter};
 
 use crate::channels;
 use crate::describe::description;
@@ -20,12 +20,13 @@ const OWNER: &str = "keela:";
 ///
 /// OpenClaw does not read those there. But with them, a change of either is a change of a file, so a person sees that the
 /// command has to run again.
-pub fn file(schedule: &Block) -> Result<Output, String> {
+pub fn file(schedule: &Block) -> Result<Output, Refused> {
     let Block { name, .. } = schedule;
     let word = |key: &str| schedule.field(key).and_then(|field| field.value.as_text());
 
-    let instructions =
-        word("instructions").ok_or_else(|| format!("the schedule `{name}` has no instructions"))?;
+    let instructions = word("instructions").ok_or_else(|| {
+        Refused::field("instructions", format!("the schedule `{name}` has no instructions"))
+    })?;
 
     let fields = ["cron", "timezone"].map(|key| (key, word(key)));
 
@@ -48,11 +49,12 @@ fn platform(schedule: &Block) -> Option<&str> {
     channel.field("platform")?.value.as_text()
 }
 
-pub fn command(schedule: &Block) -> Result<Command, String> {
+pub fn command(schedule: &Block) -> Result<Command, Refused> {
     let Block { name, .. } = schedule;
     let word = |key: &str| schedule.field(key).and_then(|field| field.value.as_text());
 
-    let cron = word("cron").ok_or_else(|| format!("the schedule `{name}` has no time"))?;
+    let cron = word("cron")
+        .ok_or_else(|| Refused::field("cron", format!("the schedule `{name}` has no time")))?;
 
     let mut words = vec![
         PROGRAM.to_owned(),
@@ -99,27 +101,32 @@ pub fn command(schedule: &Block) -> Result<Command, String> {
     if description().mistakes_in_commands(&alone).is_empty() {
         Ok(command)
     } else {
-        Err(format!(
+        Err(Refused::from(format!(
             "the schedule `{name}` does not fit into one command of OpenClaw. Give it a shorter name, and only write letters, \
              digits, and `-_./:=@,+` in its `timezone`"
-        ))
+        )))
     }
 }
 
 /// Who gets the answer, as OpenClaw needs it. On Discord, a number alone is a room: <https://docs.openclaw.ai/automation/cron-jobs/delivery>.
-fn receiver(schedule: &Block, platform: &str, to: &str) -> Result<String, String> {
+fn receiver(schedule: &Block, platform: &str, to: &str) -> Result<String, Refused> {
     // One that is in no setup was not looked at yet.
-    schedule.listed("channels").try_for_each(|channel| channels::write(channel).map(drop))?;
+    schedule.listed("channels").try_for_each(|channel| {
+        channels::write(channel).map(drop).map_err(|refused| refused.of(channel))
+    })?;
 
     let is_group =
         schedule.listed("channels").any(|channel| channel.words("groups").any(|group| group == to));
 
     Ok(match (platform, is_group) {
         ("discord", true) => {
-            return Err(format!(
-                "the schedule `{}` answers in a group on discord, which is a whole server there and no room. Name a person \
-                 in `to`",
-                schedule.name
+            return Err(Refused::field(
+                "to",
+                format!(
+                    "the schedule `{}` answers in a group on discord, which is a whole server there and no room. Name a person \
+                     in `to`",
+                    schedule.name
+                ),
             ));
         }
 

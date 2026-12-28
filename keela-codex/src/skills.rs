@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use keela_target::values::{block, entries, field, get, part, text};
 
 use keela_target::{
-    Block, Existing, Field, Output, Scope, Value, frontmatter, is_inside, repository_in,
+    Block, Existing, Field, Output, Refused, Scope, Value, frontmatter, is_inside, repository_in,
 };
 
 use crate::describe::NAME;
@@ -26,7 +26,7 @@ const ABOUT: &str = "agents/openai.yaml";
 /// <https://github.com/openai/codex/blob/main/codex-rs/ext/skills/src/loader/discovery.rs>.
 const LOADED: [&str; 5] = [".codex-plugin", ".claude-plugin", ".codex", ".agents", ".claude"];
 
-pub fn write(scope: Scope, skill: &Block) -> Result<Vec<Output>, String> {
+pub fn write(skill: &Block) -> Result<Vec<Output>, Refused> {
     let Block { name, .. } = skill;
     let word = |name: &str| skill.field(name).and_then(|field| field.value.as_text());
 
@@ -38,7 +38,7 @@ pub fn write(scope: Scope, skill: &Block) -> Result<Vec<Output>, String> {
     let main = frontmatter::write(&fields, word("instructions").unwrap_or_default());
     let mut outputs = vec![file(format!("{SKILLS}{name}/{MAIN}"), &main)];
 
-    if let Some(Value::Bool(yes)) = IMPLICIT.of(scope, skill)? {
+    if let Some(Value::Bool(yes)) = IMPLICIT.of(skill)? {
         let about = format!("policy:\n  {}: {yes}\n", IMPLICIT.name);
 
         outputs.push(file(format!("{SKILLS}{name}/{ABOUT}"), &about));
@@ -47,32 +47,44 @@ pub fn write(scope: Scope, skill: &Block) -> Result<Vec<Output>, String> {
     let files = skill.field("files").map(|field| entries(&field.value)).unwrap_or_default();
 
     if let Some(path) = repository_in(files.iter().map(|(path, _)| path.as_str())) {
-        return Err(format!(
-            "the skill `{name}` has a file `{path}` of a Git repository, and Git runs commands that one names, also \
-             when somebody only looks at it. Take the repository out"
+        return Err(Refused::field(
+            "files",
+            format!(
+                "the skill `{name}` has a file `{path}` of a Git repository, and Git runs commands that one names, also \
+                 when somebody only looks at it. Take the repository out"
+            ),
         ));
     }
 
     for (path, inner) in files {
         if path.eq_ignore_ascii_case(MAIN) {
-            return Err(format!(
-                "the skill `{name}` has a file `{path}`, and that is the skill itself. Write its text into \
-                 `instructions`"
+            return Err(Refused::field(
+                "files",
+                format!(
+                    "the skill `{name}` has a file `{path}`, and that is the skill itself. Write its text into \
+                     `instructions`"
+                ),
             ));
         }
 
         if path.eq_ignore_ascii_case(ABOUT) {
-            return Err(format!(
-                "the skill `{name}` has a file `{path}`, which can make Codex install servers. Take it out, use \
-                 the option `{}`, and give the servers to the setup",
-                IMPLICIT.name
+            return Err(Refused::field(
+                "files",
+                format!(
+                    "the skill `{name}` has a file `{path}`, which can make Codex install servers. Take it out, use \
+                     the option `{}`, and give the servers to the setup",
+                    IMPLICIT.name
+                ),
             ));
         }
 
         if let Some(what) = loaded(path) {
-            return Err(format!(
-                "the skill `{name}` has a file `{path}`, and Codex or another agent loads a `{what}` in there by \
-                 itself. Take it out, and give a skill in there to the setup"
+            return Err(Refused::field(
+                "files",
+                format!(
+                    "the skill `{name}` has a file `{path}`, and Codex or another agent loads a `{what}` in there by \
+                     itself. Take it out, and give a skill in there to the setup"
+                ),
             ));
         }
 

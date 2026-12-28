@@ -5,7 +5,7 @@
 //! those who were let in with a code before.
 
 use keela_target::values::{block, entries, field, get, list, text, texts};
-use keela_target::{Block, Field, Value};
+use keela_target::{Block, Field, Refused, Value};
 
 use crate::variables;
 
@@ -101,27 +101,35 @@ pub fn platforms() -> Vec<String> {
 /// The platform of a channel, and its whole entry in the file.
 ///
 /// It is one entry and not one for each part, so that nothing else beside it can let more people in.
-pub fn write(channel: &Block) -> Result<(&'static str, Value), String> {
+pub fn write(channel: &Block) -> Result<(&'static str, Value), Refused> {
     let name = &channel.name;
     let word = channel.field("platform").and_then(|field| field.value.as_text());
 
     let platform =
         PLATFORMS.iter().find(|platform| Some(platform.name) == word).ok_or_else(|| {
-            format!("the channel `{name}` has a platform that OpenClaw does not know")
+            Refused::field(
+                "platform",
+                format!("the channel `{name}` has a platform that OpenClaw does not know"),
+            )
         })?;
 
     let people: Vec<_> = channel.words("people").map(str::to_owned).collect();
     let groups: Vec<_> = channel.words("groups").map(str::to_owned).collect();
 
-    let odd = |all: &[String], is_group| {
-        all.iter().find(|id| !platform.kind.is_id(id, is_group)).cloned()
-    };
+    let odd_person = people.iter().find(|id| !platform.kind.is_id(id, false));
+    let odd_group = groups.iter().find(|id| !platform.kind.is_id(id, true));
 
-    if let Some(id) = odd(&people, false).or_else(|| odd(&groups, true)) {
-        return Err(format!(
-            "the channel `{name}` has {id:?}, which is no ID of one person or group on {}. The page about OpenClaw says how they \
-             look",
-            platform.name
+    let odd_person = odd_person.map(|id| ("people", id));
+    let odd_group = odd_group.map(|id| ("groups", id));
+
+    if let Some((field, id)) = odd_person.or(odd_group) {
+        return Err(Refused::field(
+            field,
+            format!(
+                "the channel `{name}` has {id:?}, which is no ID of one person or group on {}. The page about OpenClaw says how they \
+                 look",
+                platform.name
+            ),
         ));
     }
 
@@ -134,10 +142,13 @@ pub fn write(channel: &Block) -> Result<(&'static str, Value), String> {
         (None, _) => {}
 
         (Some(_), None) => {
-            return Err(format!(
-                "the channel `{name}` has a token, and there is none on {}. Take it out, and sign in there with \
-                 OpenClaw once",
-                platform.name
+            return Err(Refused::field(
+                "token",
+                format!(
+                    "the channel `{name}` has a token, and there is none on {}. Take it out, and sign in there with \
+                     OpenClaw once",
+                    platform.name
+                ),
             ));
         }
     }

@@ -6,12 +6,13 @@
 use serde::{Deserialize, Serialize};
 
 use crate::describe::Description;
+use crate::refusal::Refusal;
 use crate::setup::{Block, Value};
 use crate::takes::{Ran, Took};
 
 /// The version of all of this. It changes when an older plugin or an older Keela would
 /// misunderstand something.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 
 /// How long a question or an answer can be.
 pub const MAX_MESSAGE_BYTES: usize = 16_000_000;
@@ -69,6 +70,8 @@ pub enum Answer {
     Export(Export),
     Write(Proposal),
     Took(Took),
+    /// The parts of the setup that it cannot write, instead of [`Answer::Write`].
+    Refused(Vec<Refusal>),
     /// Why there is no other answer, for people.
     Failed(String),
     /// The versions that the plugin speaks, when the question came in another one.

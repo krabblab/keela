@@ -4,13 +4,12 @@
 
 use crate::describe::{Limits, OptionField, OptionType};
 use crate::protocol::Scope;
+use crate::refusal::Refused;
 use crate::setup::{Block, Field, Value};
 use crate::values::{field, get, option, texts};
 
 /// What a file has and an option cannot have.
 const NO_VALUE: &str = "a setup has no value like this one for it";
-
-const FIX: &str = "Take it out, or apply the setup with `--home`";
 
 const OFF: &str = "off";
 const ON: &str = "on";
@@ -125,27 +124,31 @@ impl Own {
         }
     }
 
-    /// The value that a block has for it, as the block says it.
+    /// The name by which a refusal finds it.
+    pub fn field(&self) -> String {
+        format!("{}.{}", self.owner.name, self.name)
+    }
+
+    /// The value that a block has for it, as the block says it. Keela gives no plugin what is only for a home when a
+    /// setup goes into a project.
     ///
     /// # Errors
     ///
-    /// Fails for what the target does not read in a project.
-    pub fn of<'b>(&self, scope: Scope, block: &'b Block) -> Result<Option<&'b Value>, String> {
+    /// Fails for a number that no option can have.
+    pub fn of<'b>(&self, block: &'b Block) -> Result<Option<&'b Value>, Refused> {
         let Owner { name: target, title } = self.owner;
 
         let Some(value) = option(block, target, self.name) else {
             return Ok(None);
         };
 
-        if let (Scope::Project, Some(why)) = (scope, self.only_home) {
-            return Err(format!("no project can have `{}`, because {why}. {FIX}", self.name));
-        }
-
         if is_below_zero(value) {
-            return Err(format!(
+            let why = format!(
                 "`{}` is less than 0, and with that {title} cannot read its configuration. Give it another number",
                 self.name
-            ));
+            );
+
+            return Err(Refused::field(self.field(), why).of(block));
         }
 
         Ok(Some(value))
@@ -202,16 +205,12 @@ fn is_below_zero(value: &Value) -> bool {
 ///
 /// # Errors
 ///
-/// Fails for what the target does not read in a project.
-pub fn write(
-    scope: Scope,
-    all: &[Own],
-    block: &Block,
-) -> Result<Vec<(Vec<String>, Value)>, String> {
+/// Fails for a number that no option can have.
+pub fn write(all: &[Own], block: &Block) -> Result<Vec<(Vec<String>, Value)>, Refused> {
     let mut found = Vec::new();
 
     for own in all.iter().filter(|own| !own.key.is_empty()) {
-        if let Some(value) = own.of(scope, block)? {
+        if let Some(value) = own.of(block)? {
             found.push((own.key.split('.').map(str::to_owned).collect(), own.written(value)));
         }
     }
@@ -270,7 +269,7 @@ mod tests {
             field("roots", list(["a".to_owned()])),
         ];
 
-        let written = write(Scope::Home, &ALL, &setup(own.clone())).unwrap();
+        let written = write(&ALL, &setup(own.clone())).unwrap();
         let keys: Vec<_> = written.iter().map(|(key, _)| key.join(".")).collect();
 
         assert_eq!(keys, ["limits.most", "shell", "level", "roots"]);
@@ -301,25 +300,23 @@ mod tests {
     }
 
     #[test]
-    fn a_project_is_refused_what_its_target_would_not_read() {
-        let refused = |scope, name: &str, value| {
-            write(scope, &ALL, &setup(vec![field(name, value)])).unwrap_err()
+    fn no_number_is_below_zero() {
+        let refused = write(&ALL, &setup(vec![field("limit", Value::Int(-1))])).unwrap_err();
+
+        let Refused::Parts(parts) = refused else {
+            panic!("it does not say where: {refused:?}");
         };
 
-        assert_eq!(
-            refused(Scope::Project, "roots", list([])),
-            "no project can have `roots`, because Desk does not read it there. Take it out, or apply the \
-             setup with `--home`"
-        );
+        assert_eq!(parts[0].field.as_deref(), Some("desk.limit"));
 
         assert_eq!(
-            refused(Scope::Home, "limit", Value::Int(-1)),
+            parts[0].why,
             "`limit` is less than 0, and with that Desk cannot read its configuration. Give it another number"
         );
 
         let all = setup(vec![field("shell", text("on")), field("level", text("all"))]);
 
-        assert_eq!(write(Scope::Project, &ALL, &all).unwrap()[0].1, Value::Bool(true));
+        assert_eq!(write(&ALL, &all).unwrap()[0].1, Value::Bool(true));
     }
 
     #[test]

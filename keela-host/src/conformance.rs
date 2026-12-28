@@ -146,7 +146,10 @@ fn writes(plugin: &Plugin, description: &Description) -> Result<(), String> {
 fn uses(plugin: &Plugin, description: &Description) -> Result<(), String> {
     let ask = |scope: Scope, blocks: &[Block]| match plugin.write(description, scope, blocks) {
         // A refusal is an answer, too: somebody hears that the setup needs what is missing.
-        Err(PluginError::Failed(why)) => Ok(Err(why)),
+        Err(error @ (PluginError::Failed(_) | PluginError::Refused(_))) => {
+            Ok(Err(error.to_string()))
+        }
+
         // A command that differs changes nothing for the agent.
         answer => answer.map(|proposal| Ok(proposal.outputs)).map_err(|error| error.to_string()),
     };

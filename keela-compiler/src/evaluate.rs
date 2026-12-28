@@ -8,7 +8,10 @@ use std::io;
 
 use keela_host::{Options, ProgramError};
 use keela_syntax::{Code, Diagnostic, MAX_ERRORS, Span};
-use keela_target::{Block, Description, Omission, Place, Value, Verified, verify, verify_for};
+use keela_target::{
+    Block, Description, Finding, Omission, Place, Refusal, Scope, Value, Verified, misplaced,
+    verify, verify_for,
+};
 use keela_types::{Checked, Id, Problem, Type};
 use wasmtime::{Engine, Module, OptLevel};
 
@@ -33,7 +36,7 @@ pub struct Setup {
 impl Setup {
     /// Compares it with what its targets have, and gives every mistake in the order of the source.
     pub fn verify(&self, targets: &[Description]) -> (Vec<Problem>, Vec<Omission>) {
-        self.in_order(verify(&self.blocks, targets))
+        self.compared(verify(&self.blocks, targets))
     }
 
     /// Compares all of it with one target, also what names other ones, whose limits would get lost.
@@ -42,29 +45,51 @@ impl Setup {
         target: &Description,
         others: &[Description],
     ) -> (Vec<Problem>, Vec<Omission>) {
-        self.in_order(verify_for(&self.blocks, target, others))
+        self.compared(verify_for(&self.blocks, target, others))
     }
 
-    fn in_order(&self, found: Verified) -> (Vec<Problem>, Vec<Omission>) {
-        let mistakes = found.mistakes.into_iter().filter_map(|mistake| {
+    fn compared(&self, Verified { mistakes, omitted }: Verified) -> (Vec<Problem>, Vec<Omission>) {
+        (self.found(mistakes), omitted)
+    }
+
+    /// Gives every part of these blocks that a target only has somewhere else.
+    pub fn misplaced(&self, blocks: &[Block], target: &Description, scope: Scope) -> Vec<Problem> {
+        self.found(misplaced(blocks, target, scope))
+    }
+
+    /// The same for what the plugin of a target refuses in these blocks.
+    pub fn refused(&self, blocks: &[Block], title: &str, parts: &[Refusal]) -> Vec<Problem> {
+        let problems = parts.iter().filter_map(|part| {
+            let (file, span) = self.place(part.place_in(blocks)?)?;
+            let message = format!("{title} cannot have this: {}", part.why);
+
+            Some(Problem { file, diagnostic: Diagnostic::new(Code::Setup, span, message) })
+        });
+
+        in_order(problems)
+    }
+
+    fn found(&self, mistakes: Vec<Finding>) -> Vec<Problem> {
+        in_order(mistakes.into_iter().filter_map(|mistake| {
             let (file, span) = self.place(mistake.place)?;
             let diagnostic = Diagnostic::new(Code::Setup, span, mistake.message);
 
             Some(Problem { file, diagnostic: diagnostic.with_help(mistake.help) })
-        });
-
-        let mut mistakes: Vec<_> = mistakes.collect();
-
-        mistakes.sort_by_key(|problem| (problem.file, problem.diagnostic.span.start));
-        mistakes.truncate(MAX_ERRORS);
-
-        (mistakes, found.omitted)
+        }))
     }
 
     /// The file and the place in it that a part of the setup comes from.
     pub fn place(&self, place: Place) -> Option<(usize, Span)> {
         self.places.get(place.0 as usize).copied()
     }
+}
+
+fn in_order(problems: impl Iterator<Item = Problem>) -> Vec<Problem> {
+    let mut problems: Vec<_> = problems.collect();
+
+    problems.sort_by_key(|problem| (problem.file, problem.diagnostic.span.start));
+    problems.truncate(MAX_ERRORS);
+    problems
 }
 
 /// Works out every constant, and gives the first mistake that shows only then.
