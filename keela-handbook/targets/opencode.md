@@ -1,6 +1,6 @@
 # OpenCode
 
-The plugin `keela-opencode` sets up [OpenCode](https://opencode.ai/docs), an open source coding agent for many models, for one project or
+The plugin `keela-plugin-opencode` sets up [OpenCode](https://opencode.ai/docs), an open source coding agent for many models, for one project or
 for you. A setup names it as `opencode`. It is made for OpenCode 2, from version 2.4.0 on. OpenCode 1 reads other files.
 
 ## Get The Plugin
@@ -8,8 +8,8 @@ for you. A setup names it as `opencode`. It is made for OpenCode 2, from version
 No release has it yet, so build it from this repository and install the file:
 
 ```bash
-cargo build --release --package keela-opencode
-keela target add target/release/keela-opencode
+cargo build --release --package keela-plugin-opencode
+keela target add target/release/keela-plugin-opencode
 ```
 
 ## Install OpenCode
