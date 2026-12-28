@@ -1,6 +1,6 @@
 [package]
-name = "keela-gemini-cli"
-description = "The target plugin that lets Keela set up Gemini CLI"
+name = "keela-plugin-codex"
+description = "The target plugin that lets Keela set up Codex"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

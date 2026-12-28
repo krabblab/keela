@@ -8,7 +8,7 @@ use keela_target::{Block, Description, Scope, hide, is_faithful, source};
 use keela_types::{Project, checked, is_taken};
 
 fn plugin() -> Plugin {
-    Plugin::new(env!("CARGO_BIN_EXE_keela-pi"), Vec::new())
+    Plugin::new(env!("CARGO_BIN_EXE_keela-plugin-pi"), Vec::new())
 }
 
 fn folder() -> &'static Path {
@@ -95,7 +95,7 @@ fn a_file_of_keela_says_what_was_exported() {
 /// The page about this target has setups that work.
 #[test]
 fn the_examples_in_the_handbook_can_be_written() {
-    let page = include_str!("../../keela-handbook/targets/pi.md");
+    let page = include_str!("../../../keela-handbook/targets/pi.md");
 
     let plugin = plugin();
     let description = plugin.describe().unwrap();
