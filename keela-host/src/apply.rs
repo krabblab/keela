@@ -446,8 +446,7 @@ fn settle(folder: &Root, copy: &Copy) {
     let files = copy.files.iter().map(|file| file.path.as_str());
 
     // A new folder has a name in the one above it, too.
-    let mut parents: BTreeSet<_> =
-        files.flat_map(|path| path.match_indices('/').map(|(end, _)| &path[..end])).collect();
+    let mut parents: BTreeSet<_> = files.flat_map(|path| folder.above(path)).collect();
 
     parents.insert(".");
 
@@ -476,9 +475,7 @@ fn remove_part(folder: &Root, path: &str) {
 
 /// The folders above a file that are not there yet, from the outside in.
 fn missing_folders(folder: &Root, path: &str) -> Vec<String> {
-    let ends = path.match_indices('/').map(|(end, _)| &path[..end]);
-
-    ends.filter(|path| !folder.exists(path)).map(str::to_owned).collect()
+    folder.above(path).filter(|path| !folder.exists(path)).map(str::to_owned).collect()
 }
 
 /// Writes a file that is there completely or as before. The last look comes when all is ready, so that an

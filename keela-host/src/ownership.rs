@@ -13,7 +13,7 @@ use keela_target::{Ability, DEEPEST, Format, is_inside, is_name};
 use serde::{Deserialize, Serialize};
 
 use crate::apply::Copy;
-use crate::elsewhere::{Folders, touches};
+use crate::elsewhere::{Folders, is_itself, real_path, touches};
 use crate::folders;
 use crate::targets::{checksum, is_checksum, read_up_to, write_whole};
 
@@ -117,7 +117,7 @@ pub struct Able {
     pub is_waiting: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Record {
     version: u32,
@@ -173,9 +173,7 @@ impl Ownership {
     pub fn only_elsewhere(root: &Path) -> Result<Folders, OwnershipError> {
         let folder = Self::usual().ok_or(OwnershipError::Homeless)?;
         let failed = |path: &Path, error| OwnershipError::File { path: path.to_owned(), error };
-        let real = crate::permissions::real(root).map_err(|error| failed(root, error))?;
-        let name = real.to_str().ok_or_else(|| OwnershipError::Unnamed(real.clone()))?;
-        let path = folder.join(format!("{}.json", checksum(name.as_bytes())));
+        let (name, path) = record_of(&folder, root)?;
 
         let text = match read_up_to(&path, MOST_BYTES) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Folders::new()),
@@ -187,7 +185,7 @@ impl Ownership {
             return Err(failed(&folder, io::Error::other(NOT_PRIVATE)));
         }
 
-        read(&text, name).map(|record| record.elsewhere).map_err(|wrong| wrong.at(path))
+        read(&text, &name).map(|record| record.elsewhere).map_err(|wrong| wrong.at(path))
     }
 
     /// Where the records of this user are.
@@ -203,10 +201,7 @@ impl Ownership {
     pub fn open_in(folder: &Path, root: &Path) -> Result<Self, OwnershipError> {
         let failed = |path: &Path, error| OwnershipError::File { path: path.to_owned(), error };
 
-        // One folder has one record, whichever way leads to it.
-        let real = crate::permissions::real(root).map_err(|error| failed(root, error))?;
-        let name = real.to_str().ok_or_else(|| OwnershipError::Unnamed(real.clone()))?;
-        let path = folder.join(format!("{}.json", checksum(name.as_bytes())));
+        let (name, path) = record_of(folder, root)?;
 
         folders::make_private(folder).map_err(|error| failed(folder, error))?;
 
@@ -222,15 +217,15 @@ impl Ownership {
         remove_parts(folder, &path);
 
         let record = match read_up_to(&path, MOST_BYTES) {
-            Ok(Some(text)) => read(&text, name).map_err(|wrong| wrong.at(path.clone()))?,
+            Ok(Some(text)) => read(&text, &name).map_err(|wrong| wrong.at(path.clone()))?,
 
             Ok(None) => return Err(OwnershipError::Damaged(path)),
 
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 let key = folder.join("key");
-                let salt = salt_for(&key, name).map_err(|error| failed(&key, error))?;
+                let salt = salt_for(&key, &name).map_err(|error| failed(&key, error))?;
 
-                Record::new(name, salt)
+                Record::new(&name, salt)
             }
 
             Err(error) => return Err(failed(&path, error)),
@@ -272,39 +267,32 @@ impl Ownership {
     ///
     /// # Errors
     ///
-    /// Fails when Keela has something in that folder, because nobody would find it again.
+    /// Fails when Keela has something in that folder, because nobody would find it again. When the folder is no longer
+    /// where it was, its person moved it, and then what Keela has went with it.
     pub fn place(
         &mut self,
         usual: &str,
         real: Option<String>,
     ) -> Result<Option<String>, OwnershipError> {
+        let mut elsewhere = self.record.elsewhere.clone();
+        let now = real_path(Path::new(&self.record.root), &elsewhere, usual);
         let has = |owned: &&Owned| touches(usual, owned.part.path());
 
-        if let Some(owned) = self.record.owned.iter().find(has) {
+        if let Some(owned) = self.record.owned.iter().find(has)
+            && is_itself(&now)
+        {
             return Err(OwnershipError::Inhabited {
                 folder: usual.to_owned(),
                 setup: owned.source.clone(),
             });
         }
 
-        let mut elsewhere = self.record.elsewhere.clone();
-
         let old = match real {
             Some(real) => elsewhere.insert(usual.to_owned(), real),
             None => elsewhere.remove(usual),
         };
 
-        let Next(mut next) = self.next(
-            self.record.owned.clone(),
-            self.record.made.clone(),
-            self.record.able.clone(),
-            self.record.unended.clone(),
-            self.record.locks.clone(),
-            &[],
-        )?;
-
-        next.elsewhere = elsewhere;
-        self.commit(Next(next))?;
+        self.commit(Next(Record { elsewhere, ..self.record.clone() }))?;
 
         Ok(old)
     }
@@ -611,6 +599,17 @@ fn is_owned_by(owned: &[Owned], path: &str, target: &str) -> bool {
 /// Whether Keela has a part of a file, and not the whole of it.
 fn is_shared(owned: &[Owned], path: &str) -> bool {
     owned.iter().any(|one| one.part.path() == path && !matches!(one.part, Part::File { .. }))
+}
+
+/// The name and the file of the record of a folder. It has one, whichever way leads to it.
+fn record_of(folder: &Path, root: &Path) -> Result<(String, PathBuf), OwnershipError> {
+    let real = crate::permissions::real(root)
+        .map_err(|error| OwnershipError::File { path: root.to_owned(), error })?;
+
+    let name = real.to_str().ok_or_else(|| OwnershipError::Unnamed(real.clone()))?;
+    let path = folder.join(format!("{}.json", checksum(name.as_bytes())));
+
+    Ok((name.to_owned(), path))
 }
 
 /// Removes the incomplete files of one record. Nobody writes one as long as its lock is held.

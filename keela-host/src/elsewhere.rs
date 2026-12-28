@@ -3,6 +3,7 @@
 //! Keela follows no link where it writes, because a link can change or come from somebody else. So a person
 //! says once where a folder really is, and everything goes there by that name.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -20,29 +21,21 @@ pub type Folders = BTreeMap<String, String>;
 #[derive(Debug)]
 pub(crate) struct Root {
     folder: Dir,
-    /// The longest path comes first, because one can be inside of another one.
-    elsewhere: Vec<(String, Dir)>,
+    elsewhere: Folders,
+    /// Those that something was needed from so far. One that is gone only matters to what is in it.
+    opened: BTreeMap<String, OnceCell<Result<Dir, String>>>,
     /// The folder of a person, who can say that one of its folders is somewhere else.
     home: Option<PathBuf>,
 }
 
 impl Root {
     pub fn open(root: &Path, elsewhere: &Folders) -> io::Result<Self> {
-        let open = |path: &Path| Dir::open_ambient_dir(path, ambient_authority());
-
-        let opened = elsewhere.iter().map(|(usual, real)| {
-            let folder = open(Path::new(real)).map_err(|error| {
-                io::Error::new(error.kind(), format!("{real}, which is {usual} for you: {error}"))
-            })?;
-
-            Ok((usual.clone(), folder))
-        });
-
-        let mut elsewhere = opened.collect::<io::Result<Vec<_>>>()?;
-
-        elsewhere.sort_by_key(|(usual, _)| std::cmp::Reverse(usual.len()));
-
-        Ok(Self { folder: open(root)?, elsewhere, home: None })
+        Ok(Self {
+            folder: Dir::open_ambient_dir(root, ambient_authority())?,
+            elsewhere: elsewhere.clone(),
+            opened: elsewhere.keys().map(|usual| (usual.clone(), OnceCell::new())).collect(),
+            home: None,
+        })
     }
 
     pub fn of_home(self, home: Option<PathBuf>) -> Self {
@@ -56,7 +49,7 @@ impl Root {
             let real = real.to_str()?;
 
             Some(format!(
-                ". Put the real folder there, or, when {real} is the right one, say so with \
+                ". Put the real folder there. Or, when you made that link and {real} is right, say so with \
                  `keela folder add {} {}`",
                 shells::word(path),
                 shells::word(real)
@@ -67,25 +60,36 @@ impl Root {
     }
 
     /// The open folder that has a path, and the path in there.
-    fn at<'p>(&self, path: &'p str) -> (&Dir, &'p str) {
-        let found =
-            self.elsewhere.iter().find_map(|(usual, folder)| Some((folder, below(usual, path)?)));
+    fn at<'p>(&self, path: &'p str) -> io::Result<(&Dir, &'p str)> {
+        let Some((usual, noted, rest)) = nearest(&self.elsewhere, path) else {
+            return Ok((&self.folder, path));
+        };
 
-        match found {
-            Some((folder, "")) => (folder, "."),
-            Some(found) => found,
-            None => (&self.folder, path),
-        }
+        let opened = self.opened[usual].get_or_init(|| open_itself(usual, noted));
+
+        // Whoever asks must not take it for a file that is not there.
+        let folder = opened.as_ref().map_err(|why| io::Error::other(why.clone()))?;
+
+        Ok((folder, if rest.is_empty() { "." } else { rest }))
+    }
+
+    /// The folders above a file from the outside in. It begins with the one that is somewhere else, because nothing has to
+    /// be in its usual place.
+    pub fn above<'p>(&self, path: &'p str) -> impl Iterator<Item = &'p str> + use<'p> {
+        let first = nearest(&self.elsewhere, path).map_or(0, |(usual, ..)| usual.len());
+        let ends = path.match_indices('/').map(|(end, _)| end);
+
+        ends.filter(move |end| *end >= first).map(|end| &path[..end])
     }
 
     pub fn symlink_metadata(&self, path: &str) -> io::Result<Metadata> {
-        let (folder, path) = self.at(path);
+        let (folder, path) = self.at(path)?;
 
         folder.symlink_metadata(path)
     }
 
     pub fn metadata(&self, path: &str) -> io::Result<Metadata> {
-        let (folder, path) = self.at(path);
+        let (folder, path) = self.at(path)?;
 
         folder.metadata(path)
     }
@@ -99,52 +103,52 @@ impl Root {
     }
 
     pub fn read_dir(&self, path: &str) -> io::Result<ReadDir> {
-        let (folder, path) = self.at(path);
+        let (folder, path) = self.at(path)?;
 
         folder.read_dir(path)
     }
 
     pub fn open_file(&self, path: &str) -> io::Result<File> {
-        let (folder, path) = self.at(path);
+        let (folder, path) = self.at(path)?;
 
         folder.open(path)
     }
 
     pub fn open_with(&self, path: &str, options: &OpenOptions) -> io::Result<File> {
-        let (folder, path) = self.at(path);
+        let (folder, path) = self.at(path)?;
 
         folder.open_with(path, options)
     }
 
     pub fn create_dir(&self, path: &str) -> io::Result<()> {
-        let (folder, path) = self.at(path);
+        let (folder, path) = self.at(path)?;
 
         folder.create_dir(path)
     }
 
     pub fn remove_dir(&self, path: &str) -> io::Result<()> {
-        let (folder, path) = self.at(path);
+        let (folder, path) = self.at(path)?;
 
         folder.remove_dir(path)
     }
 
     pub fn remove_file(&self, path: &str) -> io::Result<()> {
-        let (folder, path) = self.at(path);
+        let (folder, path) = self.at(path)?;
 
         folder.remove_file(path)
     }
 
     /// Gives a file another name in the folder where it is.
     pub fn rename(&self, from: &str, to: &str) -> io::Result<()> {
-        let (folder, from) = self.at(from);
-        let (other, to) = self.at(to);
+        let (folder, from) = self.at(from)?;
+        let (other, to) = self.at(to)?;
 
         folder.rename(from, other, to)
     }
 
     #[cfg(unix)]
     pub fn set_permissions(&self, path: &str, to: cap_std::fs::Permissions) -> io::Result<()> {
-        let (folder, path) = self.at(path);
+        let (folder, path) = self.at(path)?;
 
         folder.set_permissions(path, to)
     }
@@ -178,39 +182,95 @@ pub fn real_path(root: &Path, elsewhere: &Folders, path: &str) -> PathBuf {
     }
 }
 
-/// Why nothing can go to a path in a folder that is somewhere else. `seen` has each real place so far with its path.
-pub(crate) fn check(
-    root: &Path,
-    elsewhere: &Folders,
-    path: &str,
-    seen: &mut BTreeMap<PathBuf, String>,
-) -> Result<(), String> {
-    if elsewhere.is_empty() {
-        return Ok(());
-    }
+/// Opens a folder that somebody named, and not one that a link in its place leads to by now.
+fn open_itself(usual: &str, noted: &Path) -> Result<Dir, String> {
+    let shown = noted.display();
 
-    // The agent would read what is behind the link, and Keela would write into another folder.
-    if let Some((usual, noted, _)) = nearest(elsewhere, path) {
-        let at = root.join(usual);
+    let folder = match Dir::open_ambient_dir(noted, ambient_authority()) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            return Err(format!("{shown}, which is {usual} for you, cannot be used: {error}"));
+        }
+
+        folder => folder.ok(),
+    };
+
+    folder.filter(|folder| is_itself(noted) && is_at(folder, noted)).ok_or_else(|| {
+        format!(
+            "{shown}, which is {usual} for you, is gone, or a link now. Put it back, or say with \
+             `keela folder add {} PATH` where it is. If you did not change it, look who did",
+            shells::word(usual)
+        )
+    })
+}
+
+/// Whether a folder is there, with no link on the way.
+pub(crate) fn is_itself(folder: &Path) -> bool {
+    folder.is_dir() && real(folder).is_ok_and(|real| real == folder)
+}
+
+/// Whether an open folder is the one at a path. A link could have been there for a moment.
+#[cfg(unix)]
+fn is_at(folder: &Dir, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+
+    use cap_std::fs::MetadataExt as _;
+
+    match (folder.dir_metadata(), path.symlink_metadata()) {
+        (Ok(open), Ok(there)) => (open.dev(), open.ino()) == (there.dev(), there.ino()),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn is_at(_: &Dir, _: &Path) -> bool {
+    true
+}
+
+/// Where a folder would be if nobody had named it, which can be in another one that somebody did name.
+pub fn usual_path(root: &Path, elsewhere: &Folders, folder: &str) -> PathBuf {
+    let mut others = elsewhere.clone();
+
+    others.remove(folder);
+
+    real_path(root, &others, folder)
+}
+
+/// Why no agent would look where a path in a folder that is somewhere else goes.
+pub(crate) fn check(root: &Path, elsewhere: &Folders, path: &str) -> Result<(), String> {
+    for (usual, noted) in elsewhere.iter().filter(|(usual, _)| below(usual, path).is_some()) {
+        let at = usual_path(root, elsewhere, usual);
         let is_link = at.symlink_metadata().is_ok_and(|found| found.is_symlink());
 
-        if is_link && real(&at).ok().as_deref() != Some(noted) {
+        if is_link && real(&at).ok().as_deref() != Some(Path::new(noted)) {
             return Err(format!(
-                "{usual} is a link that does not lead to {}, as you said to Keela. `keela folder add` takes the \
-                 right one",
-                noted.display()
+                "{usual} is a link that does not lead to {noted}, as you said to Keela. Put the link back. If you did not \
+                 change it, look who did"
             ));
         }
     }
 
-    let place = real_path(&real(root).unwrap_or_else(|_| root.to_owned()), elsewhere, path);
+    Ok(())
+}
 
-    match seen.insert(place, path.to_owned()) {
-        Some(other) if other != path => Err(format!(
-            "it is the same file as {other}, because one of their folders is somewhere else"
-        )),
+/// Finds two paths that are really one file, which can only be with a folder that is somewhere else.
+#[derive(Default)]
+pub(crate) struct Seen(BTreeMap<PathBuf, String>);
 
-        _ => Ok(()),
+impl Seen {
+    /// Notes a path of a folder `root` without links on the way. Gives the other path when there is one.
+    pub fn note(&mut self, root: &Path, elsewhere: &Folders, path: &str) -> Option<String> {
+        if elsewhere.is_empty() {
+            return None;
+        }
+
+        let mut place = real_path(root, elsewhere, path);
+
+        // The disk takes both for one name there.
+        if cfg!(any(windows, target_os = "macos")) {
+            place = place.to_string_lossy().to_lowercase().into();
+        }
+
+        self.0.insert(place, path.to_owned()).filter(|other| other != path)
     }
 }
 

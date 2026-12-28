@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use keela_host::{Ownership, Targets, home, printable, real};
+use keela_host::{Ownership, Targets, home, printable, real, usual_path};
 use keela_target::{Scope, is_inside};
 use serde::Serialize;
 
@@ -64,7 +64,9 @@ fn note(folder: &str, path: &Path) -> Result<(Moved, Option<String>), String> {
         return Err(format!("{shown} is no folder that is there"));
     }
 
-    let at = home.join(folder);
+    let mut ownership = open(&home)?;
+
+    let at = usual_path(&home, ownership.elsewhere(), folder);
     let is_link = at.symlink_metadata().is_ok_and(|found| found.is_symlink());
     let leads_to = real(&at).ok();
 
@@ -83,7 +85,7 @@ fn note(folder: &str, path: &Path) -> Result<(Moved, Option<String>), String> {
     }
 
     let path = real_path.to_str().ok_or_else(|| format!("{shown} has a path that is no text"))?;
-    let old = change(folder, Some(path.to_owned()))?;
+    let old = ownership.place(folder, Some(path.to_owned())).map_err(|error| error.to_string())?;
 
     Ok((Moved::from((folder, path)), old))
 }
@@ -119,7 +121,7 @@ pub fn list() -> Report {
 pub fn remove(folder: &str) -> Report {
     let mut report = Report::new("folder remove");
 
-    match usual(folder).and_then(|folder| Ok((folder, change(folder, None)?))) {
+    match usual(folder).and_then(|folder| Ok((folder, change_back(folder)?))) {
         Err(why) => report.stop(why),
 
         Ok((folder, Some(old))) => {
@@ -152,7 +154,7 @@ fn usual(folder: &str) -> Result<&str, String> {
     }
 }
 
-/// Whether an installed target has something in a folder.
+/// Whether an installed target has something in a folder, or the folder is one of many in a place of it, as that of a skill.
 fn is_used(folder: &str) -> Result<bool, String> {
     let installed =
         Targets::open().and_then(|targets| targets.list()).map_err(|error| error.to_string())?;
@@ -162,20 +164,25 @@ fn is_used(folder: &str) -> Result<bool, String> {
         .flat_map(|one| one.description.places.iter().chain(&one.description.reads));
 
     Ok(places.any(|place| {
-        place.scope == Scope::Home
-            && place.path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
+        let has = |outer: &str, inner: &str| {
+            inner.strip_prefix(outer).is_some_and(|rest| rest.starts_with('/'))
+        };
+
+        let is_in = place.path.strip_suffix('/').is_some_and(|place| has(place, folder));
+
+        place.scope == Scope::Home && (is_in || has(folder, &place.path))
     }))
 }
 
-fn change(folder: &str, path: Option<String>) -> Result<Option<String>, String> {
+fn change_back(folder: &str) -> Result<Option<String>, String> {
     let home = home().ok_or(NO_HOME)?;
 
-    let mut ownership = Ownership::open(&home).map_err(|error| error.to_string())?;
+    open(&home)?.place(folder, None).map_err(|error| error.to_string())
+}
+
+fn open(home: &Path) -> Result<Ownership, String> {
+    let ownership = Ownership::open(home).map_err(|error| error.to_string())?;
 
     // Its files have to go back to where they were.
-    if ownership.is_interrupted() {
-        return Err(INTERRUPTED.to_owned());
-    }
-
-    ownership.place(folder, path).map_err(|error| error.to_string())
+    if ownership.is_interrupted() { Err(INTERRUPTED.to_owned()) } else { Ok(ownership) }
 }
