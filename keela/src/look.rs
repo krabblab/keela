@@ -52,7 +52,7 @@ fn coded(text: &str) -> String {
     let parts = text.split('`').enumerate();
 
     // An odd number of backticks is no pair, so nothing can be said about the last one.
-    if text.matches('`').count() % 2 != 0 {
+    if !text.matches('`').count().is_multiple_of(2) {
         return text.to_owned();
     }
 

@@ -1206,6 +1206,9 @@ fn drifted(line: &Line, what: &str, drift: &Drift) -> Branch {
     Branch::with(line.part(what), differs.chain(more))
 }
 
+/// A part with what happens to it, and the edit of somebody that is in it.
+type Changed<'p> = (Line, &'p Part, Option<&'p Drift>);
+
 /// What changes in the files of each target, and what somebody changed there. The parts of one file stand below
 /// it. A file itself has no mark then, because it can have more than what Keela puts there.
 fn trees(worked: &Worked) -> Vec<String> {
@@ -1231,7 +1234,7 @@ fn trees(worked: &Worked) -> Vec<String> {
 
     let edits = edits.map(|(line, drift)| (line, &drift.part, Some(drift)));
 
-    let mut targets: BTreeMap<String, BTreeMap<&str, Vec<_>>> = BTreeMap::new();
+    let mut targets: BTreeMap<String, BTreeMap<&str, Vec<Changed>>> = BTreeMap::new();
 
     for (line, part, drift) in changes.chain(edits) {
         let files = targets.entry(worked.title(&line.target)).or_default();
@@ -1244,7 +1247,7 @@ fn trees(worked: &Worked) -> Vec<String> {
         None => Branch::new(line.part(what)),
     };
 
-    let tree = |(title, files): (String, BTreeMap<&str, Vec<(Line, &Part, Option<&Drift>)>>)| {
+    let tree = |(title, files): (String, BTreeMap<&str, Vec<Changed>>)| {
         let files = files.into_iter().map(|(path, parts)| match parts.as_slice() {
             [(line, part, drift)] => branch(line, &place(part), *drift),
 
