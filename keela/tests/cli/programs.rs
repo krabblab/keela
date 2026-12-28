@@ -1101,7 +1101,12 @@ fn two_at_once_do_it_one_after_the_other() {
     for ended in ended.iter().filter(|ended| !ended.status.success()) {
         let errors = String::from_utf8_lossy(&ended.stderr);
 
-        assert!(errors.contains("is different since the plan was made"), "{errors}");
+        // On a busy computer, the first one can take longer than the second one waits.
+        let is_told = ["is different since the plan was made", "another Keela works with the same"]
+            .iter()
+            .any(|why| errors.contains(why));
+
+        assert!(is_told, "{errors}");
     }
 
     let takes = place.log().iter().filter(|word| *word == "replace").count();
