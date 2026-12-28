@@ -55,6 +55,7 @@ pub fn description() -> Description {
             variable: "XDG_CONFIG_HOME".to_owned(),
             folder: ".config/opencode".to_owned(),
             below: "opencode".to_owned(),
+            files: Vec::new(),
         }],
     }
 }

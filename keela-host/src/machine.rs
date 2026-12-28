@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use keela_target::{ByHand, Description, MovedBy, Output};
+use keela_target::{ByHand, Description, MovedBy, Output, is_in};
 
 use crate::elsewhere::{Folders, real_path};
 use crate::permissions::{real, search};
@@ -14,8 +14,9 @@ pub struct Strayed {
     pub target: String,
     pub title: String,
     pub variable: String,
-    /// The usual path in the home.
+    /// The usual path in the home, of the folder or of a file beside it.
     pub folder: String,
+    pub is_file: bool,
     /// Where the agent looks. Without a folder there, the variable could hold anything, and nothing of it is shown.
     pub real: Option<PathBuf>,
 }
@@ -30,8 +31,8 @@ pub struct Absent {
     pub page: String,
 }
 
-/// The folders with outputs of a target that its agent would look for somewhere else. One that its person named is as they
-/// want it.
+/// The folders with outputs of a target that its agent would look for somewhere else, and the files beside them. A folder
+/// that its person named is as they want it.
 pub fn strayed(
     home: &Path,
     elsewhere: &Folders,
@@ -39,22 +40,32 @@ pub fn strayed(
     outputs: &[Output],
     value_of: impl Fn(&str) -> Option<OsString>,
 ) -> Vec<Strayed> {
-    let look = |moved: &MovedBy| {
-        let MovedBy { variable, folder, below } = moved;
+    let is_written = |moved: &MovedBy, folder: &str, is_file: bool| {
+        if is_file {
+            return outputs.iter().any(|output| output.path() == folder);
+        }
 
-        let is_in =
-            |path: &str| path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'));
+        !elsewhere.contains_key(&moved.folder)
+            && outputs.iter().any(|output| is_in(output.path(), folder))
+    };
 
-        if elsewhere.contains_key(folder) || !outputs.iter().any(|output| is_in(output.path())) {
+    let look = |moved: &MovedBy, folder: &String, is_file: bool| {
+        if !is_written(moved, folder, is_file) {
             return None;
         }
 
+        let MovedBy { variable, below, .. } = moved;
         let value = PathBuf::from(value_of(variable).filter(|value| !value.is_empty())?);
-        let there = if below.is_empty() { value } else { value.join(below) };
+
+        let there = match (is_file, below.is_empty()) {
+            (true, _) => value.join(folder),
+            (false, true) => value,
+            (false, false) => value.join(below),
+        };
 
         let usual = real_path(home, elsewhere, folder);
 
-        let found = real(&there).ok().filter(|there| there.is_dir());
+        let found = real(&there).ok().filter(|there| is_file || there.is_dir());
 
         if there == usual || found.is_some() && found == real(&usual).ok() {
             return None;
@@ -65,11 +76,20 @@ pub fn strayed(
             title: description.title.clone(),
             variable: variable.clone(),
             folder: folder.clone(),
-            real: found.filter(|_| there.is_absolute()),
+            is_file,
+            real: found.filter(|_| there.is_absolute() && !is_file),
         })
     };
 
-    description.moved_by.iter().filter_map(look).collect()
+    let all = description.moved_by.iter().flat_map(|moved| {
+        let files = moved.files.iter().map(|file| (file, true));
+
+        std::iter::once((&moved.folder, false))
+            .chain(files)
+            .filter_map(|(path, is_file)| look(moved, path, is_file))
+    });
+
+    all.collect()
 }
 
 /// The program of a target that only a person can install, when nobody has done that yet.
@@ -153,6 +173,28 @@ mod tests {
 
         assert_eq!(look(Some(other.clone()), "", &named, &outputs), None);
         assert_eq!(look(Some(other), "", &none, &[]), None);
+
+        // A file beside it goes along, and naming the folder does not help it.
+
+        let mut moved = description("");
+
+        moved.moved_by[0].files = vec![".desk.json".to_owned()];
+
+        let outputs: Vec<Output> = serde_json::from_value(serde_json::json!([
+            { "file": { "path": ".desk.json", "text": "{}" } }
+        ]))
+        .unwrap();
+
+        for (value, is_told) in [(folder.join("other"), true), (home.clone(), false)] {
+            let value_of = |_: &str| Some(value.clone().into_os_string());
+
+            let found = strayed(&home, &named, &moved, &outputs, value_of);
+            let found: Vec<_> = found.iter().map(|one| (&*one.folder, one.is_file)).collect();
+
+            let expected = is_told.then_some((".desk.json", true));
+
+            assert_eq!(found, Vec::from_iter(expected));
+        }
 
         fs::remove_dir_all(&folder).unwrap();
     }

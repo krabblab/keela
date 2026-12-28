@@ -44,7 +44,7 @@ pub use install::{
     System, VERSION, compare, is_version, version_in,
 };
 
-pub use names::{is_hidden, is_inside, is_secret_name, is_variable, name_for, record_in};
+pub use names::{is_hidden, is_in, is_inside, is_secret_name, is_variable, name_for, record_in};
 
 pub use names::is_name;
 pub use outputs::Outputs;

@@ -54,6 +54,11 @@ pub fn is_inside(path: &str) -> bool {
     path.chars().all(is_plain) && path.split('/').all(is_part)
 }
 
+/// Whether a path leads into a folder. The folder itself does not.
+pub fn is_in(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// The id in a part of a key such as `[id=paper-notes]`. It leads to one record in a list of a JSON file.
 pub fn record_in(part: &str) -> Option<&str> {
     part.strip_prefix("[id=")?.strip_suffix(']').filter(|id| is_name(id))

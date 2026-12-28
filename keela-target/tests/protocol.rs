@@ -221,6 +221,7 @@ fn what_is_different_on_each_computer_is_described_plainly() {
             variable: variable.to_owned(),
             folder: folder.to_owned(),
             below: below.to_owned(),
+            files: Vec::new(),
         };
 
         let mistakes = Description { moved_by: vec![moved], ..whole.clone() }.mistakes();
@@ -230,6 +231,26 @@ fn what_is_different_on_each_computer_is_described_plainly() {
             usize::from(!is_sound),
             "{variable} {folder} {below}: {mistakes:?}"
         );
+    }
+
+    // A file beside it is one of the places, and none is there twice.
+    for (files, is_sound) in [
+        (vec![".paper.json"], true),
+        (vec![".paper.json", ".paper.json"], false),
+        (vec![".bashrc"], false),
+        (vec![".paper"], false),
+    ] {
+        let mut changed = to_value(&whole).unwrap();
+
+        changed["places"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "scope": "home", "path": ".paper.json" }));
+        changed["moved_by"][0]["files"] = json!(files);
+
+        let description: Description = from_value(changed).unwrap();
+
+        assert_eq!(description.mistakes().is_empty(), is_sound, "{files:?}");
     }
 }
 

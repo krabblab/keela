@@ -14,7 +14,7 @@ use keela_host::{
     real, real_path, recover, shells, strayed, working_folder, write_whole,
 };
 
-use keela_target::{Ability, Command, Description, Output, Scope, abilities};
+use keela_target::{Ability, Command, Description, Output, Scope, abilities, is_in};
 use keela_types::{Project, Repository};
 use serde::{Deserialize, Serialize};
 
@@ -200,11 +200,9 @@ impl Worked {
         let paths: Vec<_> = changed.chain(edited).chain(mine.map(|owned| &owned.part)).collect();
 
         self.place.ownership.elsewhere().iter().filter_map(move |(usual, real)| {
-            let is_in = |part: &&Part| {
-                part.path().strip_prefix(usual).is_some_and(|rest| rest.starts_with('/'))
-            };
+            let is_used = paths.iter().any(|part| is_in(part.path(), usual));
 
-            paths.iter().any(is_in).then_some((&**usual, &**real))
+            is_used.then_some((&**usual, &**real))
         })
     }
 
@@ -1244,18 +1242,29 @@ pub fn text(worked: &Worked) -> String {
     }
 
     for one in &worked.strayed {
-        let Strayed { title, variable, folder, real, .. } = one;
+        let Strayed { title, variable, folder, is_file, real, .. } = one;
         let begin = format!("{WARN}Warning{WARN:#}: `{variable}` is set, so {}", printable(title));
         let at = printable(&place.path_of(folder).display().to_string());
 
+        if *is_file {
+            let _ = writeln!(
+                text,
+                "{begin} looks for {folder} somewhere else than Keela writes it, which is {at}. That file cannot be moved with \
+                 Keela, so what the setup has in it does not arrive until the variable is gone."
+            );
+
+            continue;
+        }
+
         let _ = match real {
             Some(real) => {
-                let real = printable(&real.display().to_string());
+                let path = shells::word(&real.display().to_string());
+                let (path, real) = (printable(&path), printable(&real.display().to_string()));
 
                 writeln!(
                     text,
                     "{begin} looks in {real}, and Keela writes to {at}. When that is the folder that you use, run \
-                     `keela folder add {folder} \"{real}\"`."
+                     `keela folder add {folder} {path}`."
                 )
             }
 

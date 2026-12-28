@@ -57,6 +57,7 @@ pub fn description() -> Description {
             variable: "CODEX_HOME".to_owned(),
             folder: ".codex".to_owned(),
             below: String::new(),
+            files: Vec::new(),
         }],
     }
 }

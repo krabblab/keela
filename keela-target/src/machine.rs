@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::commands::{is_program, looks_secret};
 use crate::describe::Description;
 use crate::install::is_open_address;
-use crate::names::is_inside;
+use crate::names::{is_in, is_inside};
 use crate::protocol::Scope;
 use crate::variables::mistakes_in_variables;
 
@@ -24,6 +24,11 @@ pub struct MovedBy {
     /// Where it is below the folder that the variable has. Without it, the variable has the folder itself.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub below: String,
+
+    /// The files beside the folder that the agent looks for in the one of the variable, too. Nobody can say in Keela where
+    /// they are, because it only knows folders that are somewhere else.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
 }
 
 /// How a person gets a program that Keela cannot install, because nobody says a checksum for it.
@@ -61,19 +66,25 @@ impl Description {
 
         found.extend(mistakes_in_variables(&variables));
 
-        for MovedBy { folder, below, .. } in &self.moved_by {
+        for MovedBy { folder, below, files, .. } in &self.moved_by {
             let is_path =
                 |path: &str| is_inside(path) && !path.contains('*') && !looks_secret(path);
+
+            let is_file = |path: &String| {
+                self.places.iter().any(|place| place.scope == Scope::Home && place.path == *path)
+            };
 
             let is_right = is_path(folder)
                 && self.is_around(folder)
                 && (below.is_empty() || is_path(below))
-                && seen.insert(folder);
+                && (files.is_empty() || below.is_empty())
+                && files.iter().all(|file| is_path(file) && !file.contains('/') && is_file(file))
+                && files.iter().chain([folder]).all(|path| seen.insert(path));
 
             if !is_right {
                 found.push(
-                    "a variable that moves a folder needs one with a place of the home in it, each once, and a path \
-                     below it"
+                    "a variable that moves a folder needs one with a place of the home in it, each once, a path \
+                     below it, and files that are places of the home, too"
                         .to_owned(),
                 );
             }
@@ -101,9 +112,6 @@ impl Description {
 
     /// Whether a folder has something in it that a setup writes to the home.
     fn is_around(&self, folder: &str) -> bool {
-        let is_in =
-            |path: &str| path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'));
-
-        self.places.iter().any(|place| place.scope == Scope::Home && is_in(&place.path))
+        self.places.iter().any(|place| place.scope == Scope::Home && is_in(&place.path, folder))
     }
 }

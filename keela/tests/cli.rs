@@ -3653,12 +3653,14 @@ fn a_variable_that_moves_a_folder_is_told_before_anything_is_written() {
 
     let main = "pub agent a {\n    targets = [desk]\n    instructions = \"One.\"\n}\n";
 
-    let folder =
-        Folder::new("strayed", &[("main.keela", main), ("desk.sh", desk.as_str()), ("mine/a", "")]);
+    let folder = Folder::new(
+        "strayed",
+        &[("main.keela", main), ("desk.sh", desk.as_str()), ("mi $HOME ne/a", "")],
+    );
 
     assert_eq!(folder.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
 
-    let mine = folder.0.join("mine").canonicalize().unwrap();
+    let mine = folder.0.join("mi $HOME ne").canonicalize().unwrap();
     let mine = mine.to_str().unwrap();
 
     let plan = |arguments: &[&str]| {
@@ -3671,14 +3673,14 @@ fn a_variable_that_moves_a_folder_is_told_before_anything_is_written() {
     let result = plan(&["plan", "--home"]);
 
     assert!(result.contains(&format!("{warning}{mine}, and Keela writes to ")), "{result}");
-    assert!(result.contains(&format!("run `keela folder add .desk \"{mine}\"`.")), "{result}");
+    assert!(result.contains(&format!("run `keela folder add .desk '{mine}'`.")), "{result}");
 
     let result = plan(&["plan", "--home", "--json"]);
     let json: serde_json::Value = serde_json::from_str(&result).unwrap();
 
     assert_eq!(
         json["planned"]["strayed"],
-        serde_json::json!([{ "target": "desk", "variable": "DESK_HOME", "folder": ".desk", "path": mine }])
+        serde_json::json!([{ "target": "desk", "variable": "DESK_HOME", "folder": ".desk", "file": false, "path": mine }])
     );
 
     assert!(!folder.run(&["plan", "--home"]).1.contains("DESK_HOME"));

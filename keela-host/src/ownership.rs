@@ -9,7 +9,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use keela_target::{Ability, DEEPEST, Format, Undo, is_inside, is_name, is_variable};
+use keela_target::{Ability, DEEPEST, Format, Undo, is_in, is_inside, is_name, is_variable};
+
 use serde::{Deserialize, Serialize};
 
 use crate::apply::Copy;
@@ -559,11 +560,6 @@ impl Part {
                 Self::Entry { key, .. } | Self::Item { key, .. } => !key.is_empty() && is_key(key),
             }
     }
-}
-
-/// Whether a path leads into a folder.
-fn is_in(path: &str, folder: &str) -> bool {
-    path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
 }
 
 fn is_key(key: &[String]) -> bool {

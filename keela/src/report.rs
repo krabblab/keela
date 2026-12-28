@@ -269,6 +269,8 @@ struct JsonStrayed<'a> {
     target: &'a str,
     variable: &'a str,
     folder: &'a str,
+    /// Whether that is a file beside a folder.
+    file: bool,
     /// Where it is, when a folder is there.
     path: Option<String>,
 }
@@ -612,6 +614,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             target: &one.target,
             variable: &one.variable,
             folder: &one.folder,
+            file: one.is_file,
             path: one.real.as_ref().map(|path| path.display().to_string()),
         });
 

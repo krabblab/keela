@@ -697,6 +697,67 @@ fn a_secret_that_the_setup_has_no_more_stays_covered() {
     assert!(folder.ownership.beside().retired.is_empty());
 }
 
+/// A record can have been changed, and what is in it is shown to be copied.
+#[test]
+fn only_a_plain_command_of_a_record_is_shown() {
+    let undo = |words: Value| json!({ "of": "one.md", "words": words, "why": "It stays" });
+
+    let changes = [
+        (json!(["desk", "drop", "one"]), true),
+        (json!(["desk", "a;", "sh"]), false),
+        (json!(["bash", "a.sh"]), false),
+        (json!([]), false),
+    ];
+
+    for (index, (words, is_shown)) in changes.into_iter().enumerate() {
+        let mut folder = Folder::new(&format!("undone-record-{index}"));
+        let plan = folder.plan(json!([file("one.md", "One.")]));
+
+        folder.apply(plan).unwrap();
+
+        let mut record: Value =
+            serde_json::from_slice(&fs::read(folder.record()).unwrap()).unwrap();
+
+        record["undone"] = json!([{ "target": "desk", "undo": undo(words.clone()) }]);
+        fs::write(folder.record(), record.to_string()).unwrap();
+
+        let (state, project) = (folder.folder.join("state"), folder.folder.join("project"));
+
+        // The record is only free again once nothing holds it.
+        folder.ownership = Ownership::open_in(&state, &folder.folder.join("other")).unwrap();
+        folder.ownership = Ownership::open_in(&state, &project).unwrap();
+
+        let left = folder.plan_for(&[], json!([])).commands;
+
+        assert_eq!(left.len(), usize::from(is_shown), "{words}: {left:?}");
+    }
+}
+
+/// A job for a file that was there before Keela would go with it, and the file stays.
+#[test]
+fn nothing_is_undone_for_a_file_that_was_there_before() {
+    let mut folder = Folder::new("undone-theirs");
+
+    folder.write("one.md", "One.");
+
+    folder.commands = serde_json::from_value(json!([{
+        "words": ["desk", "add", "one"], "why": "So", "when": "Now",
+        "undo": { "of": "one.md", "words": ["desk", "drop", "one"], "why": "It stays" },
+    }]))
+    .unwrap();
+
+    for _ in 0..2 {
+        let plan = folder.plan(json!([file("one.md", "One."), file("two.md", "Two.")]));
+
+        assert!(plan.commands.iter().all(|left| !left.is_undo), "{:?}", plan.commands);
+        assert_eq!(plan.commands[0].command.as_ref().unwrap().undo, None);
+
+        folder.apply(plan).unwrap();
+
+        assert!(folder.ownership.beside().undone.is_empty());
+    }
+}
+
 #[test]
 fn a_lock_counts_as_long_as_its_plugin_names_it() {
     let mut folder = Folder::new("locks-named");
