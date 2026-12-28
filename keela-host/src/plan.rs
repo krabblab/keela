@@ -269,7 +269,7 @@ pub fn plan(
         let compared = match gone.iter().find(is_moved) {
             Some(old) => Err(vec![format!(
                 "Keela wrote {old} for this setup, and both cannot be there. Take the target `{}` out of \
-                 the setup, apply that, and then add it again",
+                 the setup, apply that, and then add it again. When somebody changed {old}, move it away first",
                 wanted[0].0
             )]),
 
@@ -791,7 +791,8 @@ impl<'w> Planner<'w> {
                     )
                 } else {
                     format!(
-                        "the setup {} has {what} for `{}` already. Remove it there first",
+                        "the setup {} has {what} for `{}` already. Remove it there first. When it is \
+                         gone there, somebody changed it, and `keela plan` with that setup says what to do",
                         other.source, other.target
                     )
                 });
@@ -1229,10 +1230,7 @@ impl<'w> Planner<'w> {
             Part::File { .. } => {
                 let print = shared::print_text(&text, self.salt);
 
-                self.may_remove(owned, &print, |planner| {
-                    Diff::of_text(&text, None, &planner.values())
-                })
-                .then_some(None)
+                self.may_remove(owned, &print, |_| Diff::unseen(&text)).then_some(None)
             }
 
             Part::Section { name, .. } => {
@@ -1242,9 +1240,7 @@ impl<'w> Planner<'w> {
 
                 let print = shared::print_text(found, self.salt);
 
-                let may_remove = self.may_remove(owned, &print, |planner| {
-                    Diff::of_text(found, None, &planner.values())
-                });
+                let may_remove = self.may_remove(owned, &print, |_| Diff::unseen(found));
 
                 may_remove
                     .then(|| shared::remove_section(&text, name).map(Some))
@@ -1517,7 +1513,8 @@ impl<'w> Planner<'w> {
     /// Takes the edits of a file out that has something in the way, and says that they are there.
     fn hide_edits(&mut self, path: &str) {
         let is_here = |drift: &Drift| drift.part.path() == path;
-        let is_edit = |drift: &&Drift| is_here(drift) && drift.action != Action::Remove;
+        let is_theirs = |drift: &Drift| self.is_end && drift.action == Action::Remove;
+        let is_edit = |drift: &&Drift| is_here(drift) && !is_theirs(drift);
 
         let edits = self.plan.drift.iter().filter(is_edit).count();
 
