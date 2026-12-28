@@ -195,7 +195,7 @@ pub fn plan(
         overwrite: request.overwrite,
         salt: ownership.salt(),
         secrets: BTreeMap::new(),
-        used: used_secrets(ownership.able()),
+        used: &used_secrets(ownership.able()) | &ownership.beside().retired,
         known: OnceCell::new(),
         ask: &value_of,
         is_unread: request.is_unread,
@@ -299,6 +299,7 @@ pub fn plan(
     planner.compare_abilities(request.wanted, ownership.able(), is_mine);
 
     planner.look_elsewhere(request.wanted, &others);
+    planner.retire(&others);
     planner.leave(request.wanted);
     planner.plan.hidden = planner.hidden(request.wanted);
 
@@ -345,7 +346,7 @@ struct Planner<'a> {
     salt: &'a str,
     /// The values of the secrets that somebody needs. One without a value has none here.
     secrets: BTreeMap<String, Option<String>>,
-    /// The secrets that setups here already use, also when their source is gone.
+    /// The secrets that setups here already use, also when their source is gone, and those that an edit could still have.
     used: BTreeSet<String>,
     /// Their values, once something is about to be shown. A password manager can ask a person for each.
     known: OnceCell<Vec<String>>,
@@ -1455,8 +1456,8 @@ impl<'w> Planner<'w> {
         let value_of = |name: &String| match (self.ask)(name) {
             Some(value) if !value.is_empty() => Some(value),
 
-            // It can be in any line, and every line has an empty text.
-            _ if (self.is_unread)(name) => Some(String::new()),
+            // It was here before, so it can be in any line, and every line has an empty text.
+            _ if self.used.contains(name) || (self.is_unread)(name) => Some(String::new()),
 
             _ => None,
         };
@@ -1550,6 +1551,22 @@ impl<'w> Planner<'w> {
                 }
             }
         }
+    }
+
+    /// Keeps the names of the secrets that no setup has any more, until no part here has an edit that one could be in.
+    fn retire(&mut self, others: &[Owned]) {
+        let is_edited = |other: &Owned| {
+            let text = read_in(&self.folder, other.part.path()).ok().flatten();
+
+            text.is_none_or(|(text, _)| !self.is_as_written(&text, other))
+        };
+
+        let has_edit = self.plan.kept().next().is_some()
+            || self.plan.edited_items > 0
+            || others.iter().any(is_edited);
+
+        self.plan.beside.retired =
+            if has_edit { &self.used - &used_secrets(&self.plan.able) } else { BTreeSet::new() };
     }
 
     fn is_as_written(&self, text: &str, owned: &Owned) -> bool {

@@ -8,7 +8,7 @@ use keela_host::{
     ApplyError, Ownership, Plan, PlanRequest, Recovered, Wanted, apply, checksum, plan, recover,
 };
 
-use keela_target::{Command, Lock};
+use keela_target::{Ability, AbilityKind, Command, Lock};
 use serde_json::{Value, json};
 
 struct Folder {
@@ -16,6 +16,9 @@ struct Folder {
     ownership: Ownership,
     locks: Vec<Lock>,
     commands: Vec<Command>,
+    abilities: Vec<Ability>,
+    /// The value of each secret here.
+    value: Option<&'static str>,
 }
 
 impl Folder {
@@ -29,7 +32,14 @@ impl Folder {
 
         let ownership = Ownership::open_in(&folder.join("state"), &folder.join("project"));
 
-        Self { folder, ownership: ownership.unwrap(), locks: Vec::new(), commands: Vec::new() }
+        Self {
+            folder,
+            ownership: ownership.unwrap(),
+            locks: Vec::new(),
+            commands: Vec::new(),
+            abilities: Vec::new(),
+            value: Some("s3cret"),
+        }
     }
 
     fn path(&self, path: &str) -> PathBuf {
@@ -58,7 +68,7 @@ impl Folder {
         let wanted = |target: &&str| Wanted {
             target: (*target).to_owned(),
             outputs: serde_json::from_value(outputs.clone()).unwrap(),
-            abilities: Vec::new(),
+            abilities: self.abilities.clone(),
             hiding: Vec::new(),
             locks: self.locks.clone(),
             commands: self.commands.clone(),
@@ -76,7 +86,7 @@ impl Folder {
             is_end: false,
         };
 
-        plan(&request, &self.ownership, |_| Some("s3cret".to_owned())).unwrap()
+        plan(&request, &self.ownership, |_| self.value.map(str::to_owned)).unwrap()
     }
 
     fn apply(&mut self, plan: Plan) -> Result<(), ApplyError> {
@@ -634,6 +644,57 @@ fn what_a_person_did_for_a_file_can_be_undone_once_it_goes() {
     folder.apply(plan).unwrap();
 
     assert!(folder.ownership.beside().undone.is_empty());
+}
+
+/// Somebody can have put a secret into any part, and the setup that would name it is not there to say so.
+#[test]
+fn a_secret_that_the_setup_has_no_more_stays_covered() {
+    let mut folder = Folder::new("retired");
+
+    folder.abilities = vec![Ability {
+        kind: AbilityKind::Server,
+        name: "files".to_owned(),
+        does: "gets `${TOKEN}`".to_owned(),
+    }];
+
+    let plan = folder.plan(json!([file("a.md", "One.\n"), token("b.json")]));
+
+    folder.apply(plan).unwrap();
+    folder.write("a.md", "One.\nIt is s3cret.\nMine.\n");
+
+    folder.abilities.clear();
+
+    // The first plan without it still knows the name from what was there, and each one after that from the record.
+    for _ in 0..3 {
+        let plan = folder.plan(json!([file("a.md", "Two.\n")]));
+        let shown = format!("{:?}", plan.drift);
+
+        assert!(shown.contains("Mine.") && !shown.contains("s3cret"), "{shown}");
+
+        folder.apply(plan).unwrap();
+
+        assert_eq!(folder.ownership.beside().retired, BTreeSet::from(["TOKEN".to_owned()]));
+    }
+
+    let record = fs::read_to_string(folder.record()).unwrap();
+
+    assert!(!record.contains("s3cret"), "{record}");
+
+    // When nobody can say what it was, it can be in any line.
+    folder.value = None;
+
+    let shown = format!("{:?}", folder.plan(json!([file("a.md", "Two.\n")])).drift);
+
+    assert!(!shown.contains("s3cret") && !shown.contains("Mine."), "{shown}");
+
+    // Without an edit, it can be nowhere.
+    folder.write("a.md", "One.\n");
+
+    let plan = folder.plan(json!([file("a.md", "Two.\n")]));
+
+    folder.apply(plan).unwrap();
+
+    assert!(folder.ownership.beside().retired.is_empty());
 }
 
 #[test]

@@ -183,7 +183,7 @@ fn another_version_is_refused_by_its_number() {
 fn a_record_that_keela_did_not_write_like_this_is_refused() {
     type Change = fn(&mut Value);
 
-    let changes: [(&str, Change); 29] = [
+    let changes: [(&str, Change); 30] = [
         ("root", |record| record["root"] = json!("/")),
         ("salt", |record| record["salt"] = json!("")),
         ("field", |record| record["more"] = json!(1)),
@@ -221,6 +221,7 @@ fn a_record_that_keela_did_not_write_like_this_is_refused() {
 
             record["able"].as_array_mut().unwrap().push(first);
         }),
+        ("retired", |record| record["retired"] = json!(["s3cret-value"])),
         ("twice", |record| {
             let first = record["owned"][0].clone();
 

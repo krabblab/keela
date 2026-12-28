@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use keela_target::{Ability, DEEPEST, Format, Undo, is_inside, is_name};
+use keela_target::{Ability, DEEPEST, Format, Undo, is_inside, is_name, is_variable};
 use serde::{Deserialize, Serialize};
 
 use crate::apply::Copy;
@@ -147,6 +147,9 @@ struct Record {
     locks: Locks,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     undone: Vec<Undone>,
+    /// The names of the secrets that a setup had before, as long as somebody could have put one into a part here.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    retired: BTreeSet<String>,
     /// The folders of the home that are really somewhere else, as its person said.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     elsewhere: Folders,
@@ -174,6 +177,7 @@ pub struct Beside {
     pub unended: Unended,
     pub locks: Locks,
     pub undone: Vec<Undone>,
+    pub retired: BTreeSet<String>,
 }
 
 /// What Keela owns in one folder. No other Keela can change anything there until this is dropped.
@@ -279,9 +283,14 @@ impl Ownership {
 
     /// What else it knows about the files.
     pub fn beside(&self) -> Beside {
-        let Record { unended, locks, undone, .. } = &self.record;
+        let Record { unended, locks, undone, retired, .. } = &self.record;
 
-        Beside { unended: unended.clone(), locks: locks.clone(), undone: undone.clone() }
+        Beside {
+            unended: unended.clone(),
+            locks: locks.clone(),
+            undone: undone.clone(),
+            retired: retired.clone(),
+        }
     }
 
     /// The folders that are really somewhere else.
@@ -384,7 +393,7 @@ impl Ownership {
         beside: Beside,
         folders: &[String],
     ) -> Result<Next, OwnershipError> {
-        let Beside { mut unended, mut locks, mut undone } = beside;
+        let Beside { mut unended, mut locks, mut undone, retired } = beside;
 
         unended.retain(|path, _| is_shared(&owned, path));
         undone.retain(|one| is_owned_by(&owned, &one.undo.of, &one.target));
@@ -409,6 +418,7 @@ impl Ownership {
             unended,
             locks,
             undone,
+            retired,
             elsewhere: self.record.elsewhere.clone(),
         };
 
@@ -739,6 +749,7 @@ impl Record {
             unended: Unended::new(),
             locks: Locks::new(),
             undone: Vec::new(),
+            retired: BTreeSet::new(),
             elsewhere: Folders::new(),
         }
     }
@@ -783,6 +794,7 @@ impl Record {
                 .elsewhere
                 .iter()
                 .all(|(usual, real)| is_inside(usual) && Path::new(real).is_absolute())
+            && self.retired.iter().all(|name| is_variable(name))
             && is_around(&self.owned, &self.made)
             && is_of(&self.owned, &self.able)
             && is_together(&self.owned)
