@@ -13,7 +13,7 @@ use keela_target::{
     Output, PROTOCOL, Question, Scope, Versions,
 };
 
-use crate::process::{Event, Running, Stream};
+use crate::process::{Ended, Limits, Running, Unended};
 use crate::stop::printable;
 
 /// How long an answer can take.
@@ -202,40 +202,28 @@ impl Plugin {
         // Whoever ends Keela ends it too.
         crate::group::watch();
 
-        let until = Instant::now() + self.patience;
-        let mut running = Running::start_with(&mut command, question)?;
-        let (mut answer, mut said) = (Vec::new(), Vec::new());
-        let (mut open, mut status) = (2, None);
+        let limits = Limits {
+            until: Instant::now() + self.patience,
+            most_memory: None,
+            most_output: MAX_MESSAGE_BYTES,
+            most_said: MAX_SAID_BYTES,
+        };
 
-        while open > 0 || status.is_none() {
-            match running.next(until) {
-                None => return Err(PluginError::Slow(self.patience)),
-                Some(Event::Closed) => open -= 1,
-                Some(Event::Ended(ended)) => status = Some(ended?),
+        let ended = Running::start_with(&mut command, question, None)?.finish(&limits, || true);
 
-                Some(Event::Piece(Stream::Output, piece)) => {
-                    if answer.len() + piece.len() > MAX_MESSAGE_BYTES {
-                        return Err(PluginError::Long);
-                    }
+        let Ended { status, output: answer, said } = ended.map_err(|error| match error {
+            Unended::Slow | Unended::Large | Unended::Refused => PluginError::Slow(self.patience),
+            Unended::Long => PluginError::Long,
+            Unended::Lost(error) => PluginError::Start(error),
+        })?;
 
-                    answer.extend(piece);
-                }
-
-                Some(Event::Piece(Stream::Errors, piece)) => {
-                    let room = MAX_SAID_BYTES.saturating_sub(said.len());
-
-                    said.extend(piece.into_iter().take(room));
-                }
-            }
-        }
-
-        let Some(status) = status.filter(|status| !status.success()) else {
+        if status.success() {
             return if answer.is_empty() {
                 Err(PluginError::Ended(String::new()))
             } else {
                 Ok(answer)
             };
-        };
+        }
 
         // It can say why it failed, and then end like a program that did.
         if let Ok(Answered { answer: Answer::Failed(why), .. }) = serde_json::from_slice(&answer) {

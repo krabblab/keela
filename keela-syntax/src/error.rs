@@ -82,6 +82,8 @@ codes! {
     ValueCircle => "K207",
     EndlessRecord => "K208",
     NotAValue => "K209",
+    /// A repository that nobody fetched yet, or that is not what it was.
+    Unfetched => "K210",
 
     // Types.
     Mismatch => "K301",
@@ -120,6 +122,8 @@ codes! {
     Permission => "K603",
     /// An agent, or what belongs to one, that would not work.
     Setup => "K604",
+    /// Something in `import name { ... }`.
+    Repository => "K605",
 
     // Working out values, before a program runs and while it does.
     Outside => "K701",

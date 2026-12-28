@@ -5,6 +5,10 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+#[cfg(unix)]
+#[path = "cli/imports.rs"]
+mod imports;
+
 fn keela(arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_keela")).args(arguments).output().unwrap()
 }

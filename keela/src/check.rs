@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use keela_compiler::{Setup, setup};
 use keela_host::Targets;
@@ -6,6 +6,7 @@ use keela_syntax::{Code, MAX_ERRORS};
 use keela_target::{Description, Omission};
 use keela_types::{Checked, Problem, Project, checked};
 
+use crate::import::Local;
 use crate::report::{Mistake, Report, count};
 
 /// Checks a program with every file it uses, and works out its constants.
@@ -117,7 +118,7 @@ fn named<'p>(name: &str, project: &'p Project) -> Result<&'p Description, String
 
 /// Reads a project, or says why it cannot be read.
 pub fn open(file: &Path, report: &mut Report) -> Option<Project> {
-    match Project::open(file) {
+    match Project::open_with(file, |folder| Local::new(folder, file)) {
         Ok(project) => {
             // Only a setup needs them. When it does, the mistakes show it.
             let (installed, wrong) = match Targets::open() {
@@ -152,7 +153,12 @@ pub fn add(report: &mut Report, file: &Path, project: &Project, problems: Vec<Pr
 
         let source = project.source(problem.file).expect("a problem belongs to a file");
 
-        let place = folder.join(source.name());
+        // One of a repository is in no folder here, and its name says so.
+        let place = if project.is_imported(problem.file) {
+            PathBuf::from(source.name())
+        } else {
+            folder.join(source.name())
+        };
 
         report.mistakes.push(Mistake::new(&place, source, problem.diagnostic));
     }

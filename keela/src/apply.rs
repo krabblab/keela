@@ -153,7 +153,9 @@ fn agree(worked: &mut Worked, is_saved: bool, answers: &Answers) -> Result<(), S
         return Ok(());
     }
 
-    let shown = format!("This can run or be reached from now on, with your rights:\n{able}");
+    let origins = worked.origins();
+    let shown =
+        format!("This can run or be reached from now on, with your rights:\n{able}{origins}");
 
     let question = format!("Allow {}?", count(able.lines().count(), "thing"));
 
