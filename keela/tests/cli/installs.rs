@@ -189,10 +189,12 @@ fn a_program_comes_with_its_settings_and_goes_with_them() {
     let (code, said, errors) = place.apply(&[]);
 
     assert_eq!(code, 0, "{errors}");
+
     assert!(
         said.contains("✓ Gave the setup `main` to Loom, with 1 added.\n1 program installed.\n"),
         "{said}"
     );
+
     assert!(!said.contains("is not in `PATH`"), "{said}");
     assert_eq!(place.says(), "loom 1.4.0 (made up)");
     assert!(place.at("loomd").exists());
@@ -217,12 +219,14 @@ fn a_program_comes_with_its_settings_and_goes_with_them() {
 
     assert_eq!(code, 0, "{errors}");
     assert!(said.contains("remove Loom 1.4.0, which Keela installed"), "{said}");
+
     assert!(
         said.contains(
             "✓ Took the setup `main` away from Loom, with 1 removed.\n1 program removed.\n"
         ),
         "{said}"
     );
+
     assert!(!place.at("loom").exists() && !place.at("loomd").exists());
     assert_eq!(place.kept(), [""; 0]);
 }

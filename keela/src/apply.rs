@@ -243,7 +243,11 @@ fn agree(
     omitted: &[Omission],
 ) -> Result<(), String> {
     if !answers.yes && !is_saved {
-        let shown = look::groups([left_out(omitted), plan::text(worked), plan::summary_of(worked)]);
+        let shown = look::groups([
+            left_out(omitted),
+            plan::text(worked),
+            look::code(&plan::summary_of(worked)),
+        ]);
 
         let answer = agree::change(&shown, "Make these changes?");
 

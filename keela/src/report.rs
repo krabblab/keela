@@ -1031,7 +1031,7 @@ impl Report {
 
         let advice = self.planned.as_ref().map(plan::advice_of).unwrap_or_default();
 
-        all.push([&*self.summary, &*advice].map(str::trim_end).join("\n"));
+        all.push(look::code(&[&*self.summary, &*advice].map(str::trim_end).join("\n")));
 
         look::groups(all)
     }

@@ -214,7 +214,7 @@ $ keela plan setup.keela --home
    └─ True
 
 22 to add, 0 to change, 0 to remove in /home/ada.
-Nothing is changed yet. Do it with `keela apply setup.keela --home`.
+Nothing is changed yet, so do it with `keela apply setup.keela --home`.
 
 $ keela apply setup.keela --yes --allow --home
 ▌ Claude Code

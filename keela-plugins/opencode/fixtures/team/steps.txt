@@ -318,7 +318,7 @@ $ keela plan setup.keela
    └─ True
 
 16 to add, 0 to change, 0 to remove in /home/ada/shop.
-Nothing is changed yet. Do it with `keela apply setup.keela`.
+Nothing is changed yet, so do it with `keela apply setup.keela`.
 
 $ keela apply setup.keela --yes --allow
 ▌ OpenCode

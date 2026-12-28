@@ -256,7 +256,7 @@ Once this is applied, run them in /home/ada, because Keela runs none of them.
 A command can take a whole file, also what others wrote into .hermes/.env and .hermes/SOUL.md and .hermes/config.yaml and .hermes/cron/jobs.json.
 
 34 to add, 0 to change, 0 to remove in /home/ada.
-Nothing is changed yet. Do it with `keela apply setup.keela --home`.
+Nothing is changed yet, so do it with `keela apply setup.keela --home`.
 
 $ keela apply setup.keela --yes --allow --home
 ▌ Hermes

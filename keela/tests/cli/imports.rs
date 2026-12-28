@@ -353,9 +353,11 @@ fn an_imported_setup_is_planned_and_applied_without_a_network() {
     let (code, result, said) = place.run(&["plan", "team.keela"]);
 
     assert_eq!((code, said.as_str()), (0, ""), "{result}");
+
     assert!(result.starts_with(&format!(
         "▌ Imported Code\n└─ `ada`, https://git.test/ada at {revision}\n\n▌ "
     )));
+
     assert!(result.contains("─ + add .paper/reviewer.md\n"), "{result}");
     assert!(result.contains("server `tickets` for Paper\n   └─ Runs `tickets`"), "{result}");
 
@@ -740,10 +742,12 @@ fn a_repository_that_cannot_be_had_keeps_no_other_away() {
     let (code, result, said) = place.run(&["import", "fetch"]);
 
     assert_eq!(code, 3);
+
     assert!(
         result.starts_with("▌ Imported Code\n└─ ada\n   ├─ Comes from https://git.test/ada\n"),
         "{result}"
     );
+
     assert!(said.contains("\nCannot fetch `bob` from https://git.test/bob: Git says: "), "{said}");
     assert!(said.contains(". Cannot fetch `eve` from https://git.test/eve: Git says: "), "{said}");
 }

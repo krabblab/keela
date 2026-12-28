@@ -173,7 +173,7 @@ $ keela plan setup.keela --home
 └─ + add option `setup personal usage_statistics` for Gemini CLI: `off`
 
 15 to add, 0 to change, 0 to remove in /home/ada.
-Nothing is changed yet. Do it with `keela apply setup.keela --home`.
+Nothing is changed yet, so do it with `keela apply setup.keela --home`.
 
 $ keela apply setup.keela --yes --allow --home
 ▌ Gemini CLI

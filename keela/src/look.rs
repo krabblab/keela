@@ -40,8 +40,15 @@ pub fn title(text: &str) -> String {
     format!("{ACCENT}▌ {text}{ACCENT:#}\n")
 }
 
-/// The same text with the color of the brand for what stands between two backticks.
+/// The same lines with the color of the brand for what stands between two backticks. A line that has a style
+/// already stays as it is, because the end of one would end the other, too.
 pub fn code(text: &str) -> String {
+    let line = |line: &str| if line.contains('\u{1b}') { line.to_owned() } else { coded(line) };
+
+    text.split('\n').map(line).collect::<Vec<_>>().join("\n")
+}
+
+fn coded(text: &str) -> String {
     let parts = text.split('`').enumerate();
 
     // An odd number of backticks is no pair, so nothing can be said about the last one.
@@ -146,6 +153,15 @@ mod tests {
             plain(&tree(&gather([first, other, second]))),
             "├─ a\n│  ├─ 1\n│  └─ 3\n\n└─ b\n   └─ 2\n"
         );
+    }
+
+    #[test]
+    fn only_a_pair_of_backticks_makes_a_command() {
+        assert_eq!(code("a `b` c"), format!("a {ACCENT}`b`{ACCENT:#} c"));
+
+        for same in ["a `b c", "\u{1b}[1ma `b`\u{1b}[0m", ""] {
+            assert_eq!(code(same), same);
+        }
     }
 
     #[test]

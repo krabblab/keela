@@ -150,6 +150,7 @@ fn only_a_terminal_that_wants_colors_gets_them() {
     let colored = check(None);
 
     // The place is dim, the message bold, and the code and the mark are red.
+
     assert!(colored.contains("\u{1b}[2mmain.keela:1:11:\u{1b}[0m \u{1b}[1m"), "{colored:?}");
     assert!(colored.contains("\u{1b}[31m[K201]\u{1b}[0m"), "{colored:?}");
     assert!(colored.contains("\u{1b}[31m^\u{1b}[0m"), "{colored:?}");
@@ -188,6 +189,7 @@ fn no_command_shows_the_help() {
     let output = keela(&[]);
 
     assert_eq!(output.status.code(), Some(2));
+
     assert!(
         String::from_utf8(output.stderr).unwrap().contains("▌ Usage\nkeela <command> [options]\n")
     );
@@ -483,6 +485,7 @@ fn a_file_is_formatted_once_whatever_it_is_called() {
     let (code, text, _) = folder.run(&["fmt", "--check", ".", "./main.keela", "main.keela"]);
 
     assert_eq!(code, 1);
+
     assert!(
         text.starts_with("▌ Not Formatted\n└─ main.keela\n\n1 file is not formatted."),
         "{text}"
@@ -1447,6 +1450,7 @@ fn explain_says_what_a_field_takes() {
         result.starts_with("▌ skill\nSomething to look up when a task needs it\n\n"),
         "{result}"
     );
+
     assert!(result.contains("Takes `String`, required\n"), "{result}");
 
     let (_, result, _) = folder.run(&["explain", "agent.tools"]);
@@ -1717,10 +1721,12 @@ pub agent guest {
     let (code, result, _) = folder.run(&["target", "add", "desk.sh", "--allow"]);
 
     assert_eq!(code, 0);
+
     assert!(
         result.starts_with("▌ Target Plugins\n└─ desk\n   ├─ Desk 1.2\n   ├─ From "),
         "{result}"
     );
+
     assert!(result.ends_with("A setup names it as in `targets = [desk]`.\n"), "{result}");
 
     // The file that it came from is not needed any more.
@@ -2270,10 +2276,12 @@ fn a_plan_stops_at_files_of_somebody_else() {
     let (code, result, errors) = folder.run(&["plan", "--output", "team.plan"]);
 
     assert_eq!(code, 3);
+
     assert!(
         result.contains("▌ In The Way\n└─ .paper/reviewer.md\n   └─ It is there already"),
         "{result}"
     );
+
     assert!(errors.contains("1 thing in the way"), "{errors}");
     assert!(!folder.0.join("team.plan").exists());
 
@@ -2773,6 +2781,7 @@ fn somebody_agrees_to_the_changes_and_to_what_can_run() {
         shown.contains("Let server `tickets` run or connect with your rights? [y/N]"),
         "{shown}"
     );
+
     assert!(shown.contains("because you did not allow it"), "{shown}");
     assert!(!folder.0.join(".paper").exists());
 
@@ -2967,10 +2976,12 @@ fn an_export_shares_no_secret() {
 
     assert_eq!((code, errors.as_str()), (0, ""), "{result}");
     assert!(result.contains("Whoever uses it needs one for `TICKETS_TOKEN`."), "{result}");
+
     assert!(
         result.contains("▌ Left Out\n└─ .till/colors\n   └─ Keela has no colors\n"),
         "{result}"
     );
+
     assert!(source.contains("\"TICKETS_TOKEN\" = secret(\"TICKETS_TOKEN\")"), "{source}");
     assert!(source.contains("// - .till/colors: Keela has no colors\n"), "{source}");
     assert!(!source.contains("a-real-key"), "{source}");
@@ -3147,6 +3158,7 @@ fn a_file_that_the_example_cannot_name_is_left_out() {
     let (code, result, errors) = folder.run(&["export", "paper"]);
 
     assert_eq!(code, 0, "{errors}");
+
     assert!(
         result.contains("─ .paper/later/b.md\n   └─ No agent can have this name\n"),
         "{result}"
@@ -3219,6 +3231,7 @@ fn an_export_names_its_places_and_what_the_plugin_says_first() {
 /// The code, the last line for people, and what the plan as JSON says.
 fn looked_at(folder: &Folder, arguments: &[&str]) -> (i32, String, serde_json::Value) {
     let (code, result, _) = with_secret(folder, arguments);
+
     // The last group is what it comes to.
     let last = result.trim_end().rsplit("\n\n").next().unwrap_or_default().to_owned();
     let (same, json, _) = with_secret(folder, &[arguments, &["--json"]].concat());
@@ -3253,7 +3266,7 @@ fn a_script_can_tell_that_something_is_not_as_the_setup_says() {
 
     let here = folder.shown("");
     let here = here.trim_end_matches(['/', '\\']);
-    let next = "Nothing is changed yet. Do it with `keela apply`.";
+    let next = "Nothing is changed yet, so do it with `keela apply`.";
 
     assert_eq!(differs().1, format!("2 to add, 0 to change, 0 to remove in {here}.\n{next}"));
     assert!(differs().0, "nothing is there yet");

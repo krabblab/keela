@@ -199,12 +199,14 @@ fn finish(mut worked: Worked, file: &Path, wish: &Wish, report: &mut Report) {
     report.differs = wish.is_check && worked.differs();
 
     if worked.has_change() {
-        report.summary.push_str("\nNothing is changed yet.");
+        report.summary.push_str("\nNothing is changed yet");
 
         // One that is kept in a file says how it goes on below.
         if worked.is_free().is_ok() && worked.plan.missing.is_empty() && wish.output.is_none() {
-            let _ = write!(report.summary, " Do it with `{}`.", next(file, wish));
+            let _ = write!(report.summary, ", so do it with `{}`", next(file, wish));
         }
+
+        report.summary.push('.');
     }
 
     if let Err(why) = worked.is_free() {
@@ -221,7 +223,7 @@ fn finish(mut worked: Worked, file: &Path, wish: &Wish, report: &mut Report) {
 
         let _ = write!(
             report.summary,
-            "\nIt is kept. Do exactly this with `keela apply --plan {}`.",
+            "\nIt is kept, so do exactly this with `keela apply --plan {}`.",
             printable(&part)
         );
     }
@@ -1282,9 +1284,11 @@ fn advice(drift: &Drift, is_removal: bool, is_done: bool) -> String {
     let what = match drift.action {
         // Keela knows nothing about it any more.
         Action::Remove if is_removal && is_done => return "It is yours now.".to_owned(),
+
         Action::Add => {
             "One item is changed or gone. Move the edit into the setup, or add it again with"
         }
+
         Action::Change => "Move the edit into the setup, or overwrite it with",
         Action::Remove if is_removal => "It is yours then. Remove it with",
 
@@ -1730,9 +1734,11 @@ fn summary(worked: &Worked) -> String {
 
     let counts = match (has_change || !plan.conflicts.is_empty(), is_done) {
         (false, _) => None,
+
         (_, true) => {
             Some(done(worked, [(added, "added"), (changed, "changed"), (removed, "removed")]))
         }
+
         (_, false) => {
             Some(format!("{added} to add, {changed} to change, {removed} to remove in {root}."))
         }
@@ -1773,6 +1779,7 @@ fn done(worked: &Worked, numbers: [(usize, &str); 3]) -> String {
     let wanted: BTreeSet<_> = worked.given.wanted.iter().map(|one| &one.target).collect();
 
     let parts = worked.plan.changes.iter().map(|change| &change.target);
+
     let touched: BTreeSet<_> =
         parts.chain(worked.plan.abilities.iter().map(|change| &change.target)).collect();
 

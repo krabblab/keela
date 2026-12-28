@@ -325,6 +325,7 @@ pub fn change(shown: &str, question: &str) -> Option<bool> {
 
     let mut out = anstream::stderr();
     let space = if shown.is_empty() { "" } else { "\n" };
+
     let agreed = write!(out, "{shown}{space}").and_then(|()| is_agreed(&mut out, question));
 
     Some(agreed.unwrap_or(false))

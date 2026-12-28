@@ -30,6 +30,7 @@ pub fn show(asked: &clap::Error) -> ExitCode {
     let code = u8::try_from(asked.exit_code()).unwrap_or(1);
 
     let is_error = asked.use_stderr();
+
     let is_terminal =
         if is_error { io::stderr().is_terminal() } else { io::stdout().is_terminal() };
 
@@ -83,7 +84,9 @@ fn first(text: &str, has_banner: bool) -> String {
     let above = if has_banner { "\n" } else { "" };
 
     above.to_owned()
-        + &look::groups([banner, about.to_owned(), usage].into_iter().chain(groups).chain([more]))
+        + &look::groups(
+            [banner, about.to_owned(), usage].into_iter().chain(groups).chain([look::code(&more)]),
+        )
 }
 
 /// A command in bold, with what it does.
@@ -143,6 +146,7 @@ mod tests {
     fn every_command_is_in_one_group() {
         let command = crate::Cli::command();
         let mut there: Vec<_> = command.get_subcommands().map(clap::Command::get_name).collect();
+
         let mut grouped: Vec<_> =
             GROUPS.iter().flat_map(|(_, names)| names.iter().copied()).collect();
 

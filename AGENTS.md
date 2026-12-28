@@ -5,7 +5,8 @@
 Keela is a small, typed language that declares agents and ships them to a machine, as
 Terraform does for clouds. It never tells an agent what to do. Setups can be planned, applied, and removed, and installing
 an agent comes next:
-[ROADMAP.md](ROADMAP.md) holds the contracts and the plan, and [DESIGN.md](DESIGN.md) the brand.
+[ROADMAP.md](ROADMAP.md) holds the contracts and the plan, [PRODUCT.md](PRODUCT.md) the principles, [COPYWRITING.md](COPYWRITING.md) how to
+write any text for people, and [DESIGN.md](DESIGN.md) the brand and the look of the terminal.
 
 | Path | Holds |
 | --- | --- |
