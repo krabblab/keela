@@ -14,6 +14,7 @@ Semantic Versioning.
 - Write a plugin for any agent. It answers three questions in JSON, only Keela writes files, and `keela target test` tells you what is missing.
 - Try a plugin with whole setups: `keela target test --fixtures FOLDER` exports each one, writes and applies it, and compares the answers with those that `--record` stored.
 - Set up Claude Code, for a project or for yourself: instructions, settings, permissions, skills, subagents, hooks, MCP servers, and plugins. `keela export claude_code` turns what you have into source, and what it cannot say is named.
+- Set up Codex, for a project or for yourself: instructions, settings, approvals, profiles, MCP servers, skills, subagents, and hooks. A project cannot turn off questions or the sandbox for everyone who works there.
 - Install a plugin with `keela target add`. Keela keeps the exact file that you trusted, and `keela check --target` compares a setup with it.
 - Build the files of a setup with `keela build`, into a folder that no agent reads. Secrets stay names, and Keela tells you where their values belong.
 - Write the setup that you have as Keela source with `keela export`. Keys of servers become names, and Keela asks when other text looks like a secret.

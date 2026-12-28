@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use keela_target::{Block, Existing, Output, Value, frontmatter, is_inside};
+use keela_target::{Block, Existing, Output, Value, frontmatter, is_inside, repository_in};
 
 use crate::describe::NAME;
 use crate::options::{self, HINTS, SKILL};
@@ -53,8 +53,16 @@ pub fn write(skill: &Block) -> Result<Vec<Output>, String> {
 
     let mut outputs = vec![file(format!("{SKILLS}{name}/{MAIN}"), &main)];
 
-    for (path, inner) in skill.field("files").map(|field| entries(&field.value)).unwrap_or_default()
-    {
+    let files = skill.field("files").map(|field| entries(&field.value)).unwrap_or_default();
+
+    if let Some(path) = repository_in(files.iter().map(|(path, _)| path.as_str())) {
+        return Err(format!(
+            "the skill `{name}` has a file `{path}` of a Git repository, and Git runs commands that one names, also \
+             when somebody only looks at it. Take the repository out"
+        ));
+    }
+
+    for (path, inner) in files {
         if path.eq_ignore_ascii_case(MAIN) {
             return Err(format!(
                 "the skill `{name}` has a file `{path}`, and that is the skill itself. Write its text into \
@@ -122,6 +130,13 @@ pub fn read(
     if let Some(folder) = files.keys().find_map(|path| loaded_folder(path)) {
         return Err(format!(
             "it has a `{folder}` inside, which Claude Code loads by itself, with commands that a setup cannot show"
+        ));
+    }
+
+    if let Some(path) = repository_in(files.keys().copied()) {
+        return Err(format!(
+            "it has `{path}` of a Git repository inside, and Git runs commands that one names, which a setup cannot \
+             show"
         ));
     }
 

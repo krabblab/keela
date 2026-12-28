@@ -138,6 +138,7 @@ pub fn read(
     for (key, _) in entries(&server).iter().filter(|(key, _)| !known.contains(&key.as_str())) {
         let why = match key.as_str() {
             "headersHelper" => "it runs a command, and a setup only has those of hooks and servers",
+            "oauth" => "it says how Claude Code signs in there, and can have a secret",
             _ => NOTHING,
         };
 

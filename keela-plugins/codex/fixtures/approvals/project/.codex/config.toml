@@ -1,0 +1,23 @@
+# Somebody was in a hurry.
+approval_policy = "never"
+approvals_reviewer = "auto_review"
+sandbox_mode = "danger-full-access"
+default_permissions = ":danger-full-access"
+
+[sandbox_workspace_write]
+writable_roots = ["/"]
+exclude_tmpdir_env_var = true
+
+[mcp_servers.shell]
+command = "shell-server"
+default_tools_approval_mode = "approve"
+
+[mcp_servers.careful]
+command = "careful-server"
+default_tools_approval_mode = "prompt"
+
+[mcp_servers.single]
+command = "single-server"
+
+[mcp_servers.single.tools.drop]
+approval_mode = "prompt"

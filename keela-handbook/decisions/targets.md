@@ -20,6 +20,7 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
   could change what a file says. In an entry, Keela writes the format itself.
 - **It gets the files it asked for, and no others.** What it reads and what it writes are two lists, because the home of an
   agent also holds keys. Keela writes nowhere else, so a mistake in a plugin does not reach the rest of a home.
+  A place can also be the files of one folder whose names end alike, for a target that keeps its profiles beside those keys.
 - **A plugin lists all versions it knows.** That answer never changes, so a later Keela can fall back to an older
   version, and a new one does not cut off every plugin at once.
 - **What is unknown is refused.** An older Keela that ignored a new field would do less than the plan

@@ -1,0 +1,37 @@
+{
+  "blocks": [],
+  "left": [
+    {
+      "what": ".codex/config.toml",
+      "why": "it is no TOML, so Codex cannot read it either: line 2"
+    },
+    {
+      "what": ".codex/hooks.json",
+      "why": "it is no JSON, so Codex cannot read it either"
+    },
+    {
+      "what": ".agents/skills/lost/",
+      "why": "the folder has no `SKILL.md`"
+    },
+    {
+      "what": ".agents/skills/nested/",
+      "why": "it has a `SKILL.md` inside, which Codex or another agent loads by itself, and a setup cannot show that"
+    },
+    {
+      "what": ".agents/skills/odd/",
+      "why": "nobody can read in its `agents/openai.yaml` who can use it"
+    },
+    {
+      "what": ".codex/agents/notes.md",
+      "why": "it is no TOML, so it is no agent"
+    },
+    {
+      "what": ".codex/agents/silent.toml",
+      "why": "it has no `developer_instructions`, so Codex refuses it"
+    },
+    {
+      "what": ".codex/agents/two words.toml",
+      "why": "a block of the kind \"agent\" has a name that no block can have"
+    }
+  ]
+}

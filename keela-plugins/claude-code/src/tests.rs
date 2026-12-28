@@ -126,6 +126,20 @@ fn what_claude_code_would_not_do_is_refused() {
     );
 
     assert_eq!(
+        project(inner(
+            "hooks",
+            "hook",
+            "a",
+            json!([
+                { "name": "on", "value": { "text": "start" } },
+                { "name": "run", "value": { "text": "x" } },
+                { "name": "timeout", "value": { "duration": "-5" } }
+            ])
+        )),
+        "the hook `a` has a `timeout` of -5 seconds, and nothing ends before it starts. Give it another one"
+    );
+
+    assert_eq!(
         project(inner("skills", "skill", "synced", json!([]))),
         "Claude Code reads no skill with the name `synced`. Give it another one"
     );
@@ -166,6 +180,17 @@ fn what_claude_code_would_not_do_is_refused() {
             }])
         ))
         .contains("loads what is in a `.claude` by itself")
+    );
+
+    assert_eq!(
+        project(inner(
+            "skills",
+            "skill",
+            "a",
+            json!([{ "name": "files", "value": { "map": [["b/.git/config", { "text": "x" }]] } }])
+        )),
+        "the skill `a` has a file `b/.git/config` of a Git repository, and Git runs commands that one names, also \
+         when somebody only looks at it. Take the repository out"
     );
 
     assert_eq!(
@@ -312,6 +337,52 @@ fn a_risky_setting_does_not_hide_behind_unknown_ones() {
     );
 
     assert!(skill[0].contains("`hooks`: they run commands"), "{}", skill[0]);
+}
+
+/// A setting that matters has a reason of its own, so that no number of others hides it.
+#[test]
+fn a_setting_that_matters_says_why() {
+    let many: String = (0..200).map(|number| format!(r#""a{number}":1,"#)).collect();
+
+    for (why, keys) in [
+        ("it runs a command", "subagentStatusLine processWrapper"),
+        (
+            "it has a say in what can run or what people are asked",
+            "appendPlugins prependPlugins crossSessionInbound disableBundledSkills \
+             disableClaudeAiConnectors disableRemoteControl disableRemotePreviewScripts \
+             isolatePeerMachines skipWebFetchPreflight syncClaudeAiPlugins syncClaudeAiSkills \
+             useAutoModeDuringPlan worktree",
+        ),
+        (
+            "it says where the work goes or who can reach it",
+            "forceLoginGatewayUrl modelOverrides remote remoteControlAtStartup sshConfigs",
+        ),
+        (
+            "it changes which instructions Claude gets",
+            "autoMemoryDirectory claudeMd claudeMdExcludes includeGitInstructions",
+        ),
+        ("it says how people sign in", "forceLoginMethod forceLoginOrgUUID"),
+        ("it has the answers that plugins got", "pluginConfigs"),
+    ] {
+        for key in keys.split_whitespace() {
+            let found =
+                left(Scope::Home, ".claude/settings.json", &format!(r#"{{{many}"{key}":"x"}}"#));
+
+            let wanted = format!(".claude/settings.json, `{key}`: {why}");
+
+            assert!(found[0].starts_with(&wanted), "{key}: {}", found[0]);
+        }
+    }
+
+    let server = left(
+        Scope::Home,
+        ".claude.json",
+        &format!(
+            r#"{{"mcpServers":{{"a":{{{many}"type":"http","url":"https://x.com","oauth":{{"clientId":"x"}}}}}}}}"#
+        ),
+    );
+
+    assert!(server[0].contains("`oauth`: it says how Claude Code signs in there"), "{}", server[0]);
 }
 
 /// Each of these is something that a person could have, and must hear about.
@@ -461,6 +532,11 @@ fn nothing_is_left_out_without_a_word() {
             left(Scope::Home, ".claude/skills/a/.claude-plugin/plugin.json", "{}"),
             ".claude/skills/a/: it has a `.claude-plugin` inside, which Claude Code loads by itself, with \
              commands that a setup cannot show",
+        ),
+        (
+            left(Scope::Home, ".claude/skills/a/b/.Git/config", "x"),
+            ".claude/skills/a/: it has `b/.Git/config` of a Git repository inside, and Git runs commands that one \
+             names, which a setup cannot show",
         ),
         (
             left(Scope::Home, ".claude/skills/a/b/.CLAUDE/skills/z/SKILL.md", "x"),

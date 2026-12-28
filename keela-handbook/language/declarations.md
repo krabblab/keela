@@ -199,7 +199,7 @@ pub agent reviewer {
   targets = [claude_code, codex]
 
   codex {
-    sandbox = "read-only"
+    model_reasoning_effort = "high"
   }
 }
 ```

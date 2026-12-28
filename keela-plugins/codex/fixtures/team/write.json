@@ -1,0 +1,256 @@
+[
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "model"
+      ],
+      "value": {
+        "text": "gpt-6.1-sol"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "approval_policy"
+      ],
+      "value": {
+        "text": "on-request"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "sandbox_mode"
+      ],
+      "value": {
+        "text": "workspace-write"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "sandbox_workspace_write",
+        "exclude_slash_tmp"
+      ],
+      "value": {
+        "bool": true
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "web_search"
+      ],
+      "value": {
+        "text": "cached"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "model_reasoning_effort"
+      ],
+      "value": {
+        "text": "medium"
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "project_doc_fallback_filenames"
+      ],
+      "value": {
+        "list": [
+          {
+            "text": "TEAM.md"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "file": {
+      "path": ".agents/skills/release-notes/SKILL.md",
+      "text": "---\nname: release-notes\ndescription: Writes the notes for a release\n---\n\nRead the log since the last tag.\n"
+    }
+  },
+  {
+    "file": {
+      "path": ".agents/skills/release-notes/scripts/changes.sh",
+      "text": "#!/bin/sh\ngit log --oneline\n",
+      "is_executable": true
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "mcp_servers",
+        "tickets"
+      ],
+      "value": {
+        "map": [
+          [
+            "command",
+            {
+              "text": "npx"
+            }
+          ],
+          [
+            "args",
+            {
+              "list": [
+                {
+                  "text": "-y"
+                },
+                {
+                  "text": "@example/tickets"
+                }
+              ]
+            }
+          ],
+          [
+            "env_vars",
+            {
+              "list": [
+                {
+                  "text": "TICKETS_TOKEN"
+                }
+              ]
+            }
+          ],
+          [
+            "startup_timeout_sec",
+            {
+              "int": 20
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "entry": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "mcp_servers",
+        "docs"
+      ],
+      "value": {
+        "map": [
+          [
+            "url",
+            {
+              "text": "https://docs.example.com/mcp"
+            }
+          ],
+          [
+            "bearer_token_env_var",
+            {
+              "text": "DOCS_TOKEN"
+            }
+          ],
+          [
+            "enabled_tools",
+            {
+              "list": [
+                {
+                  "text": "search"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "item": {
+      "path": ".codex/config.toml",
+      "format": "toml",
+      "key": [
+        "hooks",
+        "PostToolUse"
+      ],
+      "value": {
+        "map": [
+          [
+            "matcher",
+            {
+              "text": "apply_patch"
+            }
+          ],
+          [
+            "hooks",
+            {
+              "list": [
+                {
+                  "map": [
+                    [
+                      "type",
+                      {
+                        "text": "command"
+                      }
+                    ],
+                    [
+                      "command",
+                      {
+                        "text": "make format"
+                      }
+                    ],
+                    [
+                      "timeout",
+                      {
+                        "int": 60
+                      }
+                    ],
+                    [
+                      "statusMessage",
+                      {
+                        "text": "Formatting"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "file": {
+      "path": ".codex/agents/reviewer.toml",
+      "text": "name = \"reviewer\"\ndescription = \"Reviews a change before it is merged\"\nmodel_reasoning_effort = \"high\"\ndeveloper_instructions = \"\"\"\nLook for mistakes first, and for style last.\nSay \"nothing\" when there is nothing.\n\"\"\"\n"
+    }
+  },
+  {
+    "section": {
+      "path": "AGENTS.md",
+      "text": "# Shop\n\nRun `make test` before you say that something works.\n\n<!-- A note for people. -->\n"
+    }
+  }
+]

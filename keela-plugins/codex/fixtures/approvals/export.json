@@ -1,0 +1,125 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "project",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Ask before you delete anything."
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "shell",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "shell-server"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "careful",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "careful-server"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "codex",
+                      "value": {
+                        "block": {
+                          "kind": "codex",
+                          "fields": [
+                            {
+                              "name": "default_tools_approval_mode",
+                              "value": {
+                                "text": "prompt"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "codex",
+          "value": {
+            "block": {
+              "kind": "codex",
+              "fields": [
+                {
+                  "name": "exclude_tmpdir_env_var",
+                  "value": {
+                    "bool": true
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": "AGENTS.md",
+      "why": "Codex does not read it as long as `AGENTS.override.md` is there"
+    },
+    {
+      "what": ".codex/config.toml, `mcp_servers.shell`, `default_tools_approval_mode`",
+      "why": "no setup for a project can have \"approve\" there, because the tools of the server would run there without a question"
+    },
+    {
+      "what": ".codex/config.toml, `mcp_servers.single`",
+      "why": "it has rules for single `tools`, which a setup has nothing for, and they can hold it back"
+    },
+    {
+      "what": ".codex/config.toml, `approval_policy`",
+      "why": "no setup for a project can have \"never\" there, because it would work there without a question to anybody"
+    },
+    {
+      "what": ".codex/config.toml, `approvals_reviewer`",
+      "why": "no setup for a project can have \"auto_review\" there, because a model would answer there in the place of a person"
+    },
+    {
+      "what": ".codex/config.toml, `sandbox_mode`",
+      "why": "no setup for a project can have \"danger-full-access\" there, because commands would run there without a sandbox"
+    },
+    {
+      "what": ".codex/config.toml, `sandbox_workspace_write.writable_roots`",
+      "why": "no setup for a project can have it, because it opens the sandbox, for paths of one computer"
+    },
+    {
+      "what": ".codex/config.toml, `default_permissions`",
+      "why": "it chooses a permission profile, which a setup has nothing for. Codex does not mix one with `sandbox_mode`"
+    }
+  ]
+}

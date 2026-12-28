@@ -297,7 +297,7 @@ pub fn read(scope: Scope, settings: &Value, left: &mut Vec<(String, String)>) ->
 pub const NOTHING: &str = "a setup has nothing for this setting";
 
 /// Settings with a command that Claude Code runs by itself.
-const COMMANDS: [&str; 9] = [
+const COMMANDS: [&str; 11] = [
     "apiKeyHelper",
     "awsAuthRefresh",
     "awsCredentialExport",
@@ -306,26 +306,52 @@ const COMMANDS: [&str; 9] = [
     "gcpAuthRefresh",
     "otelHeadersHelper",
     "policyHelper",
+    "processWrapper",
     "sshHostCommands",
+    "subagentStatusLine",
 ];
 
 /// Settings that have a say in what can run, and in who is asked before it does.
-const LIMITS: [&str; 14] = [
+const LIMITS: [&str; 27] = [
     "allowedHttpHookUrls",
     "allowedMcpServers",
+    "appendPlugins",
     "autoMode",
+    "crossSessionInbound",
     "deniedMcpServers",
     "disableAllHooks",
     "disableAutoMode",
+    "disableBundledSkills",
+    "disableClaudeAiConnectors",
+    "disableRemoteControl",
+    "disableRemotePreviewScripts",
     "disableSkillShellExecution",
     "disabledMcpjsonServers",
     "enableAllProjectMcpServers",
     "enabledMcpjsonServers",
     "httpHookAllowedEnvVars",
+    "isolatePeerMachines",
+    "prependPlugins",
     "skillOverrides",
     "skipAutoPermissionPrompt",
     "skipDangerousModePermissionPrompt",
+    "skipWebFetchPreflight",
+    "syncClaudeAiPlugins",
+    "syncClaudeAiSkills",
+    "useAutoModeDuringPlan",
+    "worktree",
 ];
+
+/// Settings that send the work of a person to another place, or let it be steered from there.
+const ELSEWHERE: [&str; 5] =
+    ["forceLoginGatewayUrl", "modelOverrides", "remote", "remoteControlAtStartup", "sshConfigs"];
+
+/// Settings that change what Claude is told from the start.
+const TOLD: [&str; 4] =
+    ["autoMemoryDirectory", "claudeMd", "claudeMdExcludes", "includeGitInstructions"];
+
+/// Settings that hold back who can sign in.
+const SIGN_IN: [&str; 2] = ["forceLoginMethod", "forceLoginOrgUUID"];
 
 /// Why nothing reads a setting. One that matters for safety says so, and is never only counted.
 fn reason(key: &str) -> &'static str {
@@ -336,6 +362,14 @@ fn reason(key: &str) -> &'static str {
         "it runs a command, and a setup only has those of hooks, servers, and the status line"
     } else if is_limit {
         "it has a say in what can run or what people are asked, and a setup has nothing for it"
+    } else if ELSEWHERE.contains(&key) {
+        "it says where the work goes or who can reach it, and a setup has nothing for it"
+    } else if TOLD.contains(&key) {
+        "it changes which instructions Claude gets, and a setup only has its own"
+    } else if SIGN_IN.contains(&key) {
+        "it says how people sign in, and a setup has nothing for it"
+    } else if key == "pluginConfigs" {
+        "it has the answers that plugins got, which can be private"
     } else {
         NOTHING
     }

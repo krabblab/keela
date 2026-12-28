@@ -1024,6 +1024,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "keela-plugin-codex"
+version = "0.1.0"
+dependencies = [
+ "keela-compiler",
+ "keela-host",
+ "keela-target",
+ "keela-types",
+ "serde_json",
+ "toml_edit",
+]
+
+[[package]]
 name = "keela-syntax"
 version = "0.1.0"
 dependencies = [
