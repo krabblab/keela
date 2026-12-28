@@ -114,7 +114,9 @@ class MainTests(unittest.TestCase):
         self.assertEqual(set(dependencies), set(members))
 
     def test_a_target_plugin_runs_the_recorded_setups(self):
-        for path in ('keela-codex/src/write.rs', 'keela-krabb/fixtures/family/home/Krabbfile'):
+        for path in (
+                'keela-plugins/codex/src/write.rs',
+                'keela-plugins/krabb/fixtures/family/home/Krabbfile'):
             with self.subTest(path=path):
                 self.assertIn('keela', changes.select([path], *changes.workspace()))
 
