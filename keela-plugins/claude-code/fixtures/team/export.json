@@ -895,24 +895,16 @@
       "why": "it is only for this person on this computer"
     },
     {
-      "what": ".claude/settings.json, `statusLine.padding`",
-      "why": "a setup has nothing for this setting"
-    },
-    {
       "what": ".claude/settings.json, `extraKnownMarketplaces.pinned`",
       "why": "a setup only has the address of a marketplace, and this one has more"
     },
     {
-      "what": ".claude/settings.json, `companyAnnouncements`",
-      "why": "a setup has nothing for this setting"
-    },
-    {
       "what": ".claude/settings.json, `permissions.disableBypassPermissionsMode`",
-      "why": "a setup has nothing for this setting"
+      "why": "it has a say in what can run or what people are asked, and a setup has nothing for it"
     },
     {
       "what": ".claude/settings.json, `sandbox.excludedCommands`",
-      "why": "a setup has nothing for this setting"
+      "why": "it has a say in what can run or what people are asked, and a setup has nothing for it"
     },
     {
       "what": ".claude/settings.json, `hooks`, PostToolUse, number 2",
@@ -921,14 +913,6 @@
     {
       "what": ".claude/settings.json, `hooks`, PreCompact",
       "why": "a setup has no event like this"
-    },
-    {
-      "what": ".claude/skills/release-notes/SKILL.md, `metadata`",
-      "why": "a setup has nothing for this field of a skill"
-    },
-    {
-      "what": ".claude/agents/helper.md, `future`",
-      "why": "a setup has nothing for this field of an agent"
     },
     {
       "what": ".claude/agents/notes.md",
@@ -953,6 +937,22 @@
     {
       "what": "AGENTS.md",
       "why": "other agents read it too, so it stays a file of its own"
+    },
+    {
+      "what": ".claude/settings.json, `statusLine.padding`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".claude/settings.json, `companyAnnouncements`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".claude/skills/release-notes/SKILL.md, `metadata`",
+      "why": "a setup has nothing for this field of a skill"
+    },
+    {
+      "what": ".claude/agents/helper.md, `future`",
+      "why": "a setup has nothing for this field of an agent"
     }
   ]
 }

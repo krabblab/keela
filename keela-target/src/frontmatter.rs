@@ -5,7 +5,8 @@
 
 use std::collections::HashSet;
 
-use keela_target::{Value, is_hidden};
+use crate::names::is_hidden;
+use crate::setup::Value;
 
 /// How far lists and maps can be inside of each other. Hooks need six.
 const DEEPEST: usize = 20;
@@ -13,10 +14,6 @@ const DEEPEST: usize = 20;
 const MARK: &str = "---";
 
 const LONE_RETURN: &str = "has a carriage return alone. End each line with a line feed";
-
-/// The one field whose text can look like a list and more, as in `[file] [format]`. See
-/// <https://code.claude.com/docs/en/skills#frontmatter-reference>.
-const HINT: &str = "argument-hint";
 
 /// What helps with a text that YAML could take for something else.
 const FIX: &str = "Put the text in quotes, all in one line, or begin it with `|`";
@@ -34,7 +31,13 @@ pub struct Document {
 }
 
 /// Reads a file. One that does not begin with `---` has no fields.
-pub fn read(text: &str) -> Result<Document, String> {
+///
+/// `hints` are the fields at the top whose text can look like a list and more, as in `[file] [format]`.
+///
+/// # Errors
+///
+/// Fails with the line of what could mean something else than it seems to.
+pub fn read(text: &str, hints: &[&str]) -> Result<Document, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n");
 
     if text.starts_with("---\r") {
@@ -53,7 +56,7 @@ pub fn read(text: &str) -> Result<Document, String> {
         size += line.len() + 1;
 
         if line.trim_end() == MARK {
-            let mut reader = Reader { lines, at: 0, count: 0 };
+            let mut reader = Reader { lines, hints, at: 0, count: 0 };
             let fields = reader.fields()?;
             let body = text.get(size..).unwrap_or_default().to_owned();
 
@@ -183,14 +186,15 @@ fn quoted(text: &str) -> String {
     shown
 }
 
-struct Reader {
+struct Reader<'h> {
     lines: Vec<String>,
+    hints: &'h [&'h str],
     at: usize,
     /// How many fields there were until now, also inside of others.
     count: usize,
 }
 
-impl Reader {
+impl Reader<'_> {
     fn fields(&mut self) -> Result<Vec<(String, Value)>, String> {
         let Some(indent) = self.next()? else {
             return Ok(Vec::new());
@@ -291,7 +295,7 @@ impl Reader {
 
                     _ => None,
                 }
-            } else if is_top && name == HINT && rest.starts_with('[') {
+            } else if is_top && self.hints.contains(&name.as_str()) && rest.starts_with('[') {
                 Some(Value::Text(without_comment(&rest).to_owned()))
             } else if is_top && self.is_sentence(&rest, indent) {
                 Some(Value::Text(rest))
@@ -644,7 +648,7 @@ mod tests {
     use super::*;
 
     fn fields(text: &str) -> Result<String, String> {
-        let document = read(&format!("---\n{text}\n---\nBody\n"))?;
+        let document = read(&format!("---\n{text}\n---\nBody\n"), &["argument-hint"])?;
 
         assert_eq!(document.body, "Body\n");
 
@@ -725,7 +729,7 @@ mod tests {
         }
 
         assert_eq!(
-            read("---\na: 1\n").unwrap_err(),
+            read("---\na: 1\n", &[]).unwrap_err(),
             "the fields at the top have no `---` at their end"
         );
 
@@ -782,7 +786,7 @@ mod tests {
             ];
 
             let written = write(&fields, "\nBody\n\n");
-            let document = read(&written).unwrap_or_else(|why| panic!("{why}: {written}"));
+            let document = read(&written, &[]).unwrap_or_else(|why| panic!("{why}: {written}"));
 
             assert_eq!(document.fields, fields, "{written}");
             assert_eq!(document.body, "\nBody\n");
@@ -792,7 +796,7 @@ mod tests {
     #[test]
     fn a_file_without_fields_is_all_text() {
         for text in ["Hello\n---\n", " ---\na: 1\n---\n", ""] {
-            let document = read(text).unwrap();
+            let document = read(text, &[]).unwrap();
 
             assert_eq!(document.fields, []);
             assert_eq!(document.body, text);
@@ -805,7 +809,7 @@ mod tests {
         let file = |count: usize| {
             let many: String = (0..count).map(|number| format!("k{number}: 1\n")).collect();
 
-            read(&format!("---\n{many}---\n")).map(|document| document.fields.len())
+            read(&format!("---\n{many}---\n"), &[]).map(|document| document.fields.len())
         };
 
         assert_eq!(file(1_000).unwrap(), 1_000);
@@ -821,7 +825,7 @@ mod tests {
             format!("line 2 {wanted}")
         );
 
-        assert_eq!(read("---\ra: 1\r---\rx").unwrap_err(), format!("line 1 {wanted}"));
-        assert_eq!(read("---\r\na: 1\r\n---\r\nx").unwrap().body, "x");
+        assert_eq!(read("---\ra: 1\r---\rx", &[]).unwrap_err(), format!("line 1 {wanted}"));
+        assert_eq!(read("---\r\na: 1\r\n---\r\nx", &[]).unwrap().body, "x");
     }
 }

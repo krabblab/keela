@@ -216,6 +216,72 @@ fn nothing_goes_where_a_target_reads() {
 }
 
 #[test]
+fn nothing_goes_where_a_pattern_of_a_target_reads() {
+    let folder = Folder::new("pattern");
+    let mut desk = desk();
+
+    desk.places[0].path = ".desk/*.Desk.toml".to_owned();
+
+    let project = folder.0.join("desk");
+
+    let put = |path: &str| {
+        Generated::put(
+            &folder.0,
+            &[file(path, "1")],
+            &[desk.clone()],
+            std::slice::from_ref(&project),
+        )
+    };
+
+    for path in ["desk/.desk/deep.Desk.toml", "desk/.DESK/Deep.desk.TOML"] {
+        let shown = match put(path) {
+            Err(GeneratedError::Live(shown)) => shown,
+            other => panic!("{path}: {other:?}"),
+        };
+
+        assert!(shown.ends_with("desk/.desk/*.Desk.toml"), "{path}");
+    }
+
+    assert_eq!(fs::read_dir(&folder.0).unwrap().count(), 0);
+
+    // A link in there makes a target read what is somewhere else, also when that is yet to be made.
+    #[cfg(unix)]
+    {
+        fs::create_dir_all(project.join(".desk")).unwrap();
+
+        std::os::unix::fs::symlink(
+            folder.0.join("out/desk/any/one.md"),
+            project.join(".desk/deep.Desk.toml"),
+        )
+        .unwrap();
+
+        let output = folder.0.join("out");
+
+        let put = || {
+            let files = [file("desk/any/one.md", "1")];
+
+            Generated::put(&output, &files, &[desk.clone()], std::slice::from_ref(&project))
+        };
+
+        assert!(
+            matches!(put(), Err(GeneratedError::Live(shown)) if shown.ends_with("deep.Desk.toml"))
+        );
+
+        fs::create_dir_all(output.join("desk/any")).unwrap();
+        fs::write(output.join("desk/any/one.md"), "mine").unwrap();
+
+        assert!(matches!(put(), Err(GeneratedError::Live(_))));
+        assert_eq!(fs::read_to_string(output.join("desk/any/one.md")).unwrap(), "mine");
+
+        fs::remove_dir_all(&output).unwrap();
+        fs::remove_dir_all(&project).unwrap();
+    }
+
+    // Another folder of the same target is no place that it reads.
+    Generated::put(&folder.0, &[file("desk/any/one.md", "1")], &[desk], &[]).unwrap();
+}
+
+#[test]
 fn a_record_of_somebody_else_removes_nothing() {
     let folder = Folder::new("forged");
     let paths = [".desk/own.md", "src/x.txt", "desk/readme.md", "any/a.md"];

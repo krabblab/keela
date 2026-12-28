@@ -14,7 +14,7 @@ use keela_target::{
 };
 
 use crate::drift::{self, Diff, Drift};
-use crate::ownership::{Able, Made, Owned, Ownership, Part};
+use crate::ownership::{Able, Made, Owned, Ownership, Part, Unended};
 use crate::shared::{self, Edited};
 
 /// Larger than any file of an agent, and small enough to work on in memory.
@@ -108,6 +108,7 @@ pub struct Plan {
     pub owned: Vec<Owned>,
     pub made: BTreeSet<Made>,
     pub able: Vec<Able>,
+    pub unended: Unended,
 }
 
 /// Compares what a setup needs with what is there. `value_of` gives the value of a secret, when
@@ -137,7 +138,11 @@ pub fn plan(
         shared: Vec::new(),
         held: Vec::new(),
         dropped: Vec::new(),
-        plan: Plan { made: ownership.made().clone(), ..Plan::default() },
+        plan: Plan {
+            made: ownership.made().clone(),
+            unended: ownership.unended().clone(),
+            ..Plan::default()
+        },
     };
 
     for output in request.wanted.iter().flat_map(|wanted| &wanted.outputs) {
@@ -481,6 +486,10 @@ impl<'w> Planner<'w> {
 
         clean(&mut file, known, owned.iter().copied())?;
 
+        let is_shared = owned.iter().any(|part| !matches!(part, Part::File { .. }));
+
+        self.end(&mut file, before.as_deref(), is_shared);
+
         self.plan.made.retain(|made| made.path != path);
 
         let made = file.made.into_iter().map(|key| Made { path: path.to_owned(), key });
@@ -502,6 +511,35 @@ impl<'w> Planner<'w> {
         }
 
         Ok(())
+    }
+
+    /// Remembers that the last line of a file had no end, and takes the end away again with the last part
+    /// of Keela. When somebody changed anything else in the file, the end can be theirs, and stays.
+    fn end(&mut self, file: &mut Working<'_>, before: Option<&str>, is_shared: bool) {
+        let old = self.plan.unended.remove(file.path);
+
+        let (Some(before), Some(text)) = (before, &file.text) else { return };
+
+        let ended = text.strip_suffix('\n');
+
+        if is_shared {
+            let is_new = !before.is_empty() && !before.ends_with('\n') && ended.is_some();
+            let print = old.or_else(|| is_new.then(|| shared::print_text(before, self.salt)));
+
+            self.plan.unended.extend(print.map(|print| (file.path.to_owned(), print)));
+
+            return;
+        }
+
+        let ended = ended.map(|text| text.strip_suffix('\r').unwrap_or(text));
+
+        // Whoever took the parts away by hand chose the end, too.
+        if let Some(ended) = ended
+            && text != before
+            && old == Some(shared::print_text(ended, self.salt))
+        {
+            file.text = Some(ended.to_owned());
+        }
     }
 
     /// A name that somebody wants to overwrite and that two parts have: a dot can also be in a key.

@@ -6,7 +6,6 @@
 mod agents;
 mod describe;
 mod export;
-mod frontmatter;
 mod hooks;
 mod options;
 mod places;

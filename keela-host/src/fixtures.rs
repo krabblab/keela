@@ -149,7 +149,7 @@ fn export<'f>(
     let found = gather(&fixture.folder.join(place), description, fixture.scope)
         .map_err(|error| error.to_string())?;
 
-    if let Some(left) = found.left.first() {
+    if let Some(left) = found.places_left.iter().chain(&found.left).next() {
         return Err(format!("{} cannot be read: {}", left.what, left.why));
     }
 
@@ -323,7 +323,7 @@ fn leaves_alone(
     answers: &Answers<'_>,
 ) -> Result<(), String> {
     let Answers { fixture, files, .. } = answers;
-    let [_, whole] = samples(description);
+    let [_, whole] = samples(&description.in_scope(fixture.scope));
 
     let outputs =
         plugin.write(description, fixture.scope, &whole).map_err(|error| error.to_string())?;

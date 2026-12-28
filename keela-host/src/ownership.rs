@@ -3,7 +3,7 @@
 //! The record is in the folder of the user and not in a project. So nobody gets one with a project of
 //! somebody else, which could claim files that Keela never wrote.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -122,7 +122,13 @@ struct Record {
     able: Vec<Able>,
     /// The folders that Keela made for its files. Each goes away when it is empty and not needed.
     folders: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    unended: Unended,
 }
+
+/// The files whose last line had no end before Keela wrote behind it, each with the salted checksum of all of it
+/// as it was. A single line could be a short secret that somebody finds by trying, and the whole file is not.
+pub type Unended = BTreeMap<String, String>;
 
 /// What Keela owns in one folder. No other Keela can change anything there until this is dropped.
 #[derive(Debug)]
@@ -209,6 +215,11 @@ impl Ownership {
         &self.record.able
     }
 
+    /// The files whose last line had no end before Keela.
+    pub fn unended(&self) -> &Unended {
+        &self.record.unended
+    }
+
     /// Whether all of this could be written down together.
     pub(crate) fn is_possible(owned: &[Owned], made: &BTreeSet<Made>, able: &[Able]) -> bool {
         is_together(owned) && is_around(owned, made) && is_of(owned, able)
@@ -230,7 +241,7 @@ impl Ownership {
         made: BTreeSet<Made>,
         able: Vec<Able>,
     ) -> Result<(), OwnershipError> {
-        let next = self.next(owned, made, able, &[])?;
+        let next = self.next(owned, made, able, self.record.unended.clone(), &[])?;
 
         self.commit(next)
     }
@@ -241,8 +252,11 @@ impl Ownership {
         owned: Vec<Owned>,
         made: BTreeSet<Made>,
         able: Vec<Able>,
+        mut unended: Unended,
         folders: &[String],
     ) -> Result<Next, OwnershipError> {
+        unended.retain(|path, _| is_shared(&owned, path));
+
         let is_needed = |folder: &&String| owned.iter().any(|one| is_in(one.part.path(), folder));
         let folders =
             self.record.folders.iter().chain(folders).filter(is_needed).cloned().collect();
@@ -255,6 +269,7 @@ impl Ownership {
             made,
             able,
             folders,
+            unended,
         };
 
         // One that nobody could read again must not take the place of a good one.
@@ -482,6 +497,11 @@ fn is_around(owned: &[Owned], made: &BTreeSet<Made>) -> bool {
     made.iter().all(|made| around.contains(&(made.path.as_str(), made.key.as_slice())))
 }
 
+/// Whether Keela has a part of a file, and not the whole of it.
+fn is_shared(owned: &[Owned], path: &str) -> bool {
+    owned.iter().any(|one| one.part.path() == path && !matches!(one.part, Part::File { .. }))
+}
+
 /// Removes the incomplete files of one record. Nobody writes one as long as its lock is held.
 fn remove_parts(folder: &Path, record: &Path) {
     let name = record.file_stem().unwrap_or_default().to_string_lossy().into_owned();
@@ -557,6 +577,7 @@ impl Record {
             made: BTreeSet::new(),
             able: Vec::new(),
             folders: BTreeSet::new(),
+            unended: Unended::new(),
         }
     }
 
@@ -588,6 +609,8 @@ impl Record {
         is_checksum(&self.salt)
             && self.folders.iter().all(is_folder)
             && self.owned.iter().all(is_owned)
+            && self.unended.keys().all(|path| is_shared(&self.owned, path))
+            && self.unended.values().all(|print| is_checksum(print))
             && is_around(&self.owned, &self.made)
             && is_of(&self.owned, &self.able)
             && is_together(&self.owned)

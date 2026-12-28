@@ -221,9 +221,10 @@ fn value(
         // A server is in one place. By itself it is one that starts here, where the target can do that.
         ("mcp", "url" | "headers") if has("run") => return None,
         ("mcp", "url") => text(&format!("https://example.com/{of}")),
-        ("mcp", "headers") => secrets("Authorization", "SAMPLE_KEY"),
+        ("mcp", "headers") => secret("Authorization", "Bearer ", "SAMPLE_KEY"),
         ("mcp", "run") => Value::List(vec![text("sample-server"), text(of)]),
-        ("mcp", "environment") => secrets("SAMPLE_TOKEN", "SAMPLE_TOKEN"),
+        // Some targets only pass a variable on, so this one is nothing but the secret of the same name.
+        ("mcp", "environment") => secret("SAMPLE_TOKEN", "", "SAMPLE_TOKEN"),
         ("hook", "on") => text(event),
         ("skill", "files") => Value::Map(vec![("notes/more.md".to_owned(), text("More."))]),
         _ if words.is_some() => word(""),
@@ -234,7 +235,8 @@ fn value(
 fn option_value(takes: &OptionType) -> Value {
     match takes {
         OptionType::Bool => Value::Bool(true),
-        OptionType::Int => Value::Int(3),
+        // More than the letters of any text here, because it can be the limit of one.
+        OptionType::Int => Value::Int(1_000),
         OptionType::Text => text("sample"),
         OptionType::Choice(choices) => text(choices.first().map_or("", String::as_str)),
         OptionType::TextList => Value::List(vec![text("sample")]),
@@ -242,10 +244,13 @@ fn option_value(takes: &OptionType) -> Value {
     }
 }
 
-fn secrets(key: &str, name: &str) -> Value {
-    let secret = vec![Part::Text("Bearer ".to_owned()), Part::Secret(name.to_owned())];
+/// One entry with a secret, and a text before it when it has one.
+fn secret(key: &str, before: &str, name: &str) -> Value {
+    let before = (!before.is_empty()).then(|| Part::Text(before.to_owned()));
 
-    Value::Map(vec![(key.to_owned(), Value::Secret(secret))])
+    let parts = before.into_iter().chain([Part::Secret(name.to_owned())]);
+
+    Value::Map(vec![(key.to_owned(), Value::Secret(parts.collect()))])
 }
 
 fn text(text: &str) -> Value {

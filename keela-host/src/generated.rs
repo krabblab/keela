@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
-use keela_target::{Description, Scope, is_inside};
+use keela_target::{Description, Location, Scope, is_inside};
 use serde::{Deserialize, Serialize};
 
 use crate::folders;
@@ -61,8 +61,15 @@ pub struct Generated<'t> {
 struct Around<'t> {
     /// Each target that is installed.
     targets: &'t [Description],
-    /// Where they read their files, in small letters, because some disks do not tell them apart.
-    live: Vec<(PathBuf, PathBuf)>,
+    live: Vec<Live>,
+}
+
+/// Where a target reads its files, in small letters, because some disks do not tell them apart.
+struct Live {
+    /// The file or the folder, or the folder around the names of a pattern.
+    path: PathBuf,
+    pattern: Option<Location>,
+    shown: PathBuf,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -453,14 +460,7 @@ impl<'t> Around<'t> {
                 Scope::Home => &homes,
             };
 
-            folders.iter().map(|folder| {
-                let path = folder.join(&location.path);
-
-                // Nobody reads a place that cannot be found.
-                let real = resolved(&path).unwrap_or_else(|_| path.clone());
-
-                (small(&real), path)
-            })
+            folders.iter().flat_map(|folder| Live::at(folder, location))
         });
 
         Self { targets, live: live.collect() }
@@ -470,8 +470,8 @@ impl<'t> Around<'t> {
     fn look(&self, path: &Path) -> Result<(), GeneratedError> {
         let path = small(path);
 
-        match self.live.iter().find(|(live, _)| path.starts_with(live)) {
-            Some((_, shown)) => Err(GeneratedError::Live(shown.clone())),
+        match self.live.iter().find(|live| live.reads(&path)) {
+            Some(live) => Err(GeneratedError::Live(live.shown.clone())),
             None => Ok(()),
         }
     }
@@ -484,6 +484,56 @@ impl<'t> Around<'t> {
 
             target.is_some_and(|target| scopes.iter().any(|scope| target.owns(*scope, path)))
         })
+    }
+}
+
+impl Live {
+    /// A place in a folder. A pattern also has the files that are there already, because each can be a link that
+    /// leads somewhere else.
+    fn at(folder: &Path, location: &Location) -> Vec<Self> {
+        let shown = folder.join(&location.path);
+
+        let Some(names) = location.pattern() else {
+            return vec![Self { path: small(&led_to(&shown)), pattern: None, shown }];
+        };
+
+        let folder = folder.join(names.folder);
+
+        let small_names = Location { scope: location.scope, path: location.path.to_lowercase() };
+
+        let place = Self { path: small(&led_to(&folder)), pattern: Some(small_names), shown };
+
+        let links = fs::read_dir(&folder).into_iter().flatten().flatten().filter(|entry| {
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+
+            is_link && place.fits(&name)
+        });
+
+        let links = links.map(|entry| {
+            let shown = entry.path();
+
+            Self { path: small(&led_to(&shown)), pattern: None, shown }
+        });
+
+        let mut found: Vec<_> = links.collect();
+
+        found.push(place);
+        found
+    }
+
+    fn fits(&self, name: &str) -> bool {
+        self.pattern.as_ref().and_then(Location::pattern).is_some_and(|pattern| pattern.fits(name))
+    }
+
+    /// Whether a path in small letters is there.
+    fn reads(&self, path: &Path) -> bool {
+        if self.pattern.is_none() {
+            return path.starts_with(&self.path);
+        }
+
+        path.parent() == Some(&*self.path)
+            && path.file_name().is_some_and(|name| self.fits(&name.to_string_lossy()))
     }
 }
 
@@ -509,6 +559,18 @@ impl Entry {
     fn again(&self) -> Self {
         Self { path: self.path.clone(), sha256: self.sha256.clone() }
     }
+}
+
+/// Where a path leads. The end of a link can be a file that is yet to be made. Nobody reads a place that cannot
+/// be found, so that one stays as it is.
+fn led_to(path: &Path) -> PathBuf {
+    let next = || {
+        let end = fs::read_link(path).ok()?;
+
+        resolved(&path.parent()?.join(end)).ok()
+    };
+
+    resolved(path).ok().or_else(next).unwrap_or_else(|| path.to_owned())
 }
 
 /// Where a path really is, also when its last folders are not there yet.

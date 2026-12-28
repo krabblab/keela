@@ -81,13 +81,57 @@ pub enum Scope {
     Home,
 }
 
-/// A file or a folder that belongs to a target.
+/// A file, a folder, or files with names of one kind, which belong to a target.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Location {
     pub scope: Scope,
-    /// Begins in the folder of its scope. A folder ends with `/`.
+    /// Begins in the folder of its scope. A folder ends with `/`. In a folder, one `*` in the name of a file
+    /// stands for any letters, as in `.desk/*.desk.toml`.
     pub path: String,
+}
+
+impl Location {
+    /// Whether a path is this place, or in it.
+    pub fn holds(&self, path: &str) -> bool {
+        if let Some(pattern) = self.pattern() {
+            return path
+                .rsplit_once('/')
+                .is_some_and(|(folder, name)| folder == pattern.folder && pattern.fits(name));
+        }
+
+        if self.path.ends_with('/') { path.starts_with(&self.path) } else { path == self.path }
+    }
+
+    /// The names that it stands for, when it is no single file or folder.
+    pub fn pattern(&self) -> Option<Pattern<'_>> {
+        let (folder, name) = self.path.rsplit_once('/')?;
+        let (before, after) = name.split_once('*')?;
+
+        Some(Pattern { folder, before, after })
+    }
+}
+
+/// Files in one folder whose names begin and end in the same way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pattern<'p> {
+    pub folder: &'p str,
+    before: &'p str,
+    after: &'p str,
+}
+
+impl Pattern<'_> {
+    /// Whether the name of a file is one of them. Something has to stand in the place of the `*`.
+    pub fn fits(&self, name: &str) -> bool {
+        name.strip_prefix(self.before)
+            .and_then(|rest| rest.strip_suffix(self.after))
+            .is_some_and(|rest| !rest.is_empty())
+    }
+
+    /// The path of one of them.
+    pub fn path(&self, name: &str) -> String {
+        format!("{}/{}{name}{}", self.folder, self.before, self.after)
+    }
 }
 
 /// A file that is there already. One that is no text or too large is not sent, and Keela lists it as

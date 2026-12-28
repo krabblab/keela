@@ -37,6 +37,10 @@ const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 const COLORS: &[&str] = &["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"];
 const SHELLS: &[&str] = &["bash", "powershell"];
 
+/// The fields at the top of a file whose text can look like a list and more, as in `[file] [format]`. See
+/// <https://code.claude.com/docs/en/skills#frontmatter-reference>.
+pub const HINTS: [&str; 1] = ["argument-hint"];
+
 /// Settings with one value: <https://code.claude.com/docs/en/settings-reference>.
 pub const SETTINGS: [Own; 11] = [
     own(
@@ -248,7 +252,13 @@ impl Own {
 }
 
 pub fn describe(of: &str, name: &str, takes: OptionType, note: &str) -> OptionField {
-    OptionField { of: of.to_owned(), name: name.to_owned(), takes, note: note.to_owned() }
+    OptionField {
+        of: of.to_owned(),
+        name: name.to_owned(),
+        takes,
+        note: note.to_owned(),
+        scope: None,
+    }
 }
 
 /// The fields for a file, from the part of a block that is only for this target.

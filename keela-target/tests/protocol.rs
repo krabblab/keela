@@ -557,3 +557,50 @@ fn a_target_with_very_little_has_samples_too() {
         assert!(differences(&target).all(|(_, blocks)| blocks != whole));
     }
 }
+
+#[test]
+fn a_place_can_stand_for_names_of_one_kind() {
+    let with = |path: &str| {
+        let mut target = description();
+
+        target.places[0].path = path.to_owned();
+        target
+    };
+
+    let target = with(".desk/*.desk.toml");
+
+    assert_eq!(target.mistakes(), Vec::<String>::new());
+
+    for (path, wanted) in [
+        (".desk/deep.desk.toml", true),
+        (".desk/.desk.toml", false),
+        (".desk/desk.toml", false),
+        (".desk/old/deep.desk.toml", false),
+        ("deep.desk.toml", false),
+        (".desk/keys.json", false),
+    ] {
+        assert_eq!(target.owns(Scope::Project, path), wanted, "{path}");
+    }
+
+    for path in ["*", ".*/desk.toml", ".desk/*.*.toml", ".desk/*/", "../*.toml"] {
+        assert_eq!(
+            with(path).mistakes(),
+            [format!("the place {path:?} is no path inside of its folder")]
+        );
+    }
+}
+
+#[test]
+fn an_option_can_be_for_one_scope() {
+    let mut whole = to_value(description()).unwrap();
+
+    whole["options"][0]["scope"] = json!("home");
+
+    let target: Description = from_value(whole).unwrap();
+    let name = &target.options[0].name;
+
+    let has = |scope| target.in_scope(scope).options.iter().any(|option| option.name == *name);
+
+    assert!(has(Scope::Home));
+    assert!(!has(Scope::Project));
+}

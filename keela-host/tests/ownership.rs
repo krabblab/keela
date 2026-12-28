@@ -183,7 +183,7 @@ fn another_version_is_refused_by_its_number() {
 fn a_record_that_keela_did_not_write_like_this_is_refused() {
     type Change = fn(&mut Value);
 
-    let changes: [(&str, Change); 27] = [
+    let changes: [(&str, Change); 29] = [
         ("root", |record| record["root"] = json!("/")),
         ("salt", |record| record["salt"] = json!("")),
         ("field", |record| record["more"] = json!(1)),
@@ -211,6 +211,10 @@ fn a_record_that_keela_did_not_write_like_this_is_refused() {
         ("made of a file", |record| {
             record["made"][0] = json!({ "path": ".desk/agents/a.md", "key": [] });
         }),
+        ("unended whole", |record| {
+            record["unended"] = json!({ ".desk/agents/a.md": "0".repeat(64) })
+        }),
+        ("unended print", |record| record["unended"] = json!({ "DESK.md": "a = 1" })),
         ("able of nobody", |record| record["able"][0]["source"] = json!("/other.keela")),
         ("able twice", |record| {
             let first = record["able"][0].clone();

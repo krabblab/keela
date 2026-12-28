@@ -4,15 +4,16 @@
 
 use std::collections::BTreeMap;
 
-use keela_target::{Block, Existing, Output, Value, is_inside};
+use keela_target::{Block, Existing, Output, Value, frontmatter, is_inside};
 
 use crate::describe::NAME;
-use crate::frontmatter;
-use crate::options::{self, SKILL};
+use crate::options::{self, HINTS, SKILL};
 use crate::places::SKILLS;
 use crate::values::{block, entries, field, get, option, part, reason, text};
 
 const MAIN: &str = "SKILL.md";
+
+pub const NOTHING: &str = "a setup has nothing for this field of a skill";
 
 /// Claude Code keeps the skills of a claude.ai account there, and reads no other one with this name.
 pub const RESERVED: &str = "synced";
@@ -125,7 +126,7 @@ pub fn read(
     }
 
     let main = files.get(MAIN).ok_or("the folder has no `SKILL.md`")?;
-    let document = frontmatter::read(&main.text)?;
+    let document = frontmatter::read(&main.text, &HINTS)?;
     let found = Value::Map(document.fields);
     let body = document.body.trim_matches('\n');
 
@@ -173,10 +174,12 @@ pub fn read(
             || SKILL.iter().any(|own| own.key == key);
 
         if !is_known {
-            left.push((
-                format!("{MAIN}, `{key}`"),
-                "a setup has nothing for this field of a skill".to_owned(),
-            ));
+            let why = match key.as_str() {
+                "hooks" => "they run commands, and a setup has hooks only beside its skills",
+                _ => NOTHING,
+            };
+
+            left.push((format!("{MAIN}, `{key}`"), why.to_owned()));
         }
     }
 

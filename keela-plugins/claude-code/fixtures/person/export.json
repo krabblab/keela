@@ -393,12 +393,12 @@
       "why": "it takes in other files, which do not come with it, and are looked for from another folder then"
     },
     {
-      "what": ".claude/settings.json, `theme`",
-      "why": "a setup has nothing for this setting"
-    },
-    {
       "what": ".claude/skills/synced/",
       "why": "they come from an account of claude.ai, which keeps them itself"
+    },
+    {
+      "what": ".claude/settings.json, `theme`",
+      "why": "a setup has nothing for this setting"
     }
   ]
 }
