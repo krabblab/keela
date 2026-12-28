@@ -1,12 +1,9 @@
 //! Brings in setups from Git repositories, and gives every other command what is here of them.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-
-use anstyle::Style;
 
 use keela_host::{
     Commit, Fetching, Imports, Kept, LOCK_FILE, Pins, Place, Take, printable, shells,
@@ -24,6 +21,7 @@ use keela_types::{
 
 use crate::agree::Origin;
 use crate::fmt::replace;
+use crate::look::{BOLD, Branch, DIM};
 use crate::report::{Imported, Mistake, Report, count};
 
 /// What counts of a repository: no more than a project can use.
@@ -640,46 +638,35 @@ pub fn origins(file: &Path, project: &Project) -> Result<Vec<Origin>, String> {
 }
 
 /// A repository that is here, for people.
-pub fn shown(imported: &Imported, bold: Style, dim: Style) -> String {
+pub fn shown(imported: &Imported) -> Branch {
     let Imported { name, git, revision, folder, sha256, reference, before, files, left, .. } =
         imported;
 
-    let mut text = String::new();
-
-    let reference =
-        reference.as_ref().map(|name| format!("  ({} now)", printable(name))).unwrap_or_default();
-
-    let _ = writeln!(text, "{bold}{name}{bold:#}  {git}");
-
-    if let Some(before) = before {
-        let _ = writeln!(text, "  {dim}before   {before}{dim:#}");
-    }
-
-    let _ = writeln!(text, "  revision {revision}{reference}");
-
-    if let Some(folder) = folder {
-        let _ = writeln!(text, "  folder   {folder}");
-    }
-
-    let _ = writeln!(text, "  {dim}sha256   {sha256}{dim:#}");
-
+    let reference = reference.as_ref().map(|name| format!(", {} now", printable(name)));
     let some: Vec<_> = files.iter().take(MOST_SHOWN).map(String::as_str).collect();
     let more = files.len() - some.len();
     let more = if more > 0 { format!(" and {}", count(more, "more file")) } else { String::new() };
 
-    let _ = writeln!(text, "  has {}{more}", some.join(", "));
+    let mut lines = vec![format!("Comes from {git}")];
+
+    lines.extend(before.as_ref().map(|before| format!("{DIM}Was at {before}{DIM:#}")));
+    lines.push(format!("Is at {revision}{}", reference.unwrap_or_default()));
+    lines.extend(folder.as_ref().map(|folder| format!("Begins in the folder {folder}")));
+    lines.push(format!("Has {}{more}", some.join(", ")));
 
     let left = left.as_deref().unwrap_or_default();
 
     for Left { what, why } in left.iter().take(MOST_SHOWN) {
-        let _ = writeln!(text, "  left out {}: {}", printable(what), printable(why));
+        lines.push(format!("Left out {}: {}", printable(what), printable(why)));
     }
 
     if left.len() > MOST_SHOWN {
-        let _ = writeln!(text, "  left out {}", count(left.len() - MOST_SHOWN, "more file"));
+        lines.push(format!("Left out {}", count(left.len() - MOST_SHOWN, "more file")));
     }
 
-    text
+    lines.push(format!("{DIM}sha256 {sha256}{DIM:#}"));
+
+    Branch::with(format!("{BOLD}{name}{BOLD:#}"), lines)
 }
 
 /// Says what takes a while. It is no part of the result.
@@ -698,7 +685,7 @@ fn again(file: &Path) -> String {
 }
 
 /// What a command needs to find a project, which is nothing for `main.keela`.
-fn file_part(file: &Path) -> String {
+pub fn file_part(file: &Path) -> String {
     if file == Path::new("main.keela") {
         String::new()
     } else {

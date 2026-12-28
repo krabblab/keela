@@ -7,6 +7,7 @@ use keela_host::{Asked, Cache, Permissions, printable, working_folder};
 use keela_target::{Description, Lock, Suspect};
 
 use crate::export;
+use crate::look::{self, ACCENT, Branch, DIM};
 
 /// What everybody should know who lets a program run commands.
 pub const COMMANDS: &str =
@@ -113,6 +114,15 @@ fn agreement(file: &Path, folder: &Path, asked: &[Asked], origins: &[Origin]) ->
     parts.iter().flat_map(|part| [&part.len().to_le_bytes()[..], part].concat()).collect()
 }
 
+/// The same text with a capital letter at its beginning.
+pub fn sentence(text: &str) -> String {
+    let mut letters = text.chars();
+
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().collect::<String>() + letters.as_str()
+    })
+}
+
 fn is_yes(
     name: &str,
     lines: &[String],
@@ -121,19 +131,16 @@ fn is_yes(
 ) -> io::Result<bool> {
     let mut out = anstream::stderr();
 
-    writeln!(out, "{name} wants to")?;
-
-    for line in lines {
-        writeln!(out, "  {line}")?;
-    }
-
-    if let Some(warning) = warning {
-        writeln!(out, "{warning}")?;
-    }
+    let list: Vec<_> = lines.iter().map(|line| Branch::new(sentence(line))).collect();
+    let mut notes: Vec<_> = warning.map(str::to_owned).into_iter().collect();
 
     for origin in origins {
-        writeln!(out, "The same goes for the code of {}.", origin.shown)?;
+        notes.push(format!("The same goes for the code of {}.", origin.shown));
     }
+
+    let list = look::listing(&format!("What {name} May Do"), &list);
+
+    writeln!(out, "{}", look::groups([list, notes.join("\n")]))?;
 
     is_agreed(&mut out, "Allow this?")
 }
@@ -152,7 +159,7 @@ pub fn trust(file: &Path, sha256: &str) -> Result<(), String> {
 
     let asked = writeln!(out, "{name} is a program that can do everything that you can.")
         .and_then(|()| writeln!(out, "Keela runs it for setups, and does not lock it in."))
-        .and_then(|()| writeln!(out, "  sha256 {sha256}"))
+        .and_then(|()| writeln!(out, "{DIM}sha256 {sha256}{DIM:#}\n"))
         .and_then(|()| is_agreed(&mut out, "Trust and install it?"));
 
     match asked {
@@ -212,6 +219,11 @@ fn installing(description: &Description) -> impl Iterator<Item = String> {
         names.into_iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ")
     }
 
+    // Keela downloads in no other way, so the scheme says nothing.
+    fn brief(address: &str) -> &str {
+        address.strip_prefix("https://").unwrap_or(address).trim_end_matches('/')
+    }
+
     description.install.iter().flat_map(|install| {
         let commands = quoted(install.commands.iter().map(|command| &*command.name));
         let others = quoted(install.others());
@@ -232,7 +244,7 @@ fn installing(description: &Description) -> impl Iterator<Item = String> {
         [
             format!(
                 "lets Keela download {commands} from {}{on}, for a setup that names a version",
-                quoted(install.sources())
+                quoted(install.sources().into_iter().map(brief))
             ),
             format!(
                 "lets Keela run `{} {}` to ask for its version",
@@ -283,6 +295,7 @@ pub fn replace(new: &Description, old: &Description) -> bool {
 
         more.iter().try_for_each(|line| writeln!(out, "{}", printable(line)))
     })
+    .and_then(|()| writeln!(out))
     .and_then(|()| is_agreed(&mut out, "Replace it?"))
     .unwrap_or(false)
 }
@@ -296,10 +309,9 @@ pub fn review(suspects: &[Suspect]) -> Option<bool> {
 
     let mut out = anstream::stderr();
 
-    let agreed = writeln!(out, "Some text looks like a secret:")
-        .and_then(|()| {
-            export::lines(suspects).iter().try_for_each(|line| writeln!(out, "  {line}"))
-        })
+    let list: Vec<_> = export::lines(suspects).into_iter().map(Branch::new).collect();
+
+    let agreed = writeln!(out, "{}", look::listing("Text That Looks Like A Secret", &list))
         .and_then(|()| is_agreed(&mut out, "Write it anyway?"));
 
     Some(agreed.unwrap_or(false))
@@ -312,14 +324,16 @@ pub fn change(shown: &str, question: &str) -> Option<bool> {
     }
 
     let mut out = anstream::stderr();
-    let agreed = write!(out, "{shown}").and_then(|()| is_agreed(&mut out, question));
+    let space = if shown.is_empty() { "" } else { "\n" };
+    let agreed = write!(out, "{shown}{space}").and_then(|()| is_agreed(&mut out, question));
 
     Some(agreed.unwrap_or(false))
 }
 
 /// Asks one question. Everything but a clear yes is a no.
 fn is_agreed(out: &mut impl Write, question: &str) -> io::Result<bool> {
-    write!(out, "{question} [y/N] ")?;
+    // The answer has a line of its own, below a question that stands alone.
+    write!(out, "{question} {DIM}[y/N]{DIM:#}\n{ACCENT}›{ACCENT:#} ")?;
 
     out.flush()?;
 
@@ -329,6 +343,8 @@ fn is_agreed(out: &mut impl Write, question: &str) -> io::Result<bool> {
     if io::stdin().read_line(&mut answer)? == 0 {
         writeln!(out)?;
     }
+
+    writeln!(out)?;
 
     Ok(matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"))
 }

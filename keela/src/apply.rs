@@ -2,10 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
-use keela_host::{Action, Installing, apply, printable, read_up_to, working_folder};
+use keela_host::{Installing, apply, printable, read_up_to, working_folder};
 use keela_target::Omission;
 
 use crate::install::Step;
+use crate::look::{self, Branch};
 use crate::plan::{self, Kept, Saved, Wish, Worked};
 use crate::report::{Report, count, left_out};
 use crate::take::Program;
@@ -199,11 +200,16 @@ fn write(worked: &mut Worked) -> Result<(), String> {
 /// nobody is here. The whole plan is shown after that, with another question.
 fn choose(worked: &mut Worked, wish: &Wish) -> Result<(), String> {
     let mut names = wish.overwrite.clone();
+    let mut has_asked = false;
 
     for (name, Kept { question, shown }) in plan::kept(&worked.plan) {
-        let shown = format!("Somebody changed this since Keela wrote it:\n{shown}");
+        let shown = look::listing("Somebody Changed This Since Keela Wrote It", &shown);
 
-        if agree::change(&shown, question) == Some(true) {
+        let answer = agree::change(&look::groups([shown]), question);
+
+        has_asked = answer.is_some();
+
+        if answer == Some(true) {
             names.insert(name);
         }
     }
@@ -220,6 +226,8 @@ fn choose(worked: &mut Worked, wish: &Wish) -> Result<(), String> {
     }
 
     if names == wish.overwrite {
+        worked.is_kept = has_asked;
+
         return Ok(());
     }
 
@@ -235,11 +243,15 @@ fn agree(
     omitted: &[Omission],
 ) -> Result<(), String> {
     if !answers.yes && !is_saved {
-        let shown =
-            format!("{}{}{}\n", left_out(omitted), plan::text(worked), plan::summary_of(worked));
+        let shown = look::groups([left_out(omitted), plan::text(worked), plan::summary_of(worked)]);
 
-        match agree::change(&shown, "Make these changes?") {
-            Some(true) => worked.is_shown = true,
+        let answer = agree::change(&shown, "Make these changes?");
+
+        // Nobody reads all of it once more, whatever the answer was.
+        worked.is_shown = answer.is_some();
+
+        match answer {
+            Some(true) => {}
             Some(false) => return Err("nothing was changed, because you did not agree".to_owned()),
 
             None => {
@@ -258,17 +270,25 @@ fn agree(
 
 /// Asks about what can run because of the setup.
 fn agree_to_abilities(worked: &Worked, answers: &Answers) -> Result<(), String> {
-    let able = plan::abilities_of(&worked.plan, |action| action != Action::Remove);
+    let able = plan::abilities_of(worked);
 
-    if answers.allow || able.is_empty() {
+    if answers.allow || able.names.is_empty() {
         return Ok(());
     }
 
-    let origins = worked.origins();
-    let shown =
-        format!("This can run or be reached from now on, with your rights:\n{able}{origins}");
+    // It stands right above the question, unless the plan was not shown or left out some of it.
+    let shown = if worked.is_shown && !able.is_long {
+        String::new()
+    } else {
+        look::groups([able.shown, worked.origins()])
+    };
 
-    let question = format!("Allow {}?", count(able.lines().count(), "thing"));
+    let what = match able.names.as_slice() {
+        few @ ([_] | [_, _]) => plan::listed(few),
+        all => format!("these {}", count(all.len(), "thing")),
+    };
+
+    let question = format!("Let {what} run or connect with your rights?");
 
     match agree::change(&shown, &question) {
         Some(true) => Ok(()),
@@ -292,12 +312,14 @@ fn agree_to_programs(worked: &Worked, answers: &Answers) -> Result<(), String> {
 
     let lines = programs
         .iter()
-        .map(|one| format!("  {} {}, from {}\n", printable(&one.title), one.version, one.host));
+        .map(|one| format!("{} {}, from {}", printable(&one.title), one.version, one.host));
 
-    let shown = format!(
-        "These come from the internet, and run with your rights:\n{}",
-        lines.collect::<String>()
-    );
+    let lines: Vec<_> = lines.map(Branch::new).collect();
+
+    let shown = look::groups([
+        look::listing("Programs From The Internet", &lines),
+        "They run with your rights.".to_owned(),
+    ]);
 
     match agree::change(&shown, &format!("Install {}?", count(programs.len(), "program"))) {
         Some(true) => Ok(()),

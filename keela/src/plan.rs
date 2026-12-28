@@ -9,9 +9,9 @@ use keela_compiler::Setup;
 
 use keela_host::{
     AbilityChange, Absent, Action, Change, Copied, Drift, Elsewhere, Exposed, Exposure, Folders,
-    Hidden, Installs, Left, Note, Ownership, Part, Plan, PlanRequest, Strayed, Values, Vaults,
-    Wanted, absent, beside, checksum, count_blanks, home, plan, print_text, printable, read_up_to,
-    real, real_path, recover, shells, strayed, working_folder, write_whole,
+    Hidden, Installs, Left, Note, Ownership, Part, Plan, PlanRequest, Strayed, Targets, Values,
+    Vaults, Wanted, absent, beside, checksum, count_blanks, home, plan, print_text, printable,
+    read_up_to, real, real_path, recover, shells, strayed, working_folder, write_whole,
 };
 
 use keela_target::{Ability, Block, Command, Description, Output, Scope, abilities, is_in};
@@ -20,9 +20,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::generate::{Proposed, Unmade};
 use crate::install::{self, SavedInstall, Step};
+use crate::look::{self, Branch, DIM};
 use crate::report::{Report, count};
 use crate::take::{Act, Program, SavedProgram, Want};
-use crate::{check, generate, import};
+use crate::{agree, check, generate, import};
 
 /// The version of a saved plan. An `apply` that reads another one refuses it.
 pub const VERSION: u32 = 3;
@@ -33,7 +34,6 @@ pub const MOST_BYTES: u64 = 16_000_000;
 /// More things in the way than somebody reads at once. The plan as JSON has all of them.
 const MOST_CONFLICTS: usize = 40;
 
-pub const DIM: Style = Style::new().dimmed();
 pub const WARN: Style = AnsiColor::Yellow.on_default();
 
 /// What to plan, and where to keep the plan.
@@ -77,7 +77,11 @@ pub struct Worked {
     pub is_done: bool,
     /// Whether somebody saw it already, with a question below.
     pub is_shown: bool,
+    /// Whether somebody saw every edit in a question of its own, and keeps it.
+    pub is_kept: bool,
     values: Values,
+    /// What people call each target.
+    titles: BTreeMap<String, String>,
     is_home: bool,
     /// Whether somebody asked for the commands that are left to a person.
     has_commands: bool,
@@ -156,18 +160,51 @@ pub fn run(file: &Path, wish: &Wish) -> Report {
     let mut report = Report::new("plan");
 
     if let Some(worked) = work_out(file, wish, &mut report) {
-        finish(worked, wish, &mut report);
+        finish(worked, file, wish, &mut report);
     }
 
     report
 }
 
-fn finish(mut worked: Worked, wish: &Wish, report: &mut Report) {
+/// The command that does what a plan shows.
+fn next(file: &Path, wish: &Wish) -> String {
+    let mut command = format!("keela apply{}", import::file_part(file));
+
+    let mut add = |option: &str, value: Option<&String>| {
+        let value = value.map(|value| format!(" {}", shells::word(value))).unwrap_or_default();
+
+        let _ = write!(command, " --{option}{value}");
+    };
+
+    if wish.is_home {
+        add("home", None);
+    }
+
+    if let Some(target) = &wish.target {
+        add("target", Some(target));
+    }
+
+    wish.overwrite.iter().for_each(|name| add("overwrite", Some(name)));
+    wish.replace.iter().for_each(|name| add("replace", Some(name)));
+
+    if wish.is_files_only {
+        add("files-only", None);
+    }
+
+    printable(&command)
+}
+
+fn finish(mut worked: Worked, file: &Path, wish: &Wish, report: &mut Report) {
     report.summary = summary_of(&worked);
     report.differs = wish.is_check && worked.differs();
 
     if worked.has_change() {
-        report.summary.push_str(" Nothing is changed yet.");
+        report.summary.push_str("\nNothing is changed yet.");
+
+        // One that is kept in a file says how it goes on below.
+        if worked.is_free().is_ok() && worked.plan.missing.is_empty() && wish.output.is_none() {
+            let _ = write!(report.summary, " Do it with `{}`.", next(file, wish));
+        }
     }
 
     if let Err(why) = worked.is_free() {
@@ -180,7 +217,13 @@ fn finish(mut worked: Worked, wish: &Wish, report: &mut Report) {
     }
 
     if let Some(file) = &worked.file {
-        let _ = write!(report.summary, "\nKept as {}.", printable(&file.display().to_string()));
+        let part = shells::word(&file.display().to_string());
+
+        let _ = write!(
+            report.summary,
+            "\nIt is kept. Do exactly this with `keela apply --plan {}`.",
+            printable(&part)
+        );
     }
 
     report.planned = Some(worked);
@@ -213,7 +256,14 @@ impl Worked {
 
     /// The same for people, in lines of their own.
     pub fn origins(&self) -> String {
-        self.imports().iter().map(|import| format!("Uses {}\n", import::origin(import))).collect()
+        let imports = self.imports().iter().map(|import| Branch::new(import::origin(import)));
+
+        look::listing("Imported Code", &imports.collect::<Vec<_>>())
+    }
+
+    /// What people call a target.
+    pub fn title(&self, target: &str) -> String {
+        printable(self.titles.get(target).map_or(target, String::as_str))
     }
 
     pub fn has_change(&self) -> bool {
@@ -805,6 +855,14 @@ fn targets_of<'p>(
     Ok(targets)
 }
 
+/// The titles of all installed targets, because a plan can also be about one that the setup does not name any more.
+fn titles() -> BTreeMap<String, String> {
+    let installed = Targets::open().and_then(|targets| targets.list()).unwrap_or_default();
+    let descriptions = installed.into_iter().map(|one| one.description);
+
+    descriptions.map(|Description { name, title, .. }| (name, title)).collect()
+}
+
 fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String> {
     let values = Values::of(Vaults::open());
     let (plan, saved) = compare(&place, &given, wish, &values)?;
@@ -821,7 +879,9 @@ fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String
         file: None,
         is_done: false,
         is_shown: false,
+        is_kept: false,
         values,
+        titles: titles(),
         is_home: wish.is_home,
         has_commands: wish.has_commands,
     })
@@ -959,28 +1019,67 @@ fn save(output: &Path, saved: &Saved) -> Result<(), String> {
     write_whole(output, &text, false).map_err(|error| format!("cannot write {shown}: {error}"))
 }
 
-/// One line about something that changes.
+/// One thing that changes.
 pub struct Line {
     /// An edit of somebody else has none.
     action: Option<Action>,
+    target: String,
+    /// What it is, and for an ability its name.
     what: String,
-    more: String,
+    /// What an ability does.
+    does: Option<String>,
+    /// What else there is to say, each to be read behind a comma.
+    notes: Vec<String>,
 }
 
 impl Line {
+    /// All of it in a row, for a plan in a file.
     fn plain(&self) -> String {
-        format!("{} {}{}", self.word(), self.what, self.more)
+        let does = self.does.as_ref().map(|does| format!(": {does}")).unwrap_or_default();
+        let notes: String = self.notes.iter().map(|note| format!(", {note}")).collect();
+
+        format!("{} {}{does}  for {}{notes}", self.word(), self.what, self.target)
     }
 
     /// The mark and the word say the same as the color.
-    fn colored(&self, most: usize) -> String {
+    fn marked(&self, what: &str) -> String {
         let (mark, style) =
             self.action.map_or_else(|| ('!', AnsiColor::Magenta.on_default()), mark);
 
-        let Self { what, more, .. } = self;
-        let (what, more) = (brief(what, most), brief(more, most));
+        format!("{style}{mark} {}{style:#} {what}", self.word())
+    }
 
-        format!("  {style}{mark} {:<6}{style:#}  {what}{DIM}{more}{DIM:#}", self.word())
+    /// A part, whose file can stand above it already.
+    fn part(&self, what: &str) -> String {
+        let notes: String = self.notes.iter().map(|note| format!(", {note}")).collect();
+        let notes = brief(&notes, MOST_LETTERS);
+
+        self.marked(&format!("{}{DIM}{notes}{DIM:#}", brief(what, MOST_LETTERS)))
+    }
+
+    /// An ability, with what it does below it.
+    fn ability(&self, title: Option<&str>, most: usize) -> Branch {
+        let whose = title.map(|title| format!(" for {title}")).unwrap_or_default();
+
+        // An option has a value and does nothing, so it needs no line of its own for that.
+        let (value, does): (Vec<_>, Vec<_>) =
+            self.does.iter().partition(|does| does.starts_with('`'));
+
+        let value: String = value.iter().map(|value| format!(": {}", brief(value, most))).collect();
+        let does = does.into_iter().map(|does| agree::sentence(does));
+        let notes = self.notes.iter().map(|note| agree::sentence(note));
+
+        Branch::with(
+            self.marked(&format!("{}{whose}{value}", brief(&self.what, most))),
+            does.chain(notes).map(|line| brief(&line, most)),
+        )
+    }
+
+    /// Whether somebody who agrees to it has to see more than a plan shows.
+    fn is_long(&self) -> bool {
+        let texts = self.notes.iter().chain(&self.does).chain([&self.what]);
+
+        texts.into_iter().any(|text| brief(text, MOST_LETTERS) != *text)
     }
 
     fn word(&self) -> &'static str {
@@ -1034,35 +1133,34 @@ fn lines(plan: &Plan) -> Vec<Line> {
     let parts = plan.changes.iter().map(|change| {
         let Change { action, target, part, secrets, was_deleted } = change;
         let secrets: Vec<_> = secrets.iter().map(|name| format!("`{}`", printable(name))).collect();
-
-        let gets = match secrets.as_slice() {
-            [] => String::new(),
-            names => format!(", gets {}", names.join(" and ")),
-        };
-
-        let again = if *was_deleted { ", because somebody deleted it" } else { "" };
+        let gets = (!secrets.is_empty()).then(|| format!("gets {}", secrets.join(" and ")));
+        let again = was_deleted.then(|| "because somebody deleted it".to_owned());
 
         Line {
             action: Some(*action),
+            target: target.clone(),
             what: place(part),
-            more: format!("  for {target}{gets}{again}"),
+            does: None,
+            notes: gets.into_iter().chain(again).collect(),
         }
     });
 
     let able = plan.abilities.iter().map(|change| {
         let AbilityChange { action, target, ability, before, is_unsure } = change;
-        let before = before.as_ref().map(|before| format!(", before: {}", printable(before)));
+        let before = before.as_ref().map(|before| format!("before: {}", printable(before)));
 
         let doubt = match (is_unsure, action) {
-            (false, _) => "",
-            (true, Action::Add) => ", and can be there already",
-            (true, _) => ", but an edit that stays can still do what it did",
+            (false, _) => None,
+            (true, Action::Add) => Some("and can be there already"),
+            (true, _) => Some("but an edit that stays can still do what it did"),
         };
 
         Line {
             action: Some(*action),
-            what: printable(&format!("{} {}: {}", ability.kind.text(), ability.name, ability.does)),
-            more: format!("  for {target}{}{doubt}", before.unwrap_or_default()),
+            target: target.clone(),
+            what: printable(&format!("{} `{}`", ability.kind.text(), ability.name)),
+            does: Some(printable(&ability.does)),
+            notes: before.into_iter().chain(doubt.map(str::to_owned)).collect(),
         }
     });
 
@@ -1072,35 +1170,111 @@ fn lines(plan: &Plan) -> Vec<Line> {
 /// What somebody changed since Keela wrote it. The edits themselves are not in here, because a saved plan
 /// has nothing from the files.
 fn drift_lines(plan: &Plan) -> Vec<Line> {
-    let line = |Drift { target, part, is_overwritten, .. }: &Drift| {
-        let end = if *is_overwritten { ", and is overwritten" } else { ", and stays" };
-
-        Line { action: None, what: place(part), more: format!("  for {target}{end}") }
+    let line = |Drift { target, part, is_overwritten, .. }: &Drift| Line {
+        action: None,
+        target: target.clone(),
+        what: place(part),
+        does: None,
+        // One that stays needs no word here, because the end of the plan says so.
+        notes: is_overwritten.then(|| "and is overwritten".to_owned()).into_iter().collect(),
     };
 
     plan.drift.iter().map(line).collect()
 }
 
-/// An edit with the lines that differ, and what somebody can do about it.
-fn write_drift(text: &mut String, line: &Line, drift: &Drift) {
+/// An edit with the lines that differ.
+fn drifted(line: &Line, what: &str, drift: &Drift) -> Branch {
     const RED: Style = AnsiColor::Red.on_default();
     const GREEN: Style = AnsiColor::Green.on_default();
 
     let diff = &drift.diff;
 
-    let _ = writeln!(text, "{}", line.colored(MOST_LETTERS));
-
-    for line in &diff.lines {
+    let differs = diff.lines.iter().map(|line| {
         let (sign, style) = if line.is_new { ('+', GREEN) } else { ('-', RED) };
 
-        let _ = writeln!(text, "      {style}{sign} {}{style:#}", line.text);
-    }
+        format!("{style}{sign} {}{style:#}", line.text)
+    });
 
-    if diff.more > 0 {
+    let more = (diff.more > 0).then(|| {
         let what = if diff.lines.is_empty() { "line" } else { "more line" };
 
-        let _ = writeln!(text, "      {} not shown.", count(diff.more, what));
+        format!("{} not shown", count(diff.more, what))
+    });
+
+    Branch::with(line.part(what), differs.chain(more))
+}
+
+/// What changes in the files of each target, and what somebody changed there. The parts of one file stand below
+/// it. A file itself has no mark then, because it can have more than what Keela puts there.
+fn trees(worked: &Worked) -> Vec<String> {
+    let plan = &worked.plan;
+    let changes = lines(plan).into_iter().take(plan.changes.len());
+
+    // A change that goes over an edit is one thing for whoever reads it, and not two.
+    let is_same = |change: &Change, drift: &Drift| {
+        drift.is_overwritten && drift.part == change.part && drift.target == change.target
+    };
+
+    let changes = changes.zip(&plan.changes).map(|(mut line, change)| {
+        let drift = plan.drift.iter().find(|drift| is_same(change, drift));
+
+        line.notes.extend(drift.map(|_| "over what somebody changed there".to_owned()));
+
+        (line, &change.part, drift)
+    });
+
+    let edits = drift_lines(plan).into_iter().zip(&plan.drift).filter(|(_, drift)| {
+        !worked.is_kept && !plan.changes.iter().any(|change| is_same(change, drift))
+    });
+
+    let edits = edits.map(|(line, drift)| (line, &drift.part, Some(drift)));
+
+    let mut targets: BTreeMap<String, BTreeMap<&str, Vec<_>>> = BTreeMap::new();
+
+    for (line, part, drift) in changes.chain(edits) {
+        let files = targets.entry(worked.title(&line.target)).or_default();
+
+        files.entry(part.path()).or_default().push((line, part, drift));
     }
+
+    let branch = |line: &Line, what: &str, drift: Option<&Drift>| match drift {
+        Some(drift) => drifted(line, what, drift),
+        None => Branch::new(line.part(what)),
+    };
+
+    let tree = |(title, files): (String, BTreeMap<&str, Vec<(Line, &Part, Option<&Drift>)>>)| {
+        let files = files.into_iter().map(|(path, parts)| match parts.as_slice() {
+            [(line, part, drift)] => branch(line, &place(part), *drift),
+
+            parts => Branch {
+                label: printable(path),
+                inside: parts
+                    .iter()
+                    .map(|(line, part, drift)| {
+                        let whole = || "the whole file".to_owned();
+
+                        branch(line, &inside(part).unwrap_or_else(whole), *drift)
+                    })
+                    .collect(),
+            },
+        });
+
+        look::listing(&title, &files.collect::<Vec<_>>())
+    };
+
+    targets.into_iter().map(tree).collect()
+}
+
+/// What somebody can do about each edit that stays, unless they just said that it does.
+pub fn advice_of(worked: &Worked) -> String {
+    if worked.is_shown || worked.is_kept {
+        return String::new();
+    }
+
+    let edits = worked.plan.drift.iter().filter(|drift| !drift.is_overwritten);
+    let lines = edits.map(|drift| advice(drift, worked.given.is_removal, worked.is_done));
+
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// What somebody can do about an edit that stays.
@@ -1108,23 +1282,25 @@ fn advice(drift: &Drift, is_removal: bool, is_done: bool) -> String {
     let what = match drift.action {
         // Keela knows nothing about it any more.
         Action::Remove if is_removal && is_done => return "It is yours now.".to_owned(),
-        Action::Add => "One item is changed or gone. To add it again",
-        Action::Change => "To write what the setup has",
-        Action::Remove if is_removal => "It is yours then. To remove it",
+        Action::Add => {
+            "One item is changed or gone. Move the edit into the setup, or add it again with"
+        }
+        Action::Change => "Move the edit into the setup, or overwrite it with",
+        Action::Remove if is_removal => "It is yours then. Remove it with",
 
         Action::Remove => {
-            "The setup has it no more. Put it back in there with the edit, or, to remove it"
+            "The setup has it no more. Put it back in there with the edit, or remove it with"
         }
     };
 
-    format!("{what}, add `--overwrite {}`.", shells::word(&drift.part.name()))
+    format!("{what} `--overwrite {}`.", shells::word(&drift.part.name()))
 }
 
 /// An edit that stays, unless somebody chooses otherwise.
 pub struct Kept {
     pub question: &'static str,
     /// What people see before they answer.
-    pub shown: String,
+    pub shown: Vec<Branch>,
 }
 
 /// The edits that stay for now, by their names. Parts that share a name are one.
@@ -1140,106 +1316,120 @@ pub fn kept(plan: &Plan) -> BTreeMap<String, Kept> {
             Action::Remove => "Remove it anyway?",
         };
 
-        let one = kept
-            .entry(drift.part.name())
-            .or_insert_with(|| Kept { question, shown: String::new() });
+        let one =
+            kept.entry(drift.part.name()).or_insert_with(|| Kept { question, shown: Vec::new() });
 
-        write_drift(&mut one.shown, line, drift);
+        one.shown.push(drifted(line, &line.what, drift));
     }
 
     kept
 }
 
-/// What a setup can do, in full, because somebody agrees to it.
-pub fn abilities_of(plan: &Plan, is_shown: impl Fn(Action) -> bool) -> String {
-    let lines = lines(plan).into_iter().skip(plan.changes.len());
-    let lines = lines.filter(|line| line.action.is_some_and(&is_shown));
-
-    lines.map(|line| format!("{}\n", line.colored(usize::MAX))).collect()
+/// What a setup lets run from now on, for a question.
+pub struct Able {
+    /// All of it in full, because somebody agrees to it.
+    pub shown: String,
+    pub names: Vec<String>,
+    /// Whether a plan leaves out some of the text.
+    pub is_long: bool,
 }
+
+pub fn abilities_of(worked: &Worked) -> Able {
+    let lines = lines(&worked.plan).into_iter().skip(worked.plan.changes.len());
+
+    let lines: Vec<_> =
+        lines.filter(|line| line.action.is_some_and(|action| action != Action::Remove)).collect();
+
+    let branches: Vec<_> = lines
+        .iter()
+        .map(|line| line.ability(Some(&worked.title(&line.target)), usize::MAX))
+        .collect();
+
+    Able {
+        shown: look::listing(ABLE, &branches),
+        names: lines.iter().map(|line| line.what.clone()).collect(),
+        is_long: lines.iter().any(Line::is_long),
+    }
+}
+
+const ABLE: &str = "What Can Run Then";
 
 /// A part with its file, for people.
 pub fn place(part: &Part) -> String {
     let path = printable(part.path());
 
+    match inside(part) {
+        Some(inside) => format!("{path}, {inside}"),
+        None => path,
+    }
+}
+
+/// Where a part is in its file, unless it is all of it.
+fn inside(part: &Part) -> Option<String> {
     match part {
-        Part::File { .. } => path,
-        Part::Section { name, .. } => format!("{path}, section `{}`", printable(name)),
-        Part::Entry { key, .. } => format!("{path}, `{}`", printable(&key.join("."))),
-        Part::Item { key, .. } => format!("{path}, one item of `{}`", printable(&key.join("."))),
+        Part::File { .. } => None,
+        Part::Section { name, .. } => Some(format!("section `{}`", printable(name))),
+        Part::Entry { key, .. } => Some(format!("`{}`", printable(&key.join(".")))),
+        Part::Item { key, .. } => Some(format!("one item of `{}`", printable(&key.join(".")))),
     }
 }
 
 /// The plan for people.
 pub fn text(worked: &Worked) -> String {
     let Worked { plan, place, .. } = worked;
-    let mut text = String::new();
+
+    let programs = |is_wanted: &dyn Fn(&Program) -> bool| {
+        let programs = worked.programs.iter().filter(|program| is_wanted(program));
+        let texts = programs.map(|program| program.text(place, worked.is_home, worked.is_done));
+
+        look::groups(texts)
+    };
 
     if worked.is_shown {
         // Nobody has read this yet.
-        for program in worked.programs.iter().filter(|program| program.is_late) {
-            text.push_str(&program.text(place, worked.is_home, worked.is_done));
-        }
-
-        return text;
+        return programs(&|program| program.is_late);
     }
 
-    text.push_str(&worked.origins());
-
-    let installs: String = worked.installs.iter().map(Step::text).collect();
+    let mut all = vec![worked.origins()];
+    let installs: Vec<_> = worked.installs.iter().filter_map(Step::branch).collect();
 
     let is_behind = worked.installs.iter().any(Step::is_behind);
 
-    if !installs.is_empty() && (is_behind || worked.has_change()) {
-        text.push_str("Programs, for all of your projects\n");
-        text.push_str(&installs);
+    if is_behind || worked.has_change() {
+        all.push(look::listing("Programs, For All Of Your Projects", &installs));
     }
 
-    let lines = lines(plan);
-    let (parts, able) = lines.split_at(plan.changes.len());
+    all.extend(trees(worked));
 
-    if !parts.is_empty() || !plan.drift.is_empty() {
-        let _ = writeln!(text, "In {}", printable(&place.root.display().to_string()));
+    let moved: Vec<_> = worked
+        .folders()
+        .map(|(usual, real)| Branch::new(format!("{} is {}", printable(usual), printable(real))))
+        .collect();
 
-        for (usual, real) in worked.folders() {
-            let _ = writeln!(text, "  where {} is {}", printable(usual), printable(real));
-        }
+    all.push(look::listing("Folders That Are Somewhere Else", &moved));
+
+    let able: Vec<_> = lines(plan).into_iter().skip(plan.changes.len()).collect();
+
+    let (gone, able): (Vec<_>, Vec<_>) =
+        able.iter().partition(|line| line.action == Some(Action::Remove));
+
+    for (head, lines) in [(ABLE, able), ("What Can Run No More", gone)] {
+        let lines =
+            lines.iter().map(|line| line.ability(Some(&worked.title(&line.target)), MOST_LETTERS));
+
+        all.push(look::listing(head, &lines.collect::<Vec<_>>()));
     }
 
-    for line in parts {
-        let _ = writeln!(text, "{}", line.colored(MOST_LETTERS));
-    }
-
-    for (line, drift) in drift_lines(plan).iter().zip(&plan.drift) {
-        write_drift(&mut text, line, drift);
-
-        if !drift.is_overwritten {
-            let _ =
-                writeln!(text, "      {}", advice(drift, worked.given.is_removal, worked.is_done));
-        }
-    }
-
-    if !able.is_empty() {
-        let _ = writeln!(text, "What it can do then");
-    }
-
-    for line in able {
-        let _ = writeln!(text, "{}", line.colored(MOST_LETTERS));
-    }
-
-    for Note { path, why } in &plan.notes {
-        let _ = writeln!(text, "Left alone {}: {}.", printable(path), printable(why));
-    }
+    all.push(look::listing("Left Alone", &noted(&plan.notes)));
 
     for one in &worked.absent {
         let Absent { title, program, command, page, .. } = one;
         let title = printable(title);
 
-        let _ = writeln!(
-            text,
+        all.push(format!(
             "{WARN}Warning{WARN:#}: there is no `{program}` here. This official command installs {title}. Keela does not run it, because \
-             it is a script without a checksum.\n  {command}\n  {DIM}See {page}{DIM:#}"
-        );
+             it is a script without a checksum.\n{command}\n{DIM}See {page}{DIM:#}"
+        ));
     }
 
     for one in &worked.strayed {
@@ -1248,32 +1438,29 @@ pub fn text(worked: &Worked) -> String {
         let at = printable(&place.path_of(folder).display().to_string());
 
         if *is_file {
-            let _ = writeln!(
-                text,
+            all.push(format!(
                 "{begin} looks for {folder} somewhere else than Keela writes it, which is {at}. That file cannot be moved with \
                  Keela, so what the setup has in it does not arrive until the variable is gone."
-            );
+            ));
 
             continue;
         }
 
-        let _ = match real {
+        all.push(match real {
             Some(real) => {
                 let path = shells::word(&real.display().to_string());
                 let (path, real) = (printable(&path), printable(&real.display().to_string()));
 
-                writeln!(
-                    text,
+                format!(
                     "{begin} looks in {real}, and Keela writes to {at}. When that is the folder that you use, run \
                      `keela folder add {folder} {path}`."
                 )
             }
 
-            None => writeln!(
-                text,
+            None => format!(
                 "{begin} can look somewhere else than in {at}, where Keela writes. `keela folder add {folder} PATH` says where."
             ),
-        };
+        });
     }
 
     for Hidden { path, by, is_new, why, setup, .. } in &plan.hidden {
@@ -1281,10 +1468,9 @@ pub fn text(worked: &Worked) -> String {
         let (path, by, why) = (shown(path), shown(by), shown(why));
 
         if *is_new {
-            let _ = writeln!(
-                text,
+            all.push(format!(
                 "{WARN}Warning{WARN:#}: {by} is new, and hides {path}. {why}. Move what it still needs from {path} into the setup."
-            );
+            ));
 
             continue;
         }
@@ -1298,60 +1484,50 @@ pub fn text(worked: &Worked) -> String {
             None => format!("Move {by} away"),
         };
 
-        let _ = writeln!(
-            text,
+        all.push(format!(
             "{WARN}Warning{WARN:#}: {by} hides {path}. {why}. {advice}, so that what the setup says counts."
-        );
+        ));
     }
 
     for one in &plan.exposed {
-        let _ = writeln!(text, "{WARN}Warning{WARN:#}: {}", exposed(&worked.place, one));
+        all.push(format!("{WARN}Warning{WARN:#}: {}", exposed(&worked.place, one)));
     }
 
-    for Note { path, why } in plan.conflicts.iter().take(MOST_CONFLICTS) {
-        let _ = writeln!(text, "In the way {}: {}.", printable(path), printable(why));
-    }
+    let mut conflicts: Vec<_> = noted(plan.conflicts.iter().take(MOST_CONFLICTS));
 
     if let Some(more) = plan.conflicts.len().checked_sub(MOST_CONFLICTS).filter(|more| *more > 0) {
-        let are = if more == 1 { "is" } else { "are" };
-
-        let more = count(more, "more thing");
-
-        let _ = writeln!(text, "{more} {are} in the way. `--json` names all.");
+        conflicts.push(Branch::new(format!("{}, which `--json` names", count(more, "more thing"))));
     }
 
-    for program in &worked.programs {
-        text.push_str(&program.text(place, worked.is_home, worked.is_done));
-    }
+    all.push(look::listing("In The Way", &conflicts));
+    all.push(programs(&|_| true));
 
     let unread = worked.unread();
 
     for (name, why) in &unread {
         let why = printable(why);
 
-        let _ = if plan.missing.contains(name) {
-            writeln!(text, "Missing the value of `{name}`: {why}.")
+        all.push(if plan.missing.contains(name) {
+            format!("Missing the value of `{name}`: {why}.")
         } else {
-            writeln!(
-                text,
+            format!(
                 "The value of `{name}` was used here before, so what could show it is covered: {why}."
             )
-        };
+        });
     }
 
     let names = plan.missing.iter().filter(|name| !unread.contains_key(name.as_str()));
     let names: Vec<_> = names.map(|name| format!("`{}`", printable(name))).collect();
 
     if !names.is_empty() {
-        let _ = writeln!(
-            text,
+        all.push(format!(
             "Missing the value of {}. An environment variable with the same name has to have it, or `keela secret \
              add` says where it is in a password manager.",
             names.join(", ")
-        );
+        ));
     }
 
-    text
+    look::groups(all)
 }
 
 /// Git without the setting by which a repository that came as an archive can start a program.
@@ -1404,7 +1580,7 @@ fn exposed(place: &Placed, one: &Exposed) -> String {
 /// The commands that are left to a person. They show once something changes, or when somebody asks, and never
 /// before everything is as the setup says: some of them take whatever is in a file.
 pub fn commands(worked: &Worked) -> String {
-    let mut text = String::new();
+    let mut all = Vec::new();
 
     let is_free = worked.is_free().is_ok() && worked.plan.missing.is_empty();
     let root = printable(&worked.place.root.display().to_string());
@@ -1427,7 +1603,7 @@ pub fn commands(worked: &Worked) -> String {
 
         // It takes no edit along, and nobody would see it again.
         if is_held && worked.left().any(|left| left.target == *target && !left.is_undo) {
-            let _ = writeln!(text, "{}", not_yet(worked, target));
+            all.push(not_yet(worked, target));
         }
 
         if is_held && !has_undo {
@@ -1435,52 +1611,60 @@ pub fn commands(worked: &Worked) -> String {
         }
 
         let begin = if is_touched && !worked.is_done {
-            "Once this is applied, these are left to you"
+            "Once this is applied, run them"
         } else {
-            "These are left to you"
+            "Run them"
         };
 
-        let _ = writeln!(text, "{begin} for {target}, in {root}. Keela runs none of them.");
+        let mut notes = vec![format!("{begin} in {root}, because Keela runs none of them.")];
 
         let shared: Vec<_> = worked.shared(target).into_iter().map(printable).collect();
 
         // What somebody else put there is not Keela's to judge, and an edit can be theirs by now.
         if !shared.is_empty() && !is_held {
-            let _ = writeln!(
-                text,
+            notes.push(format!(
                 "A command can take a whole file, also what others wrote into {}.",
                 brief(&shared.join(" and "), MOST_LETTERS)
-            );
+            ));
         }
 
         let mine = worked.left().filter(|left| left.target == *target);
 
-        for left in mine.filter(|left| left.is_undo || !is_held) {
+        let mine = mine.filter(|left| left.is_undo || !is_held).map(|left| {
             let Some(Command { why, when, .. }) = &left.command else {
-                text.push_str("  One is not shown, because it has the value of a secret in it.\n");
-                continue;
+                return Branch::new("One is not shown, because it has the value of a secret in it");
             };
 
             // Enough blanks would push the end into a line of its own, which looks like a command.
             let shown = |text: &str| brief(&printable(text), MOST_LETTERS);
             let line = left.command.as_ref().map(Command::line).unwrap_or_default();
 
-            let _ = writeln!(text, "  {}", printable(&line));
-            let _ = writeln!(text, "      {DIM}When: {}{DIM:#}", shown(when));
-            let _ = writeln!(text, "      {DIM}Why: {}{DIM:#}", shown(why));
-        }
+            Branch::with(
+                printable(&line),
+                [
+                    format!("{DIM}When: {}{DIM:#}", shown(when)),
+                    format!("{DIM}Why: {}{DIM:#}", shown(why)),
+                ],
+            )
+        });
+
+        let head = format!("Left To You For {}", worked.title(target));
+
+        all.push(look::listing(&head, &mine.collect::<Vec<_>>()));
+        all.push(notes.join("\n"));
     }
 
     if worked.has_commands && worked.left().next().is_none() {
-        text.push_str("No command is left to you.\n");
+        all.push("No command is left to you.".to_owned());
     }
 
-    text
+    look::groups(all)
 }
 
 /// Why nobody should run the commands of a target now.
 fn not_yet(worked: &Worked, target: &str) -> String {
-    let begin = format!("Something is left to you for {target}, but not yet: first");
+    let title = worked.title(target);
+    let begin = format!("Something is left to you for {title}, but not yet: first");
 
     match worked.elsewhere(target) {
         Some(Elsewhere { path, source }) => {
@@ -1501,12 +1685,15 @@ fn not_yet(worked: &Worked, target: &str) -> String {
 
 /// The same with the programs that take a file.
 pub fn summary_of(worked: &Worked) -> String {
-    let mut summary = summary(&worked.plan, worked.given.is_removal, worked.is_done);
+    let mut summary = summary(worked);
 
     if let Some(installs) = install::summary(&worked.installs, worked.is_done) {
-        let rest = if summary == NOTHING { "No file to change." } else { &summary };
-
-        summary = format!("{installs} {rest}");
+        summary = match (worked.is_done, summary == NOTHING) {
+            (true, true) => look::done(&installs),
+            (true, false) => format!("{summary}\n{installs}"),
+            (false, true) => format!("{installs}\nNo file to change."),
+            (false, false) => format!("{installs}\n{summary}"),
+        };
     }
 
     let acts = worked.programs.iter().filter(|program| program.is_act());
@@ -1526,13 +1713,15 @@ pub fn summary_of(worked: &Worked) -> String {
     let titles = titles.into_iter().collect::<Vec<_>>().join(" and ");
     let summary = if summary == NOTHING { "No file to change." } else { &summary };
 
-    format!("{summary} Then {titles} to set up.")
+    format!("{summary}\nThen {titles} to set up.")
 }
 
 const NOTHING: &str = "Nothing to change.";
 
 /// How much changes, or did already, and what is not as the setup says after that.
-pub fn summary(plan: &Plan, is_removal: bool, is_done: bool) -> String {
+fn summary(worked: &Worked) -> String {
+    let Worked { plan, place, given, is_done, .. } = worked;
+    let root = printable(&place.root.display().to_string());
     let has_change = !plan.changes.is_empty() || !plan.abilities.is_empty();
 
     let number = |action| plan.changes.iter().filter(|change| change.action == action).count();
@@ -1541,14 +1730,18 @@ pub fn summary(plan: &Plan, is_removal: bool, is_done: bool) -> String {
 
     let counts = match (has_change || !plan.conflicts.is_empty(), is_done) {
         (false, _) => None,
-        (_, true) => Some(format!("Done: {added} added, {changed} changed, {removed} removed.")),
-        (_, false) => Some(format!("{added} to add, {changed} to change, {removed} to remove.")),
+        (_, true) => {
+            Some(done(worked, [(added, "added"), (changed, "changed"), (removed, "removed")]))
+        }
+        (_, false) => {
+            Some(format!("{added} to add, {changed} to change, {removed} to remove in {root}."))
+        }
     };
 
     let deleted = plan.changes.iter().filter(|change| change.was_deleted).count();
 
     let deleted = (deleted > 0).then(|| {
-        let end = match (deleted, is_done) {
+        let end = match (deleted, *is_done) {
             (1, false) => "comes back",
             (1, true) => "is back",
             (_, false) => "come back",
@@ -1558,10 +1751,65 @@ pub fn summary(plan: &Plan, is_removal: bool, is_done: bool) -> String {
         format!("{} deleted outside Keela, and {end}.", things(deleted))
     });
 
-    let all: Vec<_> =
-        [counts, deleted, edits(plan), leftovers(plan, is_removal)].into_iter().flatten().collect();
+    let all: Vec<_> = [counts, deleted, edits(plan), leftovers(plan, given.is_removal)]
+        .into_iter()
+        .flatten()
+        .collect();
 
-    if all.is_empty() { NOTHING.to_owned() } else { all.join(" ") }
+    if all.is_empty() { NOTHING.to_owned() } else { all.join("\n") }
+}
+
+/// What there is to say about files.
+fn noted<'n>(notes: impl IntoIterator<Item = &'n Note>) -> Vec<Branch> {
+    let branch = |Note { path, why }: &Note| {
+        Branch::with(printable(path), [agree::sentence(&printable(why))])
+    };
+
+    look::gather(notes.into_iter().map(branch))
+}
+
+/// Which agents have the setup now, and which had it.
+fn done(worked: &Worked, numbers: [(usize, &str); 3]) -> String {
+    let wanted: BTreeSet<_> = worked.given.wanted.iter().map(|one| &one.target).collect();
+
+    let parts = worked.plan.changes.iter().map(|change| &change.target);
+    let touched: BTreeSet<_> =
+        parts.chain(worked.plan.abilities.iter().map(|change| &change.target)).collect();
+
+    let (given, taken): (Vec<_>, Vec<_>) =
+        touched.into_iter().partition(|target| wanted.contains(target));
+
+    let titles = |targets: &[&String]| {
+        listed(&targets.iter().map(|target| worked.title(target)).collect::<Vec<_>>())
+    };
+
+    let setup = format!("the setup `{}`", printable(&worked.place.section));
+
+    let what = match (given.is_empty(), taken.is_empty()) {
+        (false, true) => format!("Gave {setup} to {}", titles(&given)),
+        (true, _) => format!("Took {setup} away from {}", titles(&taken)),
+
+        (false, false) => {
+            format!("Gave {setup} to {}, and took it away from {}", titles(&given), titles(&taken))
+        }
+    };
+
+    let numbers = numbers.iter().filter(|(number, _)| *number > 0);
+    let numbers: Vec<_> = numbers.map(|(number, word)| format!("{number} {word}")).collect();
+
+    let with =
+        if numbers.is_empty() { String::new() } else { format!(", with {}", listed(&numbers)) };
+
+    look::done(&format!("{what}{with}."))
+}
+
+/// Things as they stand in a sentence.
+pub fn listed(all: &[String]) -> String {
+    match all {
+        [] => String::new(),
+        [one] => one.clone(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    }
 }
 
 /// The edits in the place of something that the setup has. As long as they stay, the files say something else.
@@ -1574,14 +1822,10 @@ fn edits(plan: &Plan) -> Option<String> {
         _ => format!("{} are", count(files.len(), "file")),
     };
 
-    let (stay, how) = if edits.len() == 1 {
-        ("stays as it is", "Overwrite it with `--overwrite`, or move the edit into the setup")
-    } else {
-        ("stay as they are", "Overwrite each with `--overwrite`, or move the edits into the setup")
-    };
+    let stay = if edits.len() == 1 { "stays as it is" } else { "stay as they are" };
 
     Some(format!(
-        "{what} not what the setup says: {} changed outside Keela, and {stay}. {how}.",
+        "{what} not what the setup says: {} changed outside Keela, and {stay}.",
         things(edits.len())
     ))
 }

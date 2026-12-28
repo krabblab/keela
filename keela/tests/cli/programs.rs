@@ -157,11 +157,11 @@ fn an_empty_program_gets_the_file() {
     let file = slashes(&place.0.shown("desk.txt"));
 
     assert_eq!(code, 0);
-    assert!(plan.contains("  It has no settings yet, and takes desk.txt\n"), "{plan}");
+    assert!(plan.contains("─ It has no settings yet, and takes desk.txt\n"), "{plan}");
     assert!(plan.contains(&format!("Keela runs: {} take {file}\n", place.desk())), "{plan}");
-    assert!(plan.contains("  This is your own Desk, so the change holds outside of "), "{plan}");
-    assert!(plan.contains("1 to add, 0 to change, 0 to remove. Then Desk to set up."), "{plan}");
-    assert!(!plan.contains("left to you"), "Keela runs it: {plan}");
+    assert!(plan.contains("─ This is your own Desk, so the change holds outside of "), "{plan}");
+    assert!(plan.contains(".\nThen Desk to set up.\n"), "{plan}");
+    assert!(!plan.to_lowercase().contains("left to you"), "Keela runs it: {plan}");
 
     // A plan only looks.
 
@@ -203,7 +203,7 @@ fn a_program_of_somebody_is_taken_over_only_with_a_word_about_it() {
         &format!("Keela runs: {} copy NEW", place.desk()),
         &format!("Keela runs: {} restart", place.desk()),
     ] {
-        assert!(plan.contains(&format!("  {line}\n")), "{line}: {plan}");
+        assert!(plan.contains(&format!("─ {line}\n")), "{line}: {plan}");
     }
 
     place.log();
@@ -225,7 +225,7 @@ fn a_program_of_somebody_is_taken_over_only_with_a_word_about_it() {
     assert_eq!(code, 3);
 
     assert!(
-        errors.contains("this setup neither installs a program for `till` nor gives it a file"),
+        errors.contains("This setup neither installs a program for `till` nor gives it a file"),
         "{errors}"
     );
 
@@ -338,7 +338,7 @@ fn a_program_that_would_lose_something_is_left_to_a_person() {
         "{said}"
     );
 
-    assert!(said.contains("  desk take desk.txt\n"), "{said}");
+    assert!(said.contains("─ desk take desk.txt\n"), "{said}");
     assert_eq!(place.0.read("desk.txt"), "a=1\nb=2\n");
     assert_eq!(place.settings(), "a=7\n");
     assert_eq!(place.log(), ["status", "status"][..1], "nothing more runs");
@@ -421,7 +421,7 @@ fn what_failed_goes_on_with_the_next_apply() {
     assert_eq!(code, 3, "{said}");
 
     assert!(
-        errors.contains("the files are written, but Desk did not take desk.txt: the desk is full."),
+        errors.contains("The files are written, but Desk did not take desk.txt: the desk is full."),
         "{errors}"
     );
 
@@ -463,8 +463,8 @@ fn what_failed_goes_on_with_the_next_apply() {
 
     let (_, plan, _) = place.run(&["plan"]);
 
-    assert!(plan.contains("  It still runs with what it had before\n"), "{plan}");
-    assert!(plan.contains("No file to change. Then Desk to set up."), "{plan}");
+    assert!(plan.contains("─ It still runs with what it had before\n"), "{plan}");
+    assert!(plan.contains("No file to change.\nThen Desk to set up."), "{plan}");
     assert_eq!(place.log(), ["status", "show"]);
 
     assert_eq!(place.run(&["apply", "--yes"]).0, 0);
@@ -517,7 +517,7 @@ fn somebody_can_have_only_the_files() {
     let (code, said, _) = place.run(&["apply", "--yes", "--files-only"]);
 
     assert_eq!(code, 0);
-    assert!(said.contains("  desk take desk.txt\n"), "{said}");
+    assert!(said.contains("─ desk take desk.txt\n"), "{said}");
     assert_eq!(place.log(), [""; 0]);
 
     // A setup that goes away leaves the program, because its settings are more than that.
@@ -572,7 +572,7 @@ fn a_setup_can_be_for_another_program_than_the_usual_one() {
 
     assert!(
         plan.contains(&format!(
-            "  Keela runs: {} take ",
+            "─ Keela runs: {} take ",
             if cfg!(windows) {
                 format!("$env:DESK_HOME='{}'; {}", slashes(&place.0.shown("other")), place.desk())
             } else {
@@ -606,7 +606,7 @@ fn a_setup_can_be_for_another_program_than_the_usual_one() {
 
     assert!(
         said.contains(
-            "the folder \"other\" in the setup has to be a whole path, or begin with `~/`"
+            "The folder \"other\" in the setup has to be a whole path, or begin with `~/`"
         ),
         "{said}"
     );
@@ -628,7 +628,7 @@ fn a_file_that_came_with_the_setup_is_new_to_the_program() {
 
     let (_, plan, _) = place.run(&["plan"]);
 
-    assert!(plan.contains("option setup shop home: `~/desk`"), "{plan}");
+    assert!(plan.contains("option `setup shop home` for Desk: `~/desk`\n"), "{plan}");
 
     let (code, _, errors) = place.run(&["apply", "--yes"]);
 
@@ -834,7 +834,7 @@ fn a_program_of_the_project_never_runs() {
         (&["apply", "--yes"], "which came with the folder"),
         (
             &["apply", "--plan", "team.plan"],
-            "a program that takes a file is different since the plan was made",
+            "A program that takes a file is different since the plan was made",
         ),
     ] {
         let (code, errors) = run(arguments, true);

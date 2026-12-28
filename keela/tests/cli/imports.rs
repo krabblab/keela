@@ -116,8 +116,8 @@ fn an_import_pins_a_commit_and_its_checksum() {
     assert_eq!(
         result,
         format!(
-            "agent_setup  {address}\n  revision {first}  (refs/tags/v1 now)\n  sha256   {sha256}\n  \
-             has team/reviewer.keela, team/style.keela\nIt is in main.keela now. Use something from it as \
+            "▌ Imported Code\n└─ agent_setup\n   ├─ Comes from {address}\n   ├─ Is at {first}, refs/tags/v1 \
+             now\n   ├─ Has team/reviewer.keela, team/style.keela\n   └─ sha256 {sha256}\n\nIt is in main.keela now. Use something from it as \
              in `use agent_setup.team.reviewer.NAME`. Share keela.lock with your source.\n"
         )
     );
@@ -138,8 +138,7 @@ fn an_import_pins_a_commit_and_its_checksum() {
     assert_eq!(code, 0, "{said}");
 
     assert!(
-        result
-            .contains(&format!("  before   {first}\n  revision {second}  (refs/heads/main now)\n"))
+        result.contains(&format!("─ Was at {first}\n   ├─ Is at {second}, refs/heads/main now\n"))
     );
 
     assert!(
@@ -189,12 +188,13 @@ fn a_folder_of_a_larger_repository_is_an_import_of_its_own() {
 
     assert!(
         result.starts_with(&format!(
-            "review  {address}\n  revision {first}  (refs/heads/main now)\n  folder   setups/review\n"
+            "▌ Imported Code\n└─ review\n   ├─ Comes from {address}\n   ├─ Is at {first}, refs/heads/main \
+             now\n   ├─ Begins in the folder setups/review\n"
         )),
         "{result}"
     );
 
-    assert!(result.contains("\n  has main.keela, style.keela\n"), "{result}");
+    assert!(result.contains("─ Has main.keela, style.keela\n"), "{result}");
     assert!(result.contains("`use review.main.NAME`"), "{result}");
 
     assert_eq!(
@@ -261,7 +261,7 @@ fn a_folder_of_a_larger_repository_is_an_import_of_its_own() {
         let (code, _, said) = add(wrong);
 
         assert_eq!(code, 3);
-        assert!(said.contains("this is no folder that Keela can look for"), "{said}");
+        assert!(said.contains("This is no folder that Keela can look for"), "{said}");
     }
 }
 
@@ -353,9 +353,11 @@ fn an_imported_setup_is_planned_and_applied_without_a_network() {
     let (code, result, said) = place.run(&["plan", "team.keela"]);
 
     assert_eq!((code, said.as_str()), (0, ""), "{result}");
-    assert!(result.starts_with(&format!("Uses `ada`, https://git.test/ada at {revision}\nIn ")));
-    assert!(result.contains("add     .paper/reviewer.md  for paper"), "{result}");
-    assert!(result.contains("server tickets: runs `tickets`"), "{result}");
+    assert!(result.starts_with(&format!(
+        "▌ Imported Code\n└─ `ada`, https://git.test/ada at {revision}\n\n▌ "
+    )));
+    assert!(result.contains("─ + add .paper/reviewer.md\n"), "{result}");
+    assert!(result.contains("server `tickets` for Paper\n   └─ Runs `tickets`"), "{result}");
 
     let (_, json, _) = place.run(&["plan", "team.keela", "--json"]);
     let json: serde_json::Value = serde_json::from_str(&json).unwrap();
@@ -369,7 +371,7 @@ fn an_imported_setup_is_planned_and_applied_without_a_network() {
     let (code, _, said) = place.run(&["apply", "team.keela", "--yes"]);
 
     assert_eq!(code, 3);
-    assert!(said.contains("the setup has something that can run"), "{said}");
+    assert!(said.contains("The setup has something that can run"), "{said}");
     assert!(!place.folder.0.join(".paper").exists());
 
     assert_eq!(place.run(&["plan", "team.keela", "--output", "team.plan"]).0, 0);
@@ -456,20 +458,20 @@ fn an_import_that_cannot_be_added_changes_nothing() {
     place.repositories.add("nothing").commit(&[("my-setup.keela", ""), ("README.md", "")]);
 
     for (arguments, why) in [
-        (&["https://ada:hunter2@git.test/ada"][..], "an address with a password or a token"),
-        (&["ext::sh -c id"], "an address begins with `https://` or `ssh://`"),
+        (&["https://ada:hunter2@git.test/ada"][..], "An address with a password or a token"),
+        (&["ext::sh -c id"], "An address begins with `https://` or `ssh://`"),
         (&["https://git.test/ada", "--name", "taken"], "`taken` is imported already"),
         (&["https://git.test/ada", "--name", "here"], "`here.keela` is in this project already"),
         (&["https://git.test/ada", "--name", "../x"], "`../x` cannot be the name of an import"),
         (&["https://git.test/ada", "--name", "use"], "`use` cannot be the name of an import"),
-        (&["https://git.test/ada/42"], "its last part gives no name for `use`"),
+        (&["https://git.test/ada/42"], "Its last part gives no name for `use`"),
         (&["https://git.test/ada", "--revision", "nope"], "it has no branch and no tag `nope`"),
-        (&["https://git.test/bob"], "cannot find a commit in https://git.test/bob: Git says: "),
+        (&["https://git.test/bob"], "Cannot find a commit in https://git.test/bob: Git says: "),
         (
             &["https://git.test/nothing"],
             "`nothing` has no Keela file that a `use` can name. It left out my-setup.keela, because no `use` can name it",
         ),
-        (&["https://git.test/ada", "gone.keela"], "there is no file gone.keela"),
+        (&["https://git.test/ada", "gone.keela"], "There is no file gone.keela"),
         (&["https://git.test/ada", "notes.txt"], "notes.txt"),
     ] {
         let (code, result, said) = place.run(&[&["import", "add"], arguments].concat());
@@ -738,8 +740,11 @@ fn a_repository_that_cannot_be_had_keeps_no_other_away() {
     let (code, result, said) = place.run(&["import", "fetch"]);
 
     assert_eq!(code, 3);
-    assert!(result.starts_with("ada  https://git.test/ada\n"), "{result}");
-    assert!(said.contains("\ncannot fetch `bob` from https://git.test/bob: Git says: "), "{said}");
+    assert!(
+        result.starts_with("▌ Imported Code\n└─ ada\n   ├─ Comes from https://git.test/ada\n"),
+        "{result}"
+    );
+    assert!(said.contains("\nCannot fetch `bob` from https://git.test/bob: Git says: "), "{said}");
     assert!(said.contains(". Cannot fetch `eve` from https://git.test/eve: Git says: "), "{said}");
 }
 

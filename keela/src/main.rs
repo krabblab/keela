@@ -7,8 +7,10 @@ mod export;
 mod fmt;
 mod folder;
 mod generate;
+mod help;
 mod import;
 mod install;
+mod look;
 mod plan;
 mod report;
 mod run;
@@ -19,7 +21,7 @@ mod take;
 mod target;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -80,7 +82,7 @@ Examples:
         home: bool,
     },
 
-    /// Show what a setup would change for its agents, and change nothing.
+    /// Show what a setup would change, and change nothing.
     ///
     /// It compares the setup with the files that its targets read in this folder, or in your home folder.
     /// It lists what would be added, changed, and removed, what could run then, and which of it gets
@@ -127,7 +129,7 @@ Examples:
         output: Option<PathBuf>,
     },
 
-    /// Give a setup to its agents, after you agree to every change.
+    /// Give a setup to its agents, after you agree.
     ///
     /// It shows the same as `keela plan`, asks, and does all of it or nothing. It asks once more before
     /// anything new can run. What you wrote yourself is never changed, and what you changed since Keela
@@ -203,9 +205,9 @@ Examples:
         yes: bool,
     },
 
-    /// Write the setup that you have as Keela source, without its secrets.
+    /// Write the setup that you have as Keela source.
     ///
-    /// It reads the files of a target in this project, or in your home folder, and changes none of them.
+    /// The secrets are not in it. It reads the files of a target in this project, or in your home folder, and changes none of them.
     #[command(after_help = "\
 Examples:
   keela export krabb                         Write the setup of this project into krabb.keela
@@ -545,7 +547,10 @@ struct Programs {
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(asked) => return help::show(&asked),
+    };
 
     let report = match cli.command {
         Command::Build { file, output, system, target, home } => {
@@ -690,7 +695,14 @@ fn show(report: &Report, is_json: bool) -> io::Result<()> {
         write!(anstream::stdout(), "{}", report.result())
     };
 
-    write!(anstream::stderr(), "{}", report.failures())?;
+    let failures = report.failures();
+
+    // They are one text for somebody who sees both.
+    let is_one = io::stdout().is_terminal() && io::stderr().is_terminal();
+    let has_both = !failures.is_empty() && !report.result().is_empty();
+    let space = if is_one && has_both { "\n" } else { "" };
+
+    write!(anstream::stderr(), "{space}{failures}")?;
 
     shown.and_then(|()| io::stdout().flush())
 }

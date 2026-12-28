@@ -1,0 +1,165 @@
+//! How Keela looks in a terminal: titles, trees, questions, and the space between groups. DESIGN.md has the
+//! rules, and COPYWRITING.md the words.
+
+use anstyle::{Color, RgbColor, Style};
+
+/// The brand color that can be read on dark and on light ground, so nothing has to know which one is there.
+pub const ACCENT: Style = Style::new().fg_color(Some(Color::Rgb(RgbColor(44, 145, 134)))).bold();
+
+pub const BOLD: Style = Style::new().bold();
+pub const DIM: Style = Style::new().dimmed();
+
+/// The name in the letters of ANSI Shadow.
+pub const BANNER: &str = "\
+██╗  ██╗███████╗███████╗██╗      █████╗
+██║ ██╔╝██╔════╝██╔════╝██║     ██╔══██╗
+█████╔╝ █████╗  █████╗  ██║     ███████║
+██╔═██╗ ██╔══╝  ██╔══╝  ██║     ██╔══██║
+██║  ██╗███████╗███████╗███████╗██║  ██║
+╚═╝  ╚═╝╚══════╝╚══════╝╚══════╝╚═╝  ╚═╝";
+
+/// One thing in a tree, with what belongs to it.
+#[derive(Clone, Debug, Default)]
+pub struct Branch {
+    pub label: String,
+    pub inside: Vec<Branch>,
+}
+
+impl Branch {
+    pub fn new(label: impl Into<String>) -> Self {
+        Self { label: label.into(), inside: Vec::new() }
+    }
+
+    pub fn with(label: impl Into<String>, inside: impl IntoIterator<Item = String>) -> Self {
+        Self { label: label.into(), inside: inside.into_iter().map(Self::new).collect() }
+    }
+}
+
+/// A line above a group.
+pub fn title(text: &str) -> String {
+    format!("{ACCENT}▌ {text}{ACCENT:#}\n")
+}
+
+/// The same text with the color of the brand for what stands between two backticks.
+pub fn code(text: &str) -> String {
+    let parts = text.split('`').enumerate();
+
+    // An odd number of backticks is no pair, so nothing can be said about the last one.
+    if text.matches('`').count() % 2 != 0 {
+        return text.to_owned();
+    }
+
+    let part = |(at, part): (usize, &str)| {
+        if at % 2 == 1 { format!("{ACCENT}`{part}`{ACCENT:#}") } else { part.to_owned() }
+    };
+
+    parts.map(part).collect()
+}
+
+/// A line about something that is done.
+pub fn done(text: &str) -> String {
+    format!("{ACCENT}✓{ACCENT:#} {text}")
+}
+
+/// A title with the tree that belongs to it, or nothing when there is nothing in it.
+pub fn listing(head: &str, branches: &[Branch]) -> String {
+    if branches.is_empty() { String::new() } else { title(head) + &tree(branches) }
+}
+
+/// A tree in which a blank line follows each branch with something inside, so that it reads as a block.
+pub fn tree(branches: &[Branch]) -> String {
+    let mut text = String::new();
+
+    grow(&mut text, "", branches);
+
+    text
+}
+
+fn grow(text: &mut String, before: &str, branches: &[Branch]) {
+    for (at, Branch { label, inside }) in branches.iter().enumerate() {
+        let is_last = at + 1 == branches.len();
+        let (fork, rail) = if is_last { ("└─", "   ") } else { ("├─", "│  ") };
+
+        text.push_str(&format!("{DIM}{before}{fork}{DIM:#} {label}\n"));
+
+        grow(text, &format!("{before}{rail}"), inside);
+
+        if !is_last && !inside.is_empty() {
+            // Inside of another branch its line goes on, or the tree would fall apart.
+            text.push_str(&if before.is_empty() {
+                "\n".to_owned()
+            } else {
+                format!("{DIM}{}{DIM:#}\n", before.trim_end())
+            });
+        }
+    }
+}
+
+/// The same branches, with everything about one thing below it once.
+pub fn gather(branches: impl IntoIterator<Item = Branch>) -> Vec<Branch> {
+    let mut all: Vec<Branch> = Vec::new();
+
+    for branch in branches {
+        match all.iter_mut().find(|one| one.label == branch.label) {
+            Some(one) => one.inside.extend(branch.inside),
+            None => all.push(branch),
+        }
+    }
+
+    all
+}
+
+/// Groups with a blank line between them. An empty one leaves no trace.
+pub fn groups(groups: impl IntoIterator<Item = String>) -> String {
+    let groups = groups.into_iter().map(|group| group.trim_matches('\n').to_owned());
+    let groups: Vec<_> = groups.filter(|group| !group.is_empty()).collect();
+
+    if groups.is_empty() { String::new() } else { groups.join("\n\n") + "\n" }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn plain(text: &str) -> String {
+        anstream::adapter::strip_str(text).to_string()
+    }
+
+    #[test]
+    fn a_branch_with_something_inside_reads_as_a_block() {
+        let inner = Branch::with("b", ["1".to_owned(), "2".to_owned()]);
+        let outer = Branch { label: "c".to_owned(), inside: vec![inner.clone(), Branch::new("d")] };
+        let shown = plain(&tree(&[Branch::new("a"), inner, outer]));
+
+        assert_eq!(
+            shown,
+            "├─ a\n├─ b\n│  ├─ 1\n│  └─ 2\n\n└─ c\n   ├─ b\n   │  ├─ 1\n   │  └─ 2\n\n   └─ d\n"
+        );
+    }
+
+    #[test]
+    fn what_belongs_to_one_thing_stands_below_it_once() {
+        let [first, other, second] = [("a", "1"), ("b", "2"), ("a", "3")]
+            .map(|(label, inside)| Branch::with(label, [inside.to_owned()]));
+
+        assert_eq!(
+            plain(&tree(&gather([first, other, second]))),
+            "├─ a\n│  ├─ 1\n│  └─ 3\n\n└─ b\n   └─ 2\n"
+        );
+    }
+
+    #[test]
+    fn groups_have_one_blank_line_between_them() {
+        let some = ["one\n", "", "\ntwo\n\n", "\n"].map(str::to_owned);
+
+        assert_eq!(groups(some), "one\n\ntwo\n");
+        assert_eq!(groups([String::new()]), "");
+        assert_eq!(listing("Nothing", &[]), "");
+    }
+
+    #[test]
+    fn every_row_of_the_banner_fits_its_width() {
+        assert!(BANNER.lines().all(|row| row.chars().count() <= 40));
+        assert_eq!(BANNER.lines().count(), 6);
+    }
+}
