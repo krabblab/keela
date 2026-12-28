@@ -5,6 +5,7 @@ mod check;
 mod explain;
 mod export;
 mod fmt;
+mod folder;
 mod generate;
 mod import;
 mod install;

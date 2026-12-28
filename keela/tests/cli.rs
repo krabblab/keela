@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 #[cfg(unix)]
+#[path = "cli/folders.rs"]
+mod folders;
+
 #[path = "cli/imports.rs"]
 mod imports;
 

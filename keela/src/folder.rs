@@ -92,9 +92,9 @@ fn note(folder: &str, path: &Path) -> Result<(Moved, Option<String>), String> {
 pub fn list() -> Report {
     let mut report = Report::new("folder list");
 
-    let folders = home().ok_or_else(|| NO_HOME.to_owned()).and_then(|home| {
-        Ownership::only_elsewhere(&home).map_err(|error| error.to_string())
-    });
+    let folders = home()
+        .ok_or_else(|| NO_HOME.to_owned())
+        .and_then(|home| Ownership::only_elsewhere(&home).map_err(|error| error.to_string()));
 
     match folders {
         Err(why) => report.stop(why),
@@ -148,10 +148,7 @@ fn usual(folder: &str) -> Result<&str, String> {
     if is_inside(below) {
         Ok(below)
     } else {
-        Err(format!(
-            "{} is no folder in your home. Write it as in `.claude`",
-            printable(folder)
-        ))
+        Err(format!("{} is no folder in your home. Write it as in `.claude`", printable(folder)))
     }
 }
 
@@ -160,9 +157,9 @@ fn is_used(folder: &str) -> Result<bool, String> {
     let installed =
         Targets::open().and_then(|targets| targets.list()).map_err(|error| error.to_string())?;
 
-    let mut places = installed.iter().flat_map(|one| {
-        one.description.places.iter().chain(&one.description.reads)
-    });
+    let mut places = installed
+        .iter()
+        .flat_map(|one| one.description.places.iter().chain(&one.description.reads));
 
     Ok(places.any(|place| {
         place.scope == Scope::Home
@@ -172,6 +169,7 @@ fn is_used(folder: &str) -> Result<bool, String> {
 
 fn change(folder: &str, path: Option<String>) -> Result<Option<String>, String> {
     let home = home().ok_or(NO_HOME)?;
+
     let mut ownership = Ownership::open(&home).map_err(|error| error.to_string())?;
 
     // Its files have to go back to where they were.

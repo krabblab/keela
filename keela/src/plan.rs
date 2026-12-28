@@ -8,10 +8,10 @@ use anstyle::{AnsiColor, Style};
 use keela_compiler::Setup;
 
 use keela_host::{
-    AbilityChange, Action, Change, Copied, Drift, Elsewhere, Exposed, Exposure, Hidden, Installs,
-    Left, Note, Ownership, Part, Plan, PlanRequest, Values, Vaults, Wanted, beside, checksum,
-    count_blanks, home, plan, print_text, printable, read_up_to, real, recover, shells,
-    working_folder, write_whole,
+    AbilityChange, Action, Change, Copied, Drift, Elsewhere, Exposed, Exposure, Folders, Hidden,
+    Installs, Left, Note, Ownership, Part, Plan, PlanRequest, Values, Vaults, Wanted, beside,
+    checksum, count_blanks, home, plan, print_text, printable, read_up_to, real, real_path,
+    recover, shells, working_folder, write_whole,
 };
 
 use keela_target::{Ability, Command, Description, Output, Scope, abilities};

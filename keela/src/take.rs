@@ -15,6 +15,7 @@ use keela_target::{Ability, Description, Does, Setting, Stands, Takes};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::plan::Placed;
 use crate::report::count;
 
 /// How many names of settings one line has. The plan as JSON has all of them.
@@ -804,7 +805,7 @@ impl Program {
                 ));
             }
 
-            taken.end(source, text, &wanted, &now, able, restarts || waits)?;
+            taken.end(&place.source, text, &wanted, &now, able, restarts || waits)?;
             self.said.push(format!("{title} has {} now.", self.file));
 
             let before = self.now.iter().flat_map(|(_, before)| before).filter(|_| is_replaced);

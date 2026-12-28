@@ -21,11 +21,11 @@ use serde::Serialize;
 use crate::agree;
 use crate::explain::Explained;
 use crate::export;
+use crate::folder::Moved;
 use crate::import;
 use crate::install::Step;
-use crate::plan::{self, Worked};
+use crate::plan::{self, Placed, Worked};
 use crate::secret::Stored;
-use crate::folder::Moved;
 use crate::snippet;
 use crate::take::{Act, Program};
 
@@ -606,11 +606,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             conflicts: notes(&planned.conflicts),
             missing: planned.missing.iter().map(String::as_str).collect(),
             unread: unread.collect(),
-            programs: worked
-                .programs
-                .iter()
-                .map(|one| JsonProgram::new(one, place))
-                .collect(),
+            programs: worked.programs.iter().map(|one| JsonProgram::new(one, place)).collect(),
             installs: worked.installs.iter().filter_map(JsonStep::new).collect(),
             file: file.as_ref().map(|file| file.display().to_string()),
         }

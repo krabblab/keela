@@ -471,7 +471,7 @@ fn part_of(path: &str) -> String {
 
 /// Removes what is left of a file that was not complete yet. It can have a secret.
 fn remove_part(folder: &Root, path: &str) {
-    let _ = folder.remove_file(part_of(path));
+    let _ = folder.remove_file(&part_of(path));
 }
 
 /// The folders above a file that are not there yet, from the outside in.

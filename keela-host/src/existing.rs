@@ -170,8 +170,9 @@ impl Gathered {
 
         let mut bytes = Vec::new();
 
-        let read =
-            folder.open_file(path).and_then(|file| file.take(MOST_BYTES + 1).read_to_end(&mut bytes));
+        let read = folder
+            .open_file(path)
+            .and_then(|file| file.take(MOST_BYTES + 1).read_to_end(&mut bytes));
 
         if let Err(error) = read {
             return self.leave(path, &error.to_string());

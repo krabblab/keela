@@ -5,7 +5,10 @@ use std::fs::{self, File};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use keela_host::{Plugin, PluginError, Targets, gather, home, printable, working_folder};
+use keela_host::{
+    Folders, Ownership, Plugin, PluginError, Targets, gather_with, home, printable, working_folder,
+};
+
 use keela_syntax::{Code, FormatError, Source, format};
 
 use keela_target::{

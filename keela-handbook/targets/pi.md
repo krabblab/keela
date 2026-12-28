@@ -123,8 +123,8 @@ pub setup shop {
 | `mcp` | `.pi/mcp.json` | `~/.pi/agent/mcp.json` |
 | `skill` | `.pi/skills/NAME/` | `~/.pi/agent/skills/NAME/` |
 
-On Windows, `~` is `%USERPROFILE%`. If you moved the folder with `PI_CODING_AGENT_DIR`, `--home` does not find it: a plugin never sees that
-variable. In `AGENTS.md` and both `.json` files, Keela only changes its own part. Everything else stays as it is.
+On Windows, `~` is `%USERPROFILE%`. If you moved the folder with `PI_CODING_AGENT_DIR`, say where it is with [`keela folder add`](../commands.md#a-folder-somewhere-else),
+as in `keela folder add .pi/agent PATH`. In `AGENTS.md` and both `.json` files, Keela only changes its own part. Everything else stays as it is.
 
 - **Pi reads one file with instructions in each folder:** `AGENTS.override.md`, or else `AGENTS.md`, or else `CLAUDE.md`. The last two can end
   with `.MD`, too. So a new `AGENTS.md`

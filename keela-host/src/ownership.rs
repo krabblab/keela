@@ -48,8 +48,10 @@ pub enum OwnershipError {
     Damaged(PathBuf),
     #[error("{} has a name that Keela cannot write down. Rename the folder, with letters that Unicode has", .0.display())]
     Unnamed(PathBuf),
-    #[error("the setup {source} has something in {folder}. Take it away with `keela remove --home`, change the folder, and apply the setup again")]
-    Inhabited { folder: String, source: String },
+    #[error(
+        "the setup {setup} has something in {folder}. Take it away with `keela remove --home`, change the folder, and apply the setup again"
+    )]
+    Inhabited { folder: String, setup: String },
     #[error("cannot use {}: {error}", .path.display())]
     File { path: PathBuf, error: io::Error },
 }
@@ -281,7 +283,7 @@ impl Ownership {
         if let Some(owned) = self.record.owned.iter().find(has) {
             return Err(OwnershipError::Inhabited {
                 folder: usual.to_owned(),
-                source: owned.source.clone(),
+                setup: owned.source.clone(),
             });
         }
 
@@ -728,9 +730,10 @@ impl Record {
                     .iter()
                     .all(|(target, lock)| is_owned_by(&self.owned, path, target) && is_inside(lock))
             })
-            && self.elsewhere.iter().all(|(usual, real)| {
-                is_inside(usual) && Path::new(real).is_absolute()
-            })
+            && self
+                .elsewhere
+                .iter()
+                .all(|(usual, real)| is_inside(usual) && Path::new(real).is_absolute())
             && is_around(&self.owned, &self.made)
             && is_of(&self.owned, &self.able)
             && is_together(&self.owned)

@@ -7,14 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind, Read};
 use std::path::Path;
 
-
 use keela_target::{
     Ability, Command, Format, Hiding, Lock, Output, Part as TextPart, Value, is_inside, is_name,
     is_variable, record_in,
 };
 
-use crate::elsewhere::{self, Root};
 use crate::drift::{self, Beyond, Diff, Drift};
+use crate::elsewhere::{self, Root};
 use crate::exposed::{self, Exposed};
 use crate::ownership::{Able, Locks, Made, Owned, Ownership, Part, Unended};
 use crate::shared::{self, Edited};

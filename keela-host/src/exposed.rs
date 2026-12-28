@@ -73,12 +73,7 @@ pub enum Exposure {
 }
 
 /// Looks at each file in which a setup has a secret, whether something changes there or not.
-pub(crate) fn exposed(
-    root: &Path,
-    elsewhere: &Folders,
-    source: &str,
-    plan: &Plan,
-) -> Vec<Exposed> {
+pub(crate) fn exposed(root: &Path, elsewhere: &Folders, source: &str, plan: &Plan) -> Vec<Exposed> {
     let has_secret = plan.owned.iter().filter(|owned| owned.source == source);
     let has_secret = has_secret.filter(|owned| !owned.secrets.is_empty());
 
@@ -96,7 +91,9 @@ pub(crate) fn exposed(
             && gets_secret(plan, path)
     };
 
-    let open = paths.iter().filter(|path| !is_closed_soon(path) && is_open(&real_path(root, elsewhere, path)));
+    let open = paths
+        .iter()
+        .filter(|path| !is_closed_soon(path) && is_open(&real_path(root, elsewhere, path)));
 
     found.extend(open.map(|path| Exposed {
         path: (*path).to_owned(),
@@ -120,8 +117,9 @@ fn in_git(root: &Path, elsewhere: &Folders, paths: &BTreeSet<&str>) -> Vec<Expos
 
     let until = Instant::now() + PATIENCE;
 
-    let found =
-        repositories.into_iter().flat_map(|(folder, paths)| in_one(&real_path(root, elsewhere, folder), folder, &paths, until));
+    let found = repositories.into_iter().flat_map(|(folder, paths)| {
+        in_one(&real_path(root, elsewhere, folder), folder, &paths, until)
+    });
 
     found.collect()
 }
@@ -267,11 +265,8 @@ fn is_open(path: &Path) -> bool {
 
     let Ok(path) = path.canonicalize() else { return false };
 
-    let folders: Vec<_> = path
-        .ancestors()
-        .skip(1)
-        .filter_map(|folder| folder.symlink_metadata().ok())
-        .collect();
+    let folders: Vec<_> =
+        path.ancestors().skip(1).filter_map(|folder| folder.symlink_metadata().ok()).collect();
 
     let (mode, group) = (file.mode(), file.gid());
 

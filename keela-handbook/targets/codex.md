@@ -146,7 +146,8 @@ pub setup deep_review {
 | `agent` | `.codex/agents/NAME.toml` | `~/.codex/agents/NAME.toml` | The same as at home, for every profile |
 | `skill` | `.agents/skills/NAME/` | `~/.agents/skills/NAME/` | The same as at home, for every profile |
 
-On Windows, `~` is `%USERPROFILE%`. If you moved the folder with `CODEX_HOME`, `--home` does not find it: a plugin never sees that variable.
+On Windows, `~` is `%USERPROFILE%`. If you moved the folder with `CODEX_HOME`, say where it is with [`keela folder add`](../commands.md#a-folder-somewhere-else), as in
+`keela folder add .codex PATH`. The skills stay in `~/.agents`.
 In `AGENTS.md` and in each `config.toml`, Keela only changes its own part. Comments, order, and everything else stay as they are.
 
 - **Codex reads `.codex/` and the instructions of a project only once you trust it.** Keela never does that for you. Codex also asks about
