@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use keela_host::{Ownership, Targets, home, printable, real, usual_path};
-use keela_target::{Scope, is_inside};
+use keela_target::{Scope, is_in, is_inside};
 use serde::Serialize;
 
 use crate::plan::INTERRUPTED;
@@ -164,13 +164,9 @@ fn is_used(folder: &str) -> Result<bool, String> {
         .flat_map(|one| one.description.places.iter().chain(&one.description.reads));
 
     Ok(places.any(|place| {
-        let has = |outer: &str, inner: &str| {
-            inner.strip_prefix(outer).is_some_and(|rest| rest.starts_with('/'))
-        };
+        let is_below = place.path.strip_suffix('/').is_some_and(|place| is_in(folder, place));
 
-        let is_in = place.path.strip_suffix('/').is_some_and(|place| has(place, folder));
-
-        place.scope == Scope::Home && (is_in || has(folder, &place.path))
+        place.scope == Scope::Home && (is_below || is_in(&place.path, folder))
     }))
 }
 

@@ -50,6 +50,7 @@ pub fn description() -> Description {
             variable: "PI_CODING_AGENT_DIR".to_owned(),
             folder: ".pi/agent".to_owned(),
             below: String::new(),
+            files: Vec::new(),
         }],
     }
 }

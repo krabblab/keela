@@ -61,6 +61,7 @@ pub fn description() -> Description {
             variable: "HERMES_HOME".to_owned(),
             folder: ".hermes".to_owned(),
             below: String::new(),
+            files: Vec::new(),
         }],
     }
 }

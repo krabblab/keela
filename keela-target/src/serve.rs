@@ -86,7 +86,10 @@ fn answered(target: &impl Target, asked: &[u8]) -> Answer {
         Question::Write { scope, blocks } => match target.write(scope, &blocks) {
             Ok(proposal) => Ok(Answer::Write(proposal)),
             Err(Refused::Parts(parts)) => Ok(Answer::Refused(parts)),
-            Err(Refused::Whole { why, .. }) => Err(why),
+
+            // A plugin that forgets the block still knows the field.
+            Err(Refused::Whole { field: Some(field), why }) => Err(format!("`{field}`: {why}")),
+            Err(Refused::Whole { field: None, why }) => Err(why),
         },
 
         Question::Took(ran) => target.took(&ran).map(Answer::Took),

@@ -8,8 +8,8 @@ use std::io::{self, ErrorKind, Read};
 use std::path::Path;
 
 use keela_target::{
-    Ability, Command, Format, Hiding, Lock, Output, Part as TextPart, Undo, Value, is_inside,
-    is_name, is_variable, record_in,
+    Ability, Command, Format, Hiding, Lock, Output, Part as TextPart, Undo, Value, is_in,
+    is_inside, is_name, is_variable, record_in,
 };
 
 use crate::drift::{self, Beyond, Diff, Drift};
@@ -1582,7 +1582,12 @@ impl<'w> Planner<'w> {
             let is_here = |undo: &Undo| outputs.iter().any(|output| output.path() == undo.of);
 
             let new = commands.iter().filter_map(|command| command.undo.clone());
-            let new = new.filter(|Undo { words, why, .. }| self.is_open(words, &[why]));
+
+            // A file that was there before Keela stays, and so does what belongs to it.
+            let new = new.filter(|Undo { of, words, why }| {
+                is_owned_by(&self.plan.owned, of, target) && self.is_open(words, &[why])
+            });
+
             let new = new.map(|undo| Undone { target: target.clone(), undo }).collect::<Vec<_>>();
 
             let undone = &mut self.plan.beside.undone;
@@ -1598,7 +1603,7 @@ impl<'w> Planner<'w> {
 
                 Left {
                     target: target.clone(),
-                    command: is_open.then(|| command.clone()),
+                    command: is_open.then(|| Command { undo: None, ..command.clone() }),
                     is_undo: false,
                 }
             })
@@ -1787,13 +1792,9 @@ fn is_in_the_way(one: &Part, other: &Part) -> bool {
 /// Whether two paths are different and cannot both be files: one is the folder of the other, or some
 /// systems see no difference.
 fn is_one_place(one: &str, other: &str) -> bool {
-    let is_below = |path: &str, folder: &str| {
-        path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
-    };
-
     let (small, large) = (one.to_ascii_lowercase(), other.to_ascii_lowercase());
 
-    one != other && (small == large || is_below(&small, &large) || is_below(&large, &small))
+    one != other && (small == large || is_in(&small, &large) || is_in(&large, &small))
 }
 
 /// The format of a part that shares its file with other entries.

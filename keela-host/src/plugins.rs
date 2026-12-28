@@ -282,12 +282,15 @@ fn short(text: &str) -> String {
 }
 
 /// The parts that a plugin refuses, as they can be shown. One that nobody asked about would leave people searching.
-fn refused(parts: Vec<Refusal>, blocks: &[Block]) -> PluginError {
+fn refused(mut parts: Vec<Refusal>, blocks: &[Block]) -> PluginError {
     if parts.is_empty() {
         return PluginError::Wrong(vec![
             "it refuses a setup, and does not say what of it".to_owned(),
         ]);
     }
+
+    // Before anything looks for their places, because an answer can have very many.
+    parts.truncate(MOST_REFUSED);
 
     let strange = parts.iter().find(|part| part.place_in(blocks).is_none());
 
@@ -299,7 +302,7 @@ fn refused(parts: Vec<Refusal>, blocks: &[Block]) -> PluginError {
 
     let shown = parts.into_iter().map(|part| Refusal { why: short(&part.why), ..part });
 
-    PluginError::Refused(shown.take(MOST_REFUSED).collect())
+    PluginError::Refused(shown.collect())
 }
 
 fn unreadable(error: serde_json::Error) -> PluginError {

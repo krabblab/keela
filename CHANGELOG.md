@@ -40,7 +40,7 @@ Semantic Versioning.
 - Set up Krabb itself, and not only its file: `keela apply` has it import the `Krabbfile` and start again, once you agreed to the plan. It keeps a copy first, says when something did not arrive, runs no program that came with a project, takes over a Krabb that somebody else set up only with your word, and leaves one that would lose something to you. `--files-only` writes only the file.
 - Install the program of a target with its settings: `version = "1.4.0"` or `"latest"` in its block, and `keela apply --home`. The plan names the version and its source, Keela checks the SHA-256 before anything changes, warns before it touches a program of somebody else, and `keela remove` takes away only what Keela installed. A script needs `--install`. It works for Claude Code, which stops updating itself then, for Codex, and for Krabb, which gets its file in the same apply and goes to other versions with `krabb update`.
 - Get a warning when a file of yours hides what a setup writes, or when a new file of the setup hides one of yours. Keela only looks whether it is there.
-- See where in your source it stands when an agent cannot take something, and all such places at once.
+- See where in your source it stands when an agent cannot take something, and in several of its parts at once.
 - Hear when a variable such as `CODEX_HOME` has an agent look for its folder somewhere else, with the command that tells Keela.
 - See the official command for OpenClaw or Hermes when it is not installed. Keela never runs it.
 - See how to take a command back that you ran, once the setup has the file no more that it was about, such as a schedule of OpenClaw.

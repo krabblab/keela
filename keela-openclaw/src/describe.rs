@@ -60,11 +60,13 @@ pub fn description() -> Description {
                 variable: "OPENCLAW_STATE_DIR".to_owned(),
                 folder: ".openclaw".to_owned(),
                 below: String::new(),
+                files: Vec::new(),
             },
             MovedBy {
                 variable: "OPENCLAW_WORKSPACE_DIR".to_owned(),
                 folder: ".openclaw/workspace".to_owned(),
                 below: String::new(),
+                files: Vec::new(),
             },
         ],
     }

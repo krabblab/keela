@@ -63,6 +63,7 @@ pub fn description() -> Description {
             variable: "GEMINI_CLI_HOME".to_owned(),
             folder: ".gemini".to_owned(),
             below: ".gemini".to_owned(),
+            files: Vec::new(),
         }],
     }
 }

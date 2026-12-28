@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use keela_target::{Ability, DEEPEST, Format, Undo, is_inside, is_name};
+use keela_target::{Ability, DEEPEST, Format, Undo, is_in, is_inside, is_name};
 use serde::{Deserialize, Serialize};
 
 use crate::apply::Copy;
@@ -551,11 +551,6 @@ impl Part {
     }
 }
 
-/// Whether a path leads into a folder.
-fn is_in(path: &str, folder: &str) -> bool {
-    path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
-}
-
 fn is_key(key: &[String]) -> bool {
     let is_name = |name: &String| !name.is_empty() && !name.contains(char::is_control);
 
@@ -778,7 +773,9 @@ impl Record {
                     .iter()
                     .all(|(target, lock)| is_owned_by(&self.owned, path, target) && is_inside(lock))
             })
-            && self.undone.iter().all(|one| is_owned_by(&self.owned, &one.undo.of, &one.target))
+            && self.undone.iter().all(|Undone { target, undo }| {
+                undo.is_sound() && is_owned_by(&self.owned, &undo.of, target)
+            })
             && self
                 .elsewhere
                 .iter()

@@ -53,6 +53,7 @@ pub fn description() -> Description {
             variable: "CLAUDE_CONFIG_DIR".to_owned(),
             folder: ".claude".to_owned(),
             below: String::new(),
+            files: vec![".claude.json".to_owned()],
         }],
     }
 }

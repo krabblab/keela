@@ -636,6 +636,31 @@ fn what_a_person_did_for_a_file_can_be_undone_once_it_goes() {
     assert!(folder.ownership.beside().undone.is_empty());
 }
 
+/// A job for a file that was there before Keela would go with it, and the file stays.
+#[test]
+fn nothing_is_undone_for_a_file_that_was_there_before() {
+    let mut folder = Folder::new("undone-theirs");
+
+    folder.write("one.md", "One.");
+
+    folder.commands = serde_json::from_value(json!([{
+        "words": ["desk", "add", "one"], "why": "So", "when": "Now",
+        "undo": { "of": "one.md", "words": ["desk", "drop", "one"], "why": "It stays" },
+    }]))
+    .unwrap();
+
+    for _ in 0..2 {
+        let plan = folder.plan(json!([file("one.md", "One."), file("two.md", "Two.")]));
+
+        assert!(plan.commands.iter().all(|left| !left.is_undo), "{:?}", plan.commands);
+        assert_eq!(plan.commands[0].command.as_ref().unwrap().undo, None);
+
+        folder.apply(plan).unwrap();
+
+        assert!(folder.ownership.beside().undone.is_empty());
+    }
+}
+
 #[test]
 fn a_lock_counts_as_long_as_its_plugin_names_it() {
     let mut folder = Folder::new("locks-named");
