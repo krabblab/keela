@@ -8,7 +8,7 @@ use keela_target::{Block, Description, Scope, hide, is_faithful, source};
 use keela_types::{Project, checked, is_taken};
 
 fn plugin() -> Plugin {
-    Plugin::new(env!("CARGO_BIN_EXE_keela-codex"), Vec::new())
+    Plugin::new(env!("CARGO_BIN_EXE_keela-plugin-claude-code"), Vec::new())
 }
 
 fn folder() -> &'static Path {
@@ -64,18 +64,14 @@ fn a_file_of_keela_says_what_was_exported() {
     let plugin = plugin();
     let description = plugin.describe().unwrap();
 
-    for (name, scope) in [
-        ("team/project", Scope::Project),
-        ("approvals/project", Scope::Project),
-        ("servers/home", Scope::Home),
-        ("person/home", Scope::Home),
-    ] {
+    for (name, scope) in [("team/project", Scope::Project), ("person/home", Scope::Home)] {
         let found = gather(&folder().join(name), &description, scope).unwrap();
         let mut blocks = plugin.export(&description, scope, found.files).unwrap().blocks;
 
         hide(&mut blocks, &description.name);
 
-        let text = source(&blocks, &description.name, |word| is_taken(word) || word == "codex");
+        let text =
+            source(&blocks, &description.name, |word| is_taken(word) || word == "claude_code");
 
         let again = compiled(text, &description);
 
@@ -93,29 +89,22 @@ fn a_file_of_keela_says_what_was_exported() {
     }
 }
 
-/// The page about this target has setups that work.
+/// The page about this target has a setup that works.
 #[test]
-fn the_examples_in_the_handbook_can_be_written() {
-    let page = include_str!("../../keela-handbook/targets/codex.md");
+fn the_example_in_the_handbook_can_be_written() {
+    let page = include_str!("../../../keela-handbook/targets/claude-code.md");
+    let (_, example) = page.split_once("```keela\n").unwrap();
+    let (example, _) = example.split_once("```").unwrap();
 
     let plugin = plugin();
     let description = plugin.describe().unwrap();
-
-    let examples = page
-        .split("```keela\n")
-        .skip(1)
-        .map(|rest| compiled(rest.split_once("```").unwrap().0.to_owned(), &description));
-
-    let [shop, profile] = <[_; 2]>::try_from(examples.collect::<Vec<_>>()).unwrap();
+    let blocks = compiled(example.to_owned(), &description);
 
     for scope in [Scope::Project, Scope::Home] {
-        assert_eq!(plugin.write(&description, scope, &shop).unwrap().outputs.len(), 9);
+        let outputs = plugin.write(&description, scope, &blocks).unwrap().outputs;
+
+        assert!(outputs.len() > 10, "{outputs:?}");
     }
-
-    let outputs = plugin.write(&description, Scope::Home, &profile).unwrap().outputs;
-
-    assert!(outputs.iter().all(|output| output.path() == ".codex/deep_review.config.toml"));
-    assert!(plugin.write(&description, Scope::Project, &profile).is_err());
 
     for option in &description.options {
         let row = format!("| `{}` | `{}` | ", option.of, option.name);
