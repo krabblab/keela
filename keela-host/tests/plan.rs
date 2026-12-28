@@ -2500,3 +2500,26 @@ fn a_setup_goes_also_when_its_list_is_none_any_more() {
 
     folder.apply(plan);
 }
+
+/// Each of them would write over the other one, and nobody would see it.
+#[test]
+fn two_folders_that_are_really_one_do_not_get_the_same_file() {
+    let folder = Folder::new("same-folder");
+
+    folder.write(".desk/mine.md", "Mine.");
+
+    let real = folder.0.join("project/.desk").canonicalize().unwrap();
+    let real = keela_host::real(&real).unwrap().to_str().unwrap().to_owned();
+
+    folder.1.borrow_mut().place(".pen", Some(real)).unwrap();
+
+    let file = |path: &str| json!({ "file": { "path": path, "text": "One." } });
+    let plan = folder.plan(&[wanted(json!([file(".desk/a.md"), file(".pen/b.md")]))]);
+
+    assert_eq!(plan.conflicts, []);
+
+    let plan = folder.plan(&[wanted(json!([file(".desk/a.md"), file(".pen/a.md")]))]);
+
+    assert_eq!(plan.conflicts.len(), 1);
+    assert!(plan.conflicts[0].why.contains("it is the same file as .desk/a.md"), "{plan:?}");
+}
