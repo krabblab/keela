@@ -381,9 +381,9 @@ enum TargetCommand {
     /// trust. Keela keeps a copy, and refuses it once that is not the same any more.
     #[command(after_help = "\
 Examples:
-  keela target add ./keela-krabb                Show its checksum, and ask
-  keela target add ./keela-krabb --sha256 HEX   Take only the file with this checksum
-  keela target add ./keela-krabb --allow        Agree without a question, as in a script")]
+  keela target add ./keela-plugin-krabb                Show its checksum, and ask
+  keela target add ./keela-plugin-krabb --sha256 HEX   Take only the file with this checksum
+  keela target add ./keela-plugin-krabb --allow        Agree without a question, as in a script")]
     Add {
         /// One file that can run by itself.
         #[arg(value_name = "PROGRAM")]
