@@ -1,5 +1,5 @@
 [package]
-name = "keela-codex"
+name = "keela-plugin-codex"
 description = "The target plugin that lets Keela set up Codex"
 version.workspace = true
 edition.workspace = true

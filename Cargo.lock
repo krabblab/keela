@@ -970,29 +970,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "keela-claude-code"
-version = "0.1.0"
-dependencies = [
- "keela-compiler",
- "keela-host",
- "keela-target",
- "keela-types",
- "serde_json",
-]
-
-[[package]]
-name = "keela-codex"
-version = "0.1.0"
-dependencies = [
- "keela-compiler",
- "keela-host",
- "keela-target",
- "keela-types",
- "serde_json",
- "toml_edit",
-]
-
-[[package]]
 name = "keela-compiler"
 version = "0.1.0"
 dependencies = [
@@ -1033,6 +1010,29 @@ dependencies = [
  "ureq",
  "wasmtime",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "keela-plugin-claude-code"
+version = "0.1.0"
+dependencies = [
+ "keela-compiler",
+ "keela-host",
+ "keela-target",
+ "keela-types",
+ "serde_json",
+]
+
+[[package]]
+name = "keela-plugin-codex"
+version = "0.1.0"
+dependencies = [
+ "keela-compiler",
+ "keela-host",
+ "keela-target",
+ "keela-types",
+ "serde_json",
+ "toml_edit",
 ]
 
 [[package]]
