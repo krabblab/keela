@@ -5,7 +5,7 @@ this agent keeps its files. It can be written in any language. Keela itself know
 
 A plugin runs with the rights of the user who installs it. Keela checks what it proposes, but does not lock it in.
 
-Today a plugin can be installed, tried, and used to check a setup, to [build its files](commands.md#files-of-a-setup), and to [export what is there](commands.md#an-export). `keela plan` and `keela apply` come next.
+Today a plugin can be installed, tried, and used to check a setup, to [build its files](commands.md#files-of-a-setup), to [export what is there](commands.md#an-export), and to [plan a change](commands.md#a-plan). `keela apply` comes next.
 
 ## Install A Plugin
 

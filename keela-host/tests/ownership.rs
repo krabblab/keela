@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
-use keela_host::{Made, Owned, Ownership, OwnershipError, Part};
-use keela_target::Format;
+use keela_host::{Able, Made, Owned, Ownership, OwnershipError, Part};
+use keela_target::{Ability, AbilityKind, Format};
 use serde_json::{Value, json};
 
 struct Folder(PathBuf);
@@ -39,7 +39,7 @@ impl Folder {
 
     /// Writes one thing down, changes the record, and opens it again.
     fn changed(&self, change: impl FnOnce(&mut Value)) -> Result<Ownership, OwnershipError> {
-        self.open().unwrap().remember(all(), made()).unwrap();
+        self.open().unwrap().remember(all(), made(), able()).unwrap();
 
         let path = self.record();
         let mut record: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -63,6 +63,7 @@ fn owned(part: Part) -> Owned {
         source: "/setups/main.keela".to_owned(),
         part,
         prints: BTreeSet::from(["0".repeat(64)]),
+        shared_with: BTreeSet::new(),
     }
 }
 
@@ -95,6 +96,16 @@ fn made() -> BTreeSet<Made> {
     ])
 }
 
+fn able() -> Vec<Able> {
+    let ability = Ability {
+        kind: AbilityKind::Server,
+        name: "files".to_owned(),
+        does: "runs `files`".to_owned(),
+    };
+
+    vec![Able { target: "desk".to_owned(), source: "/setups/main.keela".to_owned(), ability }]
+}
+
 #[test]
 fn what_is_written_down_is_there_again() {
     let folder = Folder::new("again");
@@ -104,13 +115,14 @@ fn what_is_written_down_is_there_again() {
 
     assert_eq!(first.owned(), []);
 
-    first.remember(all(), made()).unwrap();
+    first.remember(all(), made(), able()).unwrap();
     drop(first);
 
     let mut second = folder.open().unwrap();
 
     assert_eq!(second.owned(), all());
     assert_eq!(*second.made(), made());
+    assert_eq!(second.able(), able());
     assert_eq!(second.salt(), salt);
 
     #[cfg(unix)]
@@ -130,7 +142,7 @@ fn what_is_written_down_is_there_again() {
 
     let record = folder.record();
 
-    second.remember(Vec::new(), BTreeSet::new()).unwrap();
+    second.remember(Vec::new(), BTreeSet::new(), Vec::new()).unwrap();
 
     assert!(!record.exists());
 }
@@ -154,7 +166,7 @@ fn another_version_is_refused_by_its_number() {
 fn a_record_that_keela_did_not_write_like_this_is_refused() {
     type Change = fn(&mut Value);
 
-    let changes: [(&str, Change); 25] = [
+    let changes: [(&str, Change); 27] = [
         ("root", |record| record["root"] = json!("/")),
         ("salt", |record| record["salt"] = json!("")),
         ("field", |record| record["more"] = json!(1)),
@@ -182,6 +194,12 @@ fn a_record_that_keela_did_not_write_like_this_is_refused() {
         ("made of a file", |record| {
             record["made"][0] = json!({ "path": ".desk/agents/a.md", "key": [] });
         }),
+        ("able of nobody", |record| record["able"][0]["source"] = json!("/other.keela")),
+        ("able twice", |record| {
+            let first = record["able"][0].clone();
+
+            record["able"].as_array_mut().unwrap().push(first);
+        }),
         ("twice", |record| {
             let first = record["owned"][0].clone();
 
@@ -202,7 +220,7 @@ fn a_record_that_keela_did_not_write_like_this_is_refused() {
 
     let folder = Folder::new("text");
 
-    folder.open().unwrap().remember(all(), made()).unwrap();
+    folder.open().unwrap().remember(all(), made(), able()).unwrap();
     fs::write(folder.record(), "[".repeat(1_000_000)).unwrap();
 
     assert!(matches!(folder.open(), Err(OwnershipError::Damaged(_))));
@@ -218,14 +236,14 @@ fn only_one_keela_has_it_at_a_time_and_a_mistake_leaves_the_old_one() {
     let folder = Folder::new("lock");
     let mut first = folder.open().unwrap();
 
-    first.remember(all(), made()).unwrap();
+    first.remember(all(), made(), able()).unwrap();
 
     let wrong = owned(Part::File { path: "../a".to_owned() });
 
-    assert!(first.remember(vec![wrong], BTreeSet::new()).is_err());
+    assert!(first.remember(vec![wrong], BTreeSet::new(), Vec::new()).is_err());
 
     let large = Owned { source: "a".repeat(17_000_000), ..all().remove(0) };
-    let found = first.remember(vec![large], BTreeSet::new()).unwrap_err().to_string();
+    let found = first.remember(vec![large], BTreeSet::new(), Vec::new()).unwrap_err().to_string();
 
     assert!(found.contains("too large"), "{found}");
     assert_eq!(first.owned(), all());
@@ -245,7 +263,7 @@ fn a_link_to_a_folder_has_the_same_record_and_an_open_folder_none() {
     let folder = Folder::new("link");
     let state = folder.0.join("state");
 
-    folder.open().unwrap().remember(all(), made()).unwrap();
+    folder.open().unwrap().remember(all(), made(), able()).unwrap();
     symlink("project", folder.0.join("link")).unwrap();
 
     let open = |root: &std::path::Path| Ownership::open_in(&state, root);

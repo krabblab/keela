@@ -82,6 +82,17 @@ if [[ -n "$badge" && (-n "$selection" || "$profile" != full) ]]; then
     badge=
 fi
 
+# The tests of the command line start the example plugin, which is a program of another package.
+# Without it they would leave themselves out, so it is built beside Keela first.
+prepare() {
+    [[ "$1" == keela ]] || return 0
+
+    "$cargo_command" llvm-cov run --no-report --locked -p keela-host --bin keela-paper \
+        </dev/null >/dev/null
+}
+
+export KEELA_NEEDS_PLUGIN=1
+
 summaries=$(mktemp -d)
 trap 'rm -rf "$summaries"' EXIT
 
@@ -93,7 +104,8 @@ for package in "${packages[@]}"; do
 
     # Executables of other packages can hold outdated coverage maps for this one.
     if "$cargo_command" llvm-cov clean --workspace --locked \
-        && "$cargo_command" llvm-cov --no-fail-fast --fail-under-lines "$threshold" \
+        && prepare "$package" \
+        && "$cargo_command" llvm-cov --no-clean --no-fail-fast --fail-under-lines "$threshold" \
             --locked -p "$package"; then
         # A badge that cannot be counted is dropped; it must never stop the gates themselves.
         if [[ -n "$badge" ]] && ! "$cargo_command" llvm-cov report --json --summary-only \

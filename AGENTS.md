@@ -12,8 +12,8 @@ anywhere, and scripts the work agents do. Its programs can be checked, formatted
 | `keela-syntax/` | Source files, tokens, the syntax tree, error codes, and the formatter |
 | `keela-types/` | The files of a project, type checking, and the fields of agents and what belongs to them |
 | `keela-compiler/` | Compilation to WebAssembly and from there to native code, and working out constants |
-| `keela-host/` | The runtime with its values and their memory, the cache, the one place that enforces permissions, installs and runs target plugins, reads what targets have, writes the files that plugins propose, changes single entries of shared files, and remembers what Keela owns |
-| `keela-target/` | The protocol for target plugins, what a target can take, what is wrong with a setup, and how one becomes source without its secrets, without vendor names |
+| `keela-host/` | The runtime with its values and their memory, the cache, the one place that enforces permissions, installs and runs target plugins, reads what targets have, writes the files that plugins propose, changes single entries of shared files, remembers what Keela owns, and plans what a setup changes |
+| `keela-target/` | The protocol for target plugins, what a target can take, what is wrong with a setup, what it lets a target do, and how one becomes source without its secrets, without vendor names |
 | `keela-fuzz/` | The search for source that breaks Keela, outside of the workspace |
 | `keela-scripts/` | Checks that the Makefile and CI run, and what packs a release |
 | `install.sh`, `install.ps1` | The installers, which each release carries with its version |

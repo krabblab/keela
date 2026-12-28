@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use keela_compiler::Setup;
 use keela_host::{Generated, Rendered, Targets, printable, render, working_folder};
-use keela_target::{Block, Description, Scope, only_for, targets_of};
+use keela_target::{Block, Description, Output, Scope, only_for, targets_of};
 
 use crate::report::{Files, GeneratedFile, NeededSecret, Report, count};
 
@@ -55,12 +55,10 @@ fn generate(request: &Request<'_>) -> Result<Files, String> {
     let mut owners = BTreeMap::new();
 
     for target in *targets {
-        let is_for =
-            |block: &&Block| *is_chosen || targets_of(block).contains(&target.name.as_str());
+        let blocks = blocks_for(setup, target, *is_chosen);
+        let outputs = outputs_of(target, *scope, &blocks)?.0;
 
-        let blocks: Vec<_> = setup.blocks.iter().filter(is_for).cloned().collect();
-
-        for made in files_of(target, *scope, &blocks)? {
+        for made in render(&outputs, |secret| format!("${{{secret}}}")) {
             let path = format!("{}/{}", target.name, made.path);
 
             owners.insert(path.clone(), target.name.clone());
@@ -113,7 +111,19 @@ fn collect<'b>(block: &'b Block, found: &mut Vec<(&'b str, &'b str)>) {
     }
 }
 
-fn files_of(target: &Description, scope: Scope, blocks: &[Block]) -> Result<Vec<Rendered>, String> {
+/// The blocks that name a target, or all of them when somebody chose it.
+pub fn blocks_for(setup: &Setup, target: &Description, is_chosen: bool) -> Vec<Block> {
+    let is_for = |block: &&Block| is_chosen || targets_of(block).contains(&target.name.as_str());
+
+    setup.blocks.iter().filter(is_for).cloned().collect()
+}
+
+/// Asks the plugin of a target what it needs, and gives the checksum of the plugin, too.
+pub fn outputs_of(
+    target: &Description,
+    scope: Scope,
+    blocks: &[Block],
+) -> Result<(Vec<Output>, String), String> {
     let Description { name, title, .. } = target;
 
     if !target.places.iter().any(|place| place.scope == scope) {
@@ -140,7 +150,7 @@ fn files_of(target: &Description, scope: Scope, blocks: &[Block]) -> Result<Vec<
         .write(target, scope, &only_for(blocks, target))
         .map_err(|error| format!("the plugin for {title} makes no files: {error}"))?;
 
-    Ok(render(&outputs, |secret| format!("${{{secret}}}")))
+    Ok((outputs, installed.sha256))
 }
 
 fn summary(files: &Files, targets: &[&Description], scope: Scope) -> String {

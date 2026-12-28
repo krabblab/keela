@@ -5,13 +5,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anstyle::{AnsiColor, Style};
-use keela_host::{Installed, Requirement, STATE, printable};
+use keela_host::{Installed, Note, Part, Requirement, STATE, printable};
 use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
-use keela_target::{Description, Left, Omission, PROTOCOL, Suspect};
+use keela_target::{Ability, Description, Left, Omission, PROTOCOL, Suspect};
 use serde::Serialize;
 
 use crate::explain::Explained;
 use crate::export;
+use crate::plan::{self, Worked};
 use crate::snippet;
 
 const RED: Style = AnsiColor::Red.on_default().bold();
@@ -39,6 +40,8 @@ pub struct Report {
     pub built: Option<Built>,
     /// The files that were made for targets.
     pub files: Option<Files>,
+    /// What a setup would change.
+    pub planned: Option<Worked>,
     /// The setup that was written as source, or would be.
     pub exported: Option<Exported>,
     /// What was asked about, for editors.
@@ -150,6 +153,8 @@ struct Json<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     generated: Option<&'a Files>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    planned: Option<JsonPlan<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     exported: Option<JsonExported<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     explained: Option<&'a Explained>,
@@ -161,6 +166,87 @@ struct Json<'a> {
     targets: Option<Vec<JsonTarget<'a>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     replaced: Option<JsonTarget<'a>>,
+}
+
+#[derive(Serialize)]
+struct JsonPlan<'a> {
+    root: String,
+    changes: Vec<JsonChange<'a>>,
+    abilities: Vec<JsonAbility<'a>>,
+    unchanged: usize,
+    left: Vec<Left>,
+    conflicts: Vec<Left>,
+    missing: Vec<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
+}
+
+#[derive(Serialize)]
+struct JsonChange<'a> {
+    action: &'a str,
+    target: &'a str,
+    path: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    section: Option<&'a str>,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    key: &'a [String],
+    secrets: Vec<&'a str>,
+}
+
+#[derive(Serialize)]
+struct JsonAbility<'a> {
+    action: &'a str,
+    target: &'a str,
+    #[serde(flatten)]
+    ability: &'a Ability,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    before: Option<&'a str>,
+}
+
+impl<'a> From<&'a Worked> for JsonPlan<'a> {
+    fn from(Worked { plan: planned, root, file, .. }: &'a Worked) -> Self {
+        let notes = |notes: &[Note]| {
+            let note = |Note { path, why }: &Note| Left { what: path.clone(), why: why.clone() };
+
+            notes.iter().map(note).collect()
+        };
+
+        let changes = planned.changes.iter().map(|change| JsonChange {
+            action: plan::word(change.action),
+            target: &change.target,
+            path: change.part.path(),
+
+            section: match &change.part {
+                Part::Section { name, .. } => Some(name),
+                _ => None,
+            },
+
+            key: match &change.part {
+                Part::Entry { key, .. } | Part::Item { key, .. } => key,
+                _ => &[],
+            },
+
+            secrets: change.secrets.iter().map(String::as_str).collect(),
+        });
+
+        let abilities = planned.abilities.iter().map(|change| JsonAbility {
+            action: plan::word(change.action),
+            target: &change.target,
+            ability: &change.ability,
+            before: change.before.as_deref(),
+        });
+
+        Self {
+            root: root.display().to_string(),
+            changes: changes.collect(),
+            abilities: abilities.collect(),
+            unchanged: planned.unchanged,
+            left: notes(&planned.notes),
+            conflicts: notes(&planned.conflicts),
+            missing: planned.missing.iter().map(String::as_str).collect(),
+            file: file.as_ref().map(|file| file.display().to_string()),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -264,6 +350,7 @@ impl Report {
             has_run: false,
             built: None,
             files: None,
+            planned: None,
             exported: None,
             explained: None,
             requirements: Vec::new(),
@@ -365,6 +452,10 @@ impl Report {
             }
         }
 
+        if let Some(worked) = &self.planned {
+            text.push_str(&plan::text(worked));
+        }
+
         for GeneratedFile { path, shared, .. } in self.files.iter().flat_map(|made| &made.files) {
             let note = if *shared { "  (shared)" } else { "" };
 
@@ -464,6 +555,7 @@ impl Report {
             state: is_version.then_some(STATE),
             built: self.built.as_ref(),
             generated: self.files.as_ref(),
+            planned: self.planned.as_ref().map(JsonPlan::from),
             exported: self.exported.as_ref().map(JsonExported::from),
             explained: self.explained.as_ref(),
             requirements,

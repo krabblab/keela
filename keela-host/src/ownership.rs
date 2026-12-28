@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use keela_target::{DEEPEST, Format, is_inside, is_name};
+use keela_target::{Ability, DEEPEST, Format, is_inside, is_name};
 use serde::{Deserialize, Serialize};
 
 use crate::folders;
@@ -55,6 +55,9 @@ pub struct Owned {
     pub part: Part,
     /// Its salted checksum. While Keela changes it, also the one that it will have.
     pub prints: BTreeSet<String>,
+    /// The other targets of the same setup that need exactly this, too. It stays until none does.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub shared_with: BTreeSet<String>,
 }
 
 /// Where it is, below the folder of a project or a person.
@@ -81,6 +84,15 @@ pub struct Made {
     pub key: Vec<String>,
 }
 
+/// What a setup lets a target do, so that a plan can say what is new and what goes away.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Able {
+    pub target: String,
+    pub source: String,
+    pub ability: Ability,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Record {
@@ -91,6 +103,7 @@ struct Record {
     salt: String,
     owned: Vec<Owned>,
     made: BTreeSet<Made>,
+    able: Vec<Able>,
 }
 
 /// What Keela owns in one folder. No other Keela can change anything there until this is dropped.
@@ -149,7 +162,10 @@ impl Ownership {
             Ok(None) => return Err(OwnershipError::Damaged(path)),
 
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                Record::new(name).map_err(|error| failed(&path, error))?
+                let key = folder.join("key");
+                let salt = salt_for(&key, name).map_err(|error| failed(&key, error))?;
+
+                Record::new(name, salt)
             }
 
             Err(error) => return Err(failed(&path, error)),
@@ -167,6 +183,16 @@ impl Ownership {
         &self.record.made
     }
 
+    /// What the setups let their targets do.
+    pub fn able(&self) -> &[Able] {
+        &self.record.able
+    }
+
+    /// Whether all of this could be written down together.
+    pub(crate) fn is_possible(owned: &[Owned], made: &BTreeSet<Made>, able: &[Able]) -> bool {
+        is_together(owned) && is_around(owned, made) && is_of(owned, able)
+    }
+
     /// What every checksum here begins with.
     pub fn salt(&self) -> &str {
         &self.record.salt
@@ -181,6 +207,7 @@ impl Ownership {
         &mut self,
         owned: Vec<Owned>,
         made: BTreeSet<Made>,
+        able: Vec<Able>,
     ) -> Result<(), OwnershipError> {
         let failed = |error| OwnershipError::File { path: self.path.clone(), error };
 
@@ -190,6 +217,7 @@ impl Ownership {
             salt: self.record.salt.clone(),
             owned,
             made,
+            able,
         };
 
         // One that nobody could read again must not take the place of a good one.
@@ -305,19 +333,84 @@ fn is_together(owned: &[Owned]) -> bool {
         && entries.is_disjoint(&lists)
 }
 
+/// Whether everything that Keela made is around something that it owns.
+fn is_around(owned: &[Owned], made: &BTreeSet<Made>) -> bool {
+    let mut around = HashSet::new();
+
+    for owned in owned {
+        let (key, most) = match &owned.part {
+            Part::File { .. } => continue,
+            Part::Section { .. } => (&[][..], 1),
+            Part::Entry { key, .. } => (key.as_slice(), key.len()),
+            Part::Item { key, .. } => (key.as_slice(), key.len() + 1),
+        };
+
+        around.extend((0..most).map(|end| (owned.part.path(), &key[..end])));
+    }
+
+    made.iter().all(|made| around.contains(&(made.path.as_str(), made.key.as_slice())))
+}
+
+/// The salt for the record of a folder, from a random key that each user has once. So it is the same before
+/// something is written down, and a plan can be compared with a later one.
+fn salt_for(path: &Path, root: &str) -> io::Result<String> {
+    let busy = || io::Error::other("another Keela uses it right now. Try again");
+    let _lock = folders::lock(&path.with_extension("lock"), MOST_WAITING)?.ok_or_else(busy)?;
+
+    let key = match read_up_to(path, 100) {
+        Ok(found) => {
+            let key = found.and_then(|key| String::from_utf8(key).ok());
+
+            key.filter(|key| is_checksum(key)).ok_or_else(|| {
+                io::Error::other("it is damaged. Delete it, and make the plans again that you kept")
+            })?
+        }
+
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let mut random = [0; SALT_BYTES];
+
+            getrandom::fill(&mut random).map_err(io::Error::other)?;
+
+            let key = checksum(&random);
+
+            write_whole(path, key.as_bytes(), false)?;
+
+            key
+        }
+
+        Err(error) => return Err(error),
+    };
+
+    Ok(checksum(format!("{key} {root}").as_bytes()))
+}
+
+/// Whether everything that a setup lets a target do is there once, and has a part of that setup.
+fn is_of(owned: &[Owned], able: &[Able]) -> bool {
+    let of = |one| {
+        let Owned { target, source, shared_with, .. }: &Owned = one;
+
+        shared_with.iter().chain([target]).map(move |target| (target, source))
+    };
+
+    let setups: HashSet<_> = owned.iter().flat_map(of).collect();
+    let mut seen = HashSet::new();
+
+    able.iter().all(|Able { target, source, ability }| {
+        setups.contains(&(target, source))
+            && seen.insert((target, source, ability.kind, &ability.name))
+    })
+}
+
 impl Record {
-    fn new(root: &str) -> io::Result<Self> {
-        let mut salt = [0; SALT_BYTES];
-
-        getrandom::fill(&mut salt).map_err(io::Error::other)?;
-
-        Ok(Self {
+    fn new(root: &str, salt: String) -> Self {
+        Self {
             version: STATE,
             root: root.to_owned(),
-            salt: checksum(&salt),
+            salt,
             owned: Vec::new(),
             made: BTreeSet::new(),
-        })
+            able: Vec::new(),
+        }
     }
 
     /// Whether everything in it could have been written by this Keela.
@@ -325,30 +418,17 @@ impl Record {
         let is_owned = |owned: &Owned| {
             owned.part.is_sound()
                 && is_name(&owned.target)
+                && owned.shared_with.iter().all(|target| is_name(target))
+                && !owned.shared_with.contains(&owned.target)
                 && !owned.source.is_empty()
                 && matches!(owned.prints.len(), 1 | 2)
                 && owned.prints.iter().all(|print| is_checksum(print))
         };
 
-        // Everything that Keela can have made is around something that it owns.
-        let mut around = HashSet::new();
-
-        for owned in &self.owned {
-            let (key, most) = match &owned.part {
-                Part::File { .. } => continue,
-                Part::Section { .. } => (&[][..], 1),
-                Part::Entry { key, .. } => (key.as_slice(), key.len()),
-                Part::Item { key, .. } => (key.as_slice(), key.len() + 1),
-            };
-
-            around.extend((0..most).map(|end| (owned.part.path(), &key[..end])));
-        }
-
-        let is_around = |made: &Made| around.contains(&(made.path.as_str(), made.key.as_slice()));
-
         is_checksum(&self.salt)
             && self.owned.iter().all(is_owned)
-            && self.made.iter().all(is_around)
+            && is_around(&self.owned, &self.made)
+            && is_of(&self.owned, &self.able)
             && is_together(&self.owned)
     }
 }

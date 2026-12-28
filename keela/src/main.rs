@@ -5,6 +5,7 @@ mod explain;
 mod export;
 mod fmt;
 mod generate;
+mod plan;
 mod report;
 mod run;
 mod snippet;
@@ -69,6 +70,35 @@ Examples:
         /// Build what a person has for all projects, instead of what one project has.
         #[arg(long, conflicts_with = "system")]
         home: bool,
+    },
+
+    /// Show what a setup would change for its agents, and change nothing.
+    ///
+    /// It compares the setup with the files that its targets read in this folder, or in your home folder.
+    /// It lists what would be added, changed, and removed, what could run then, and which of it gets
+    /// each secret. The value of a secret comes from the environment variable with its name.
+    #[command(after_help = "\
+Examples:
+  keela plan                       Compare main.keela with this folder
+  keela plan team.keela --home     Compare it with what you have for all projects
+  keela plan --target paper        Plan everything in the setup for one target
+  keela plan --output team.plan    Keep the plan, to apply exactly that later")]
+    Plan {
+        /// The file that has the setup.
+        #[arg(default_value = "main.keela")]
+        file: PathBuf,
+
+        /// Plan the setup for this target alone, whatever it is for.
+        #[arg(long, value_name = "NAME")]
+        target: Option<String>,
+
+        /// Plan for all projects of a person, instead of this folder.
+        #[arg(long)]
+        home: bool,
+
+        /// Keep the plan in this file. It has no value of a secret.
+        #[arg(long, short, value_name = "FILE")]
+        output: Option<PathBuf>,
     },
 
     /// Write the setup that you have as Keela source, without its secrets.
@@ -249,6 +279,11 @@ fn main() -> ExitCode {
         }
 
         Command::Fmt { paths, check } => fmt::run(&paths, check),
+
+        Command::Plan { file, target, home, output } => {
+            plan::run(&file, &plan::Wish { target, is_home: home, output })
+        }
+
         Command::Run { file, memory, allow } => run::run(&file, memory as usize * 1_000_000, allow),
 
         Command::Target { command } => match command {
