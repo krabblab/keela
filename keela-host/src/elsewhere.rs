@@ -220,8 +220,13 @@ fn open_itself(usual: &str, noted: &Path) -> Result<Dir, String> {
         .ok_or_else(|| format!("{shown}, which is {usual} for you, is gone, or a link now"))
 }
 
+/// Whether a file is there, with no link on the way.
+pub(crate) fn is_file_itself(file: &Path) -> bool {
+    file.is_file() && real(file).is_ok_and(|real| real == file)
+}
+
 /// Whether a folder is there, with no link on the way.
-pub(crate) fn is_itself(folder: &Path) -> bool {
+fn is_itself(folder: &Path) -> bool {
     folder.is_dir() && real(folder).is_ok_and(|real| real == folder)
 }
 
@@ -289,11 +294,6 @@ impl Seen {
 
         self.0.insert(place, path.to_owned()).filter(|other| other != path)
     }
-}
-
-/// Whether a path is a folder that is somewhere else, or in one, or above one.
-pub(crate) fn touches(usual: &str, path: &str) -> bool {
-    below(usual, path).is_some() || below(path, usual).is_some()
 }
 
 #[cfg(test)]

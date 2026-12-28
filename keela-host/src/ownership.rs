@@ -13,7 +13,7 @@ use keela_target::{Ability, DEEPEST, Format, is_inside, is_name};
 use serde::{Deserialize, Serialize};
 
 use crate::apply::Copy;
-use crate::elsewhere::{Folders, Seen, is_itself, real_path, touches};
+use crate::elsewhere::{Folders, Seen, is_file_itself, real_path};
 use crate::folders;
 use crate::targets::{checksum, is_checksum, read_up_to, write_whole};
 
@@ -278,41 +278,45 @@ impl Ownership {
     ///
     /// # Errors
     ///
-    /// Fails when Keela has something in that folder, because nobody would find it again. When the folder is no longer
-    /// where it was, its person moved it, and then what Keela has went with it.
+    /// Fails when Keela has something in that folder, because nobody would find it again. It is fine once each file is in
+    /// the new place and not in the old one, because then its person moved the folder.
     pub fn place(
         &mut self,
         usual: &str,
         real: Option<String>,
     ) -> Result<Option<String>, OwnershipError> {
         let root = Path::new(&self.record.root);
-        let mut elsewhere = self.record.elsewhere.clone();
-        let now = real_path(root, &elsewhere, usual);
+        let before = &self.record.elsewhere;
+        let mut elsewhere = before.clone();
 
         let old = match real {
             Some(real) => elsewhere.insert(usual.to_owned(), real),
             None => elsewhere.remove(usual),
         };
 
-        let mut has = self.record.owned.iter().filter(|owned| touches(usual, owned.part.path()));
+        // A folder inside of this one can have a place of its own, and stays there.
+        for owned in &self.record.owned {
+            let path = owned.part.path();
+            let (from, to) = (real_path(root, before, path), real_path(root, &elsewhere, path));
 
-        if let Some(owned) = has.clone().next()
-            && is_itself(&now)
-        {
-            return Err(OwnershipError::Inhabited {
-                folder: usual.to_owned(),
-                setup: owned.source.clone(),
-            });
-        }
+            if from == to {
+                continue;
+            }
 
-        let is_there = |owned: &&Owned| real_path(root, &elsewhere, owned.part.path()).is_file();
+            if is_file_itself(&from) {
+                return Err(OwnershipError::Inhabited {
+                    folder: usual.to_owned(),
+                    setup: owned.source.clone(),
+                });
+            }
 
-        if let Some(owned) = has.find(|owned| !is_there(owned)) {
-            return Err(OwnershipError::LeftBehind {
-                path: owned.part.path().to_owned(),
-                setup: owned.source.clone(),
-                old: now,
-            });
+            if !to.is_file() {
+                return Err(OwnershipError::LeftBehind {
+                    path: path.to_owned(),
+                    setup: owned.source.clone(),
+                    old: real_path(root, before, usual),
+                });
+            }
         }
 
         let mut seen = Seen::default();
