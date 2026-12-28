@@ -525,7 +525,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
         });
 
         let unread = worked.unread().into_iter();
-        let unread = unread.map(|(name, why)| Left { what: name.to_owned(), why });
+        let unread = unread.map(|(name, why)| Left { what: name, why });
 
         let changes = planned.changes.iter().map(|change| {
             let secrets = change.secrets.iter().map(String::as_str).collect();

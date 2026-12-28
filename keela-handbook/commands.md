@@ -136,7 +136,7 @@ Every command uses the same ones:
 | 0 | All is well |
 | 1 | The source has mistakes, a plugin misses a requirement of `target test`, `fmt --check` found a file that is not formatted, or a program ended with a failure |
 | 2 | The command was called in a wrong way |
-| 3 | A file could not be read or written, a plan has something in its way, nobody agreed to what a program asks for, to a change, or to trust a plugin, a saved plan is not right any more, a plugin is missing or not what was installed, an export has a text that looks like a secret, its output had no place, or the runtime for `keela build` is not there, so the work is not complete |
+| 3 | A file could not be read or written, a plan has something in its way, nobody agreed to what a program asks for, to a change, or to trust a plugin, a saved plan is not right any more, a plugin is missing or not what was installed, a password manager has no value in a place, an export has a text that looks like a secret, its output had no place, or the runtime for `keela build` is not there, so the work is not complete |
 | 4 | Only with `keela plan --check`: something is [not as the setup says](#in-a-script) |
 
 ## An Export
@@ -171,13 +171,13 @@ A secret does not have to be in an environment variable. Say once where it is:
 ```text
 $ keela secret add TICKETS_TOKEN op://Work/Tickets/token
 TICKETS_TOKEN  op://Work/Tickets/token
-It has a value there. Every setup that names `TICKETS_TOKEN` gets it from there now.
+It has a value there. Every setup that names `TICKETS_TOKEN` gets it from there now, unless an environment variable with that name has one.
 ```
 
 | Password Manager | Place | Keela Runs |
 | --- | --- | --- |
 | [1Password](https://www.1password.dev/cli/reference/commands/read) | `op://VAULT/ITEM/FIELD`, as 1Password copies it for you | `op read` |
-| [Bitwarden](https://bitwarden.com/help/cli/) | `bitwarden://ID`, with the ID of an item, for its password. `bw list items --search tickets` shows the ID | `bw get password` |
+| [Bitwarden](https://bitwarden.com/help/cli/) | `bitwarden://ID`, with the ID of an item, for its password. `bw list items --search tickets \| jq '.[] \| {id, name}'` shows the ID, and no password | `bw get password` |
 | [pass](https://www.passwordstore.org) | `pass://work/tickets`, for the first line of that entry | `pass show` |
 
 - **The place is noted on this computer, for you alone,** and is in no setup. A setup can come from somebody else, who would otherwise choose
@@ -186,7 +186,11 @@ It has a value there. Every setup that names `TICKETS_TOKEN` gets it from there 
 - **An environment variable with the same name comes first,** for a computer without a vault or for a single command. An empty one does not count.
 - **Keela asks for it at each plan and apply,** because it compares what an agent has with what it should have. Each secret is asked for
   once in a command, and your password manager decides whether you have to unlock it. It has two minutes for that.
-- **Its tool has to be installed and signed in.** For Bitwarden, unlock the vault first and set `BW_SESSION` as `bw unlock` says.
+- **A secret of another setup in the same place** is asked for only when a plan shows what somebody edited, to cover it there. When that
+  fails, every line of the edits is covered, and the plan says why.
+- **Its tool has to be installed and signed in,** and it has no terminal to ask in. For Bitwarden, unlock the vault first and set
+  `BW_SESSION` as `bw unlock` says. It gives what this computer has, so run `bw sync` after a change elsewhere. For pass, `gpg` needs a
+  window for its question, or `export GPG_TTY=$(tty)` in a terminal. pass is a script for Bash and does not start on Windows.
 - **When there is no value, the plan says why** and is still there to read. Nothing can be applied until it has one.
 
 ## An Import

@@ -2,6 +2,7 @@
 //!
 //! Everything is done in memory first, so what is shown is what will be written.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind, Read};
 use std::path::Path;
@@ -52,6 +53,8 @@ pub struct Request<'a> {
     pub only: Option<&'a str>,
     /// The names of the parts that become as the setup has them, although somebody changed them.
     pub overwrite: &'a BTreeSet<String>,
+    /// Whether a secret has a value that could not be read.
+    pub is_unread: &'a dyn Fn(&str) -> bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -186,7 +189,10 @@ pub fn plan(
         overwrite: request.overwrite,
         salt: ownership.salt(),
         secrets: BTreeMap::new(),
-        known: known_secrets(ownership.able(), &value_of),
+        used: used_secrets(ownership.able()),
+        known: OnceCell::new(),
+        ask: &value_of,
+        is_unread: request.is_unread,
         shared: Vec::new(),
         held: Vec::new(),
         dropped: Vec::new(),
@@ -317,8 +323,12 @@ struct Planner<'a> {
     salt: &'a str,
     /// The values of the secrets that somebody needs. One without a value has none here.
     secrets: BTreeMap<String, Option<String>>,
-    /// The values of the secrets that setups here already use, also when their source is gone.
-    known: Vec<String>,
+    /// The secrets that setups here already use, also when their source is gone.
+    used: BTreeSet<String>,
+    /// Their values, once something is about to be shown. A password manager can ask a person for each.
+    known: OnceCell<Vec<String>>,
+    ask: &'a dyn Fn(&str) -> Option<String>,
+    is_unread: &'a dyn Fn(&str) -> bool,
     /// The targets that need a part which another one of the setup has.
     shared: Vec<(&'a Output, &'a str)>,
     /// The parts that stay as somebody made them, and that the setup still has.
@@ -1408,7 +1418,22 @@ impl<'w> Planner<'w> {
 
     /// The values of the secrets, so that none of them is shown.
     fn values(&self) -> Vec<&str> {
-        self.secrets.values().flatten().chain(&self.known).map(String::as_str).collect()
+        let known = self.known.get_or_init(|| self.known_values());
+
+        self.secrets.values().flatten().chain(known).map(String::as_str).collect()
+    }
+
+    fn known_values(&self) -> Vec<String> {
+        let value_of = |name: &String| match (self.ask)(name) {
+            Some(value) if !value.is_empty() => Some(value),
+
+            // It can be in any line, and every line has an empty text.
+            _ if (self.is_unread)(name) => Some(String::new()),
+
+            _ => None,
+        };
+
+        self.used.iter().filter_map(value_of).collect()
     }
 
     fn take(&self, file: &mut Working<'_>, edited: Edited) {
@@ -1855,16 +1880,13 @@ pub(crate) fn read_in(folder: &Dir, path: &str) -> Result<Option<(String, bool)>
     Ok(Some((text, is_executable)))
 }
 
-/// Finds the values behind the names in what setups can do, as in `${TOKEN}`.
-fn known_secrets(able: &[Able], value_of: &impl Fn(&str) -> Option<String>) -> Vec<String> {
+/// Finds the names of secrets in what setups can do, as in `${TOKEN}`.
+fn used_secrets(able: &[Able]) -> BTreeSet<String> {
     let texts = able.iter().flat_map(|able| able.ability.does.split("${").skip(1));
 
-    let names: BTreeSet<_> = texts
-        .filter_map(|text| Some(text.split_once('}')?.0))
-        .filter(|name| is_variable(name))
-        .collect();
+    let names = texts.filter_map(|text| Some(text.split_once('}')?.0));
 
-    names.into_iter().filter_map(value_of).filter(|value| !value.is_empty()).collect()
+    names.filter(|name| is_variable(name)).map(str::to_owned).collect()
 }
 
 fn secrets_of(output: &Output) -> BTreeSet<String> {

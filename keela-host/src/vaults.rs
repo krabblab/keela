@@ -6,14 +6,15 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io::{self, ErrorKind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use keela_target::is_variable;
+use keela_target::is_secret_name;
 use serde::{Deserialize, Serialize};
 
 use crate::folders;
+use crate::permissions::search;
 use crate::process::{Ended, Limits, Running, Unended};
 use crate::stop::printable;
 use crate::targets::{read_up_to, write_whole};
@@ -59,6 +60,23 @@ struct Manager {
     /// How much of what it prints is the value.
     prints: Prints,
     is_place: fn(&str) -> bool,
+    /// Whether a place is a folder, whose list the tool prints as if that were a secret. It gets the folder where the
+    /// tool runs, too.
+    is_folder: fn(&str, &Path) -> bool,
+}
+
+/// Why there is no value.
+#[derive(Debug, Clone)]
+struct Failure {
+    why: String,
+    /// Whether nobody answered in time. Another question would only wait as long again.
+    is_slow: bool,
+}
+
+impl From<String> for Failure {
+    fn from(why: String) -> Self {
+        Self { why, is_slow: false }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -83,6 +101,7 @@ const MANAGERS: [Manager; 3] = [
 
             matches!(parts.clone().count(), 3 | 4) && parts.into_iter().all(|part| !part.is_empty())
         },
+        is_folder: |_, _| false,
     },
     // https://bitwarden.com/help/cli/. It also takes words to search for, which can find another item one day.
     Manager {
@@ -93,6 +112,7 @@ const MANAGERS: [Manager; 3] = [
         takes_address: false,
         prints: Prints::Value,
         is_place: is_id,
+        is_folder: |_, _| false,
     },
     // https://git.zx2c4.com/password-store/about/
     Manager {
@@ -105,6 +125,7 @@ const MANAGERS: [Manager; 3] = [
         is_place: |place| {
             place.split('/').all(|part| !matches!(part, "" | "." | "..") && !part.starts_with('-'))
         },
+        is_folder,
     },
 ];
 
@@ -128,11 +149,18 @@ struct Written {
     secrets: BTreeMap<String, String>,
 }
 
+#[derive(Deserialize)]
+struct Version {
+    version: u32,
+}
+
 /// The values of secrets, each of which is only asked for once.
 pub struct Values {
     /// Or why nobody knows them.
     places: Result<BTreeMap<String, String>, String>,
     found: RefCell<BTreeMap<String, Result<String, String>>>,
+    /// What to say of the managers that gave no answer in time, by their titles.
+    slow: RefCell<BTreeMap<&'static str, String>>,
 }
 
 impl<'a> Kept<'a> {
@@ -157,34 +185,34 @@ impl<'a> Kept<'a> {
         Ok(Self { manager, address, place })
     }
 
-    /// Asks its tool. It runs as when somebody calls it, with everything that it needs to unlock the vault.
-    fn value(&self) -> Result<String, String> {
+    /// Asks its tool, with the whole environment of the person, which it can need to unlock the vault. It has no terminal.
+    fn value(&self) -> Result<String, Failure> {
         let Manager { title, program, arguments, prints, .. } = *self.manager;
-        let mut command = Command::new(program);
-
-        if program == "pass" && is_folder(self.place) {
-            return Err(format!("{title} has a folder there, and no secret"));
-        }
-
-        let wanted = if self.manager.takes_address { self.address } else { self.place };
-
-        command.args(arguments).arg(wanted);
 
         // The folder of a project can have settings for the tool, which a stranger wrote.
-        let home = folders::home().filter(|home| home.is_dir());
+        let folder = folders::home()
+            .filter(|home| home.is_dir())
+            .or_else(|| Some(std::env::current_dir().ok()?.ancestors().last()?.to_owned()))
+            .ok_or_else(|| "this computer has no folder where a tool can start".to_owned())?;
 
-        command.current_dir(home.unwrap_or_else(std::env::temp_dir));
+        if (self.manager.is_folder)(self.place, &folder) {
+            return Err(format!("{title} has a folder there, and no secret").into());
+        }
+
+        // Windows starts a command with another ending than `.exe` only when somebody names the file.
+        let path = search(program)
+            .map_err(|_| format!("{title} has the value, and its tool `{program}` is not here"))?;
+
+        let mut command = Command::new(path);
+        let wanted = if self.manager.takes_address { self.address } else { self.place };
+
+        command.args(arguments).arg(wanted).current_dir(folder);
 
         // Whoever ends Keela ends it too.
         crate::group::watch();
 
-        let running = Running::start_with(&mut command, Vec::new(), None).map_err(|error| {
-            if error.kind() == ErrorKind::NotFound {
-                format!("{title} has the value, and its tool `{program}` is not here")
-            } else {
-                format!("`{program}` of {title} does not start: {error}")
-            }
-        })?;
+        let running = Running::start_with(&mut command, Vec::new(), None)
+            .map_err(|error| format!("`{program}` of {title} does not start: {error}"))?;
 
         let limits = Limits {
             until: Instant::now() + PATIENCE,
@@ -196,15 +224,18 @@ impl<'a> Kept<'a> {
 
         let Ended { status, output, said } =
             running.finish(&limits, || true).map_err(|error| match error {
-                Unended::Slow => format!(
-                    "{title} gave no answer in {} seconds. It can wait for you to unlock it",
-                    PATIENCE.as_secs()
-                ),
+                Unended::Slow => Failure {
+                    why: format!(
+                        "{title} gave no answer in {} seconds. It can wait for you to unlock it",
+                        PATIENCE.as_secs()
+                    ),
+                    is_slow: true,
+                },
 
-                Unended::Long => format!("{title} gave more than a secret has"),
+                Unended::Long => format!("{title} gave more than a secret has").into(),
 
                 Unended::Refused | Unended::Large | Unended::Lost(_) => {
-                    format!("nobody knows how `{program}` of {title} ended")
+                    format!("nobody knows how `{program}` of {title} ended").into()
                 }
             })?;
 
@@ -212,7 +243,7 @@ impl<'a> Kept<'a> {
             String::from_utf8(output).map_err(|_| format!("what {title} has is no text"))?;
 
         if !status.success() {
-            return Err(format!("{title} says: {}", why(&said, &output)));
+            return Err(format!("{title} says: {}", why(&said, &output)).into());
         }
 
         let value = match prints {
@@ -221,28 +252,26 @@ impl<'a> Kept<'a> {
         };
 
         if value.is_empty() {
-            return Err(format!("what {title} has there is empty"));
+            return Err(format!("what {title} has there is empty").into());
         }
 
         Ok(value.to_owned())
     }
 }
 
-/// Whether `pass` has only a folder under a name, whose list it would print as if that were a secret.
-fn is_folder(place: &str) -> bool {
-    let store = std::env::var_os("PASSWORD_STORE_DIR")
-        .map(PathBuf::from)
-        .or_else(|| folders::home().map(|home| home.join(".password-store")));
+/// Whether `pass` has only a folder under a name. It takes an empty variable for none.
+fn is_folder(place: &str, runs_in: &Path) -> bool {
+    let store = std::env::var_os("PASSWORD_STORE_DIR").filter(|store| !store.is_empty());
+    let store = runs_in.join(store.unwrap_or_else(|| ".password-store".into()));
 
-    store.is_some_and(|store| {
-        store.join(place).is_dir() && !store.join(format!("{place}.gpg")).is_file()
-    })
+    store.join(place).is_dir() && !store.join(format!("{place}.gpg")).is_file()
 }
 
-/// The first line of what a tool said about a failure, without anything that it printed as a value.
+/// The last line of what a tool said about a failure, without anything that it printed as a value. Warnings of what
+/// it is made with come before.
 fn why(said: &[u8], output: &str) -> String {
     let said = String::from_utf8_lossy(said);
-    let line = said.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("nothing");
+    let line = said.lines().map(str::trim).rfind(|line| !line.is_empty()).unwrap_or("nothing");
     let is_told =
         output.lines().any(|value| !value.trim().is_empty() && line.contains(value.trim()));
 
@@ -304,12 +333,16 @@ impl Vaults {
             ));
         }
 
-        let written: Written = serde_json::from_slice(&text)
-            .map_err(|_| format!("{shown} is damaged. Remove it, and add your secrets again"))?;
+        let damaged = |_| format!("{shown} is damaged. Remove it, and add your secrets again");
 
-        if written.version > VERSION {
+        // First, because everything else can be different in another version.
+        let Version { version } = serde_json::from_slice(&text).map_err(damaged)?;
+
+        if version > VERSION {
             return Err(format!("{shown} comes from a later Keela. Update Keela"));
         }
+
+        let written: Written = serde_json::from_slice(&text).map_err(damaged)?;
 
         Ok(written.secrets)
     }
@@ -320,14 +353,14 @@ impl Vaults {
     ///
     /// Fails when there is no value, or it cannot be written down.
     pub fn add(&self, name: &str, address: &str) -> Result<Option<String>, String> {
-        if !is_name(name) {
+        if !is_secret_name(name) {
             return Err(
                 "this is no name of a secret. Use capital letters, digits, and `_`, as in `API_TOKEN`"
                     .to_owned(),
             );
         }
 
-        Kept::read(address)?.value()?;
+        Kept::read(address)?.value().map_err(|failure| failure.why)?;
 
         self.change(|secrets| secrets.insert(name.to_owned(), address.to_owned()))
     }
@@ -367,17 +400,12 @@ impl Vaults {
     }
 }
 
-/// Whether a setup can name a secret like this.
-fn is_name(name: &str) -> bool {
-    is_variable(name) && !name.contains(|letter: char| letter.is_ascii_lowercase())
-}
-
 impl Values {
     /// Those that this user has right now.
     pub fn of(vaults: Result<Vaults, String>) -> Self {
         let places = vaults.and_then(|vaults| vaults.places());
 
-        Self { places, found: RefCell::default() }
+        Self { places, found: RefCell::default(), slow: RefCell::default() }
     }
 
     /// The value of a secret: from the environment, as somebody sets it for one command, or else from the
@@ -390,27 +418,47 @@ impl Values {
         }
 
         let address = match &self.places {
-            Ok(places) => places.get(name).map(String::as_str),
-            Err(_) => None,
+            Ok(places) => Ok(places.get(name).map(String::as_str)),
+            Err(why) => Err(why.clone()),
         };
 
-        let Some(address) = address else { return from_environment };
+        let Some(address) = address.transpose() else { return from_environment };
 
         // Each question can be one for a fingerprint.
         let mut found = self.found.borrow_mut();
 
         let value = found
             .entry(name.to_owned())
-            .or_insert_with(|| Kept::read(address).and_then(|kept| kept.value()));
+            .or_insert_with(|| address.and_then(|address| self.ask(&Kept::read(address)?)));
 
         value.as_ref().ok().cloned()
     }
 
-    /// Why a secret has no value, although somebody said where it is.
-    pub fn failure(&self, name: &str) -> Option<String> {
-        match &self.places {
-            Err(why) => Some(why.clone()),
-            Ok(_) => self.found.borrow().get(name)?.as_ref().err().cloned(),
+    fn ask(&self, kept: &Kept<'_>) -> Result<String, String> {
+        let title = kept.manager.title;
+
+        if let Some(why) = self.slow.borrow().get(title) {
+            return Err(why.clone());
         }
+
+        kept.value().map_err(|Failure { why, is_slow }| {
+            if is_slow {
+                self.slow.borrow_mut().insert(title, why.clone());
+            }
+
+            why
+        })
+    }
+
+    /// Why each secret has no value that somebody needed, although one could be in a password manager.
+    pub fn failures(&self) -> BTreeMap<String, String> {
+        let found = self.found.borrow();
+        let failed = found.iter().filter_map(|(name, value)| Some((name, value.as_ref().err()?)));
+
+        failed.map(|(name, why)| (name.clone(), why.clone())).collect()
+    }
+
+    pub fn is_unread(&self, name: &str) -> bool {
+        self.found.borrow().get(name).is_some_and(Result::is_err)
     }
 }

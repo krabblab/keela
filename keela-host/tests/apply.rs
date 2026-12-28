@@ -70,6 +70,7 @@ impl Folder {
             wanted: &targets.iter().map(wanted).collect::<Vec<_>>(),
             only: None,
             overwrite: &BTreeSet::new(),
+            is_unread: &|_| false,
         };
 
         plan(&request, &self.ownership, |_| Some("s3cret".to_owned())).unwrap()
