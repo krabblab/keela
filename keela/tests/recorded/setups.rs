@@ -41,6 +41,10 @@ impl Computer {
             fs::create_dir_all(root.join(folder)).unwrap();
         }
 
+        // Whether others could read a secret in it is different on each computer.
+        #[cfg(unix)]
+        fs::set_permissions(&root, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+
         // On macOS the folder for tests is behind a link, and Keela shows where it leads.
         Self { root: root.canonicalize().unwrap(), scope, steps: String::new() }
     }

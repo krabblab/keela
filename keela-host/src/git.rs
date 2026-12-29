@@ -30,7 +30,7 @@ const MOST_BYTES: u64 = 100_000_000;
 const MOST_AT_ONCE: &str = "200m";
 
 /// How much memory one process of Git can have, because a server decides how long its answers are.
-const MOST_MEMORY: u64 = 1_000_000_000;
+pub(crate) const MOST_MEMORY: u64 = 1_000_000_000;
 
 /// The names of about 200,000 files.
 const MOST_LIST_BYTES: usize = 20_000_000;
@@ -324,26 +324,13 @@ impl Git<'_> {
     }
 
     fn run(&self, arguments: &[&str], input: Vec<u8>, most: usize) -> Result<Vec<u8>, GitError> {
-        let mut command = Command::new(self.program);
+        let mut command = prepared(self.program, &SETTINGS, &ENVIRONMENT);
 
         // The folder of whoever runs Keela can be a repository itself, and is none of its business.
-        command.current_dir(self.folder).arg("--git-dir=.");
-
-        for setting in SETTINGS {
-            command.args(["-c", setting]);
-        }
-
-        command.args(arguments).env_clear();
-
-        for name in ENVIRONMENT {
-            if let Some(value) = env::var_os(name) {
-                command.env(name, value);
-            }
-        }
+        command.current_dir(self.folder).arg("--git-dir=.").args(arguments);
 
         command
             .env("GIT_ALLOW_PROTOCOL", "https:ssh")
-            .env("GIT_TERMINAL_PROMPT", "0")
             .env("GCM_INTERACTIVE", "never")
             .env("GIT_SSH_COMMAND", SSH)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -356,9 +343,6 @@ impl Git<'_> {
             command.env("GIT_CONFIG_NOSYSTEM", "1").env("HOME", self.folder);
         }
 
-        // Whoever ends Keela ends it too.
-        crate::group::watch();
-
         let limits = Limits {
             until: Instant::now() + PATIENCE,
             most_memory: Some(MOST_MEMORY),
@@ -367,23 +351,8 @@ impl Git<'_> {
             keeps_end: false,
         };
 
-        let running =
-            Running::start_with(&mut command, input, limits.most_memory).map_err(|error| {
-                match error.kind() {
-                    ErrorKind::NotFound => GitError::Missing,
-                    _ => GitError::Start(error),
-                }
-            })?;
-
-        let ended = running.finish(&limits, || size_of(self.folder) <= MOST_BYTES);
-
-        let Ended { status, output, said } = ended.map_err(|error| match error {
-            Unended::Slow => GitError::Slow,
-            Unended::Long => GitError::Unreadable,
-            Unended::Refused => GitError::Large,
-            Unended::Large => GitError::Memory,
-            Unended::Lost(error) => GitError::Start(error),
-        })?;
+        let is_small = || size_of(self.folder) <= MOST_BYTES;
+        let Ended { status, output, said } = finished(&mut command, input, &limits, is_small)?;
 
         if status.success() { Ok(output) } else { Err(failed(&said)) }
     }
@@ -539,6 +508,57 @@ fn size_of(folder: &Path) -> u64 {
     }
 
     bytes
+}
+
+/// Git with nothing of whoever runs Keela but these variables, and with settings that win over all others.
+pub(crate) fn prepared(
+    program: impl AsRef<OsStr>,
+    settings: &[&str],
+    environment: &[&str],
+) -> Command {
+    let mut command = Command::new(program);
+
+    for setting in settings {
+        command.args(["-c", setting]);
+    }
+
+    command.env_clear();
+
+    for name in environment {
+        if let Some(value) = env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+
+    // There is nobody whom it could ask.
+    command.env("GIT_TERMINAL_PROMPT", "0");
+    command
+}
+
+/// Runs it to its end, whatever that is.
+pub(crate) fn finished(
+    command: &mut Command,
+    input: Vec<u8>,
+    limits: &Limits,
+    is_fine: impl Fn() -> bool,
+) -> Result<Ended, GitError> {
+    // Whoever ends Keela ends it too.
+    crate::group::watch();
+
+    let running = Running::start_with(command, input, limits.most_memory).map_err(|error| {
+        match error.kind() {
+            ErrorKind::NotFound => GitError::Missing,
+            _ => GitError::Start(error),
+        }
+    })?;
+
+    running.finish(limits, is_fine).map_err(|error| match error {
+        Unended::Slow => GitError::Slow,
+        Unended::Long => GitError::Unreadable,
+        Unended::Refused => GitError::Large,
+        Unended::Large => GitError::Memory,
+        Unended::Lost(error) => GitError::Start(error),
+    })
 }
 
 /// The name under which the system finds Git.

@@ -192,19 +192,26 @@ fn is_sticky(_folder: &Path) -> bool {
     false
 }
 
-/// Whether nobody else can write to a place.
+/// Whether other people can be in a group.
 #[cfg(unix)]
-fn is_closed(step: &Step) -> bool {
-    use std::os::unix::fs::MetadataExt;
-
+pub(crate) fn is_shared(group: u32) -> bool {
     /// Below this, a group belongs to the system, and only an administrator puts somebody into it.
     const FIRST_GROUP: u32 = if cfg!(target_os = "macos") { 500 } else { 1000 };
 
     /// The one that has everybody: `staff` on macOS, and `users` elsewhere.
     const EVERYBODY: u32 = if cfg!(target_os = "macos") { 20 } else { 100 };
 
-    let me = rustix::process::geteuid().as_raw();
     let my_group = rustix::process::getegid().as_raw();
+
+    group == EVERYBODY || (group != my_group && group >= FIRST_GROUP)
+}
+
+/// Whether nobody else can write to a place.
+#[cfg(unix)]
+fn is_closed(step: &Step) -> bool {
+    use std::os::unix::fs::MetadataExt;
+
+    let me = rustix::process::geteuid().as_raw();
 
     // In a container, the administrator can have another number.
     let root = Path::new("/").metadata().map_or(0, |found| found.uid());
@@ -219,8 +226,7 @@ fn is_closed(step: &Step) -> bool {
         return is_mine;
     }
 
-    let is_shared = group == EVERYBODY || (group != my_group && group >= FIRST_GROUP);
-    let is_open = mode & 0o002 != 0 || (mode & 0o020 != 0 && is_shared);
+    let is_open = mode & 0o002 != 0 || (mode & 0o020 != 0 && is_shared(group));
 
     is_mine && (!is_open || is_sticky(&step.path))
 }

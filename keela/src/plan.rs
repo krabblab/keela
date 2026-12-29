@@ -8,9 +8,9 @@ use anstyle::{AnsiColor, Style};
 use keela_compiler::Setup;
 
 use keela_host::{
-    AbilityChange, Action, Change, Copied, Drift, Elsewhere, Hidden, Installs, Left, Note,
-    Ownership, Part, Plan, PlanRequest, Wanted, beside, checksum, count_blanks, home, plan,
-    print_text, printable, read_up_to, real, recover, shells, working_folder, write_whole,
+    AbilityChange, Action, Change, Copied, Drift, Elsewhere, Exposed, Exposure, Hidden, Installs,
+    Left, Note, Ownership, Part, Plan, PlanRequest, Wanted, beside, checksum, count_blanks, home,
+    plan, print_text, printable, read_up_to, real, recover, shells, working_folder, write_whole,
 };
 
 use keela_target::{Ability, Command, Description, Output, Scope, abilities};
@@ -1159,6 +1159,10 @@ pub fn text(worked: &Worked) -> String {
         );
     }
 
+    for one in &plan.exposed {
+        let _ = writeln!(text, "{WARN}Warning{WARN:#}: {}", exposed(one));
+    }
+
     for Note { path, why } in plan.conflicts.iter().take(MOST_CONFLICTS) {
         let _ = writeln!(text, "In the way {}: {}.", printable(path), printable(why));
     }
@@ -1189,10 +1193,58 @@ pub fn text(worked: &Worked) -> String {
     text
 }
 
+/// Git without the setting by which a repository that came as an archive can start a program.
+const GIT: &str = "git -c core.fsmonitor=false";
+
+/// Who can get to a secret, and what somebody does about it.
+fn exposed(one: &Exposed) -> String {
+    let shown = printable(&one.path);
+
+    // Somebody copies it into a shell, and a plugin chose the path.
+    let is_plain = |text: &str| {
+        text.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._/-".contains(&byte))
+            && !text.starts_with('-')
+    };
+
+    let command = |words: &str, path: &str| {
+        if is_plain(path) { format!("{words} {}", printable(path)) } else { words.to_owned() }
+    };
+
+    let folder = if one.folder.is_empty() {
+        "this folder".to_owned()
+    } else {
+        format!("the folder {}", printable(&one.folder))
+    };
+
+    let ignore = format!("write `/{}` into its `.gitignore`", printable(one.name()));
+
+    match one.to {
+        Exposure::Tracked => format!(
+            "Git has {shown}, and a secret of this setup goes there. In {folder}, take it out with `{}`, which leaves the file \
+             where it is, and {ignore}. Whoever has an old commit still has what was in it.",
+            command(&format!("{GIT} rm --cached -f"), one.name())
+        ),
+
+        Exposure::Unignored => format!(
+            "Git does not ignore {shown}, and a secret of this setup goes there. In {folder}, {ignore}, so that nobody commits it."
+        ),
+
+        Exposure::Unsure => format!(
+            "Git cannot say whether it takes {shown}, and a secret of this setup goes there. In {folder}, `{GIT} status` says why."
+        ),
+
+        Exposure::Readable => format!(
+            "Others on this computer can read {shown}, and a secret of this setup goes there. In this folder, close it with `{}`.",
+            command("chmod go-r", &one.path)
+        ),
+    }
+}
+
 /// The commands that are left to a person. They show once something changes, or when somebody asks, and never
 /// before everything is as the setup says: some of them take whatever is in a file.
 pub fn commands(worked: &Worked) -> String {
     let mut text = String::new();
+
     let is_free = worked.is_free().is_ok() && worked.plan.missing.is_empty();
     let root = printable(&worked.place.root.display().to_string());
 

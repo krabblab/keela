@@ -6,7 +6,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use keela_host::{
-    Action, Drift, Elsewhere, Hidden, Left, Ownership, Plan, PlanRequest, Wanted, apply, plan,
+    Action, Drift, Elsewhere, Exposure, Hidden, Left, Ownership, Plan, PlanRequest, Wanted, apply,
+    plan,
 };
 
 use keela_target::{Ability, AbilityKind, Command, Hiding, Output, Scope};
@@ -654,6 +655,39 @@ fn no_secret_is_in_a_difference() {
             assert!(lines.contains("- mcp.more.PIN = [not shown]"), "{lines}");
         }
     }
+}
+
+/// A secret counts wherever it is in a file, also in an item, which has no key of its own.
+#[test]
+fn a_secret_in_an_item_of_a_list_can_be_exposed_too() {
+    let folder = Folder::new("exposed-item");
+
+    let setup = [wanted(json!([{ "item": {
+        "path": ".desk/settings.json", "format": "json", "key": ["hooks", "stop"],
+        "value": { "map": [["token", { "secret": [{ "secret": "TOKEN" }] }]] }
+    } }]))];
+
+    let git = std::process::Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(folder.0.join("project"))
+        .status();
+
+    assert!(git.unwrap().success());
+
+    let is_said = |plan: &Plan| {
+        plan.exposed
+            .iter()
+            .any(|one| one.path == ".desk/settings.json" && one.to == Exposure::Unignored)
+    };
+
+    let plan = folder.plan(&setup);
+
+    assert!(is_said(&plan), "{:?}", plan.exposed);
+
+    folder.apply(plan);
+
+    assert!(is_said(&folder.plan(&setup)));
+    assert!(!is_said(&folder.plan(&[wanted(json!([hook("find")]))])));
 }
 
 #[test]
