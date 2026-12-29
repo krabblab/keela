@@ -1348,7 +1348,7 @@ fn explain_says_what_a_field_takes() {
     let (code, result, _) = folder.run(&["explain"]);
 
     assert_eq!(code, 0);
-    assert!(result.contains("  agent  Does one kind of work"), "{result}");
+    assert!(result.contains("  agent     Does one kind of work"), "{result}");
 
     let (_, result, _) = folder.run(&["explain", "skill"]);
 

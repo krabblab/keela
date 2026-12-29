@@ -16,7 +16,7 @@ use crate::types::{Answer, Id, Kind, Signature, Type, Words};
 use crate::units::Measure;
 
 /// Types that are always there.
-const SIMPLE: [(&str, Type); 22] = [
+const SIMPLE: [(&str, Type); 24] = [
     ("Bool", Type::Bool),
     ("Int", Type::Int),
     ("Decimal", Type::Decimal),
@@ -35,6 +35,8 @@ const SIMPLE: [(&str, Type); 22] = [
     ("Skill", Type::Block(Kind::Skill)),
     ("Hook", Type::Block(Kind::Hook)),
     ("Mcp", Type::Block(Kind::Mcp)),
+    ("Channel", Type::Block(Kind::Channel)),
+    ("Schedule", Type::Block(Kind::Schedule)),
     ("Tool", Type::Word(Words::Tool)),
     ("Event", Type::Word(Words::Event)),
     ("Target", Type::Word(Words::Target)),

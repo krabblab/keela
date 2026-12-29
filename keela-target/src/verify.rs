@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use crate::describe::{Description, OptionType};
 use crate::install::OPTION;
 use crate::names::{LONGEST_NAME, Together, is_inside, is_name, is_variable};
-use crate::setup::{Block, Field, Place, Value};
+use crate::setup::{Block, Field, Part, Place, Value};
 
 /// A mistake in a setup.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -61,18 +61,16 @@ pub fn verify(blocks: &[Block], targets: &[Description]) -> Verified {
 /// mistakes.
 pub fn verify_for(blocks: &[Block], target: &Description, most: Option<usize>) -> Verified {
     let targets = std::slice::from_ref(target);
-    let mut verifier = Verifier { targets, most, ..Verifier::default() };
 
-    for block in blocks {
-        if verifier.has_enough() {
-            break;
-        }
+    Verifier { targets, most, ..Verifier::default() }.compared(blocks, target)
+}
 
-        verifier.look(block);
-        verifier.compare(block, target);
-    }
+/// The same for what a plugin found on a machine. Its values become the names of secrets only after this.
+pub(crate) fn verify_found(blocks: &[Block], target: &Description, most: usize) -> Verified {
+    let targets = std::slice::from_ref(target);
+    let most = Some(most);
 
-    verifier.found
+    Verifier { targets, most, has_values: true, ..Verifier::default() }.compared(blocks, target)
 }
 
 /// The targets that a block names. What is inside of it goes to the same ones.
@@ -84,6 +82,8 @@ pub fn targets_of(block: &Block) -> Vec<&str> {
 struct Verifier<'b> {
     targets: &'b [Description],
     most: Option<usize>,
+    /// Whether a value can still stand where a setup has the name of a secret.
+    has_values: bool,
     /// The first block of each kind and name, in small letters, because some systems see one file.
     named: HashMap<(&'b str, String), &'b Block>,
     told: HashSet<(Place, String)>,
@@ -92,6 +92,19 @@ struct Verifier<'b> {
 }
 
 impl<'b> Verifier<'b> {
+    fn compared(mut self, blocks: &'b [Block], target: &'b Description) -> Verified {
+        for block in blocks {
+            if self.has_enough() {
+                break;
+            }
+
+            self.look(block);
+            self.compare(block, target);
+        }
+
+        self.found
+    }
+
     fn report(&mut self, place: Place, message: String, help: impl Into<String>) {
         if self.has_enough() {
             return;
@@ -141,6 +154,9 @@ impl<'b> Verifier<'b> {
             "mcp" => self.look_at_server(block),
             "hook" => self.look_at_hook(block),
             "skill" => self.look_at_files(block),
+            "channel" => self.look_at_channel(block),
+            "schedule" => self.look_at_schedule(block),
+            "setup" => self.look_at_answers(block),
 
             _ => {}
         }
@@ -278,6 +294,120 @@ impl<'b> Verifier<'b> {
         }
     }
 
+    /// Somebody has to be named, because some targets answer everybody otherwise.
+    fn look_at_channel(&mut self, block: &Block) {
+        if block.words("people").chain(block.words("groups")).next().is_none() {
+            self.report(
+                block.place,
+                format!("the channel `{}` names nobody who can write to it", block.name),
+                "Add `people = [\"...\"]` or `groups = [\"...\"]`, with their IDs there",
+            );
+        }
+
+        for name in ["people", "groups"] {
+            let Some(field) = block.field(name) else {
+                continue;
+            };
+
+            for id in block.words(name).filter(|id| !is_id(id)) {
+                self.report(
+                    field.place,
+                    format!("{id:?} is no ID in `{name}`"),
+                    "Write each one by itself and without spaces. No sign stands for everybody",
+                );
+            }
+        }
+
+        let is_token = |value: &Value| match value {
+            Value::Secret(parts) => matches!(parts.as_slice(), [Part::Secret(_)]),
+            Value::Text(_) => self.has_values,
+            _ => false,
+        };
+
+        if let Some(field) = block.field("token")
+            && !is_token(&field.value)
+        {
+            self.report(
+                field.place,
+                "a token is a secret and nothing else".to_owned(),
+                "Name the secret that holds all of it, as in `token = secret(\"CHAT_TOKEN\")`",
+            );
+        }
+    }
+
+    fn look_at_schedule(&mut self, block: &Block) {
+        if let Some(field) = block.field("cron")
+            && !field.value.as_text().is_some_and(is_cron)
+        {
+            self.report(
+                field.place,
+                "this is no time at which something can begin".to_owned(),
+                "Write a minute, an hour, a day, a month, and a day of the week, as in `\"0 8 * * 1-5\"` for \
+                 8:00 from Monday to Friday",
+            );
+        }
+
+        if let Some(field) = block.field("timezone")
+            && !field.value.as_text().is_some_and(is_zone)
+        {
+            self.report(
+                field.place,
+                "this cannot be the name of a time zone".to_owned(),
+                "Write it as in `\"Europe/Rome\"` or `\"UTC\"`",
+            );
+        }
+
+        self.look_at_receiver(block);
+    }
+
+    /// Checks that an answer goes only to somebody whom its channel names.
+    fn look_at_receiver(&mut self, block: &Block) {
+        let mut channels = block.listed("channels");
+
+        let (channel, others) = (channels.next(), channels.count());
+
+        let (Some(channel), Some(field), 0) = (channel, block.field("to"), others) else {
+            if let Some(field) = block.field("to").or_else(|| block.field("channels")) {
+                self.report(
+                    field.place,
+                    "an answer goes to one person or group on one channel".to_owned(),
+                    "Write both, as in `channels = [family]` and `to = \"12345678\"`, or neither",
+                );
+            }
+
+            return;
+        };
+
+        let to = field.value.as_text().unwrap_or_default();
+
+        if !channel.words("people").chain(channel.words("groups")).any(|id| id == to) {
+            self.report(
+                field.place,
+                format!("the channel `{}` does not name this one", channel.name),
+                "Write one of its `people` or `groups`, because nobody else gets an answer there",
+            );
+        }
+    }
+
+    /// Checks that a schedule answers only where the setup is.
+    fn look_at_answers(&mut self, setup: &Block) {
+        let has = |name: &str| setup.listed("channels").any(|own| own.name == name);
+
+        for schedule in setup.listed("schedules") {
+            let Some(field) = schedule.field("channels") else {
+                continue;
+            };
+
+            for channel in schedule.listed("channels").filter(|channel| !has(&channel.name)) {
+                self.report(
+                    field.place,
+                    format!("the setup `{}` has no channel `{}`", setup.name, channel.name),
+                    "Add it to the `channels` of the setup too",
+                );
+            }
+        }
+    }
+
     fn look_at_files(&mut self, block: &Block) {
         let Some(Field { value: Value::Map(files), place, .. }) = block.field("files") else {
             return;
@@ -403,7 +533,7 @@ impl<'b> Verifier<'b> {
         };
 
         let Some(feature) = target.feature(of, &field.name) else {
-            if is_limit(of, &field.name) {
+            if is_limit(of, field) {
                 self.miss_limit(block, field, target, &named);
             } else {
                 self.miss(block, field, target, &format!("`{named}`"));
@@ -501,13 +631,100 @@ pub(crate) fn is_permission(kind: &str) -> bool {
 pub(crate) fn is_needed(kind: &str, field: &str) -> bool {
     matches!(
         (kind, field),
-        ("hook", "on" | "run") | ("mcp", "run" | "url") | ("skill", "description" | "instructions")
+        ("hook", "on" | "run")
+            | ("mcp", "run" | "url")
+            | ("skill", "description" | "instructions")
+            | ("channel", "platform")
+            | ("schedule", "cron" | "instructions")
     )
 }
 
 /// Whether a field takes something away, so that more is possible without it.
-fn is_limit(of: &str, field: &str) -> bool {
-    field == "tools" || of.ends_with(".deny") || of.ends_with(".confirm")
+fn is_limit(of: &str, field: &Field) -> bool {
+    let is_off = field.value == Value::Bool(false);
+
+    match (of, field.name.as_str()) {
+        (_, "tools") | ("channel", "people" | "groups") => true,
+        ("channel", "mention") => !is_off,
+        ("setup", "memory") => is_off,
+        _ => of.ends_with(".deny") || of.ends_with(".confirm"),
+    }
+}
+
+/// Whether it can be the ID of one person or one group. Some targets take a `*` for everybody, split a text at its
+/// commas, or fill in what stands in braces.
+fn is_id(id: &str) -> bool {
+    !id.is_empty()
+        && !id.contains(|c: char| c.is_whitespace() || c.is_control() || "*,${}".contains(c))
+}
+
+/// Whether it has five parts that say when, and some day on which that is.
+fn is_cron(text: &str) -> bool {
+    /// The most days of each month.
+    const DAYS: [u32; 12] = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+    const LIMITS: [(u32, u32); 5] = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)];
+
+    let parts: Vec<_> = text.split(' ').collect();
+
+    if parts.len() != LIMITS.len() {
+        return false;
+    }
+
+    let times: Option<Vec<_>> =
+        parts.iter().zip(LIMITS).map(|(part, limits)| times(part, limits)).collect();
+
+    let Some([_, _, days, months, _]) = times.as_deref() else {
+        return false;
+    };
+
+    // With a day of the week, that one counts too.
+    parts[4] != "*"
+        || months.iter().any(|month| days.iter().any(|day| *day <= DAYS[*month as usize - 1]))
+}
+
+/// The numbers that a part of it means.
+fn times(part: &str, (first, last): (u32, u32)) -> Option<Vec<u32>> {
+    let number = |text: &str| -> Option<u32> {
+        let is_plain = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+
+        is_plain.then(|| text.parse().ok()).flatten()
+    };
+
+    let mut all = Vec::new();
+
+    for piece in part.split(',') {
+        let (range, step) = match piece.split_once('/') {
+            Some((range, step)) => (range, Some(number(step)?)),
+            None => (piece, None),
+        };
+
+        let (from, to) = match range.split_once('-') {
+            Some((from, to)) => (number(from)?, number(to)?),
+            None if range == "*" => (first, last),
+            // A step goes from some time to another, and one number is no such way.
+            None if step.is_some() => return None,
+            None => (number(range)?, number(range)?),
+        };
+
+        let step = step.unwrap_or(1);
+
+        if from < first || to > last || from > to || !(1..=last).contains(&step) {
+            return None;
+        }
+
+        all.extend((from..=to).step_by(step as usize));
+    }
+
+    Some(all)
+}
+
+fn is_zone(name: &str) -> bool {
+    name.starts_with(|first: char| first.is_ascii_uppercase())
+        && name.split('/').all(|part| {
+            !part.is_empty()
+                && part.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_+-".contains(&byte))
+        })
 }
 
 fn is_address(url: &str) -> bool {

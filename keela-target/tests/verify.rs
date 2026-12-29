@@ -299,3 +299,207 @@ fn what_is_inside_goes_to_the_same_targets() {
     assert_eq!(messages(&[around(&["phone", "desk"])]), [""; 0]);
     assert_eq!(messages(&[around(&["phone"])]), ["the agent `a` is not for Desk, but `mine` is"]);
 }
+
+fn channel(name: &str, fields: &[(&str, Value)]) -> Value {
+    let mut all = vec![("platform", text("telegram")), ("people", texts(&["1"]))];
+
+    all.retain(|(name, _)| !fields.iter().any(|(given, _)| given.trim_start_matches('?') == *name));
+    all.extend(fields.iter().cloned());
+
+    block("channel", name, &all)
+}
+
+fn schedule(fields: &[(&str, Value)]) -> Value {
+    let mut all = vec![("cron", text("0 8 * * *")), ("instructions", text("i"))];
+
+    all.retain(|(name, _)| !fields.iter().any(|(given, _)| given == name));
+    all.extend(fields.iter().cloned());
+
+    block("schedule", "s", &all)
+}
+
+fn home(target: &str, channels: &[Value], schedules: &[Value]) -> Vec<String> {
+    let mut fields = vec![("targets", texts(&[target])), ("channels", list(channels))];
+
+    if !schedules.is_empty() {
+        fields.push(("schedules", list(schedules)));
+    }
+
+    messages(&[block("setup", "home", &fields)])
+}
+
+#[test]
+fn a_channel_answers_only_who_is_named() {
+    assert_eq!(home("desk", &[channel("c", &[])], &[]), [""; 0]);
+
+    for nobody in [
+        texts(&[]),
+        texts(&["*"]),
+        texts(&["1,2"]),
+        texts(&["1 2"]),
+        texts(&[""]),
+        texts(&["${ALL}"]),
+    ] {
+        assert_eq!(home("desk", &[channel("c", &[("people", nobody.clone())])], &[]).len(), 1);
+
+        // One that is right does not hide one that is not.
+        let both = channel("c", &[("groups", nobody.clone())]);
+        let is_empty = nobody == texts(&[]);
+
+        assert_eq!(home("desk", &[both], &[]).len(), usize::from(!is_empty));
+    }
+}
+
+#[test]
+fn a_token_stands_nowhere_in_a_setup() {
+    let with = |token: Value| home("desk", &[channel("c", &[("token", token)])], &[]);
+
+    assert_eq!(with(json!({ "secret": [{ "secret": "A" }] })), [""; 0]);
+    assert_eq!(with(text("abc")), ["a token is a secret and nothing else"]);
+
+    assert_eq!(
+        with(json!({ "secret": [{ "text": "abc" }] })),
+        ["a token is a secret and nothing else"]
+    );
+}
+
+/// Without any of these, somebody could get an answer who should have none, or be remembered.
+#[test]
+fn what_holds_a_channel_back_is_never_left_out() {
+    let mut less = targets().remove(0);
+
+    less.features.retain(|feature| feature.of != "channel" || feature.field == "platform");
+
+    less.features.retain(|feature| feature.field != "memory");
+
+    let left_out = |name: &str, value: Value| {
+        let home = match name {
+            "memory" => block("setup", "home", &[("?memory", value)]),
+
+            name => {
+                let one = block("channel", "c", &[("platform", text("telegram")), (name, value)]);
+
+                block("setup", "home", &[("channels", list(&[one]))])
+            }
+        };
+
+        let found = keela_target::verify_for(&[from_value(home).unwrap()], &less, None);
+
+        found.mistakes.iter().all(|mistake| !mistake.message.contains("cannot hold this"))
+    };
+
+    for (name, value, may_go) in [
+        ("?people", texts(&["1"]), false),
+        ("?groups", texts(&["1"]), false),
+        ("?mention", json!({ "bool": true }), false),
+        ("?mention", json!({ "bool": false }), true),
+        ("memory", json!({ "bool": false }), false),
+        ("memory", json!({ "bool": true }), true),
+    ] {
+        assert_eq!(left_out(name, value.clone()), may_go, "{name} {value}");
+    }
+}
+
+#[test]
+fn a_schedule_has_a_time_that_exists() {
+    let with = |name: &str, value: &str| home("desk", &[], &[schedule(&[(name, text(value))])]);
+
+    for cron in ["0 0 31 2 1", "0 0 29 2 *", "* * * * *", "*/15 0-6 1,15 12 7", "0-30/10 8 * * 1-5"]
+    {
+        assert_eq!(with("cron", cron), [""; 0], "{cron}");
+    }
+
+    for cron in [
+        "",
+        "0 8 * *",
+        "0 8 * * * *",
+        "60 8 * * *",
+        "0 24 * * *",
+        "0 8 0 * *",
+        "0 8 * 13 *",
+        "0 8 * * 8",
+        "5-1 8 * * *",
+        "*/0 8 * * *",
+        "5/2 8 * * *",
+        "0 8 * * mon",
+        "0  8 * *",
+        "+1 8 * * *",
+        "1, 8 * * *",
+        "0 8 * * *\nx",
+        "@daily",
+        "0 0 31 2 *",
+        "0 0 31 4,6 *",
+        "99999999999 8 * * *",
+    ] {
+        assert_eq!(with("cron", cron), ["this is no time at which something can begin"], "{cron}");
+    }
+
+    for zone in ["UTC", "Europe/Rome", "America/Argentina/Buenos_Aires", "Etc/GMT+3"] {
+        assert_eq!(with("timezone", zone), [""; 0], "{zone}");
+    }
+
+    for zone in ["", "rome", "Europe/", "Europe/Rome x", "../etc", "Europe//Rome"] {
+        assert_eq!(with("timezone", zone), ["this cannot be the name of a time zone"], "{zone}");
+    }
+}
+
+#[test]
+fn a_schedule_answers_only_where_the_setup_is() {
+    let (family, work) = (channel("family", &[]), channel("work", &[]));
+
+    let both = [family.clone(), work.clone()];
+
+    let to = |channels: &[Value]| schedule(&[("channels", list(channels)), ("to", text("1"))]);
+
+    let nobody = ["an answer goes to one person or group on one channel"];
+
+    assert_eq!(home("desk", &both, &[to(&both[..1])]), [""; 0]);
+    assert_eq!(home("desk", &both, &[to(&both)]), nobody);
+    assert_eq!(home("desk", &both, &[to(&[])]), nobody);
+    assert_eq!(home("desk", &both, &[schedule(&[("to", text("1"))])]), nobody);
+    assert_eq!(home("desk", &both, &[schedule(&[("channels", list(&both[..1]))])]), nobody);
+    assert_eq!(home("desk", &[family], &[to(&[work])]), ["the setup `home` has no channel `work`"]);
+
+    // Nobody hears an answer without being named.
+    let other = schedule(&[("channels", list(&both[..1])), ("to", text("2"))]);
+
+    assert_eq!(home("desk", &both, &[other]), ["the channel `family` does not name this one"]);
+}
+
+#[test]
+fn a_target_says_which_chats_it_has() {
+    let chat = channel("c", &[("platform", text("pigeon"))]);
+
+    assert_eq!(
+        home("desk", &[chat], &[]),
+        ["Desk has nothing like `pigeon` in `platform` for this channel"]
+    );
+
+    assert_eq!(
+        home("phone", &[channel("c", &[])], &[]),
+        ["Phone has nothing like `channels` for this setup"]
+    );
+}
+
+/// Without a channel, the answer stays with the target, so nobody hears more than before.
+#[test]
+fn a_target_that_answers_nowhere_can_still_have_the_schedule() {
+    let mut less = targets().remove(0);
+
+    less.features.retain(|feature| {
+        feature.of != "schedule" || !matches!(feature.field.as_str(), "channels" | "to")
+    });
+
+    let one = schedule(&[("?channels", list(&[channel("family", &[])])), ("?to", text("1"))]);
+
+    let home = block(
+        "setup",
+        "home",
+        &[("channels", list(&[channel("family", &[])])), ("schedules", list(&[one]))],
+    );
+
+    let found = keela_target::verify_for(&[from_value(home).unwrap()], &less, None);
+
+    assert_eq!(found.mistakes.len(), 0, "{:?}", found.mistakes);
+    assert_eq!(found.omitted.len(), 2);
+}

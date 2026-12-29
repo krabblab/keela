@@ -30,6 +30,10 @@ pub enum AbilityKind {
     Skill,
     /// An MCP server, which is a command or an address.
     Server,
+    /// Who can write to an agent, and where.
+    Channel,
+    /// What an agent does without anybody asking.
+    Schedule,
     /// What an agent may do, or never does.
     Permission,
     /// An option that only this target has, whose effect Keela does not know.
@@ -42,6 +46,8 @@ impl AbilityKind {
             Self::Hook => "hook",
             Self::Skill => "skill",
             Self::Server => "server",
+            Self::Channel => "channel",
+            Self::Schedule => "schedule",
             Self::Permission => "permission",
             Self::Option => "option",
         }
@@ -85,6 +91,14 @@ fn look(block: &Block, target: &Description, found: &mut BTreeSet<Ability>) {
             add(AbilityKind::Server, block.name.clone(), server(block));
         }
 
+        "channel" => {
+            add(AbilityKind::Channel, block.name.clone(), channel(block));
+        }
+
+        "schedule" => {
+            add(AbilityKind::Schedule, block.name.clone(), schedule(block));
+        }
+
         "skill" => {
             if let Some(Value::Map(files)) = block.field("files").map(|field| &field.value) {
                 let files: Vec<_> =
@@ -124,6 +138,10 @@ fn look(block: &Block, target: &Description, found: &mut BTreeSet<Ability>) {
                 }
             }
 
+            Value::Bool(_) if (block.kind.as_str(), field.name.as_str()) == ("setup", "memory") => {
+                add(AbilityKind::Permission, format!("{owner}, memory"), shown(&field.value));
+            }
+
             Value::List(_) if field.name == "tools" && block.kind != "hook" => {
                 add(AbilityKind::Permission, format!("{owner}, tools"), shown(&field.value));
             }
@@ -148,6 +166,49 @@ fn hook(block: &Block) -> String {
 
     match block.field("tools") {
         Some(tools) => format!("{does}, for {}", shown(&tools.value)),
+        None => does,
+    }
+}
+
+fn channel(block: &Block) -> String {
+    let given = |name: &str| block.field(name).map(|field| shown(&field.value));
+    let platform = given("platform").unwrap_or_default();
+
+    let mut who = Vec::new();
+
+    if let Some(people) = given("people") {
+        who.push(people);
+    }
+
+    if let Some(groups) = given("groups") {
+        who.push(format!("everybody in the groups {groups}"));
+    }
+
+    let mut does = format!("answers on {platform}: {}", who.join(", and "));
+
+    if let Some(Field { value: Value::Bool(false), .. }) = block.field("mention") {
+        does.push_str(", also when nobody names it");
+    }
+
+    match given("token") {
+        Some(token) => format!("{does}. It gets {token}"),
+        None => does,
+    }
+}
+
+fn schedule(block: &Block) -> String {
+    let given = |name: &str| block.field(name).map(|field| shown(&field.value));
+
+    let mut does = format!("begins by itself at {}", given("cron").unwrap_or_default());
+
+    for (name, before) in [("timezone", " in"), ("channels", ", and answers in"), ("to", " to")] {
+        if let Some(value) = given(name) {
+            does = format!("{does}{before} {value}");
+        }
+    }
+
+    match given("instructions") {
+        Some(work) => format!("{does}: {work}"),
         None => does,
     }
 }

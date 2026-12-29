@@ -122,6 +122,8 @@ fn heading(kind: Kind) -> (&'static str, &'static str) {
         Kind::Skill => ("Skills", "../language/setups.md#skills"),
         Kind::Hook => ("Hooks", "../language/setups.md#hooks"),
         Kind::Mcp => ("MCP Servers", "../language/setups.md#mcp-servers"),
+        Kind::Channel => ("Channels", "../language/setups.md#channels"),
+        Kind::Schedule => ("Schedules", "../language/setups.md#schedules"),
     }
 }
 
@@ -169,7 +171,18 @@ fn field(target: &Description, kind: Kind, name: &str) -> Has {
     let Some(feature) = feature(target, kind.word(), name) else { return Has::Nothing };
 
     let has = match &feature.words {
-        Some(known) => some_of(&words(kind, name), |word| known.iter().any(|known| known == word)),
+        Some(known) => {
+            let all = words(kind, name);
+
+            // The language has no words for it, such as the names of chats, so the target brings its own.
+            if all.is_empty() {
+                let known: Vec<_> = known.iter().map(String::as_str).collect();
+
+                Has::Part(format!("it has {}", listed(&known)))
+            } else {
+                some_of(&all, |word| known.iter().any(|known| known == word))
+            }
+        }
 
         None => Has::All,
     };

@@ -91,6 +91,9 @@ pub setup mine {
 | `mcp` | `List<Mcp>` | The servers that give it more tools |
 | `hooks` | `List<Hook>` | Commands that run whenever something happens |
 | `agents` | `List<Agent>` | The agents that work can be handed to |
+| `channels` | `List<Channel>` | Where people write to it, such as a chat |
+| `schedules` | `List<Schedule>` | What it does by itself at some time |
+| `memory` | `Bool` | Whether it remembers things from one conversation to the next |
 
 An agent in a `setup`, or in another agent, goes to the same targets. One that names its own has to name these too.
 
@@ -227,11 +230,127 @@ pub mcp search {
 5:3: a server elsewhere gets no environment. Write `headers = ...`
 ```
 
+## Channels
+
+A `channel` is where people write to an agent that is always there, such as a chat. Only those who are named get an
+answer. So each channel needs `people` or `groups`, and no sign stands for everybody.
+
+```keela
+channel family {
+  platform = "telegram"
+  token = secret("FAMILY_TOKEN")
+  people = ["12345678"]
+  groups = ["-100200300"]
+}
+
+pub setup home {
+  targets = [desk]
+  channels = [family]
+  memory = true
+}
+```
+
+<!-- fields: channel -->
+
+| Field | Takes | What It Is For |
+| --- | --- | --- |
+| `platform` | `String`, required | Which chat it is, by the name that the target uses |
+| `token` | `Secret` | The secret that the platform gives for it |
+| `people` | `List<String>` | Who can write to it alone, by their IDs there |
+| `groups` | `List<String>` | The groups where everybody can write to it, by their IDs there |
+| `mention` | `Bool` | Whether somebody in a group has to name it to get an answer. Without this they have to |
+
+An ID can be a phone number. It is plain text, so whoever sees the source sees it too.
+
+What an agent remembers is its own. `memory` turns that on or off, and Keela never reads, changes, or exports it.
+
+```keela rejected
+channel family {
+  platform = "telegram"
+  token = "a-token"
+  people = ["*"]
+}
+
+channel work { platform = "telegram" }
+
+pub setup home {
+  targets = [desk]
+  channels = [family, work]
+}
+```
+
+```text
+3:3: a token is a secret and nothing else. Name the secret that holds all of it, as in `token = secret("CHAT_TOKEN")`
+4:3: "*" is no ID in `people`. Write each one by itself and without spaces. No sign stands for everybody
+7:1: the channel `work` names nobody who can write to it. Add `people = ["..."]` or `groups = ["..."]`, with their IDs there
+```
+
+## Schedules
+
+A `schedule` is work that an agent begins by itself. Keela only writes it down, and the target has to be running at
+that time.
+
+```keela
+channel family {
+  platform = "telegram"
+  token = secret("FAMILY_TOKEN")
+  people = ["12345678"]
+}
+
+schedule morning {
+  cron = "0 8 * * 1-5"
+  timezone = "Europe/Rome"
+  instructions = "Tell me what is in my calendar today."
+  channels = [family]
+  to = "12345678"
+}
+
+pub setup home {
+  targets = [desk]
+  channels = [family]
+  schedules = [morning]
+}
+```
+
+<!-- fields: schedule -->
+
+| Field | Takes | What It Is For |
+| --- | --- | --- |
+| `cron` | `String`, required | When it runs: minute, hour, day, month, and day of the week |
+| `instructions` | `String`, required | What to do then |
+| `timezone` | `String` | Where the time is that one, such as `Europe/Rome` |
+| `channels` | `List<Channel>` | The one where the answer goes. Without it, the answer stays with the target |
+| `to` | `String` | Who gets the answer: one of the people or groups of that channel |
+
+`cron` has five parts with a space between them. Each one is a `*` for every time, a number, a range such as `1-5`, or
+several of them with commas. A `/` after a `*` or a range takes only some, as in `*/15` for every 15 minutes. Sunday is
+0 or 7. Keela does not know which time zones there are, only what a name of one looks like.
+
+```keela rejected
+schedule morning {
+  cron = "0 25 * * *"
+  timezone = "at home"
+  instructions = "Tell me what is in my calendar today."
+  to = "12345678"
+}
+
+pub setup home {
+  targets = [desk]
+  schedules = [morning]
+}
+```
+
+```text
+2:3: this is no time at which something can begin. Write a minute, an hour, a day, a month, and a day of the week, as in `"0 8 * * 1-5"` for 8:00 from Monday to Friday
+3:3: this cannot be the name of a time zone. Write it as in `"Europe/Rome"` or `"UTC"`
+5:3: an answer goes to one person or group on one channel. Write both, as in `channels = [family]` and `to = "12345678"`, or neither
+```
+
 ## Secrets
 
 `secret("NAME")` stands for a value that only the machine knows that applies the setup. Keela never has it, so the
 source, what is built from it, and what people share hold the name alone. It is a `Secret`, which only the
-`environment` and the `headers` of an `mcp` take. A text with one in it is a `Secret` too, and every `String` can stand
+`environment` and the `headers` of an `mcp`, and the `token` of a `channel`, take. A text with one in it is a `Secret` too, and every `String` can stand
 where one is expected.
 
 Everything else in these fields is plain text, which anyone can read who sees the source or the files made from it. So
@@ -248,8 +367,8 @@ fn main() { print(key) }
 
 ```text
 2:15: this is no name of a secret, and its value does not belong here. Use capital letters, digits, and `_`, as in `secret("API_TOKEN")`
-4:31: expected a String, found a Secret. Its value is not known here. Only `environment` and `headers` of an `mcp` take it
-6:19: a Secret cannot stand in a text. Its value is not known here. Only `environment` and `headers` of an `mcp` take it
+4:31: expected a String, found a Secret. Its value is not known here. Only `environment` and `headers` of an `mcp`, and `token` of a `channel`, take it
+6:19: a Secret cannot stand in a text. Its value is not known here. Only `environment` and `headers` of an `mcp`, and `token` of a `channel`, take it
 ```
 
 ## Tools, Events, And Targets

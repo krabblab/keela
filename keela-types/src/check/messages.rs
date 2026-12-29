@@ -61,7 +61,7 @@ impl Checker<'_> {
             }
 
             (Type::Secret, _) => {
-                "Its value is not known here. Only `environment` and `headers` of an `mcp` take it"
+                "Its value is not known here. Only `environment` and `headers` of an `mcp`, and `token` of a `channel`, take it"
                     .to_owned()
             }
 

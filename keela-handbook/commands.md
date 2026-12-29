@@ -154,7 +154,7 @@ Read it before you share it: only you know what is private in it.
 - **What is missing is named**, by the command and in the file itself. That is what the plugin cannot say in Keela, and files
   that are too large, too many, or no text. The settings of the target come first, and the many files that can be inside of a folder last.
   A setup with more than 2,000 parts is refused.
-- **Each value in `environment`, in `headers`, and in the maps that only the target knows becomes a name**, as in `secret("TICKETS_TOKEN")`, whether it is a secret or not.
+- **Each value in `environment`, in `headers`, in the `token` of a channel, and in the maps that only the target knows becomes a name**, as in `secret("TICKETS_TOKEN")`, whether it is a secret or not.
 - **Other text is searched for secrets**: keys of well-known services, passwords, private keys, and long random words. Keela shows
   where, but never the text, and asks before it writes. Without a terminal, it writes nothing unless `--reviewed` is there.
   No search finds everything, so read the file before you share it.

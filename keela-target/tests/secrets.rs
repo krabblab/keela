@@ -45,6 +45,21 @@ fn every_value_of_a_server_becomes_a_name() {
 }
 
 #[test]
+fn the_token_of_a_channel_becomes_a_name() {
+    let mut found = blocks(&[json!({ "kind": "channel", "name": "family", "fields": [
+        { "name": "platform", "value": { "text": "telegram" } },
+        { "name": "token", "value": { "text": "first" } },
+    ] })]);
+
+    let hidden = hide(&mut found, "desk");
+    let text = serde_json::to_string(&found).unwrap();
+
+    assert!(!text.contains("first"), "{text}");
+    assert!(text.contains(r#"{"text":"telegram"}"#), "{text}");
+    assert_eq!(hidden.names().collect::<Vec<_>>(), ["FAMILY_TOKEN"]);
+}
+
+#[test]
 fn a_name_that_is_there_keeps_its_meaning() {
     let known = json!({ "kind": "mcp", "name": "known", "fields": [{ "name": "environment",
         "value": { "map": [["KEY", { "secret": [{ "secret": "TOKEN" }] }]] } }] });

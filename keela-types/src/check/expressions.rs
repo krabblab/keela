@@ -341,7 +341,7 @@ impl Checker<'_> {
 
         let help = match of {
             Type::Secret => {
-                "Its value is not known here. Only `environment` and `headers` of an `mcp` take it"
+                "Its value is not known here. Only `environment` and `headers` of an `mcp`, and `token` of a `channel`, take it"
             }
 
             Type::List(inner) if **inner == Type::Text => {

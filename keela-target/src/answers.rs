@@ -7,10 +7,10 @@ use crate::describe::{Description, OptionType};
 use crate::names::{Together, is_hidden, is_inside, is_name, is_variable};
 use crate::protocol::{Export, Format, Hiding, Output, Scope};
 use crate::setup::{Block, Part, Value};
-use crate::verify::{PERMISSIONS, verify_for};
+use crate::verify::{PERMISSIONS, verify_found};
 
 /// The fields of each kind of block. The checker gives them their types.
-pub const FIELDS: [(&str, &[&str]); 5] = [
+pub const FIELDS: [(&str, &[&str]); 7] = [
     (
         "agent",
         &[
@@ -25,10 +25,27 @@ pub const FIELDS: [(&str, &[&str]); 5] = [
             "agents",
         ],
     ),
-    ("setup", &["targets", "instructions", "model", "tools", "skills", "mcp", "hooks", "agents"]),
+    (
+        "setup",
+        &[
+            "targets",
+            "instructions",
+            "model",
+            "tools",
+            "skills",
+            "mcp",
+            "hooks",
+            "agents",
+            "channels",
+            "schedules",
+            "memory",
+        ],
+    ),
     ("skill", &["description", "instructions", "files"]),
     ("hook", &["on", "run", "tools", "timeout"]),
     ("mcp", &["run", "environment", "url", "headers"]),
+    ("channel", &["platform", "token", "people", "groups", "mention"]),
+    ("schedule", &["cron", "instructions", "timezone", "channels", "to"]),
 ];
 
 /// The fields of `allow`, `confirm`, and `deny`.
@@ -102,6 +119,17 @@ impl Description {
 
             if !seen.insert((&feature.of, &feature.field)) {
                 found.push(format!("`{}.{}` is there twice", feature.of, feature.field));
+            }
+        }
+
+        // One without the other lets more people in, or sends an answer to somebody whom nobody named.
+        for (of, field, needed) in [
+            ("channel", "groups", "mention"),
+            ("schedule", "channels", "to"),
+            ("schedule", "to", "channels"),
+        ] {
+            if self.feature(of, field).is_some() && self.feature(of, needed).is_none() {
+                found.push(format!("`{of}.{field}` needs `{of}.{needed}`, too"));
             }
         }
 
@@ -295,7 +323,7 @@ impl Description {
 
         // What follows expects blocks that are at least well formed.
         if found.is_empty() {
-            let mistakes = verify_for(&export.blocks, self, Some(MOST_TOLD)).mistakes;
+            let mistakes = verify_found(&export.blocks, self, MOST_TOLD).mistakes;
 
             found.extend(mistakes.into_iter().map(|mistake| mistake.message));
         }
@@ -369,7 +397,9 @@ impl Description {
                         && others.iter().all(|item| is_plain(item, deeper) && !has_secret(item))
                 }
 
-                // Only a server gets secrets.
+                // Only a channel and a server get secrets.
+                value if kind == "channel" && field.name == "token" => is_plain(value, deeper),
+
                 Value::Map(_) if matches!(&*field.name, "environment" | "headers") => {
                     is_plain(&field.value, deeper)
                 }
@@ -443,7 +473,7 @@ fn fields_of(of: &str) -> Option<&'static [&'static str]> {
 /// The kind of the blocks that a field lists.
 fn kind_in(field: &str) -> &str {
     match field {
-        "agents" | "skills" | "hooks" => &field[..field.len() - 1],
+        "agents" | "skills" | "hooks" | "channels" | "schedules" => &field[..field.len() - 1],
         _ => field,
     }
 }
