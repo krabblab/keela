@@ -1,0 +1,13 @@
+{
+  "autoEnableCodemode": false,
+  "mcpServers": {
+    "calendar": {
+      "type": "stdio",
+      "command": "~/bin/calendar-server",
+      "env": { "CALENDAR_KEY": "made-up-key", "CALENDAR_ZONE": "Europe/Rome" },
+      "enabled": false,
+      "timeout": 30
+    },
+    "notes": { "url": "https://notes.example.com/mcp", "auth": { "provider": "radius" }, "exposure": "hidden", "toolExposure": { "find": "direct" } }
+  }
+}

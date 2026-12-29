@@ -1,0 +1,54 @@
+// Exported from Pi by its plugin 0.1.0.
+//
+// This is only a part of the setup. It leaves out:
+// - .pi/agent/settings.json, `shellPath`: it names a program that Pi runs, and a setup only has those of servers
+// - .pi/agent/mcp.json, `mcpServers.notes`, `auth`: it says how Pi signs in there, and a setup has nothing for it
+// - .agents/skills/shared/: other agents read it too, and a setup writes skills to the folder of Pi. Move it there, and export again
+// - .pi/agent/extensions/gate.ts: it is a program that Pi loads, and a setup cannot hold it. Share it on its own
+// - .pi/agent/settings.json, `compaction.reserveTokens`: a setup has nothing for this setting
+// - .pi/agent/settings.json, `lastChangelogVersion`: Pi keeps it there for itself
+// - .pi/agent/mcp.json, `autoEnableCodemode`: a setup has nothing for this setting
+
+skill notes {
+  description = "Finds a note"
+  instructions = "Look in `~/notes`."
+  pi {
+    disable_model_invocation = true
+  }
+}
+
+mcp calendar {
+  run = ["~/bin/calendar-server"]
+  environment = { "CALENDAR_KEY" = secret("CALENDAR_KEY"), "CALENDAR_ZONE" = secret("CALENDAR_ZONE") }
+  pi {
+    enabled = false
+    timeout = 30
+  }
+}
+
+const notes_mcp = mcp "notes" {
+  url = "https://notes.example.com/mcp"
+  pi {
+    exposure = "hidden"
+    direct_tools = ["find"]
+  }
+}
+
+pub setup personal {
+  targets = [pi]
+  instructions = "Answer in one paragraph."
+  model = "openrouter/anthropic/claude-opus-5.5"
+  skills = [notes]
+  mcp = [calendar, notes_mcp]
+  pi {
+    tools = ["read", "grep", "find", "ls"]
+    theme = "dark"
+    hide_thinking = true
+    compaction = true
+    max_retries = 5
+    cache_warming = "off"
+    analytics = "off"
+    project_trust = "never"
+    share_destination = "gist"
+  }
+}

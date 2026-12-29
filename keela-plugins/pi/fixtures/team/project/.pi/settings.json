@@ -1,0 +1,11 @@
+{
+  "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "defaultProvider": "anthropic",
+  "defaultModel": "claude-sonnet-5-5",
+  "defaultThinkingLevel": "high",
+  "defaultTools": ["-bash"],
+  "enabledModels": ["anthropic/*"],
+  "images": { "blockImages": true, "autoResize": false },
+  "sessionDir": "sessions",
+  "packages": ["npm:@example/pi-tickets"]
+}

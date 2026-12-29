@@ -1,0 +1,278 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Answer in one paragraph."
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "openrouter/anthropic/claude-opus-5.5"
+          }
+        },
+        {
+          "name": "skills",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "skill",
+                  "name": "notes",
+                  "fields": [
+                    {
+                      "name": "description",
+                      "value": {
+                        "text": "Finds a note"
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "Look in `~/notes`."
+                      }
+                    },
+                    {
+                      "name": "pi",
+                      "value": {
+                        "block": {
+                          "kind": "pi",
+                          "fields": [
+                            {
+                              "name": "disable_model_invocation",
+                              "value": {
+                                "bool": true
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "calendar",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "~/bin/calendar-server"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "environment",
+                      "value": {
+                        "map": [
+                          [
+                            "CALENDAR_KEY",
+                            {
+                              "text": "made-up-key"
+                            }
+                          ],
+                          [
+                            "CALENDAR_ZONE",
+                            {
+                              "text": "Europe/Rome"
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "pi",
+                      "value": {
+                        "block": {
+                          "kind": "pi",
+                          "fields": [
+                            {
+                              "name": "enabled",
+                              "value": {
+                                "bool": false
+                              }
+                            },
+                            {
+                              "name": "timeout",
+                              "value": {
+                                "int": 30
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "notes",
+                  "fields": [
+                    {
+                      "name": "url",
+                      "value": {
+                        "text": "https://notes.example.com/mcp"
+                      }
+                    },
+                    {
+                      "name": "pi",
+                      "value": {
+                        "block": {
+                          "kind": "pi",
+                          "fields": [
+                            {
+                              "name": "exposure",
+                              "value": {
+                                "text": "hidden"
+                              }
+                            },
+                            {
+                              "name": "direct_tools",
+                              "value": {
+                                "list": [
+                                  {
+                                    "text": "find"
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "pi",
+          "value": {
+            "block": {
+              "kind": "pi",
+              "fields": [
+                {
+                  "name": "tools",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "read"
+                      },
+                      {
+                        "text": "grep"
+                      },
+                      {
+                        "text": "find"
+                      },
+                      {
+                        "text": "ls"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "theme",
+                  "value": {
+                    "text": "dark"
+                  }
+                },
+                {
+                  "name": "hide_thinking",
+                  "value": {
+                    "bool": true
+                  }
+                },
+                {
+                  "name": "compaction",
+                  "value": {
+                    "bool": true
+                  }
+                },
+                {
+                  "name": "max_retries",
+                  "value": {
+                    "int": 5
+                  }
+                },
+                {
+                  "name": "cache_warming",
+                  "value": {
+                    "text": "off"
+                  }
+                },
+                {
+                  "name": "analytics",
+                  "value": {
+                    "text": "off"
+                  }
+                },
+                {
+                  "name": "project_trust",
+                  "value": {
+                    "text": "never"
+                  }
+                },
+                {
+                  "name": "share_destination",
+                  "value": {
+                    "text": "gist"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".pi/agent/settings.json, `shellPath`",
+      "why": "it names a program that Pi runs, and a setup only has those of servers"
+    },
+    {
+      "what": ".pi/agent/mcp.json, `mcpServers.notes`, `auth`",
+      "why": "it says how Pi signs in there, and a setup has nothing for it"
+    },
+    {
+      "what": ".agents/skills/shared/",
+      "why": "other agents read it too, and a setup writes skills to the folder of Pi. Move it there, and export again"
+    },
+    {
+      "what": ".pi/agent/extensions/gate.ts",
+      "why": "it is a program that Pi loads, and a setup cannot hold it. Share it on its own"
+    },
+    {
+      "what": ".pi/agent/settings.json, `compaction.reserveTokens`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".pi/agent/settings.json, `lastChangelogVersion`",
+      "why": "Pi keeps it there for itself"
+    },
+    {
+      "what": ".pi/agent/mcp.json, `autoEnableCodemode`",
+      "why": "a setup has nothing for this setting"
+    }
+  ]
+}

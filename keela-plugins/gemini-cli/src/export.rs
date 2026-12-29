@@ -2,8 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use keela_target::skills::NO_FIELD;
 use keela_target::values::{block, entries, field, get, part, text};
-use keela_target::{Block, Draft, Existing, Export, Field, Scope, Value, json, toml};
+use keela_target::{Block, Draft, Existing, Export, Field, Scope, Value, json, section, toml};
 
 use crate::describe::{NAME, TITLE, description};
 use crate::places::{self, AGENTS, POLICIES, SETTINGS, SKILLS};
@@ -16,7 +17,7 @@ const MOST_BLOCKS: usize = 100;
 const TOO_MANY: &str = "there are too many of them in this file";
 
 /// The reasons that only say that a setup has no field for something.
-const PLAIN: [&str; 4] = [agents::NOTHING, servers::NOTHING, settings::NOTHING, skills::NO_FIELD];
+const PLAIN: [&str; 4] = [agents::NOTHING, servers::NOTHING, settings::NOTHING, NO_FIELD];
 
 /// What a person has beside agents becomes one setup, which needs a name.
 fn name(scope: Scope) -> &'static str {
@@ -83,7 +84,7 @@ struct Reader {
 impl Reader {
     fn instructions(&mut self, files: &[Existing], is_hidden: bool) -> Option<String> {
         let path = places::instructions(self.scope);
-        let text = instructions::read(&files.iter().find(|file| file.path == path)?.text)?;
+        let text = section::read(&files.iter().find(|file| file.path == path)?.text)?;
 
         if is_hidden {
             self.draft.leave(

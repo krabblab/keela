@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use keela_target::skills::NO_FIELD;
 use keela_target::values::{block, entries, field, get, part, text, texts};
 use keela_target::{Block, Draft, Existing, Export, Field, Scope, Value, json};
 
@@ -14,7 +15,7 @@ use crate::{agents, config, instructions, places, servers, settings, skills};
 const MOST_SERVERS: usize = 100;
 
 /// The reasons that only say that a setup has no field for something.
-const PLAIN: [&str; 4] = [agents::NOTHING, servers::NOTHING, settings::NOTHING, skills::NO_FIELD];
+const PLAIN: [&str; 4] = [agents::NOTHING, servers::NOTHING, settings::NOTHING, NO_FIELD];
 
 /// What a person has beside agents becomes one setup, which needs a name.
 fn name(scope: Scope) -> &'static str {

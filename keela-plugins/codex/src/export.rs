@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use keela_target::values::{block, entries, field, from_json, get, text};
-use keela_target::{Block, Draft, Existing, Export, Field, Scope, Value, is_name, toml};
+use keela_target::{Block, Draft, Existing, Export, Field, Scope, Value, is_name, section, toml};
 
 use crate::describe::{NAME, TITLE, description};
 use crate::options::PROFILE;
@@ -100,7 +100,7 @@ impl Reader {
             );
         }
 
-        instructions::read(&chosen?.text)
+        section::read(&chosen?.text)
     }
 
     /// The configuration of the project or the person, with the hooks that stand beside it.

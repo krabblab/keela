@@ -555,7 +555,7 @@
     },
     {
       "what": ".opencode/skills/release-notes/SKILL.md, `name`",
-      "why": "in Keela, a skill has the name of its folder, which is also what OpenCode calls it"
+      "why": "in Keela, a skill has the name of its folder"
     },
     {
       "what": ".opencode/agents/old.md",

@@ -453,6 +453,28 @@ fn a_person_with_gemini_cli() {
 }
 
 #[test]
+fn a_team_with_pi() {
+    let edit = Edit {
+        file: ".pi/settings.json",
+        from: "\"defaultThinkingLevel\": \"high\"",
+        to: "\"defaultThinkingLevel\": \"low\"",
+    };
+
+    a_fixture(&Fixture { plugin: "pi", name: "team", target: "pi", scope: Scope::Project }, &edit);
+}
+
+#[test]
+fn a_person_with_pi() {
+    let edit = Edit {
+        file: ".pi/agent/skills/notes/SKILL.md",
+        from: "Look in `~/notes`.",
+        to: "Look anywhere.",
+    };
+
+    a_fixture(&Fixture { plugin: "pi", name: "person", target: "pi", scope: Scope::Home }, &edit);
+}
+
+#[test]
 fn a_team_with_opencode() {
     let edit = Edit {
         file: ".opencode/opencode.json",

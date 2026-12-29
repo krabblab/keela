@@ -27,24 +27,25 @@ has them, and how it does what stands here.
 - [Gemini CLI](gemini-cli.md) is `gemini_cli` in a setup. Its plugin has the version 0.1.0, and works in a project and at home.
 - [Krabb](krabb.md) is `krabb` in a setup. Its plugin has the version 0.1.0, and works in a project and at home.
 - [OpenCode](opencode.md) is `opencode` in a setup. Its plugin has the version 0.1.0, and works in a project and at home.
+- [Pi](pi.md) is `pi` in a setup. Its plugin has the version 0.1.0, and works in a project and at home.
 
 ## Agents
 
 The fields of [`agent`](../language/setups.md#agents).
 
-| Field | Claude Code | Codex | Gemini CLI | Krabb | OpenCode |
-| --- | --- | --- | --- | --- | --- |
-| `description` | Yes | Yes | Yes | No | Yes |
-| `instructions` | Yes | Yes | Yes | Yes | Yes |
-| `model` | Yes | Yes | Yes | Yes | Yes |
-| `tools` | Yes | No | Yes | No | Yes |
-| `skills` | Yes | Yes | Yes | No | Yes |
-| `mcp` | Yes | Yes | Yes | No | Yes |
-| `hooks` | Yes | No | No | No | No |
-| `agents` | Yes | No | No | No | Yes |
-| `allow` | No | No | No | No | No |
-| `confirm` | No | No | No | No | No |
-| `deny` | No | No | No | No | No |
+| Field | Claude Code | Codex | Gemini CLI | Krabb | OpenCode | Pi |
+| --- | --- | --- | --- | --- | --- | --- |
+| `description` | Yes | Yes | Yes | No | Yes | No |
+| `instructions` | Yes | Yes | Yes | Yes | Yes | No |
+| `model` | Yes | Yes | Yes | Yes | Yes | No |
+| `tools` | Yes | No | Yes | No | Yes | No |
+| `skills` | Yes | Yes | Yes | No | Yes | No |
+| `mcp` | Yes | Yes | Yes | No | Yes | No |
+| `hooks` | Yes | No | No | No | No | No |
+| `agents` | Yes | No | No | No | Yes | No |
+| `allow` | No | No | No | No | No | No |
+| `confirm` | No | No | No | No | No | No |
+| `deny` | No | No | No | No | No | No |
 
 The same in words:
 
@@ -53,23 +54,24 @@ The same in words:
 - Gemini CLI has nothing for `hooks`, `agents`, `allow`, `confirm`, and `deny`.
 - Krabb has nothing for `description`, `tools`, `skills`, `mcp`, `hooks`, `agents`, `allow`, `confirm`, and `deny`.
 - OpenCode has nothing for `hooks`, `allow`, `confirm`, and `deny`.
+- Pi has nothing for any of it.
 
 ## Setups
 
 The fields of [`setup`](../language/setups.md#setups).
 
-| Field | Claude Code | Codex | Gemini CLI | Krabb | OpenCode |
-| --- | --- | --- | --- | --- | --- |
-| `instructions` | Yes | Yes | Yes | No | Yes |
-| `model` | Yes | Yes | Yes | Yes | Yes |
-| `tools` | No | No | No | No | No |
-| `skills` | Yes | Yes | Yes | No | Yes |
-| `mcp` | Yes | Yes | Yes | No | Yes |
-| `hooks` | Yes | Yes | Yes | No | No |
-| `agents` | Yes | Yes | Yes | Yes | Yes |
-| `allow` | Yes | No | In part | No | Yes |
-| `confirm` | Yes | No | In part | No | Yes |
-| `deny` | Yes | No | In part | No | Yes |
+| Field | Claude Code | Codex | Gemini CLI | Krabb | OpenCode | Pi |
+| --- | --- | --- | --- | --- | --- | --- |
+| `instructions` | Yes | Yes | Yes | No | Yes | Yes |
+| `model` | Yes | Yes | Yes | Yes | Yes | Yes |
+| `tools` | No | No | No | No | No | No |
+| `skills` | Yes | Yes | Yes | No | Yes | Yes |
+| `mcp` | Yes | Yes | Yes | No | Yes | Yes |
+| `hooks` | Yes | Yes | Yes | No | No | No |
+| `agents` | Yes | Yes | Yes | Yes | Yes | No |
+| `allow` | Yes | No | In part | No | Yes | No |
+| `confirm` | Yes | No | In part | No | Yes | No |
+| `deny` | Yes | No | In part | No | Yes | No |
 
 The same in words:
 
@@ -78,16 +80,17 @@ The same in words:
 - Gemini CLI has nothing for `tools`. Of `allow`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`. Of `confirm`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`. Of `deny`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`.
 - Krabb has nothing for `instructions`, `tools`, `skills`, `mcp`, `hooks`, `allow`, `confirm`, and `deny`.
 - OpenCode has nothing for `tools` and `hooks`.
+- Pi has nothing for `tools`, `hooks`, `agents`, `allow`, `confirm`, and `deny`.
 
 ## Skills
 
 The fields of [`skill`](../language/setups.md#skills).
 
-| Field | Claude Code | Codex | Gemini CLI | Krabb | OpenCode |
-| --- | --- | --- | --- | --- | --- |
-| `description` | Yes | Yes | Yes | No | Yes |
-| `instructions` | Yes | Yes | Yes | No | Yes |
-| `files` | Yes | Yes | Yes | No | Yes |
+| Field | Claude Code | Codex | Gemini CLI | Krabb | OpenCode | Pi |
+| --- | --- | --- | --- | --- | --- | --- |
+| `description` | Yes | Yes | Yes | No | Yes | Yes |
+| `instructions` | Yes | Yes | Yes | No | Yes | Yes |
+| `files` | Yes | Yes | Yes | No | Yes | Yes |
 
 The same in words:
 
@@ -96,17 +99,18 @@ The same in words:
 - Gemini CLI has all of it.
 - Krabb has nothing for any of it.
 - OpenCode has all of it.
+- Pi has all of it.
 
 ## Hooks
 
 The fields of [`hook`](../language/setups.md#hooks).
 
-| Field | Claude Code | Codex | Gemini CLI | Krabb | OpenCode |
-| --- | --- | --- | --- | --- | --- |
-| `on` | Yes | Yes | Yes | No | No |
-| `run` | Yes | Yes | Yes | No | No |
-| `tools` | Yes | In part | Yes | No | No |
-| `timeout` | Yes | Yes | Yes | No | No |
+| Field | Claude Code | Codex | Gemini CLI | Krabb | OpenCode | Pi |
+| --- | --- | --- | --- | --- | --- | --- |
+| `on` | Yes | Yes | Yes | No | No | No |
+| `run` | Yes | Yes | Yes | No | No | No |
+| `tools` | Yes | In part | Yes | No | No | No |
+| `timeout` | Yes | Yes | Yes | No | No | No |
 
 The same in words:
 
@@ -115,17 +119,18 @@ The same in words:
 - Gemini CLI has all of it.
 - Krabb has nothing for any of it.
 - OpenCode has nothing for any of it.
+- Pi has nothing for any of it.
 
 ## MCP Servers
 
 The fields of [`mcp`](../language/setups.md#mcp-servers).
 
-| Field | Claude Code | Codex | Gemini CLI | Krabb | OpenCode |
-| --- | --- | --- | --- | --- | --- |
-| `run` | Yes | Yes | Yes | No | Yes |
-| `environment` | Yes | Yes | Yes | No | Yes |
-| `url` | Yes | Yes | Yes | No | Yes |
-| `headers` | Yes | Yes | Yes | No | Yes |
+| Field | Claude Code | Codex | Gemini CLI | Krabb | OpenCode | Pi |
+| --- | --- | --- | --- | --- | --- | --- |
+| `run` | Yes | Yes | Yes | No | Yes | Yes |
+| `environment` | Yes | Yes | Yes | No | Yes | Yes |
+| `url` | Yes | Yes | Yes | No | Yes | Yes |
+| `headers` | Yes | Yes | Yes | No | Yes | Yes |
 
 The same in words:
 
@@ -134,6 +139,7 @@ The same in words:
 - Gemini CLI has all of it.
 - Krabb has nothing for any of it.
 - OpenCode has all of it.
+- Pi has all of it.
 
 ## Options Of One Target
 
@@ -147,9 +153,11 @@ many there are, because a project cannot have all of them.
 | Gemini CLI | 24 | 29 |
 | Krabb | 44 | 47 |
 | OpenCode | 14 | 14 |
+| Pi | 19 | 23 |
 
 Only at home:
 
 - Codex: `network_access`, `profile`, and `writable_roots`.
 - Gemini CLI: `allow_tools`, `deny_tools`, `include_directories`, `sandbox`, and `trust`.
 - Krabb: `admin`, `member`, and `owner`.
+- Pi: `cache_warming`, `project_trust`, `session_folder`, and `share_destination`.

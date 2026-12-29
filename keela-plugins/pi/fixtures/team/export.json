@@ -1,0 +1,274 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "project",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Run `make check` before each commit."
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "anthropic/claude-sonnet-5-5"
+          }
+        },
+        {
+          "name": "skills",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "skill",
+                  "name": "release-notes",
+                  "fields": [
+                    {
+                      "name": "description",
+                      "value": {
+                        "text": "Writes the notes for a release"
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "Read `git log` since the last tag, and run `scripts/list.sh`."
+                      }
+                    },
+                    {
+                      "name": "files",
+                      "value": {
+                        "map": [
+                          [
+                            "scripts/list.sh",
+                            {
+                              "text": "#!/bin/sh\ngit log --oneline\n"
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "stock",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "npx"
+                          },
+                          {
+                            "text": "-y"
+                          },
+                          {
+                            "text": "@example/stock@1.4.0"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "environment",
+                      "value": {
+                        "map": [
+                          [
+                            "STOCK_KEY",
+                            {
+                              "secret": [
+                                {
+                                  "secret": "STOCK_KEY"
+                                }
+                              ]
+                            }
+                          ],
+                          [
+                            "STOCK_PRICE",
+                            {
+                              "text": "$5"
+                            }
+                          ],
+                          [
+                            "STOCK_STAGE",
+                            {
+                              "text": "test"
+                            }
+                          ]
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "tickets",
+                  "fields": [
+                    {
+                      "name": "url",
+                      "value": {
+                        "text": "https://tickets.example.com/mcp"
+                      }
+                    },
+                    {
+                      "name": "headers",
+                      "value": {
+                        "map": [
+                          [
+                            "Authorization",
+                            {
+                              "secret": [
+                                {
+                                  "text": "Bearer "
+                                },
+                                {
+                                  "secret": "TICKETS_KEY"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "pi",
+                      "value": {
+                        "block": {
+                          "kind": "pi",
+                          "fields": [
+                            {
+                              "name": "description",
+                              "value": {
+                                "text": "The tickets of the shop"
+                              }
+                            },
+                            {
+                              "name": "exposure",
+                              "value": {
+                                "text": "deferred"
+                              }
+                            },
+                            {
+                              "name": "direct_tools",
+                              "value": {
+                                "list": [
+                                  {
+                                    "text": "search"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "hidden_tools",
+                              "value": {
+                                "list": [
+                                  {
+                                    "text": "delete_*"
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "pi",
+          "value": {
+            "block": {
+              "kind": "pi",
+              "fields": [
+                {
+                  "name": "tools",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "-bash"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "thinking_level",
+                  "value": {
+                    "text": "high"
+                  }
+                },
+                {
+                  "name": "enabled_models",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "anthropic/*"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "block_images",
+                  "value": {
+                    "text": "on"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".pi/settings.json, `sessionDir`",
+      "why": "no setup for a project can have it, because it would say where the conversations of others are kept, also before anybody trusts the project"
+    },
+    {
+      "what": ".pi/settings.json, `packages`",
+      "why": "it names programs that Pi loads, and a setup has nothing for them"
+    },
+    {
+      "what": ".pi/mcp.json, `mcpServers.company`",
+      "why": "it changes a server that each person has for themselves, and a setup has nothing for that"
+    },
+    {
+      "what": ".pi/mcp.json, `mcpServers.stock`, `cwd`",
+      "why": "a setup cannot say in which folder a server starts"
+    },
+    {
+      "what": ".pi/APPEND_SYSTEM.md",
+      "why": "it takes the place of what Pi tells its model by itself, or adds to it, and a setup only has instructions. Move the text to `AGENTS.md`, and export again"
+    },
+    {
+      "what": ".pi/prompts/review.md",
+      "why": "a setup has nothing for a command. Make a skill of it first"
+    },
+    {
+      "what": ".pi/settings.json, `images.autoResize`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".pi/skills/release-notes/SKILL.md, `license`",
+      "why": "a setup has nothing for this field of a skill"
+    }
+  ]
+}

@@ -58,7 +58,7 @@
     },
     {
       "what": ".opencode/skills/empty/",
-      "why": "it has no `description`, so OpenCode never offers it to the model, and a setup needs one"
+      "why": "nothing says when to use it, so OpenCode skips it"
     },
     {
       "what": ".opencode/skills/hidden/",
@@ -66,7 +66,7 @@
     },
     {
       "what": ".opencode/skills/teams/",
-      "why": "it has a file `release/SKILL.md`, and OpenCode finds no skill inside of another one"
+      "why": "it is a folder with several skills, and each skill of a setup has one of its own. Move them out of it, and export again"
     },
     {
       "what": ".opencode/opencode.json, `model`",

@@ -2,7 +2,7 @@
 //!
 //! See <https://learn.chatgpt.com/docs/agent-configuration/agents-md>.
 
-use keela_target::{Existing, Output, SECTION_MARK, Scope};
+use keela_target::{Existing, Output, Scope, section};
 
 use crate::places;
 
@@ -12,22 +12,11 @@ const MOST_BYTES: i64 = 32 * 1024;
 /// The section with the instructions of all setups. One file has only one. `limit` is what a setup says about how
 /// much Codex reads.
 pub fn write(scope: Scope, texts: &[String], limit: Option<i64>) -> Result<Option<Output>, String> {
-    let texts: Vec<_> =
-        texts.iter().map(|text| text.trim_matches('\n')).filter(|text| !text.is_empty()).collect();
-
-    if texts.is_empty() {
-        return Ok(None);
-    }
-
     let [path, _] = places::instructions(scope);
-    let text = format!("{}\n", texts.join("\n\n"));
 
-    if text.contains(SECTION_MARK) {
-        return Err(format!(
-            "the instructions have `{SECTION_MARK}` in them, and Keela marks its own part of {path} with that. \
-             Take it out"
-        ));
-    }
+    let Some(text) = section::write(path, texts)? else {
+        return Ok(None);
+    };
 
     // It would leave out the end, and tell nobody but the person who started it.
     let most = limit.unwrap_or(MOST_BYTES);
@@ -55,22 +44,4 @@ pub fn chosen(scope: Scope, files: &[Existing]) -> (Option<&Existing>, Option<&E
         Some(file) => (Some(file), main),
         None => (main, None),
     }
-}
-
-/// The text without the lines that Keela put around its part of it.
-pub fn read(text: &str) -> Option<String> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n");
-
-    let is_mark = |line: &str| {
-        let inner =
-            line.trim_end().strip_prefix(SECTION_MARK).and_then(|line| line.strip_suffix("-->"));
-
-        inner.is_some_and(|inner| inner.starts_with(" begin ") || inner.starts_with(" end "))
-    };
-
-    let lines: Vec<_> = text.split('\n').filter(|line| !is_mark(line)).collect();
-    let text = lines.join("\n");
-    let text = text.trim_matches('\n');
-
-    (!text.trim().is_empty()).then(|| text.to_owned())
 }

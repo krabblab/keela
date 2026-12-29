@@ -1,0 +1,226 @@
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".pi/settings.json",
+        "format": "json",
+        "key": [
+          "defaultProvider"
+        ],
+        "value": {
+          "text": "anthropic"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/settings.json",
+        "format": "json",
+        "key": [
+          "defaultModel"
+        ],
+        "value": {
+          "text": "claude-sonnet-5-5"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/settings.json",
+        "format": "json",
+        "key": [
+          "defaultTools"
+        ],
+        "value": {
+          "list": [
+            {
+              "text": "-bash"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/settings.json",
+        "format": "json",
+        "key": [
+          "defaultThinkingLevel"
+        ],
+        "value": {
+          "text": "high"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/settings.json",
+        "format": "json",
+        "key": [
+          "enabledModels"
+        ],
+        "value": {
+          "list": [
+            {
+              "text": "anthropic/*"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/settings.json",
+        "format": "json",
+        "key": [
+          "images",
+          "blockImages"
+        ],
+        "value": {
+          "bool": true
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".pi/skills/release-notes/SKILL.md",
+        "text": "---\nname: release-notes\ndescription: Writes the notes for a release\n---\n\nRead `git log` since the last tag, and run `scripts/list.sh`.\n"
+      }
+    },
+    {
+      "file": {
+        "path": ".pi/skills/release-notes/scripts/list.sh",
+        "text": "#!/bin/sh\ngit log --oneline\n",
+        "is_executable": true
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/mcp.json",
+        "format": "json",
+        "key": [
+          "mcpServers",
+          "stock"
+        ],
+        "value": {
+          "map": [
+            [
+              "command",
+              {
+                "text": "npx"
+              }
+            ],
+            [
+              "args",
+              {
+                "list": [
+                  {
+                    "text": "-y"
+                  },
+                  {
+                    "text": "@example/stock@1.4.0"
+                  }
+                ]
+              }
+            ],
+            [
+              "env",
+              {
+                "map": [
+                  [
+                    "STOCK_KEY",
+                    {
+                      "text": "${STOCK_KEY}"
+                    }
+                  ],
+                  [
+                    "STOCK_PRICE",
+                    {
+                      "text": "${STOCK_PRICE}"
+                    }
+                  ],
+                  [
+                    "STOCK_STAGE",
+                    {
+                      "text": "${STOCK_STAGE}"
+                    }
+                  ]
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".pi/mcp.json",
+        "format": "json",
+        "key": [
+          "mcpServers",
+          "tickets"
+        ],
+        "value": {
+          "map": [
+            [
+              "url",
+              {
+                "text": "https://tickets.example.com/mcp"
+              }
+            ],
+            [
+              "headers",
+              {
+                "map": [
+                  [
+                    "Authorization",
+                    {
+                      "text": "Bearer ${TICKETS_KEY}"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "description",
+              {
+                "text": "The tickets of the shop"
+              }
+            ],
+            [
+              "exposure",
+              {
+                "text": "deferred"
+              }
+            ],
+            [
+              "toolExposure",
+              {
+                "map": [
+                  [
+                    "delete_*",
+                    {
+                      "text": "hidden"
+                    }
+                  ],
+                  [
+                    "search",
+                    {
+                      "text": "direct"
+                    }
+                  ]
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "section": {
+        "path": "AGENTS.md",
+        "text": "Run `make check` before each commit.\n"
+      }
+    }
+  ]
+}
