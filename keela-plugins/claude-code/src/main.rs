@@ -7,6 +7,7 @@ mod agents;
 mod describe;
 mod export;
 mod hooks;
+mod install;
 mod options;
 mod places;
 mod rules;

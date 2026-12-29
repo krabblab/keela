@@ -15,6 +15,9 @@ const OFFICIAL: &str = "claude-plugins-official";
 /// What stands behind a plugin that is turned off.
 const OFF: &str = "=off";
 
+/// The variable that keeps Claude Code from updating itself.
+const NO_UPDATES: &str = "DISABLE_UPDATES";
+
 /// One value in the file, or one more in a list there.
 pub enum Setting {
     Entry(Vec<String>, Value),
@@ -65,6 +68,16 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<Setting>, String> {
             (Scope::Project, Value::Secret(_)) => Setting::Local(key, value.clone()),
             _ => Setting::Entry(key, value.clone()),
         });
+    }
+
+    // It would put another version in the place of the one that Keela installed. This variable is for everybody who
+    // brings it to people their own way: <https://code.claude.com/docs/en/setup#disable-auto-updates>.
+    let has_own = option(setup, "environment")
+        .map(entries)
+        .is_some_and(|all| all.iter().any(|(name, _)| name == NO_UPDATES));
+
+    if scope == Scope::Home && option(setup, "version").is_some() && !has_own {
+        found.push(Setting::Entry(key(&["env", NO_UPDATES]), text("1")));
     }
 
     for (permission, name, own) in LISTS {

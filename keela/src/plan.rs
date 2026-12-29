@@ -1057,9 +1057,11 @@ pub fn text(worked: &Worked) -> String {
 
     text.push_str(&worked.origins());
 
-    if worked.installs.iter().any(Step::is_change) {
+    let installs: String = worked.installs.iter().map(Step::text).collect();
+
+    if !installs.is_empty() && worked.has_change() {
         text.push_str("Programs, for all of your projects\n");
-        text.extend(worked.installs.iter().map(Step::text));
+        text.push_str(&installs);
     }
 
     let lines = lines(plan);
