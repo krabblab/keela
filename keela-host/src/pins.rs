@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::imports::Place;
 use crate::targets::{is_checksum, read_up_to};
 
 /// The name of the file, beside the main file of a project.
@@ -33,7 +34,15 @@ pub struct Pins {
 struct Pin {
     git: String,
     revision: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folder: Option<String>,
     sha256: String,
+}
+
+impl Pin {
+    fn place(&self) -> Place<'_> {
+        Place { git: &self.git, revision: &self.revision, folder: self.folder.as_deref() }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -115,9 +124,7 @@ impl Pins {
         imports.sort();
 
         // Two that differ can come from two branches that were put together.
-        let is_twice = imports
-            .windows(2)
-            .any(|pins| pins[0].git == pins[1].git && pins[0].revision == pins[1].revision);
+        let is_twice = imports.windows(2).any(|pins| pins[0].place() == pins[1].place());
 
         if is_twice || !imports.iter().all(|pin| is_checksum(&pin.sha256)) {
             return Err(damaged());
@@ -130,22 +137,23 @@ impl Pins {
         &self.path
     }
 
-    /// The checksum of a repository at one commit, if it is known.
-    pub fn find(&self, git: &str, revision: &str) -> Option<&str> {
+    /// The checksum of what is in a place, if it is known.
+    pub fn find(&self, place: Place<'_>) -> Option<&str> {
         let mut pins = self.imports.iter();
 
-        pins.find(|pin| pin.git == git && pin.revision == revision).map(|pin| pin.sha256.as_str())
+        pins.find(|pin| pin.place() == place).map(|pin| pin.sha256.as_str())
     }
 
     /// Adds a checksum. One that is known already stays, because only a person may give it up.
-    pub fn add(&mut self, git: &str, revision: &str, sha256: &str) {
-        if self.find(git, revision).is_some() {
+    pub fn add(&mut self, place: Place<'_>, sha256: &str) {
+        if self.find(place).is_some() {
             return;
         }
 
         self.imports.push(Pin {
-            git: git.to_owned(),
-            revision: revision.to_owned(),
+            git: place.git.to_owned(),
+            revision: place.revision.to_owned(),
+            folder: place.folder.map(str::to_owned),
             sha256: sha256.to_owned(),
         });
 

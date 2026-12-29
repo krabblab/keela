@@ -31,6 +31,7 @@ mod imports;
 mod installs;
 mod json;
 mod layout;
+mod login;
 mod memory;
 mod numbers;
 mod operations;
@@ -76,7 +77,7 @@ pub use folders::home;
 pub use generated::{Generated, GeneratedError, RECORD};
 pub use git::{Commit, GitError, Take};
 pub use image::{BlockNote, FieldNote, Image, Literal, Mark, Named, Shape};
-pub use imports::{Changing, Fetched, Fetching, Imports, ImportsError, Kept};
+pub use imports::{Changing, Fetched, Fetching, Imports, ImportsError, Kept, Place};
 
 pub use installs::{
     Found, InstalledProgram, Installing, Installs, Planned, Ready, Returning, WentOn,

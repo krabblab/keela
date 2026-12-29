@@ -16,10 +16,17 @@ to be safe.
 - **A different checksum for the same commit is an error.** Nothing in Keela replaces an entry. Only a person can, by removing it.
 - **What is on this computer is compared each time.** The files that were compared are the ones that are used, from memory.
 - **Keela runs the installed `git`,** with settings that a repository cannot change: only `https` and `ssh`, no redirects, no
-  questions, no credential helpers, no hooks, no submodules, and no Git configuration of the user. On Windows, that of the
+  questions, no hooks, no submodules, and no Git configuration of the user. On Windows, that of the
   system still counts, because only it says where the certificates are. Keela stops Git when it takes too long or too much.
+- **A server that asks for a login gets the one that Git has saved.** First, Git asks without one. Only when the server wants one, Keela
+  runs `git credential fill` with the settings and the environment of the user, because their helper needs both, and gives it nothing but
+  the address. It tries again with the answer, which Git gets in its environment. So the settings of the user still change nothing about
+  how a repository is fetched. Keela saves no login and tells no helper to forget one.
+- **An import can begin at a folder.** Its address, its commit, and its folder together name what `keela.lock` has a checksum for. Paths start in
+  the folder, and nothing outside of it counts, not even through a link. One folder has one spelling, so it has one entry. Git still
+  gets the whole commit, because not every server gives out less.
 - **Nothing is ever checked out.** Git keeps one pack in an empty folder, lists its files, and gives the contents of those that Keela
-  wants. Then the folder goes away. All files of a commit are kept in one file. Its name is a checksum of the address, the commit, and the
+  wants. Then the folder goes away. All files of a commit are kept in one file. Its name is a checksum of the address, the commit, the folder if there is one, and the
   checksum in `keela.lock`. So no name from a repository becomes a path on the computer: a link, `..`,
   `.git`, and two names that only some systems tell apart have nothing to reach.
 - **What one repository gave never counts for another one.** `keela.lock` can come from a stranger, who could write the checksum of
@@ -43,11 +50,11 @@ to be safe.
 - **Fetching when it is needed.** It is more comfortable. Then opening the project of a stranger reaches an address of that stranger.
 - **Imports inside of imports.** They need rules for two versions of the same repository, and a way to agree to addresses that come later. It is
   easier to allow them one day than to forbid them.
+- **Running every command with the settings of the user, for the sake of the login.** They can replace the address, too.
 - **Following redirects.** The address in the source would then not be the one that answers. The error says to use the new one.
 - **The configuration of the user.** It can replace addresses and run programs, so the same command would do something else on each computer.
 
 ## What Would Reopen This
 
 - Setups that build on each other are common, and copying them is a burden.
-- People keep setups in a folder inside of a larger repository. Then its paths cannot start at the top.
-- Private repositories need a login over `https`.
+- Setups in very large repositories are common, and getting the whole commit for one folder takes too long.

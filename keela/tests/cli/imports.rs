@@ -164,6 +164,108 @@ fn an_import_pins_a_commit_and_its_checksum() {
 }
 
 #[test]
+fn a_folder_of_a_larger_repository_is_an_import_of_its_own() {
+    let main = "// My team.\n";
+    let place = Importer::new("import-folder", &[("main.keela", main)]);
+    let ada = place.repositories.add("work");
+
+    let first = ada.commit(&[
+        ("setups/review/main.keela", "use style.rules\n\npub const said = rules\n"),
+        ("setups/review/style.keela", "pub const rules = \"Look for bugs first.\"\n"),
+        ("setups/other/main.keela", "pub const said = \"Hello.\"\n"),
+        ("main.keela", "pub const top = 1\n"),
+    ]);
+
+    let address = "https://git.test/work";
+    let add = |folder| place.run(&["import", "add", address, "--folder", folder]);
+    let (code, result, said) = add("setups/review");
+
+    assert_eq!(code, 0, "{said}");
+
+    assert!(
+        said.ends_with(&format!("Fetching {address} at {first} in `setups/review`\n")),
+        "{said}"
+    );
+
+    assert!(
+        result.starts_with(&format!(
+            "review  {address}\n  revision {first}  (refs/heads/main now)\n  folder   setups/review\n"
+        )),
+        "{result}"
+    );
+
+    assert!(result.contains("\n  has main.keela, style.keela\n"), "{result}");
+    assert!(result.contains("`use review.main.NAME`"), "{result}");
+
+    assert_eq!(
+        place.folder.read("main.keela"),
+        format!(
+            "{main}\nimport review {{\n  git = \"{address}\"\n  revision = \"{first}\"\n  \
+             folder = \"setups/review\"\n}}\n"
+        )
+    );
+
+    // Another folder of the same commit has a checksum of its own.
+
+    assert_eq!(add("setups/other").0, 0);
+
+    let lock: serde_json::Value = serde_json::from_str(&place.folder.read("keela.lock")).unwrap();
+    let folders: Vec<_> = (0..2).map(|at| lock["imports"][at]["folder"].clone()).collect();
+
+    assert_eq!(folders, ["setups/other", "setups/review"]);
+
+    let source = place.folder.read("main.keela");
+
+    place.write("main.keela", &format!("{source}\nuse review.main.said\n"));
+
+    assert_eq!(place.run(&["check"]).0, 0);
+
+    // Nothing around the folder is there, and the names of files begin in it.
+    for wrong in ["review.top", "review.setups.review.main", "review.other.main"] {
+        place.write("main.keela", &format!("{source}\nuse {wrong}\n"));
+
+        let (code, result, _) = place.run(&["check"]);
+
+        assert_eq!(code, 1);
+
+        assert!(
+            result.contains(
+                "Paths in `review` start at the folder `setups/review` of its repository"
+            ),
+            "{result}"
+        );
+    }
+
+    place.write("main.keela", &source);
+
+    // A later commit keeps the folder, and one without it is not taken.
+    let second = ada.commit(&[("setups/review/style.keela", "pub const rules = \"Be kind.\"\n")]);
+    let (code, _, said) = place.run(&["import", "update", "review"]);
+
+    assert_eq!(code, 0, "{said}");
+
+    let updated = source.replacen(&first, &second, 1);
+
+    assert_eq!(place.folder.read("main.keela"), updated);
+
+    ada.run(&["mv", "setups/review", "setups/reviews"], "");
+    ada.commit(&[]);
+
+    let (code, _, said) = place.run(&["import", "update", "review"]);
+
+    assert_eq!(code, 3);
+    assert!(said.contains("it has no folder `setups/review` at this commit"), "{said}");
+    assert_eq!(place.folder.read("main.keela"), updated);
+
+    for wrong in ["../work", "/setups", "setups/"] {
+        let (code, _, said) = add(wrong);
+
+        assert_eq!(code, 3);
+        assert!(said.contains("this is no folder that Keela can look for"), "{said}");
+    }
+}
+
+#[test]
 fn another_checksum_for_the_same_commit_is_refused() {
     let place = Importer::new("changed-import", &[("main.keela", "")]);
     let revision = place.repositories.add("ada").commit(SHARED);
@@ -360,7 +462,7 @@ fn an_import_that_cannot_be_added_changes_nothing() {
         (&["https://git.test/ada", "--name", "here"], "`here.keela` is in this project already"),
         (&["https://git.test/ada", "--name", "../x"], "`../x` cannot be the name of an import"),
         (&["https://git.test/ada", "--name", "use"], "`use` cannot be the name of an import"),
-        (&["https://git.test/ada/42"], "the address gives no name for `use`"),
+        (&["https://git.test/ada/42"], "its last part gives no name for `use`"),
         (&["https://git.test/ada", "--revision", "nope"], "it has no branch and no tag `nope`"),
         (&["https://git.test/bob"], "cannot find a commit in https://git.test/bob: Git says: "),
         (

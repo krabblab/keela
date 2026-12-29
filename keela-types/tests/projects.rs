@@ -4,7 +4,9 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use keela_types::{MAX_REPOSITORIES, Project, ProjectError, check, is_usable, wrong_address};
+use keela_types::{
+    MAX_REPOSITORIES, Project, ProjectError, check, is_usable, wrong_address, wrong_folder,
+};
 
 /// A folder that goes away with the test.
 struct Place(PathBuf);
@@ -227,6 +229,37 @@ fn an_address_is_one_that_runs_nothing_and_tells_nothing() {
     }
 
     assert!(wrong_address(&format!("https://github.com/{}", "a".repeat(500))).is_some());
+}
+
+#[test]
+fn a_folder_has_one_name_that_leads_nowhere_else() {
+    for right in ["setups", "setups/My Team/v1.2", ".github/keela", "c++/a_b-c"] {
+        assert_eq!(wrong_folder(right), None, "{right}");
+    }
+
+    for wrong in [
+        "",
+        "/",
+        "/setups",
+        "setups/",
+        "a//b",
+        ".",
+        "./setups",
+        "setups/..",
+        "../setups",
+        "a/ b",
+        "a /b",
+        "a\\b",
+        "a\nb",
+        "a\"b",
+        "a\u{1b}[2J",
+        "$(id)",
+        "s\u{e9}tups",
+    ] {
+        assert!(wrong_folder(wrong).is_some(), "{wrong:?}");
+    }
+
+    assert!(wrong_folder(&"a".repeat(501)).is_some());
 }
 
 #[test]

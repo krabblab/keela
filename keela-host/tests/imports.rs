@@ -7,7 +7,10 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use keela_host::{Fetched, Imports, ImportsError, Kept, LOCK_FILE, Pins, Take, checksum};
+use keela_host::{
+    Fetched, Imports, ImportsError, Kept, LOCK_FILE, Pins, Place as From, Take, checksum,
+};
+
 use repository::{HOST, Repositories};
 
 /// Repositories, and a place to fetch them to.
@@ -40,7 +43,18 @@ impl Place {
     }
 
     fn fetch(&self, name: &str, revision: &str) -> Result<Fetched, ImportsError> {
-        self.imports.begin().unwrap().fetch(&format!("{HOST}{name}"), revision, &TAKE)
+        self.fetch_folder(name, revision, None)
+    }
+
+    fn fetch_folder(
+        &self,
+        name: &str,
+        revision: &str,
+        folder: Option<&str>,
+    ) -> Result<Fetched, ImportsError> {
+        let git = format!("{HOST}{name}");
+
+        self.imports.begin().unwrap().fetch(From { git: &git, revision, folder }, &TAKE)
     }
 
     fn error(&self, name: &str, revision: &str) -> String {
@@ -64,6 +78,11 @@ impl Place {
         names.sort();
         names
     }
+}
+
+/// The top of a repository.
+fn top<'a>(git: &'a str, revision: &'a str) -> From<'a> {
+    From { git, revision, folder: None }
 }
 
 fn paths(fetched: &Fetched) -> Vec<&str> {
@@ -110,27 +129,27 @@ fn what_is_kept_is_compared_each_time() {
     let ada = place.repositories.add("ada");
     let revision = ada.commit(&[("main.keela", "")]);
 
-    assert_eq!(place.imports.texts(ADDRESS, "b", &checksum(b"")).unwrap(), Kept::Missing);
+    assert_eq!(place.imports.texts(top(ADDRESS, "b"), &checksum(b"")).unwrap(), Kept::Missing);
     assert!(!place.folder().exists(), "looking makes no folder");
 
     let fetched = place.fetch("ada", &revision).unwrap();
 
-    place.imports.change().unwrap().keep(ADDRESS, &revision, &fetched).unwrap();
+    place.imports.change().unwrap().keep(top(ADDRESS, &revision), &fetched).unwrap();
 
     assert_eq!(
-        place.imports.texts(ADDRESS, &revision, &fetched.sha256).unwrap(),
+        place.imports.texts(top(ADDRESS, &revision), &fetched.sha256).unwrap(),
         Kept::Same(fetched.texts.clone())
     );
 
-    assert_eq!(place.imports.texts(ADDRESS, &revision, "../imports").unwrap(), Kept::Missing);
+    assert_eq!(place.imports.texts(top(ADDRESS, &revision), "../imports").unwrap(), Kept::Missing);
 
     // The same files say nothing about another repository, or another commit of this one.
     let other = "https://git.test/bob";
 
-    assert_eq!(place.imports.texts(other, &revision, &fetched.sha256).unwrap(), Kept::Missing);
+    assert_eq!(place.imports.texts(top(other, &revision), &fetched.sha256).unwrap(), Kept::Missing);
 
     assert_eq!(
-        place.imports.texts(ADDRESS, &"a".repeat(40), &fetched.sha256).unwrap(),
+        place.imports.texts(top(ADDRESS, &"a".repeat(40)), &fetched.sha256).unwrap(),
         Kept::Missing
     );
 
@@ -140,7 +159,7 @@ fn what_is_kept_is_compared_each_time() {
         fs::write(&path, changed).unwrap();
 
         assert_eq!(
-            place.imports.texts(ADDRESS, &revision, &fetched.sha256).unwrap(),
+            place.imports.texts(top(ADDRESS, &revision), &fetched.sha256).unwrap(),
             Kept::Changed,
             "{changed}"
         );
@@ -148,7 +167,8 @@ fn what_is_kept_is_compared_each_time() {
 
     fs::set_permissions(place.folder(), fs::Permissions::from_mode(0o755)).unwrap();
 
-    let error = place.imports.texts(ADDRESS, &revision, &fetched.sha256).unwrap_err().to_string();
+    let error =
+        place.imports.texts(top(ADDRESS, &revision), &fetched.sha256).unwrap_err().to_string();
 
     assert!(error.contains("is not closed to other people"), "{error}");
 }
@@ -266,9 +286,9 @@ fn two_names_that_only_some_systems_tell_apart_are_two_files_everywhere() {
 
     let fetched = place.fetch("ada", &revision).unwrap();
 
-    place.imports.change().unwrap().keep(ADDRESS, &revision, &fetched).unwrap();
+    place.imports.change().unwrap().keep(top(ADDRESS, &revision), &fetched).unwrap();
 
-    let Kept::Same(texts) = place.imports.texts(ADDRESS, &revision, &fetched.sha256).unwrap()
+    let Kept::Same(texts) = place.imports.texts(top(ADDRESS, &revision), &fetched.sha256).unwrap()
     else {
         panic!("it was kept just now")
     };
@@ -434,10 +454,6 @@ fn a_git_that_goes_wrong_leaves_nothing_behind() {
 
     for (said, help) in [
         (
-            "fatal: could not read Username for 'https://git.test': terminal prompts disabled",
-            "no public repository",
-        ),
-        (
             "Host key verification failed.\nfatal: Could not read from remote repository.",
             "Connect to it once",
         ),
@@ -541,16 +557,29 @@ fn a_lock_file_is_read_as_if_a_stranger_wrote_it() {
     let (one, two) = ("1".repeat(64), "2".repeat(64));
     let mut pins = Pins::read(folder).unwrap();
 
-    assert_eq!(pins.find("https://git.test/ada", "b"), None);
+    assert_eq!(pins.find(top("https://git.test/ada", "b")), None);
 
-    pins.add("https://git.test/bob", "a", &one);
-    pins.add("https://git.test/ada", "b", &two);
-    pins.add("https://git.test/ada", "b", &one);
+    pins.add(top("https://git.test/bob", "a"), &one);
+    pins.add(top("https://git.test/ada", "b"), &two);
+    pins.add(top("https://git.test/ada", "b"), &one);
 
-    assert_eq!(pins.find("https://git.test/ada", "b"), Some(two.as_str()), "the first one stays");
+    assert_eq!(
+        pins.find(top("https://git.test/ada", "b")),
+        Some(two.as_str()),
+        "the first one stays"
+    );
+
+    // A folder is a place of its own, with a checksum of its own.
+    let folder_of = |folder| From { folder: Some(folder), ..top("https://git.test/ada", "b") };
+
+    pins.add(folder_of("review"), &one);
+
+    assert_eq!(pins.find(folder_of("review")), Some(one.as_str()));
+    assert_eq!(pins.find(folder_of("other")), None);
 
     let text = pins.text();
 
+    assert_eq!(text.matches("folder").count(), 1, "{text}");
     assert!(text.find("ada") < text.find("bob"), "{text}");
 
     fs::write(&path, &text).unwrap();
@@ -584,4 +613,199 @@ fn a_lock_file_is_read_as_if_a_stranger_wrote_it() {
     let error = Pins::read(folder).unwrap_err().to_string();
 
     assert!(error.ends_with("keela.lock comes from a later Keela"), "{error}");
+}
+
+#[test]
+fn a_folder_is_all_that_counts_of_a_repository() {
+    let place = Place::new("folder");
+    let ada = place.repositories.add("ada");
+
+    let revision = ada.commit(&[
+        ("setups/My Team/main.keela", "use style\n"),
+        ("setups/My Team/style.keela", "// Ours.\n"),
+        ("setups/My Team/my-notes.keela", ""),
+        ("setups/main.keela", "// Around it.\n"),
+        ("main.keela", "// At the top.\n"),
+    ]);
+
+    let fetched = place.fetch_folder("ada", &revision, Some("setups/My Team")).unwrap();
+
+    assert_eq!(paths(&fetched), ["main.keela", "style.keela"]);
+    assert_eq!(left(&fetched), ["my-notes.keela: no `use` can name it"]);
+
+    // The checksum is about what counts, and about nothing around it.
+    let list = format!(
+        "{}  main.keela\n{}  style.keela\n",
+        checksum(b"use style\n"),
+        checksum(b"// Ours.\n")
+    );
+
+    assert_eq!(fetched.sha256, checksum(list.as_bytes()));
+
+    // The same files count for this folder alone.
+    let here = From { folder: Some("setups/My Team"), ..top(ADDRESS, &revision) };
+
+    place.imports.change().unwrap().keep(here, &fetched).unwrap();
+
+    let kept = |from| place.imports.texts(from, &fetched.sha256).unwrap();
+
+    assert_eq!(kept(here), Kept::Same(fetched.texts.clone()));
+    assert_eq!(kept(From { folder: Some("setups"), ..here }), Kept::Missing);
+    assert_eq!(kept(top(ADDRESS, &revision)), Kept::Missing);
+}
+
+#[test]
+fn what_is_no_folder_of_a_commit_is_none() {
+    let place = Place::new("no-folder");
+    let ada = place.repositories.add("ada");
+    let text = ada.blob("pub const a = 1\n");
+    let to = ada.blob("real");
+    let inner = ada.run(&["mktree"], &format!("100644 blob {text}\tmain.keela\n"));
+
+    let revision = ada.commit_tree(&format!(
+        "040000 tree {inner}\treal\n\
+         120000 blob {to}\tlink\n\
+         160000 commit {}\tmodule\n\
+         100644 blob {text}\tmain.keela\n",
+        "a".repeat(40)
+    ));
+
+    assert!(place.fetch_folder("ada", &revision, Some("real")).is_ok());
+
+    // `real` stands for itself again after a new line, and nobody may ask two questions.
+    for wrong in
+        ["gone", "Real", "link", "link/main", "module", "main.keela", "x\nreal", "real tree"]
+    {
+        let error = place.fetch_folder("ada", &revision, Some(wrong)).unwrap_err().to_string();
+
+        assert!(error.starts_with("it has no folder `"), "{wrong:?}: {error}");
+        assert!(!error.contains('\n'), "{error:?}");
+    }
+}
+
+/// A Git whose server gives nothing without the login of Ada, and which has saved this answer.
+fn private(place: &Place, saved: &str) -> PathBuf {
+    let log = place.repositories.0.join("log");
+
+    place.repositories.set_git(&format!(
+        "case \"$*\" in\n\
+         *'credential fill')\n  \
+           {{ echo ASKED; sed 's/^/ASKED /'; echo \"PROMPT $GIT_TERMINAL_PROMPT\"; }} >> '{0}'\n  \
+           {saved}\n  exit;;\n\
+         *' fetch '*|*' ls-remote '*)\n  \
+           sent=$(\"$real\" config --get http.extraHeader)\n  \
+           echo \"SENT $sent\" >> '{0}'\n  echo \"WITH $*\" >> '{0}'\n  \
+           if [ \"$sent\" != 'Authorization: Basic YWRhOmh1bnRlcjI=' ]; then\n    \
+             echo \"remote: you sent $sent\" >&2\n    \
+             echo \"fatal: could not read Username for 'https://git.test': terminal prompts disabled\" >&2\n    \
+             exit 128\n  fi;;\n\
+         esac\ngit \"$@\"",
+        log.display()
+    ));
+
+    log
+}
+
+#[test]
+fn a_private_repository_gets_the_login_that_git_has_saved() {
+    let place = Place::new("private");
+    let revision = place.repositories.add("ada").commit(&[("main.keela", "")]);
+    let log = private(&place, "echo username=ada; echo password=hunter2");
+
+    place.find("ada", None).unwrap();
+
+    let fetched = place.fetch("ada", &revision).unwrap();
+    let log = fs::read_to_string(log).unwrap();
+
+    assert_eq!(paths(&fetched), ["main.keela"]);
+
+    // Each of the two asks without it first. Only the helper gets the address, and nobody is asked.
+
+    assert_eq!(log.matches("SENT \n").count(), 2, "{log}");
+    assert_eq!(log.matches("SENT Authorization: Basic YWRhOmh1bnRlcjI=\n").count(), 2, "{log}");
+    assert_eq!(log.matches("ASKED url=https://git.test/ada\n").count(), 2, "{log}");
+    assert_eq!(log.matches("PROMPT 0\n").count(), 2, "{log}");
+
+    // Others on the computer can read the arguments of a program.
+    let arguments = log.lines().filter(|line| line.starts_with("WITH ")).collect::<String>();
+
+    assert!(!arguments.contains("hunter2") && !arguments.contains("YWRh"), "{arguments}");
+}
+
+#[test]
+fn a_public_repository_never_hears_who_asks() {
+    let place = Place::new("public");
+    let revision = place.repositories.add("ada").commit(&[("main.keela", "")]);
+    let called = place.repositories.0.join("called");
+
+    place.repositories.set_git(&format!(
+        "case \"$*\" in *credential\\ fill) touch '{}';; esac\ngit \"$@\"",
+        called.display()
+    ));
+
+    place.fetch("ada", &revision).unwrap();
+
+    assert!(!called.exists());
+}
+
+#[test]
+fn a_login_that_does_not_work_is_never_shown() {
+    let place = Place::new("no-login");
+    let revision = place.repositories.add("ada").commit(&[("main.keela", "")]);
+
+    for (saved, why) in [
+        ("echo 'fatal: hunter2' >&2; exit 128", "Git has no login saved for it"),
+        ("echo username=ada; echo password=", "Git has no login saved for it"),
+        (
+            "echo username=ada; echo password=hunter3",
+            "it does not take the login that Git has saved",
+        ),
+    ] {
+        private(&place, saved);
+
+        let error = place.error("ada", &revision);
+
+        assert!(error.contains(why), "{error}");
+        assert!(error.contains("`git ls-remote https://git.test/ada`"), "{error}");
+        assert!(!error.contains("hunter"), "{error}");
+    }
+
+    // The server knows Ada, and does not let her in.
+    for said in
+        ["repository 'https://git.test/ada/' not found", "The requested URL returned error: 403"]
+    {
+        place.repositories.set_git(&format!(
+            "case \"$*\" in *'credential fill') echo username=ada; echo password=hunter2; exit;; esac\n\
+             if [ -z \"$GIT_CONFIG_COUNT\" ]; then echo 'fatal: Authentication failed' >&2; exit 128; fi\n\
+             echo \"fatal: {said}\" >&2\nexit 128"
+        ));
+
+        let error = place.find("ada", None).unwrap_err();
+
+        assert!(error.contains("The login that Git has saved may not read it"), "{error}");
+    }
+
+    // A server can send back what it got, as it came or as it reads it.
+    for sent in ["hunter2", "Basic YWRhOmh1bnRlcjI="] {
+        place.repositories.set_git(&format!(
+            "case \"$*\" in *'credential fill') echo username=ada; echo password=hunter2; exit;; esac\n\
+             if [ -z \"$GIT_CONFIG_COUNT\" ]; then echo 'fatal: Authentication failed' >&2; exit 128; fi\n\
+             echo 'fatal: remote error: no {sent} here' >&2\nexit 128"
+        ));
+
+        let error = place.find("ada", None).unwrap_err();
+
+        assert!(error.starts_with("Git says: nothing. "), "{error}");
+    }
+
+    // It can also name a branch like that.
+    place.repositories.set_git(
+        "case \"$*\" in *'credential fill') echo username=ada; echo password=hunter2; exit;; esac\n\
+         if [ -z \"$GIT_CONFIG_COUNT\" ]; then echo 'fatal: Authentication failed' >&2; exit 128; fi\n\
+         printf 'ref: refs/heads/hunter2\\tHEAD\\n%s\\tHEAD\\n' 3f2a91c04d5be86f7a10c2d3e4f5061728394a5b",
+    );
+
+    let error = place.find("ada", None).unwrap_err();
+
+    assert!(error.starts_with("Git gave an answer that Keela cannot read"), "{error}");
 }
