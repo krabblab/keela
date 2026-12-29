@@ -1,0 +1,10 @@
+{
+  "outputs": [
+    {
+      "file": {
+        "path": ".opencode/agents/steps.md",
+        "text": "---\ndescription: x\nmode: subagent\n---\n\nx\n"
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "model": "claude",
+  "share": "auto",
+  "snapshots": null,
+  "default_agent": "{env:AGENT}",
+  "instructions": "AGENTS.md",
+  "permissions": [{ "action": "shell", "resource": "*", "effect": "never" }],
+  "mcp": {
+    "timeout": { "startup": 1000 },
+    "servers": {
+      "generate": { "type": "local", "command": ["x"] },
+      "file": { "type": "local", "command": ["x", "{file:~/key}"] },
+      "nothing": { "type": "local", "command": [] },
+      "off": { "type": "local", "command": ["x"], "enabled": false },
+      "maybe": { "type": "local", "command": ["x"], "disabled": "yes" },
+      "odd": { "type": "remote", "url": "https://x.com", "headers": { "A": 1 } }
+    }
+  }
+}

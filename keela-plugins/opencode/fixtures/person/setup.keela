@@ -1,0 +1,48 @@
+// Exported from OpenCode by its plugin 0.1.0.
+//
+// This is only a part of the setup. It leaves out:
+// - .config/opencode/opencode.json, `update`: Keela writes it when the setup has a `version`
+// - .config/opencode/opencode.json, `mcp.servers.calendar`, `cwd`: a setup cannot say in which folder a server starts
+
+skill notes {
+  description = "Finds a note"
+  instructions = "Look in `~/notes`."
+  opencode {
+    disable_model_invocation = true
+  }
+}
+
+mcp calendar {
+  run = ["calendar-server"]
+  environment = { "CALENDAR_KEY" = secret("CALENDAR_KEY"), "CALENDAR_ZONE" = secret("CALENDAR_ZONE") }
+  opencode {
+    disabled = true
+  }
+}
+
+pub setup personal {
+  targets = [opencode]
+  instructions = "Answer in one paragraph."
+  model = "openai/gpt-6.1-sol"
+  skills = [notes]
+  mcp = [calendar]
+  allow {
+    read = ["~/notes"]
+  }
+  deny {
+    connect = ["example.com"]
+  }
+  opencode {
+    rules = ["ask external_directory *"]
+    automations = false
+  }
+}
+
+pub agent clerk {
+  targets = [opencode]
+  description = "Keeps the calendar"
+  instructions = "Move nothing without a question."
+  opencode {
+    hidden = true
+  }
+}

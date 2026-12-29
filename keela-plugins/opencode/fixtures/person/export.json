@@ -1,0 +1,235 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Answer in one paragraph."
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "openai/gpt-6.1-sol"
+          }
+        },
+        {
+          "name": "skills",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "skill",
+                  "name": "notes",
+                  "fields": [
+                    {
+                      "name": "description",
+                      "value": {
+                        "text": "Finds a note"
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "Look in `~/notes`."
+                      }
+                    },
+                    {
+                      "name": "opencode",
+                      "value": {
+                        "block": {
+                          "kind": "opencode",
+                          "fields": [
+                            {
+                              "name": "disable_model_invocation",
+                              "value": {
+                                "bool": true
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "calendar",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "calendar-server"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "environment",
+                      "value": {
+                        "map": [
+                          [
+                            "CALENDAR_KEY",
+                            {
+                              "text": "made-up"
+                            }
+                          ],
+                          [
+                            "CALENDAR_ZONE",
+                            {
+                              "text": "Europe/Rome"
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "opencode",
+                      "value": {
+                        "block": {
+                          "kind": "opencode",
+                          "fields": [
+                            {
+                              "name": "disabled",
+                              "value": {
+                                "bool": true
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "allow",
+          "value": {
+            "block": {
+              "kind": "allow",
+              "fields": [
+                {
+                  "name": "read",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "~/notes"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "deny",
+          "value": {
+            "block": {
+              "kind": "deny",
+              "fields": [
+                {
+                  "name": "connect",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "example.com"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "opencode",
+          "value": {
+            "block": {
+              "kind": "opencode",
+              "fields": [
+                {
+                  "name": "rules",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "ask external_directory *"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "automations",
+                  "value": {
+                    "bool": false
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "agent",
+      "name": "clerk",
+      "fields": [
+        {
+          "name": "description",
+          "value": {
+            "text": "Keeps the calendar"
+          }
+        },
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Move nothing without a question."
+          }
+        },
+        {
+          "name": "opencode",
+          "value": {
+            "block": {
+              "kind": "opencode",
+              "fields": [
+                {
+                  "name": "hidden",
+                  "value": {
+                    "bool": true
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".config/opencode/opencode.json, `update`",
+      "why": "Keela writes it when the setup has a `version`"
+    },
+    {
+      "what": ".config/opencode/opencode.json, `mcp.servers.calendar`, `cwd`",
+      "why": "a setup cannot say in which folder a server starts"
+    }
+  ]
+}

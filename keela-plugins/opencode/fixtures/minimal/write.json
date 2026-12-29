@@ -1,0 +1,16 @@
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "model"
+        ],
+        "value": {
+          "text": "acme/large"
+        }
+      }
+    }
+  ]
+}
