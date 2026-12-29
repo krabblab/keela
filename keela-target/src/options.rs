@@ -2,7 +2,7 @@
 //!
 //! A plugin lists its own ones. What one needs beside its value is for the plugin to write.
 
-use crate::describe::{OptionField, OptionType};
+use crate::describe::{Limits, OptionField, OptionType};
 use crate::protocol::Scope;
 use crate::setup::{Block, Field, Value};
 use crate::values::{field, get, option, texts};
@@ -41,6 +41,8 @@ pub struct Own {
     ///
     /// Somebody who applies the setup of a project would choose for everyone else there, without them.
     risky: Option<(&'static [&'static str], &'static str)>,
+    /// The values that keep the target from something.
+    limit: Option<Limit>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -55,6 +57,24 @@ pub enum Takes {
     Switch,
 }
 
+/// The same as [`Limits`], for a constant.
+#[derive(Clone, Copy, Debug)]
+pub enum Limit {
+    Any,
+    NotEmpty,
+    Words(&'static [&'static str]),
+}
+
+impl From<Limit> for Limits {
+    fn from(limit: Limit) -> Self {
+        match limit {
+            Limit::Any => Self::Any,
+            Limit::NotEmpty => Self::NotEmpty,
+            Limit::Words(words) => Self::Words(words.iter().map(ToString::to_string).collect()),
+        }
+    }
+}
+
 impl Own {
     pub const fn new(
         owner: &'static Owner,
@@ -63,7 +83,17 @@ impl Own {
         takes: Takes,
         note: &'static str,
     ) -> Self {
-        Self { owner, name, key, takes, note, example: None, only_home: None, risky: None }
+        Self {
+            owner,
+            name,
+            key,
+            takes,
+            note,
+            example: None,
+            only_home: None,
+            risky: None,
+            limit: None,
+        }
     }
 
     #[must_use]
@@ -81,6 +111,13 @@ impl Own {
     #[must_use]
     pub const fn risky(mut self, choices: &'static [&'static str], why: &'static str) -> Self {
         self.risky = Some((choices, why));
+        self
+    }
+
+    /// Says which values keep the target from something.
+    #[must_use]
+    pub const fn limit(mut self, limit: Limit) -> Self {
+        self.limit = Some(limit);
         self
     }
 
@@ -110,6 +147,7 @@ impl Own {
             note: self.note.to_owned(),
             example: self.example.map(str::to_owned),
             scope: self.only_home.map(|_| Scope::Home),
+            limits: self.limit.map(Limits::from),
         }
     }
 

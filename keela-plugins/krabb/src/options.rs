@@ -4,8 +4,8 @@
 //! <https://github.com/krabblab/krabb/blob/v0.1.4/krabb-docs/configuration.md>.
 
 use keela_target::Value;
+use keela_target::options::{Limit, Owner, Takes};
 pub use keela_target::options::{Own, read, write};
-use keela_target::options::{Owner, Takes};
 
 use crate::describe::{NAME, TITLE};
 
@@ -54,14 +54,14 @@ pub const SHARED: [Own; 3] = [
         "approval",
         Takes::Choice(&["prompt", "off", "auto"]),
         "Whether it asks before it changes something. off takes the tools away. A project cannot choose auto",
-    )
+    ).limit(Limit::Words(&["prompt", "off"]))
     .risky(&["auto"], NO_QUESTION),
     own(
         "preset",
         "preset",
         PRESETS,
         "What the owner can do, and the most for other roles. A project cannot choose loose or unrestricted",
-    )
+    ).limit(Limit::Words(&["restricted", "hardened", "standard"]))
     .risky(LENIENT, NO_QUESTION),
 ];
 
@@ -73,13 +73,13 @@ pub const POWERS: [Own; 2] = [
         "tools",
         Takes::Switch,
         "Whether it uses tools. on is only for a client, or a channel that names somebody",
-    ),
+    ).limit(Limit::Words(&["off"])),
     own(
         "shell",
         "shell",
         Takes::Switch,
         "Whether it runs commands. on is only for a client or a channel with names, and not for a project",
-    )
+    ).limit(Limit::Words(&["off"]))
     .risky(&["on"], "commands would run there, on the computer of everybody who imports it"),
 ];
 
@@ -95,6 +95,7 @@ macro_rules! role {
                 PRESETS,
                 concat!("What ", $who, " can do. A project cannot choose loose or unrestricted"),
             )
+            .limit(Limit::Words(&["restricted", "hardened", "standard"]))
             .risky(LENIENT, NO_QUESTION),
             own(
                 concat!($role, "_visibility"),
@@ -102,6 +103,7 @@ macro_rules! role {
                 Takes::Choice(&["chat", "integration", "all"]),
                 concat!("Which conversations ", $who, " can reach. A project can only choose chat"),
             )
+            .limit(Limit::Words(&["chat"]))
             .risky(&["integration", "all"], "it shows the conversations of others there"),
             own(
                 concat!($role, "_files"),
@@ -113,6 +115,7 @@ macro_rules! role {
                     " reach. A project cannot choose home or system"
                 ),
             )
+            .limit(Limit::Words(&["folder", "workspace"]))
             .risky(&["home", "system"], "commands would read the files of a person there"),
             own(
                 concat!($role, "_elevation"),
@@ -124,6 +127,7 @@ macro_rules! role {
                     " can run. A project can only choose none"
                 ),
             )
+            .limit(Limit::Words(&["none"]))
             .risky(
                 &["packages", "services", "full"],
                 "commands would run there as the administrator",
@@ -133,7 +137,8 @@ macro_rules! role {
                 concat!("roles.", $role, ".search"),
                 Takes::Bool,
                 concat!("Whether the provider searches the web for ", $who),
-            ),
+            )
+            .limit(Limit::Words(&["false"])),
         ]
     };
 }
@@ -154,22 +159,30 @@ pub const ROLES: [Own; 15] = {
 
 /// Settings that a channel and a client have, and all of Krabb does not.
 pub const SECTION: [Own; 2] = [
-    own("search", "search", Takes::Bool, "Whether the provider searches the web there"),
-    own("worktree", "worktree", Takes::Bool, "Whether each conversation has a copy of the files"),
+    own("search", "search", Takes::Bool, "Whether the provider searches the web there")
+        .limit(Limit::Words(&["false"])),
+    own("worktree", "worktree", Takes::Bool, "Whether each conversation has a copy of the files")
+        .limit(Limit::Words(&["true"])),
 ];
 
 /// Who a channel listens to. All of these have to fit.
 pub const CHANNEL: [Own; 7] = [
-    own("allow", "allow", Takes::List, "The IDs of the groups that it answers in"),
-    own("mention", "mention", Takes::Text, "The word that a message needs, such as @krabb"),
+    own("allow", "allow", Takes::List, "The IDs of the groups that it answers in")
+        .limit(Limit::NotEmpty),
+    own("mention", "mention", Takes::Text, "The word that a message needs, such as @krabb")
+        .limit(Limit::NotEmpty),
     own("owner", "owner", Takes::Text, "The ID of the owner there. Only with --home")
+        .limit(Limit::NotEmpty)
         .only_home(PEOPLE),
     own("admin", "admin", Takes::List, "The IDs of admins there. Only with --home")
+        .limit(Limit::NotEmpty)
         .only_home(PEOPLE),
     own("member", "member", Takes::List, "The IDs of members there. Only with --home")
+        .limit(Limit::NotEmpty)
         .only_home(PEOPLE),
-    own("topic", "topic", Takes::List, "The only topics that it answers in"),
-    own("thread", "thread", Takes::List, "The only threads that it answers in"),
+    own("topic", "topic", Takes::List, "The only topics that it answers in").limit(Limit::NotEmpty),
+    own("thread", "thread", Takes::List, "The only threads that it answers in")
+        .limit(Limit::NotEmpty),
 ];
 
 pub const CLIENT: [Own; 1] = [own("theme", "theme", Takes::Bool, "Whether it has colors")];

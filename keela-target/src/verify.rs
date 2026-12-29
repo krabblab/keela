@@ -40,7 +40,7 @@ pub const PERMISSIONS: [(&str, &str); 3] = [
 
 /// Checks everything that a file offers to others, each with everything inside of it.
 pub fn verify(blocks: &[Block], targets: &[Description]) -> Verified {
-    let mut verifier = Verifier { targets, ..Verifier::default() };
+    let mut verifier = Verifier { targets, others: targets, ..Verifier::default() };
 
     for block in blocks {
         verifier.look(block);
@@ -57,12 +57,12 @@ pub fn verify(blocks: &[Block], targets: &[Description]) -> Verified {
     verifier.found
 }
 
-/// Compares every block with one target, whether it names it or not. It can stop at some number of
-/// mistakes.
-pub fn verify_for(blocks: &[Block], target: &Description, most: Option<usize>) -> Verified {
+/// Compares every block with one target, whether it names it or not. Of all the others that somebody has, it only wants to
+/// know what their limits are.
+pub fn verify_for(blocks: &[Block], target: &Description, others: &[Description]) -> Verified {
     let targets = std::slice::from_ref(target);
 
-    Verifier { targets, most, ..Verifier::default() }.compared(blocks, target)
+    Verifier { targets, others, ..Verifier::default() }.compared(blocks, target)
 }
 
 /// The same for what a plugin found on a machine. Its values become the names of secrets only after this.
@@ -81,6 +81,8 @@ pub fn targets_of(block: &Block) -> Vec<&str> {
 #[derive(Default)]
 struct Verifier<'b> {
     targets: &'b [Description],
+    /// Those whose limits get lost when a block goes to another target.
+    others: &'b [Description],
     most: Option<usize>,
     /// Whether a value can still stand where a setup has the name of a secret.
     has_values: bool,
@@ -475,6 +477,8 @@ impl<'b> Verifier<'b> {
 
     /// Looks for what a target has nothing for.
     fn compare(&mut self, block: &'b Block, target: &'b Description) {
+        self.compare_limits(block, target);
+
         for field in block.fields.iter().filter(|field| field.name != "targets") {
             match &field.value {
                 Value::Block(inner) if is_permission(&inner.kind) => {
@@ -495,6 +499,28 @@ impl<'b> Verifier<'b> {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// Somebody who moves a setup could trust a limit that only another target reads. One that is written for both is
+    /// for them to compare.
+    fn compare_limits(&mut self, block: &'b Block, target: &'b Description) {
+        if target.limits_of(block).next().is_some() {
+            return;
+        }
+
+        let Block { kind, name, .. } = block;
+        let others = self.others;
+
+        for other in others.iter().filter(|other| other.name != target.name) {
+            for field in other.limits_of(block) {
+                let what = format!(
+                    "`{}.{}` of the {kind} `{name}`, which is a limit",
+                    other.name, field.name
+                );
+
+                self.leave_out(field.place, target, what);
             }
         }
     }

@@ -75,7 +75,7 @@ pub fn setup_of(
     let (setup, problems, omitted) = match setup(checked) {
         Ok(Ok(setup)) => {
             let (problems, omitted) = match target {
-                Some(target) => setup.verify_for(target),
+                Some(target) => setup.verify_for(target, project.targets()),
                 None => setup.verify(project.targets()),
             };
 

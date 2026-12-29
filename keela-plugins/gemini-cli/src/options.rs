@@ -5,7 +5,7 @@
 
 use keela_target::OptionField;
 pub use keela_target::options::Own;
-use keela_target::options::Takes;
+use keela_target::options::{Limit, Takes};
 
 use crate::describe::GEMINI_CLI;
 
@@ -24,6 +24,7 @@ pub const TOOL_RULES: [Own; 2] = [
         .example("read_file")
         .only_home(NO_RULES),
     own("deny_tools", "", Takes::List, "Tools that it never uses. Only with --home")
+        .limit(Limit::NotEmpty)
         .example("read_file")
         .only_home(NO_RULES),
 ];
@@ -38,7 +39,7 @@ pub const SETTINGS: [Own; 15] = [
         "general.defaultApprovalMode",
         Takes::Choice(&["plan", "default", "auto_edit"]),
         "Whether it only plans, asks before each change, or changes files at once. A project can only choose plan",
-    )
+    ).limit(Limit::Words(&["plan", "default"]))
     .risky(&["default", "auto_edit"], "it would do more there than somebody chose for themselves"),
     own(
         "checkpointing",
@@ -71,49 +72,49 @@ pub const SETTINGS: [Own; 15] = [
         "context.fileFiltering.respectGitIgnore",
         Takes::Switch,
         "Whether it skips what Git ignores, often files with keys. A project cannot turn it off",
-    )
+    ).limit(Limit::Words(&["on"]))
     .risky(&["off"], "it would open files that are only on one computer"),
     own(
         "respect_gemini_ignore",
         "context.fileFiltering.respectGeminiIgnore",
         Takes::Switch,
         "Whether it skips what `.geminiignore` names. A project cannot turn it off",
-    )
+    ).limit(Limit::Words(&["on"]))
     .risky(&["off"], "it would open what somebody keeps from it"),
     own(
         "sandbox",
         "tools.sandbox",
         Takes::Choice(&["docker", "podman", "sandbox-exec", "runsc", "lxc", "windows-native"]),
         "What it runs in, so that it reaches less of the computer. The network stays open. Only with --home",
-    )
+    ).limit(Limit::Any)
     .only_home("it would take the place of a sandbox that somebody chose for themselves"),
     own(
         "tool_sandboxing",
         "security.toolSandboxing",
         Takes::Switch,
         "Whether each tool runs in a sandbox of its own. A project cannot turn it off",
-    )
+    ).limit(Limit::Words(&["on"]))
     .risky(&["off"], "commands would reach more of the computer there"),
     own(
         "disable_yolo_mode",
         "security.disableYoloMode",
         Takes::Switch,
         "Whether nobody can start it without any questions. A project cannot turn it off",
-    )
+    ).limit(Limit::Words(&["on"]))
     .risky(&["off"], "it takes away what somebody chose for themselves"),
     own(
         "disable_always_allow",
         "security.disableAlwaysAllow",
         Takes::Switch,
         "Whether nobody can answer a question for good. A project cannot turn it off",
-    )
+    ).limit(Limit::Words(&["on"]))
     .risky(&["off"], "it takes away what somebody chose for themselves"),
     own(
         "redact_environment",
         "security.environmentVariableRedaction.enabled",
         Takes::Switch,
         "Whether commands get no variables that can hold a secret. A project cannot turn it off",
-    )
+    ).limit(Limit::Words(&["on"]))
     .risky(&["off"], "commands would get the keys of a person there"),
     own(
         "shell_timeout",
@@ -149,6 +150,7 @@ pub const OTHER_TOOLS: Own = own(
     Takes::List,
     "More tools that it has beside `tools`, by the names of Gemini CLI, such as `mcp_docs_*`",
 )
+.limit(Limit::NotEmpty)
 .example("write_todos");
 
 /// What a hook has beside its command: <https://geminicli.com/docs/hooks/reference#configuration-schema>.
@@ -183,8 +185,10 @@ pub const SERVER: [Own; 4] = [
     ),
     own("trust", "trust", Takes::Bool, "Whether nobody is asked about its tools. Only with --home")
         .only_home("its tools would run there without a question to anybody"),
-    own("include_tools", "includeTools", Takes::List, "The only tools of it that Gemini CLI uses"),
-    own("exclude_tools", "excludeTools", Takes::List, "The tools of it that Gemini CLI never uses"),
+    own("include_tools", "includeTools", Takes::List, "The only tools of it that Gemini CLI uses")
+        .limit(Limit::Any),
+    own("exclude_tools", "excludeTools", Takes::List, "The tools of it that Gemini CLI never uses")
+        .limit(Limit::NotEmpty),
 ];
 
 pub fn all() -> Vec<OptionField> {

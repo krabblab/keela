@@ -633,6 +633,15 @@ struct JsonRequirement<'a> {
     failure: Option<&'a str>,
 }
 
+/// What targets leave out of a setup, one in each line.
+pub fn left_out(omitted: &[Omission]) -> String {
+    let line = |Omission { target, what, .. }: &Omission| {
+        format!("`{target}` leaves out {}.\n", printable(what))
+    };
+
+    omitted.iter().map(line).collect()
+}
+
 #[derive(Serialize)]
 struct JsonOmission<'a> {
     target: &'a str,
@@ -810,8 +819,9 @@ impl Report {
             text.push('\n');
         }
 
-        for Omission { target, what, .. } in &self.omitted {
-            let _ = writeln!(text, "`{target}` leaves out {}.", printable(what));
+        // Whoever agreed to the plan at a terminal has read it there.
+        if !self.planned.as_ref().is_some_and(|worked| worked.is_shown) {
+            text.push_str(&left_out(&self.omitted));
         }
 
         for Installed { description, sha256, from, .. } in self.targets.iter().flatten() {

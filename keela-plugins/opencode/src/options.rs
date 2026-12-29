@@ -4,7 +4,7 @@
 //! module for its place.
 
 use keela_target::OptionField;
-use keela_target::options::{Own, Takes};
+use keela_target::options::{Limit, Own, Takes};
 
 use crate::describe::OPENCODE;
 
@@ -14,7 +14,8 @@ pub const OTHERWISE: Own = own(
     "",
     Takes::Choice(&["ask", "deny"]),
     "What happens with everything that no rule is about. Without it, OpenCode allows it",
-);
+)
+.limit(Limit::Any);
 
 /// Rules as they are, for what the shared fields cannot say.
 pub const RULES: Own = own(
@@ -23,7 +24,7 @@ pub const RULES: Own = own(
     Takes::List,
     "Rules as OpenCode has them, as in \"ask shell git push *\". The last one that fits counts, and what the setup \
      allows, confirms, and denies comes after them",
-)
+).limit(Limit::Words(&["ask", "deny"]))
 .example("ask shell git push *");
 
 /// Settings with one value: <https://opencode.ai/docs/config#schema>.
@@ -39,7 +40,7 @@ pub const SETTINGS: [Own; 4] = [
         "share",
         Takes::Choice(&["manual", "auto", "disabled"]),
         "Whether conversations can get a public address: when somebody asks for it, always, or never",
-    )
+    ).limit(Limit::Words(&["disabled"]))
     .risky(&["auto"], "every conversation there would get a public address"),
     own(
         "snapshots",
@@ -52,7 +53,7 @@ pub const SETTINGS: [Own; 4] = [
         "automations",
         Takes::Bool,
         "Whether it can work at set times, without anybody there",
-    ),
+    ).limit(Limit::Words(&["false"])),
 ];
 
 /// See <https://opencode.ai/docs/agents#modes>. Without one, OpenCode takes an agent for one that people talk to.
@@ -69,6 +70,7 @@ pub const AGENT_RULES: Own = own(
     Takes::List,
     "Rules that are only for this agent, as in \"deny edit *\". They come after all others",
 )
+.limit(Limit::Words(&["ask", "deny"]))
 .example("deny edit *");
 
 /// The fields of an agent: <https://opencode.ai/docs/agents#options>.
@@ -84,11 +86,13 @@ pub const SKILL: [Own; 1] = [own(
     "disable-model-invocation",
     Takes::Bool,
     "Whether it is left out of what the model can choose from",
-)];
+)
+.limit(Limit::Words(&["true"]))];
 
 /// See <https://opencode.ai/docs/mcp-servers>.
 pub const SERVER: [Own; 2] = [
-    own("disabled", "disabled", Takes::Bool, "Whether it is only there, and not in use"),
+    own("disabled", "disabled", Takes::Bool, "Whether it is only there, and not in use")
+        .limit(Limit::Words(&["true"])),
     own(
         "codemode",
         "codemode",

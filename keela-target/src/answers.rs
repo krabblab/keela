@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::commands::looks_secret;
-use crate::describe::{Description, OptionType};
+use crate::describe::{Description, Limits, OptionType};
 use crate::names::{Together, is_hidden, is_inside, is_name, is_variable, record_in};
 use crate::protocol::{Export, Format, Hiding, Lock, Output, Scope};
 use crate::setup::{Block, Part, Value};
@@ -165,6 +165,19 @@ impl Description {
 
             if matches!(&option.takes, OptionType::Choice(choices) if choices.is_empty()) {
                 found.push(format!("{what} has nothing to choose from"));
+            }
+
+            if let Some(Limits::Words(words)) = &option.limits {
+                let can_be = |word: &String| match &option.takes {
+                    OptionType::Bool => matches!(word.as_str(), "true" | "false"),
+                    OptionType::Choice(choices) => choices.contains(word),
+                    OptionType::Text | OptionType::TextList => is_line(word) && !word.contains(' '),
+                    OptionType::Int | OptionType::TextMap => false,
+                };
+
+                if words.is_empty() || !words.iter().all(can_be) {
+                    found.push(format!("{what} has a limit that is none of its values"));
+                }
             }
         }
 

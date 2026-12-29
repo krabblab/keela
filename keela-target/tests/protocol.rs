@@ -161,6 +161,35 @@ fn a_description_has_to_make_sense() {
     }
 }
 
+/// A word that no value has would keep a lost limit quiet.
+#[test]
+fn a_limit_is_one_of_the_values_of_its_option() {
+    let whole = to_value(description()).unwrap();
+
+    for (takes, limits, is_sound) in [
+        (json!("bool"), json!({ "words": ["true"] }), true),
+        (json!("bool"), json!({ "words": ["on"] }), false),
+        (json!({ "choice": ["ask", "free"] }), json!({ "words": ["ask"] }), true),
+        (json!({ "choice": ["ask", "free"] }), json!({ "words": ["asks"] }), false),
+        (json!("text_list"), json!({ "words": ["deny"] }), true),
+        (json!("text_list"), json!({ "words": ["deny edit"] }), false),
+        (json!("text_list"), json!({ "words": [] }), false),
+        (json!("int"), json!({ "words": ["5"] }), false),
+        (json!("int"), json!("any"), true),
+        (json!("text_list"), json!("not_empty"), true),
+    ] {
+        let mut changed = whole.clone();
+
+        changed["options"] = json!([
+            { "of": "agent", "name": "mode", "takes": takes, "note": "For a test", "limits": limits }
+        ]);
+
+        let description: Description = from_value(changed).unwrap();
+
+        assert_eq!(description.mistakes().is_empty(), is_sound, "{takes} {limits}");
+    }
+}
+
 #[test]
 fn an_answer_stays_in_its_places_and_says_each_thing_once() {
     let file = |path: &str| json!({ "file": { "path": path, "text": "" } });

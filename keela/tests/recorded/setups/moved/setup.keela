@@ -7,9 +7,12 @@
 // - the hook of the agent `reviewer`, which only made sense with its `tools`
 // - the agents `helper` and `planner`, which are nothing without their `tools`
 //
+// `keela check` named the limits in the blocks `claude_code`, too, and those blocks went away:
+// - of the setup, with `deny_rules` and `sandbox`
+// - of the agent `reviewer`, with `permission_mode = "plan"`, `other_tools`, and `disallowed_tools`
+// - of the skill, whose `disable_model_invocation` is `allow_implicit_invocation` for Codex
+//
 // `keela check` says nothing about the rest, which only Claude Code reads or understands. This went away, too:
-// - the block `claude_code` of the setup, with its limits `deny_rules` and `sandbox`, and of the agent `reviewer`, with
-//   `permission_mode = "plan"` and `disallowed_tools`
 // - `model`, because "sonnet" and "opus" are names that the other two do not have
 // - the folder `$CLAUDE_PROJECT_DIR` in the hook that formats
 // - `mcp` of the agent `reviewer`, because the setup has the same server

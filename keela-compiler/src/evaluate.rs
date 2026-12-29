@@ -36,9 +36,13 @@ impl Setup {
         self.in_order(verify(&self.blocks, targets))
     }
 
-    /// Compares all of it with one target, also what names other ones.
-    pub fn verify_for(&self, target: &Description) -> (Vec<Problem>, Vec<Omission>) {
-        self.in_order(verify_for(&self.blocks, target, None))
+    /// Compares all of it with one target, also what names other ones, whose limits would get lost.
+    pub fn verify_for(
+        &self,
+        target: &Description,
+        others: &[Description],
+    ) -> (Vec<Problem>, Vec<Omission>) {
+        self.in_order(verify_for(&self.blocks, target, others))
     }
 
     fn in_order(&self, found: Verified) -> (Vec<Problem>, Vec<Omission>) {

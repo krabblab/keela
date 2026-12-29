@@ -467,6 +467,11 @@ The [`allow`](permissions.md) at the top of a file is something else: it is abou
 
 A block with the name of a target holds the fields that only it knows. Other targets do not see it.
 
+Some of these fields keep an agent from something, such as `sandbox = true`. When a setup also goes to a target that does not read one, `keela check`, `keela plan`, and
+`keela apply` name it, because the setup can do more there. For Codex, they say that it leaves out `claude_code.sandbox`, which is a limit.
+
+It is a note and no mistake. It is gone once the block for that target has a limit of its own. Whether both keep the agent from the same things is for you to compare. A note stays when the other target has no such limits, as Codex has none for a single agent.
+
 ```keela
 pub agent reviewer {
   targets = [desk, phone]

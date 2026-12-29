@@ -3,10 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use keela_host::{Action, Installing, apply, printable, read_up_to, working_folder};
+use keela_target::Omission;
 
 use crate::install::Step;
 use crate::plan::{self, Kept, Saved, Wish, Worked};
-use crate::report::{Report, count};
+use crate::report::{Report, count, left_out};
 use crate::take::Program;
 use crate::{agree, install, take};
 
@@ -89,7 +90,7 @@ fn finish(
     answers: &Answers,
     report: &mut Report,
 ) {
-    match change(&mut worked, wish, saved, answers) {
+    match change(&mut worked, wish, saved, answers, &report.omitted) {
         Ok(()) => {}
         Err(why) => report.stop(why),
     }
@@ -114,6 +115,7 @@ fn change(
     wish: &Wish,
     saved: Option<&Saved>,
     answers: &Answers,
+    omitted: &[Omission],
 ) -> Result<(), String> {
     if let Some(saved) = saved {
         is_same(saved, &worked.saved)?;
@@ -162,7 +164,7 @@ fn change(
     }
 
     if worked.has_change() {
-        agree(worked, saved.is_some(), answers)?;
+        agree(worked, saved.is_some(), answers, omitted)?;
     }
 
     let has_programs = worked.installs.iter().any(|step| step.installing().is_some());
@@ -226,9 +228,15 @@ fn choose(worked: &mut Worked, wish: &Wish) -> Result<(), String> {
 }
 
 /// Asks about the changes, and once more about what can run. Whoever has a saved plan read it already.
-fn agree(worked: &mut Worked, is_saved: bool, answers: &Answers) -> Result<(), String> {
+fn agree(
+    worked: &mut Worked,
+    is_saved: bool,
+    answers: &Answers,
+    omitted: &[Omission],
+) -> Result<(), String> {
     if !answers.yes && !is_saved {
-        let shown = format!("{}{}\n", plan::text(worked), plan::summary_of(worked));
+        let shown =
+            format!("{}{}{}\n", left_out(omitted), plan::text(worked), plan::summary_of(worked));
 
         match agree::change(&shown, "Make these changes?") {
             Some(true) => worked.is_shown = true,
