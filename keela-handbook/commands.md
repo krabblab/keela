@@ -25,7 +25,7 @@ How the command line of Keela behaves, for people and for the tools that call it
 | `keela plan --output FILE` | Keeps the plan, to apply exactly that later. It takes the place of another plan, and of nothing else |
 | `keela apply [FILE]` | [Gives a setup](#an-apply) to the agents in this folder, after you agree. It takes `--home` and `--target` like `keela plan` |
 | `keela apply --plan FILE` | Does exactly what a saved plan says, while everything is still the same |
-| `keela apply --yes --allow` | Asks nothing: `--yes` agrees to the changes, and `--allow` to what can run then |
+| `keela apply --yes --allow --install` | Asks nothing: `--yes` agrees to the changes, `--allow` to what can run then, and `--install` to [the programs that come](#programs-that-a-setup-installs) |
 | `keela remove [FILE]` | Takes the setup away again, after you agree, and leaves everything else. The file can be gone already. It takes `--home`, `--target`, and `--yes` |
 | `keela explain [NAME]` | Shows what can stand in an agent and everything around it, such as `agent` or `agent.tools`, with what each field takes. Editors get the same with `--json` |
 | `keela check --target NAME` | Compares the whole setup with one target, also what is for others. Every target that the source names still needs its plugin. Nothing is applied |
@@ -262,6 +262,46 @@ A command can take a whole file, also what others wrote into .paper/settings.jso
   there is no second command in it, no shell that Keela knows, and nothing that looks like a secret. Keela does not know what the program
   does with these words. A plugin that named `rm` or `curl` can show a command that deletes or overwrites a file, so read each one before you run it.
 
+### Programs That A Setup Installs
+
+With `version` in the block of a target, Keela also brings its program, for all of your projects:
+
+```keela
+pub setup machine {
+  targets = [paper]
+  paper { version = "1.4.0" }
+}
+```
+
+```text
+$ keela plan --home machine.keela
+Programs, for all of your projects
+  + install Paper 1.4.0 as /home/ada/.local/bin/paper
+      From releases.paper.example, with the SHA-256 that its release names. You call it with `paper`.
+1 program to install. No file to change. Nothing is changed yet.
+```
+
+| You Write | It Means |
+| --- | --- |
+| `version = "1.4.0"` | Exactly this one, also when a newer one is there. Once it is there, Keela needs no network |
+| `version = "latest"` | The newest one at each plan and each apply. The plan names its number, and a saved plan installs that one |
+| No `version` | Only settings. A program that Keela installed stays until the setup is removed or no longer names the target |
+
+- **It needs `--home`,** because two projects could want two versions of one program.
+- **All or nothing.** Keela downloads and checks every program first, and has it say its version. Only then do they get their places, and the settings
+  come last. When one of them does not arrive as it should, nothing changes.
+- **Installing has a question of its own.** A script needs `--install`, so one from before never begins to install something.
+- **A program of somebody else** is fine when its version is right. For another version, the plan warns. When it is in the folder where Keela puts commands, it moves aside, and comes back
+  when Keela removes its own. Anywhere else, it stays, and `~/.local/bin` has to come first in `PATH`, or Keela stops. A script needs `--replace paper` for both.
+- **What runs goes on.** After an update, the version before stays on the disk until the next one, so that an open session still finds its helpers. Start it again to
+  get the new one.
+- **`--files-only`** leaves all of this out.
+- **`keela remove` takes away what Keela installed,** as soon as no other setup wants it. What the program wrote itself stays, such as a login.
+- **It never changes the files of your shell.** When `~/.local/bin` is not in `PATH`, it shows you the line to add.
+
+Where a program comes from is [up to its plugin](plugins.md#where-the-program-comes-from), and `keela target add` shows it. A setup can only choose the version. The checksum comes from the same
+source, so it finds a broken download, and not a source that somebody took over.
+
 ### Programs That Take A File
 
 Some programs keep their settings themselves, and take a file only through a command. When their plugin [says how](plugins.md#a-program-that-takes-a-file),
@@ -299,7 +339,7 @@ What Krabb 0.2.0 does then, with its settings in /home/ada/.krabb
   PowerShell on Windows.
 - **A program that is not here, or that Keela must not change,** such as a version that would lose something, does not hold up the files. The plan says why, and
   shows the commands that are left to you.
-- **`--files-only`** neither asks nor changes a program. The commands are left to you then.
+- **`--files-only`** neither installs, asks, nor changes a program. The commands are left to you then.
 
 If you know Terraform, most of this is the same: one plan, one yes, and what exists without being in the state is not taken over silently. Three things are different:
 
@@ -368,10 +408,10 @@ once more.
 
 - **It does all of it or nothing.** When a file cannot be written, Keela puts the others back. After a power cut, the next
   `keela apply` or `keela remove` does that first.
-- **In a script,** nobody can answer. `--yes` agrees to the changes, and `--allow` to what can run. Without them, nothing changes
+- **In a script,** nobody can answer. `--yes` agrees to the changes, `--allow` to what can run, and `--install` to programs that come. Without them, nothing changes
   and the exit code is 3.
 - **With a saved plan,** the first question is answered already. Keela refuses it when the setup, a plugin, a secret, one of the
-  files, or a program that takes one is different.
+  files, or a program is different.
 - **Applying it again changes nothing,** and asks nothing.
 - **`keela remove` takes away what is still as Keela wrote it,** with the folders that it made. What you changed since stays, and
   is yours, unless you [overwrite it](#an-edit-outside-keela).
@@ -430,7 +470,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `keela`, `language`, `protocol`, `state` | Only for `version`: the version of Keela, and the numbers of the language, of the [protocol for plugins](plugins.md), and of the [record of what Keela owns](decisions/ownership.md) |
 | `explained` | Only for `explain`: what was asked for, and what can stand `inside` of it |
 | `generated` | Only for `build` of a setup: the `folder`, its `files` with their `target`, their `path`, and whether they are `shared`, the `secrets` with the `path` of the file that needs each, and what is `left` because it names no target |
-| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, whether something `differs` from [what the setup says](#in-a-script), the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, the `secrets` that each gets, and `deleted` when somebody deleted what is added again, what is `hidden` with its `target`, its `path`, the file that it is hidden `by`, `why`, and the `setup` that Keela wrote that file for, the `commands` [left to you](#what-is-left-to-you) with their `target`, `words`, `why`, `when`, the files that are `shared` with others, and whether they are `due` (one with the value of a secret has only its `target`), the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, the `programs` that [take a file](#programs-that-take-a-file), and the `file` that keeps the plan. Each program has its `target`, what Keela `does` with it (`take`, `replace`, `settle` when only its note is missing, `restart`, `nothing`, `leave`, or `stop`), the reason `why` for the last two, how the `program` is, the `path` of the program itself, whether it `takes_over` and `from` which setup, the settings that become `different`, the `others` that the file does not name, the `edits` with the `name` that `--overwrite` takes, and the commands that it `runs` |
+| `planned` | Only for `plan`, `apply`, and `remove`: the folder as `root`, whether everything is `done`, whether something `differs` from [what the setup says](#in-a-script), the `imports` that the setup uses, the `changes` with their `action`, `target`, `path`, `section` or `key`, the `secrets` that each gets, and `deleted` when somebody deleted what is added again, what is `hidden` with its `target`, its `path`, the file that it is hidden `by`, `why`, and the `setup` that Keela wrote that file for, the `commands` [left to you](#what-is-left-to-you) with their `target`, `words`, `why`, `when`, the files that are `shared` with others, and whether they are `due` (one with the value of a secret has only its `target`), the `drift` with the same fields for each part that somebody changed, the `name` that `--overwrite` takes, whether it is `overwritten`, the lines of the `diff`, and how many `more` there are, the `abilities` that are new, different, or gone, with `unsure` when an edit that stays leaves open what is there, how many parts are `unchanged`, what is `left` alone and what `conflicts`, both with the reason `why`, the secrets whose value is `missing`, the `programs` that [take a file](#programs-that-take-a-file), what `installs` with it, and the `file` that keeps the plan. Each of the `installs` has its `action`, `install` or `remove`, its `target`, and its `version`. One that comes has more in `install`: whether the setup wants the `latest`, its `sha256`, the host that it comes `from`, its `path`, its `commands`, the program `before` with its `path`, its `version`, and whether it is of `keela`, what `moves` aside, the setups that have it `shared`, and whether its folder is `found` in `PATH`. Each program has its `target`, what Keela `does` with it (`take`, `replace`, `settle` when only its note is missing, `restart`, `nothing`, `leave`, or `stop`), the reason `why` for the last two, how the `program` is, the `path` of the program itself, whether it `takes_over` and `from` which setup, the settings that become `different`, the `others` that the file does not name, the `edits` with the `name` that `--overwrite` takes, and the commands that it `runs` |
 | `exported` | Only for `export`: the `file`, whether it is `partial`, `what` is `left` out and `why`, the names of the `secrets` that whoever uses it needs, and the `place` of each text to `review`, with the reason `why` |
 | `imported` | Only for `import`: each repository with its `name`, its address as `git`, its `revision`, and its `sha256`, the `reference` that somebody asked for, the commit `before`, whether it was `fetched` just now, its `files`, and what is `left` out. When nothing was fetched, `left` is not there |
 | `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` has nothing for, although the setup is fine without it |
@@ -484,4 +524,8 @@ written in place instead, and so is one whose owner cannot be kept or whose fold
 ## Privacy
 
 Keela sends nothing anywhere and has no telemetry. A test runs the commands without a network, and
-the code may not open a connection. Only `keela import` starts Git, which asks the address that you gave it.
+the code may open a connection in one place only. Two things need the network:
+
+- `keela import` starts Git, which asks the address that you gave it.
+- `keela plan` and `keela apply` ask the hosts of a plugin when a setup has a `version` that is not there yet, or `"latest"`. A host learns your address and which version you
+  want, as with every download, and nothing about your setup.

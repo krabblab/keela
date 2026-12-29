@@ -43,6 +43,10 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
 - **A plugin says where its program comes from, and Keela gets it.** The plugin only has words for it: a few hosts, addresses with the version in them, and where the checksum stands.
   So whoever installs the plugin sees every host, one place checks each download, and a script of a vendor, which no plan could show, never runs. A setup chooses the version and nothing
   else, because a stranger's file could otherwise name a source of its own. A checksum from the same host finds a broken download, and not a host that somebody took over. Signatures come after it.
+- **An installed program has a folder of its own, and the user a link to it.** The older version works until the new one is complete, a program finds the helpers that came with it, and
+  going back or removing takes one step. What somebody else put in the way of the link moves aside and is not deleted. Windows has a small script in the place of the link, because a link needs rights there
+  that most people do not have.
+- **A program is asked for its version, each time.** It can update itself, and somebody else can install another one. A note of Keela would not know.
 - **What is unknown is refused.** An older Keela that ignored a new field would do less than the plan
   of the plugin says, and nobody would see it.
 - **The environment is not passed on.** It holds keys of other programs, which end in logs when a plugin fails.

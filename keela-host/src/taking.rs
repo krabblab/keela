@@ -6,20 +6,18 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use keela_target::{Ability, Does, Ended, Ran, Setting, Stands, Takes, Took, Word};
 use serde::{Deserialize, Serialize};
 
-use crate::commands::ended_by;
+use crate::calls::{Call, folders_of_programs};
 use crate::files::cause;
 use crate::folders::{self, Temporary};
 use crate::ownership::{Ownership, salt_for};
 use crate::paths::plain_form;
-use crate::permissions::{program_folders, search};
+use crate::permissions::search;
 use crate::plugins::PluginError;
-use crate::process::{Limits, Running, Unended};
 use crate::shared::print_text;
 use crate::shells;
 use crate::stop::printable;
@@ -32,72 +30,10 @@ const NOTE: u32 = 1;
 /// More than any program has in its settings.
 const MOST_BYTES: u64 = 4_000_000;
 
-/// How much a command may write until it is stopped.
-const MOST_OUTPUT: usize = 4_000_000;
-
-/// How much is kept of what it says beside that.
-const MOST_SAID: usize = 100_000;
-
 const MOST_WAITING: Duration = Duration::from_secs(10);
 
 /// How many copies are kept until somebody has to look at them.
 const MOST_COPIES: usize = 1_000;
-
-/// What such a program gets of the environment, beside the few variables that its plugin names. Everything else stays
-/// here, because it often holds keys.
-const ENVIRONMENT: [&str; 47] = [
-    // Where its files, its login, and other programs are.
-    "PATH",
-    "HOME",
-    "USER",
-    "LOGNAME",
-    "SHELL",
-    "XDG_CONFIG_HOME",
-    "XDG_DATA_HOME",
-    "XDG_STATE_HOME",
-    "XDG_CACHE_HOME",
-    "XDG_RUNTIME_DIR",
-    "TMPDIR",
-    // How people write here.
-    "LANG",
-    "LC_ALL",
-    "LC_CTYPE",
-    "TZ",
-    // How it reaches others.
-    "ALL_PROXY",
-    "HTTPS_PROXY",
-    "HTTP_PROXY",
-    "NO_PROXY",
-    "all_proxy",
-    "https_proxy",
-    "http_proxy",
-    "no_proxy",
-    "SSL_CERT_FILE",
-    "SSL_CERT_DIR",
-    // The same for Windows, where most programs do not start without some of it.
-    "TEMP",
-    "TMP",
-    "USERPROFILE",
-    "USERNAME",
-    "USERDOMAIN",
-    "HOMEDRIVE",
-    "HOMEPATH",
-    "APPDATA",
-    "LOCALAPPDATA",
-    "PROGRAMDATA",
-    "PROGRAMFILES",
-    "PROGRAMFILES(X86)",
-    "PROGRAMW6432",
-    "COMMONPROGRAMFILES",
-    "SYSTEMROOT",
-    "SYSTEMDRIVE",
-    "WINDIR",
-    "COMSPEC",
-    "PATHEXT",
-    "OS",
-    "NUMBER_OF_PROCESSORS",
-    "PROCESSOR_ARCHITECTURE",
-];
 
 /// A program on this computer that takes a file from Keela.
 #[derive(Debug)]
@@ -378,18 +314,10 @@ impl Taker {
         until: Instant,
         most: Duration,
     ) -> Result<Ended, String> {
-        let name = &self.takes.program;
-
-        let cannot = |error: io::Error| {
-            format!("cannot run `{}`: {}", self.program.display(), cause(&error))
-        };
-
         // Somebody could have put another one there since the last look at all of it.
         if !self.stamp.is_of(&self.program) {
             return Err(format!("somebody changed {} just now", self.program.display()));
         }
-
-        let mut command = Command::new(&self.program);
 
         // Another one of them could lead back to the usual place.
         let own = match &self.folder {
@@ -397,64 +325,21 @@ impl Taker {
             Some(_) => &[],
         };
 
-        let own = own.iter().map(String::as_str);
+        Call {
+            program: &self.program,
+            name: &self.takes.program,
+            words,
+            variables: own,
+            place: self.folder.as_ref().map(|(name, folder)| (&**name, &**folder)),
+            programs: self.programs.as_deref(),
 
-        let around =
-            ENVIRONMENT.into_iter().chain(own).filter_map(|name| Some((name, value_of(name)?)));
-
-        command.args(words).env_clear().envs(around);
-        command.envs(self.folder.iter().map(|(name, folder)| (name, folder)));
-
-        // What a file names without a whole path is beside it. Nothing of the folder where somebody happens to be
-        // counts for the others.
-        match file.and_then(Path::parent).map(Path::to_owned).or_else(folders::home) {
-            Some(folder) => command.current_dir(folder),
-            None => command.current_dir(std::env::temp_dir()),
-        };
-
-        match &self.programs {
-            Some(folders) => command.env("PATH", folders),
-            None => command.env_remove("PATH"),
-        };
-
-        if cfg!(windows) {
-            command.env("NoDefaultCurrentDirectoryInExePath", "1");
-        }
-
-        // Whoever ends Keela ends it too.
-        crate::group::watch();
-
-        let running = Running::start_with(&mut command, Vec::new(), None).map_err(cannot)?;
-
-        let limits = Limits {
+            // What a file names without a whole path is beside it. Nothing of the folder where somebody happens to be
+            // counts for the others.
+            folder: file.and_then(Path::parent),
             until,
-            most_memory: None,
-            most_output: MOST_OUTPUT,
-            most_said: MOST_SAID,
-            keeps_end: true,
-        };
-
-        let ended = running.finish(&limits, || true).map_err(|error| match error {
-            Unended::Slow => {
-                format!("`{name}` took longer than {} seconds, and was stopped", most.as_secs())
-            }
-
-            Unended::Long => {
-                format!("`{name}` wrote more than {} MB, and was stopped", MOST_OUTPUT / 1_000_000)
-            }
-
-            Unended::Large | Unended::Refused => format!("`{name}` was stopped"),
-            Unended::Lost(error) => cannot(error),
-        })?;
-
-        let status = ended.status.code().ok_or_else(|| {
-            format!("`{name}` was ended by signal {}", ended_by(&ended.status).unwrap_or_default())
-        })?;
-
-        let output = String::from_utf8(ended.output)
-            .map_err(|_| format!("cannot read what `{name}` wrote: it is not text"))?;
-
-        Ok(Ended { status, output, errors: String::from_utf8_lossy(&ended.said).into_owned() })
+            most,
+        }
+        .run()
     }
 }
 
@@ -866,28 +751,6 @@ pub fn is_still(path: &Path, text: &str) -> Result<(), String> {
     if now == text.as_bytes() { Ok(()) } else { Err(format!("somebody changed {shown} just now")) }
 }
 
-/// The folders in which the program finds others: only those where Keela would run one itself. One without a whole path
-/// would be in the folder where it runs.
-fn folders_of_programs(strange: &[PathBuf]) -> Option<OsString> {
-    std::env::var_os("PATH")?;
-
-    safe_ones(&program_folders(), strange)
-}
-
-/// The safe ones of these folders, as a `PATH`. There is none when no folder is left, because an empty one means the
-/// folder where the program runs.
-fn safe_ones(folders: &[PathBuf], strange: &[PathBuf]) -> Option<OsString> {
-    let safe: Vec<_> =
-        folders.iter().filter(|folder| trust::is_safe_folder(folder, strange)).collect();
-
-    if safe.is_empty() { None } else { std::env::join_paths(safe).ok() }
-}
-
-/// A variable as the program gets it. One with a path has the form that every program can use.
-fn value_of(name: &str) -> Option<OsString> {
-    std::env::var_os(name).map(|value| plain_form(Path::new(&value)).into_os_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -908,21 +771,5 @@ mod tests {
                 )
             );
         }
-    }
-
-    /// Another program would run in each folder where somebody calls Keela.
-    #[test]
-    fn a_program_finds_others_only_in_whole_folders() {
-        let folders = folders_of_programs(&[]).unwrap();
-
-        assert!(std::env::split_paths(&folders).all(|folder| folder.is_absolute()));
-    }
-
-    #[test]
-    fn a_program_gets_no_empty_path_when_no_folder_is_safe() {
-        let nowhere = folders::home().unwrap().join("there-is-no-such-folder");
-
-        assert_eq!(safe_ones(&[nowhere], &[]), None);
-        assert_eq!(safe_ones(&[], &[]), None);
     }
 }

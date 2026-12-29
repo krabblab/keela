@@ -18,7 +18,7 @@ use crate::values::option;
 use crate::variables::mistakes_in_variables;
 
 /// The kind of block whose options are for all of a program.
-const SETUP: &str = "setup";
+pub(crate) const SETUP: &str = "setup";
 
 /// How many commands one step can have.
 const MOST_COMMANDS: usize = 3;

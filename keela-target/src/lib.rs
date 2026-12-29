@@ -33,8 +33,8 @@ pub use draft::Draft;
 pub use answers::{DEEPEST, FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};
 
 pub use install::{
-    Archive, Build, Install, Latest, Packed, Processor, Program, Reading, Sum, System, VERSION,
-    is_version,
+    Archive, Build, Install, LATEST, Latest, Packed, Processor, Program, Reading, Sum, System,
+    VERSION, compare, is_version, version_in,
 };
 
 pub use names::{is_hidden, is_inside, is_variable};

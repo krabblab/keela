@@ -385,8 +385,6 @@ After each step, Keela asks what it means:
 
 ### Where The Program Comes From
 
-> Keela checks and shows this. Installing a program with it comes next, in [#171](https://github.com/krabblab/keela/issues/171).
-
 With `install` in the description, Keela can put the program of a target on a machine. The plugin only describes where it is. Keela alone downloads it, checks it, and unpacks
 it. Name the official source of the program, and nothing that repeats it.
 
@@ -399,7 +397,7 @@ it. Name the official source of the program, and nothing that repeats it.
 | `latest` | Where the number of the newest version stands: the address `at`, how to `read` it, and the text that it comes `after`, such as `v` |
 | `checksums` | The address of the file with the checksums of a version |
 | `builds` | What each kind of computer gets, at most 8 |
-| `commands` | What people can call afterwards, 1 to 5: the `name`, and the `file` in what is unpacked. Neither has an ending such as `.exe`, which Keela adds on Windows. No command is a shell, or named like Keela |
+| `commands` | What people can call [afterwards](commands.md#programs-that-a-setup-installs), 1 to 5: the `name`, and the `file` in what is unpacked. Neither has an ending such as `.exe`, which Keela adds on Windows. No command is a shell, or named like Keela |
 
 An address begins with `https://` and one of the `hosts`. `{version}` stands for the version there, and in the names of files and folders. `checksums` and each build need it, so that a
 version is never another one. `latest` cannot have it. An address has at most 300 characters, and each part of its path only letters, digits, and
@@ -424,6 +422,7 @@ version is never another one. `latest` cannot have it. An address has at most 30
 - **There is always a checksum.** A source without one is none that Keela can use.
 - **No script runs.** A program that only its own script can install is left to a person.
 - **A setup only chooses the version,** so nobody else's setup can name another source. The word `version` belongs to Keela then, and no option of a `setup` can have that name.
+  The plugin still gets it with the other fields of its target, as in `1.4.0` or `latest`, for instance to switch off updates that the program would do by itself.
 
 ## Export
 

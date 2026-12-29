@@ -1,6 +1,12 @@
 //! Where a program comes from, and what Keela refuses to download.
 
-use keela_target::{Answer, Answered, Description, Install, is_version};
+use std::cmp::Ordering;
+
+use keela_target::{
+    Answer, Answered, Block, Description, Install, abilities, compare, is_version, verify_for,
+    version_in,
+};
+
 use serde_json::{Value, from_str, from_value, json, to_value};
 
 const PAGE: &str = include_str!("../../keela-handbook/plugins.md");
@@ -338,4 +344,65 @@ fn a_version_is_three_numbers_and_belongs_to_keela() {
     taken["install"] = Value::Null;
 
     assert_eq!(from_value::<Description>(taken).unwrap().mistakes(), [""; 0]);
+}
+
+fn setup(version: &str) -> Block {
+    let version = json!({ "name": "version", "value": { "text": version } });
+
+    let own =
+        json!({ "name": "paper", "value": { "block": { "kind": "paper", "fields": [version] } } });
+
+    from_value(json!({ "kind": "setup", "name": "machine", "fields": [own] })).unwrap()
+}
+
+#[test]
+fn a_setup_says_with_version_which_one_it_wants() {
+    let target: Description = from_value(whole()).unwrap();
+    let option = target.options_of("setup").find(|option| option.name == "version");
+
+    assert!(option.is_some(), "it means the same for each target");
+    assert_eq!(target.options_of("agent").filter(|option| option.name == "version").count(), 0);
+
+    for version in ["latest", "1.4.0"] {
+        let setup = [setup(version)];
+
+        assert!(verify_for(&setup, &target, None).mistakes.is_empty());
+        assert_eq!(target.version_for(&setup), Ok(Some(version)));
+        assert_eq!(abilities(&setup, &target), [], "it has a question of its own");
+    }
+
+    let found = &verify_for(&[setup("1.4")], &target, None).mistakes[0];
+
+    assert_eq!(found.message, "`version` cannot be \"1.4\"");
+    assert_eq!(found.help, "Write all three numbers, as in \"1.4.0\", or \"latest\"");
+
+    assert_eq!(target.version_for(&[]), Ok(None));
+
+    assert_eq!(
+        target.version_for(&[setup("1.4.0"), setup("latest")]).unwrap_err(),
+        "one setup wants Paper 1.4.0, and another one latest. There is only one on a computer, so write the same version"
+    );
+
+    let without: Description = from_value({
+        let mut whole = whole();
+
+        whole.as_object_mut().unwrap().remove("install");
+        whole
+    })
+    .unwrap();
+
+    assert_eq!(without.options_of("setup").filter(|option| option.name == "version").count(), 0);
+}
+
+#[test]
+fn versions_have_an_order_and_are_found_in_what_a_program_says() {
+    assert_eq!(compare("1.10.0", "1.9.9"), Ordering::Greater);
+    assert_eq!(compare("1.4.0-rc.1", "1.4.0"), Ordering::Less);
+    assert_eq!(compare("1.4.0", "1.4.0"), Ordering::Equal);
+
+    for said in ["paper 1.4.0", "1.4.0 (Paper)\n", "Paper v1.4.0, of 2026", "paper-cli\n1.4.0;"] {
+        assert_eq!(version_in(said), Some("1.4.0"), "{said}");
+    }
+
+    assert_eq!(version_in("paper 1.4"), None);
 }

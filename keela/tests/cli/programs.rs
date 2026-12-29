@@ -7,7 +7,7 @@ use std::process::Command;
 use super::Folder;
 
 /// A program that is built with the host. Without it, nothing here would be tested, and nobody would notice.
-fn built(name: &str) -> PathBuf {
+pub fn built(name: &str) -> PathBuf {
     let program = Path::new(env!("CARGO_BIN_EXE_keela")).with_file_name(program(name));
 
     assert!(
@@ -146,7 +146,7 @@ impl Place {
 }
 
 /// Windows writes its own separator between folders.
-fn slashes(text: &str) -> String {
+pub fn slashes(text: &str) -> String {
     if cfg!(windows) { text.replace('\\', "/") } else { text.to_owned() }
 }
 
@@ -223,7 +223,11 @@ fn a_program_of_somebody_is_taken_over_only_with_a_word_about_it() {
     let (code, _, errors) = place.run(&["apply", "--yes", "--replace", "till"]);
 
     assert_eq!(code, 3);
-    assert!(errors.contains("no program of `till` takes a file of this setup"), "{errors}");
+
+    assert!(
+        errors.contains("this setup neither installs a program for `till` nor gives it a file"),
+        "{errors}"
+    );
 
     place.log();
 

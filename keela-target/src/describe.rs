@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::install::Install;
+use crate::install::{self, Install};
 use crate::protocol::{Hiding, Location, Scope};
 use crate::takes::Takes;
 
@@ -93,8 +93,10 @@ impl Description {
         found
     }
 
-    /// What it has in the place of one kind of block.
+    /// What it has in the place of one kind of block. The version of its program is one of Keela itself.
     pub fn options_of<'d>(&'d self, of: &'d str) -> impl Iterator<Item = &'d OptionField> {
-        self.options.iter().filter(move |option| option.of == of)
+        let version = self.install.as_ref().map(|_| &*install::OPTION);
+
+        self.options.iter().chain(version).filter(move |option| option.of == of)
     }
 }

@@ -1,6 +1,7 @@
 //! Asking other machines over HTTP, within what a program may.
 
 mod connection;
+mod reach;
 
 use std::io::{self, ErrorKind, Read};
 use std::sync::Arc;
@@ -21,6 +22,7 @@ use ureq::{Agent, Body};
 use wasmtime::Linker;
 
 use self::connection::{Lookup, Through, proxy_for};
+pub use self::reach::{Answer, Reach, Web};
 
 use crate::amounts::{Amount, Measure};
 use crate::collections::map;
@@ -450,7 +452,7 @@ fn exchange(
         let through = proxy_for(&request.address, verify)
             .map_err(|why| format!("cannot ask `{site}`: {why}"))?;
 
-        let failed = |error: &ureq::Error| message_for(error, &site, through.as_ref(), limit);
+        let failed = |error: &ureq::Error| message_for(error, &site, through.as_ref(), Some(limit));
 
         let answer =
             send(&request, verify, through.as_ref(), until).map_err(|error| failed(&error))?;
@@ -662,7 +664,7 @@ fn message_for(
     error: &ureq::Error,
     site: &Site,
     through: Option<&Through>,
-    limit: Amount,
+    limit: Option<Amount>,
 ) -> String {
     if let Some(why) = through.and_then(|through| about_proxy(error, through)) {
         return format!("cannot ask `{site}`: {why}");
@@ -670,7 +672,10 @@ fn message_for(
 
     let why = match error {
         ureq::Error::Timeout(_) => {
-            return too_slow(site, limit);
+            return match limit {
+                Some(limit) => too_slow(site, limit),
+                None => format!("`{site}` took too long. Try again with a better connection"),
+            };
         }
 
         ureq::Error::Io(error) => {
@@ -682,12 +687,12 @@ fn message_for(
             }
 
             match inner.and_then(|inner| inner.downcast_ref::<rustls::Error>()) {
-                Some(error) => about_encryption(error),
+                Some(error) => about_encryption(error, limit.is_some()),
                 None => about_connection(error),
             }
         }
 
-        ureq::Error::Rustls(error) => about_encryption(error),
+        ureq::Error::Rustls(error) => about_encryption(error, limit.is_some()),
         ureq::Error::HostNotFound => "there is no such host, or no network".to_owned(),
         ureq::Error::ConnectionFailed => "nobody answers there".to_owned(),
 
@@ -769,7 +774,8 @@ fn about_connection(error: &io::Error) -> String {
     }
 }
 
-fn about_encryption(error: &rustls::Error) -> String {
+/// Only a program has an `allow` that could leave a check out.
+fn about_encryption(error: &rustls::Error, is_of_program: bool) -> String {
     let rustls::Error::InvalidCertificate(why) = error else {
         return "no encrypted connection came about".to_owned();
     };
@@ -783,7 +789,7 @@ fn about_encryption(error: &rustls::Error) -> String {
             "its certificate is for another host"
         }
 
-        why if signs_itself(why) => {
+        why if is_of_program && signs_itself(why) => {
             "nobody that is trusted signed its certificate. For a machine of your own, `connect_unverified` in the `allow` leaves this check out"
         }
 
@@ -877,7 +883,7 @@ mod tests {
         let (_, site) = parsed("https://a.example/secret").unwrap();
 
         for (error, is_encrypted, wanted) in tries {
-            let text = message_for(&error, &site, Some(&through(is_encrypted)), USUAL_LIMIT);
+            let text = message_for(&error, &site, Some(&through(is_encrypted)), Some(USUAL_LIMIT));
 
             assert!(text.contains(wanted), "{text}");
             assert!(!text.contains("secret"), "{text}");

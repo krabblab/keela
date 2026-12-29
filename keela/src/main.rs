@@ -7,6 +7,7 @@ mod export;
 mod fmt;
 mod generate;
 mod import;
+mod install;
 mod plan;
 mod report;
 mod run;
@@ -14,7 +15,7 @@ mod snippet;
 mod take;
 mod target;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -166,6 +167,10 @@ Examples:
         /// Agree to everything that can run then, without a question.
         #[arg(long)]
         allow: bool,
+
+        /// Agree to install programs without a question. `keela plan` shows which.
+        #[arg(long)]
+        install: bool,
     },
 
     /// Take a setup away again, and leave everything else.
@@ -437,15 +442,15 @@ Examples:
     },
 }
 
-/// What becomes of the programs that take a file of a setup.
+/// What becomes of the programs that a setup installs, and of those that take a file of it.
 #[derive(clap::Args)]
 struct Programs {
-    /// Give a program this setup, although it is set up already and not by this one. The name is the one of
-    /// its target. Can be there several times.
+    /// Give a program this setup, although it is set up already and not by this one, or install another version
+    /// than the one of somebody else. The name is the one of its target. Can be there several times.
     #[arg(long, value_name = "NAME")]
     replace: Vec<String>,
 
-    /// Only write files. Keela then neither asks nor changes the programs that take them.
+    /// Only write files. Keela then installs nothing, and neither asks nor changes the programs that take them.
     #[arg(long, conflicts_with = "replace")]
     files_only: bool,
 }
@@ -474,6 +479,7 @@ fn main() -> ExitCode {
                 is_home: home,
                 overwrite,
                 replace: programs.replace.into_iter().collect(),
+                versions: BTreeMap::new(),
                 is_files_only: programs.files_only,
                 output,
                 is_change: false,
@@ -484,13 +490,14 @@ fn main() -> ExitCode {
             plan::run(&file, &wish)
         }
 
-        Command::Apply { file, target, home, overwrite, programs, plan, yes, allow } => {
+        Command::Apply { file, target, home, overwrite, programs, plan, yes, allow, install } => {
             let overwrite = overwrite.into_iter().collect();
             let wish = plan::Wish {
                 target,
                 is_home: home,
                 overwrite,
                 replace: programs.replace.into_iter().collect(),
+                versions: BTreeMap::new(),
                 is_files_only: programs.files_only,
                 output: None,
                 is_change: true,
@@ -498,7 +505,7 @@ fn main() -> ExitCode {
                 has_commands: false,
             };
 
-            apply::run(&file, wish, plan.as_deref(), &apply::Answers { yes, allow })
+            apply::run(&file, wish, plan.as_deref(), &apply::Answers { yes, allow, install })
         }
 
         Command::Remove { file, target, home, overwrite, yes } => {
@@ -508,6 +515,7 @@ fn main() -> ExitCode {
                 is_home: home,
                 overwrite,
                 replace: BTreeSet::new(),
+                versions: BTreeMap::new(),
                 is_files_only: true,
                 output: None,
                 is_change: true,
@@ -515,7 +523,7 @@ fn main() -> ExitCode {
                 has_commands: false,
             };
 
-            apply::remove(&file, &wish, &apply::Answers { yes, allow: false })
+            apply::remove(&file, &wish, &apply::Answers { yes, allow: false, install: false })
         }
 
         Command::Run { file, memory, allow } => run::run(&file, memory as usize * 1_000_000, allow),

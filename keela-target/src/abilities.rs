@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::describe::Description;
 use crate::reduce::only_for;
 use crate::secrets::is_suspect;
-use crate::setup::{Block, Part, Value};
+use crate::setup::{Block, Field, Part, Value};
 use crate::verify::is_permission;
 
 /// Something that can run, connect, or go beyond what a target does by itself.
@@ -114,7 +114,12 @@ fn look(block: &Block, target: &Description, found: &mut BTreeSet<Ability>) {
                     continue;
                 };
 
-                for field in &inner.fields {
+                // Whoever installs a program answers a question of its own about it.
+                let is_asked = |field: &&Field| {
+                    kind == AbilityKind::Option && target.is_version(&block.kind, &field.name)
+                };
+
+                for field in inner.fields.iter().filter(|field| !is_asked(field)) {
                     add(kind, format!("{prefix} {}", field.name), shown(&field.value));
                 }
             }

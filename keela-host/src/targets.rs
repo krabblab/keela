@@ -467,7 +467,12 @@ fn is_same(program: &Path, sha256: &str) -> bool {
 }
 
 pub fn checksum(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().fold(String::new(), |mut text, byte| {
+    digits(&Sha256::digest(bytes))
+}
+
+/// A checksum as Keela writes it.
+pub(crate) fn digits(sum: &[u8]) -> String {
+    sum.iter().fold(String::new(), |mut text, byte| {
         let _ = write!(text, "{byte:02x}");
 
         text

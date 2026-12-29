@@ -47,6 +47,8 @@ cap-fs-ext = "4"
 # Every program can be built for every system, and Wasmtime brings only the processor of this one.
 cranelift-codegen = { version = "0.135", default-features = false, features = ["arm64", "x86"] }
 clap = { version = "4", features = ["derive"] }
+# Unpacks what a vendor publishes for its program, with `tar` and `zip`.
+flate2 = "1"
 # Asks the system for random bytes.
 getrandom = "0.4"
 keela-compiler = { path = "keela-compiler" }
@@ -67,6 +69,7 @@ sha2 = "0.11"
 toml_edit = "0.25"
 # Hears that somebody ends the program, so that no command stays behind.
 signal-hook = "0.3"
+tar = { version = "0.4", default-features = false }
 target-lexicon = "0.13"
 thiserror = "2"
 unicode-width = "0.2"
@@ -76,3 +79,4 @@ wasm-encoder = "0.264"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 # A long-term support release: every twelfth version gets fixes for two years.
 wasmtime = { version = "48", default-features = false, features = ["backtrace", "gc-drc", "runtime", "std"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
