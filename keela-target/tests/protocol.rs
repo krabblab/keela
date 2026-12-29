@@ -843,6 +843,47 @@ fn a_place_can_stand_for_names_of_one_kind() {
     }
 }
 
+/// A target can refuse most texts, and an option with one of them still has to be tried.
+#[test]
+fn an_option_with_an_example_is_tried_with_it() {
+    let with = |takes: Value, example: &str| {
+        let mut whole = to_value(description()).unwrap();
+
+        whole["options"] = json!([
+            { "of": "agent", "name": "color", "takes": takes, "note": "Its color", "example": example }
+        ]);
+
+        from_value::<Description>(whole).unwrap()
+    };
+
+    for (takes, wanted) in [
+        ("text", json!({ "text": "#ff0000" })),
+        ("text_list", json!({ "list": [{ "text": "#ff0000" }] })),
+    ] {
+        let target = with(json!(takes), "#ff0000");
+        let [_, whole] = samples(&target);
+        let own = whole[0].field("paper").unwrap().value.as_block().unwrap();
+
+        assert_eq!(target.mistakes(), [""; 0]);
+        assert_eq!(to_value(&own.field("color").unwrap().value).unwrap(), wanted);
+    }
+
+    let what = "the option \"color\" of \"agent\"";
+
+    let no_text = format!("{what} has an example, and only one with texts can have that");
+    let no_line = format!("{what} needs an example of one short line, and no secret");
+
+    for (takes, example, wanted) in [
+        (json!("bool"), "true", &no_text),
+        (json!({ "choice": ["red"] }), "red", &no_text),
+        (json!("text"), "", &no_line),
+        (json!("text"), "a\nb", &no_line),
+        (json!("text_list"), "sk-abc123def456ghi789jkl012", &no_line),
+    ] {
+        assert_eq!(with(takes, example).mistakes(), [wanted.as_str()]);
+    }
+}
+
 #[test]
 fn an_option_can_be_for_one_scope() {
     let mut whole = to_value(description()).unwrap();

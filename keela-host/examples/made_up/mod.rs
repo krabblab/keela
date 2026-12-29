@@ -313,6 +313,7 @@ impl Target for Plugin {
                 name: "home".to_owned(),
                 takes: OptionType::Text,
                 note: "Where it is".to_owned(),
+                example: None,
                 scope: None,
             }],
             places: vec![place(Scope::Project), place(Scope::Home)],

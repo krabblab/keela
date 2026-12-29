@@ -38,6 +38,7 @@ pub(crate) static OPTION: LazyLock<OptionField> = LazyLock::new(|| OptionField {
     name: "version".to_owned(),
     takes: OptionType::Text,
     note: "Has Keela install this version of it, as in `1.4.0`, or always the `latest`".to_owned(),
+    example: None,
     scope: Some(Scope::Home),
 });
 

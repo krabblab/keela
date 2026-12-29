@@ -257,6 +257,7 @@ pub fn describe(of: &str, name: &str, takes: OptionType, note: &str) -> OptionFi
         name: name.to_owned(),
         takes,
         note: note.to_owned(),
+        example: None,
         scope: None,
     }
 }

@@ -1,6 +1,6 @@
 //! Setups that use everything a target says it has, to try a plugin with.
 
-use crate::describe::{Description, Feature, OptionType};
+use crate::describe::{Description, Feature, OptionField, OptionType};
 use crate::install::OPTION;
 use crate::setup::{Block, Field, Part, Place, Value};
 use crate::verify::{PERMISSIONS, is_needed};
@@ -156,7 +156,7 @@ fn sample(target: &Description, kind: &str, name: &str) -> Block {
                 field(&option.name, text(install.oldest.as_deref().unwrap_or("1.4.0")))
             }
 
-            _ => field(&option.name, option_value(&option.takes)),
+            _ => field(&option.name, option_value(option)),
         })
         .collect();
 
@@ -234,21 +234,23 @@ fn value(
         ("hook", "on") => text(event),
         ("skill", "files") => Value::Map(vec![("notes/more.md".to_owned(), text("More."))]),
         _ if words.is_some() => word(""),
-        // It is a name, so it has one line everywhere.
-        (_, "model") => text(&format!("The \"model\" of {of} with {{braces}} and \\.")),
+        // It is a name, so it has one line everywhere. Some targets need to know whose model it is.
+        (_, "model") => text(&format!("sample/The \"model\" of {of} with {{braces}} and \\.")),
         _ => text(&format!("The \"{name}\" of {of} with {{braces}}, \\ and\na second line.")),
     })
 }
 
-fn option_value(takes: &OptionType) -> Value {
-    match takes {
+fn option_value(option: &OptionField) -> Value {
+    let example = option.example.as_deref().unwrap_or("sample");
+
+    match &option.takes {
         OptionType::Bool => Value::Bool(true),
         // More than the letters of any text here, because it can be the limit of one. Yet no more seconds than a
         // target can take.
         OptionType::Int => Value::Int(300),
-        OptionType::Text => text("sample"),
+        OptionType::Text => text(example),
         OptionType::Choice(choices) => text(choices.first().map_or("", String::as_str)),
-        OptionType::TextList => Value::List(vec![text("sample")]),
+        OptionType::TextList => Value::List(vec![text(example)]),
         OptionType::TextMap => Value::Map(vec![("sample".to_owned(), text("sample"))]),
     }
 }
