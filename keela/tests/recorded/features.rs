@@ -54,6 +54,21 @@ impl Has {
             Self::Nothing => "No",
         }
     }
+
+    /// The same when a setup can only have it in one place.
+    fn only_in(self, scope: Option<Scope>) -> Self {
+        let place = match scope {
+            Some(Scope::Project) => "only in a project",
+            Some(Scope::Home) => "only at home",
+            None => return self,
+        };
+
+        match self {
+            Self::All => Self::Part(format!("it has all {place}")),
+            Self::Part(what) => Self::Part(format!("{place}, {what}")),
+            Self::Nothing => Self::Nothing,
+        }
+    }
 }
 
 struct Row {
@@ -153,9 +168,13 @@ fn feature<'d>(target: &'d Description, of: &str, field: &str) -> Option<&'d Fea
 fn field(target: &Description, kind: Kind, name: &str) -> Has {
     let Some(feature) = feature(target, kind.word(), name) else { return Has::Nothing };
 
-    let Some(known) = &feature.words else { return Has::All };
+    let has = match &feature.words {
+        Some(known) => some_of(&words(kind, name), |word| known.iter().any(|known| known == word)),
 
-    some_of(&words(kind, name), |word| known.iter().any(|known| known == word))
+        None => Has::All,
+    };
+
+    has.only_in(feature.scope)
 }
 
 /// Every word that a field can have, such as the tools.
@@ -171,7 +190,15 @@ fn words(kind: Kind, name: &str) -> Vec<&'static str> {
 fn permission(target: &Description, kind: Kind, name: &str) -> Has {
     let of = format!("{}.{name}", kind.word());
 
-    some_of(&PERMISSION_FIELDS, |field| feature(target, &of, field).is_some())
+    let has = some_of(&PERMISSION_FIELDS, |field| feature(target, &of, field).is_some());
+    let scopes = target.features.iter().filter(|feature| feature.of == of).map(|one| one.scope);
+
+    // One that has a part of it for both, and another part for one, has no word here yet.
+    let scopes: Vec<_> = scopes.collect();
+
+    assert!(scopes.windows(2).all(|two| two[0] == two[1]), "{of} of {}", target.name);
+
+    has.only_in(scopes.first().copied().flatten())
 }
 
 fn some_of(all: &[&'static str], is_there: impl Fn(&str) -> bool) -> Has {
@@ -287,6 +314,7 @@ fn a_part_says_what_is_missing() {
         of: of.to_owned(),
         field: field.to_owned(),
         words: words.map(|words| words.iter().map(|word| (*word).to_owned()).collect()),
+        scope: None,
     };
 
     let target: Description = serde_json::from_value(serde_json::json!({
@@ -314,6 +342,8 @@ fn a_part_says_what_is_missing() {
             feature("skill", "files", None),
             feature("setup.deny", "read", None),
             feature("setup.deny", "run", None),
+            Feature { scope: Some(Scope::Home), ..feature("setup.allow", "run", None) },
+            Feature { scope: Some(Scope::Home), ..feature("setup", "model", None) },
         ],
         ..target
     };
@@ -330,6 +360,8 @@ fn a_part_says_what_is_missing() {
         "| `tools` | Yes |\n",
         "| `deny` | In part |\n",
         " Of `deny`, it has `read` and `run`, and nothing for `write` and `connect`.\n",
+        " Of `allow`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`.",
+        " Of `model`, it has all only at home.",
         "- Desk has all of it.\n",
         "| `headers` | No |\n\nThe same in words:\n\n- Desk has nothing for any of it.\n",
         "| Desk | None | 3 |\n\nOnly at home:\n\n- Desk: `light`.\n",

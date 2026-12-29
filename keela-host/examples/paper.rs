@@ -27,6 +27,7 @@ impl Target for Paper {
             of: of.to_owned(),
             field: field.to_owned(),
             words: None,
+            scope: None,
         };
 
         let place = |scope| Location { scope, path: FOLDER.to_owned() };

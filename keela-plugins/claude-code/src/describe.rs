@@ -31,6 +31,7 @@ pub fn description() -> Description {
             of: (*of).to_owned(),
             field: (*field).to_owned(),
             words: None,
+            scope: None,
         })
     });
 

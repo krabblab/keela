@@ -885,6 +885,19 @@ fn an_option_with_an_example_is_tried_with_it() {
 }
 
 #[test]
+fn a_feature_can_be_for_one_scope() {
+    let mut whole = to_value(description()).unwrap();
+
+    whole["features"][0]["scope"] = json!("home");
+
+    let target: Description = from_value(whole).unwrap();
+    let count = |scope| target.in_scope(scope).features.len();
+
+    assert_eq!(count(Scope::Home), target.features.len());
+    assert_eq!(count(Scope::Project), target.features.len() - 1);
+}
+
+#[test]
 fn an_option_can_be_for_one_scope() {
     let mut whole = to_value(description()).unwrap();
 

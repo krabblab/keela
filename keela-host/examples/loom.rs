@@ -52,6 +52,7 @@ impl Target for Loom {
                 of: "setup".to_owned(),
                 field: "instructions".to_owned(),
                 words: None,
+                scope: None,
             }],
             options: Vec::new(),
             places: vec![place(Scope::Project), place(Scope::Home)],
