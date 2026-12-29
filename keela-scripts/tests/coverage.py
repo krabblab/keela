@@ -130,7 +130,8 @@ class Coverage(unittest.TestCase):
             plugins, [
                 'keela-paper', 'keela-desk', 'keela-till', 'keela-loom',
                 'keela-plugin-claude-code', 'keela-plugin-codex', 'keela-plugin-gemini-cli',
-                'keela-plugin-krabb', 'keela-plugin-opencode', 'keela-plugin-pi'
+                'keela-plugin-krabb', 'keela-plugin-openclaw', 'keela-plugin-opencode',
+                'keela-plugin-pi'
             ])
 
         # After the cleanup, which would take them away, and before the tests.

@@ -453,6 +453,20 @@ fn a_person_with_gemini_cli() {
 }
 
 #[test]
+fn a_person_with_openclaw() {
+    let edit = Edit {
+        file: ".openclaw/openclaw.json",
+        from: "\"mode\": \"ask\"",
+        to: "\"mode\": \"full\"",
+    };
+
+    a_fixture(
+        &Fixture { plugin: "openclaw", name: "person", target: "openclaw", scope: Scope::Home },
+        &edit,
+    );
+}
+
+#[test]
 fn a_team_with_pi() {
     let edit = Edit {
         file: ".pi/settings.json",

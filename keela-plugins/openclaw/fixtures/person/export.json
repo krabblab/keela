@@ -1,0 +1,410 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Answer in one paragraph."
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "anthropic/claude-opus-5-5"
+          }
+        },
+        {
+          "name": "memory",
+          "value": {
+            "bool": false
+          }
+        },
+        {
+          "name": "skills",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "skill",
+                  "name": "notes",
+                  "fields": [
+                    {
+                      "name": "description",
+                      "value": {
+                        "text": "Finds a note"
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "Look in `~/notes`."
+                      }
+                    },
+                    {
+                      "name": "openclaw",
+                      "value": {
+                        "block": {
+                          "kind": "openclaw",
+                          "fields": [
+                            {
+                              "name": "user_invocable",
+                              "value": {
+                                "bool": false
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "calendar",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "~/bin/calendar-server"
+                          },
+                          {
+                            "text": "--price"
+                          },
+                          {
+                            "text": "${PRICE}"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "environment",
+                      "value": {
+                        "map": [
+                          [
+                            "CALENDAR_KEY",
+                            {
+                              "secret": [
+                                {
+                                  "secret": "CALENDAR_KEY"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "openclaw",
+                      "value": {
+                        "block": {
+                          "kind": "openclaw",
+                          "fields": [
+                            {
+                              "name": "timeout",
+                              "value": {
+                                "int": 30000
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "notes",
+                  "fields": [
+                    {
+                      "name": "url",
+                      "value": {
+                        "text": "https://notes.example.com/mcp"
+                      }
+                    },
+                    {
+                      "name": "headers",
+                      "value": {
+                        "map": [
+                          [
+                            "Authorization",
+                            {
+                              "secret": [
+                                {
+                                  "text": "Bearer "
+                                },
+                                {
+                                  "secret": "NOTES_TOKEN"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "openclaw",
+                      "value": {
+                        "block": {
+                          "kind": "openclaw",
+                          "fields": [
+                            {
+                              "name": "enabled",
+                              "value": {
+                                "bool": false
+                              }
+                            },
+                            {
+                              "name": "tools",
+                              "value": {
+                                "list": [
+                                  {
+                                    "text": "find"
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "hidden_tools",
+                              "value": {
+                                "list": [
+                                  {
+                                    "text": "delete"
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "channels",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "channel",
+                  "name": "telegram",
+                  "fields": [
+                    {
+                      "name": "platform",
+                      "value": {
+                        "text": "telegram"
+                      }
+                    },
+                    {
+                      "name": "token",
+                      "value": {
+                        "secret": [
+                          {
+                            "secret": "FAMILY_TOKEN"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "people",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "12345678"
+                          },
+                          {
+                            "text": "23456789"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "groups",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "-100200300"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "mention",
+                      "value": {
+                        "bool": false
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "openclaw",
+          "value": {
+            "block": {
+              "kind": "openclaw",
+              "fields": [
+                {
+                  "name": "gateway_mode",
+                  "value": {
+                    "text": "local"
+                  }
+                },
+                {
+                  "name": "tools_profile",
+                  "value": {
+                    "text": "messaging"
+                  }
+                },
+                {
+                  "name": "more_tools",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "read"
+                      },
+                      {
+                        "text": "group:web"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "denied_tools",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "browser"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "workspace_only",
+                  "value": {
+                    "bool": true
+                  }
+                },
+                {
+                  "name": "exec_mode",
+                  "value": {
+                    "text": "ask"
+                  }
+                },
+                {
+                  "name": "thinking",
+                  "value": {
+                    "text": "high"
+                  }
+                },
+                {
+                  "name": "timezone",
+                  "value": {
+                    "text": "Europe/Rome"
+                  }
+                },
+                {
+                  "name": "dm_scope",
+                  "value": {
+                    "text": "per-peer"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".openclaw/openclaw.json, `gateway.auth`",
+      "why": "it says how somebody reaches the Gateway, and can have a password"
+    },
+    {
+      "what": ".openclaw/openclaw.json, `gateway.port`",
+      "why": "it says how somebody reaches the Gateway, and can have a password"
+    },
+    {
+      "what": ".openclaw/openclaw.json, `plugins.entries`",
+      "why": "it names programs that OpenClaw loads, and a setup has nothing for them"
+    },
+    {
+      "what": ".openclaw/openclaw.json, `commands.ownerAllowFrom`",
+      "why": "it says who can do more than others, and a setup has nothing for it"
+    },
+    {
+      "what": ".openclaw/openclaw.json, `mcp.servers.calendar`, `cwd`",
+      "why": "a setup cannot say in which folder a server starts"
+    },
+    {
+      "what": ".openclaw/openclaw.json, `mcp.servers.older`",
+      "why": "it answers in the older way `sse`, and a setup only has servers with `streamable-http`. If it can do that, write it as its `transport`, and export again"
+    },
+    {
+      "what": ".openclaw/openclaw.json, `channels.discord`",
+      "why": "it gives strangers a code to get in, and a setup names everybody who can write to it. Set its `dmPolicy` to `allowlist`, and export again"
+    },
+    {
+      "what": ".openclaw/openclaw.json, `channels.slack`",
+      "why": "a setup has nothing for this platform"
+    },
+    {
+      "what": ".openclaw/openclaw.json, `channels.telegram`, `groups.-100200301`",
+      "why": "only some people or rooms there get an answer, and in a group of a setup everybody does"
+    },
+    {
+      "what": ".openclaw/openclaw.json, `channels.telegram`, `streaming`",
+      "why": "a setup has nothing for this part of a channel"
+    },
+    {
+      "what": ".agents/skills/shared/",
+      "why": "a setup writes skills to `.openclaw/skills/`. Move it there, and export again"
+    },
+    {
+      "what": ".openclaw/hooks/gate/",
+      "why": "it is a program that OpenClaw loads, and a setup cannot hold it. Share it on its own"
+    },
+    {
+      "what": ".openclaw/workspace/SOUL.md",
+      "why": "it says who the agent is, and a setup only has instructions. Move the text to `AGENTS.md`, and export again"
+    },
+    {
+      "what": ".openclaw/workspace/schedules/night.md",
+      "why": "the time and the place for the answer are in the database of OpenClaw. `openclaw automations list` shows them"
+    },
+    {
+      "what": ".openclaw/openclaw.json, `agents.defaults.model.fallbacks`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".openclaw/openclaw.json, `meta`",
+      "why": "OpenClaw keeps it there for itself"
+    },
+    {
+      "what": ".openclaw/openclaw.json, `tools.exec.node`",
+      "why": "a setup has nothing for this setting"
+    }
+  ]
+}

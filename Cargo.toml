@@ -11,6 +11,7 @@ members = [
     "keela-plugins/gemini-cli",
     "keela-plugins/krabb",
     "keela-plugins/opencode",
+    "keela-plugins/openclaw",
     "keela-plugins/pi",
 ]
 resolver = "3"

@@ -1,0 +1,18 @@
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".openclaw/openclaw.json",
+        "format": "json",
+        "key": [
+          "tools",
+          "exec",
+          "mode"
+        ],
+        "value": {
+          "text": "deny"
+        }
+      }
+    }
+  ]
+}

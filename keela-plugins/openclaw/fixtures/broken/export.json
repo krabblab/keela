@@ -1,0 +1,22 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Be kind."
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".openclaw/openclaw.json",
+      "why": "Keela only reads it when each name is in double quotes, and OpenClaw takes more than that. `openclaw config set` writes the whole file that way, without its comments"
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+// Exported from OpenClaw by its plugin 0.1.0.
+//
+// This is only a part of the setup. It leaves out:
+// - .openclaw/openclaw.json, `gateway.auth`: it says how somebody reaches the Gateway, and can have a password
+// - .openclaw/openclaw.json, `gateway.port`: it says how somebody reaches the Gateway, and can have a password
+// - .openclaw/openclaw.json, `plugins.entries`: it names programs that OpenClaw loads, and a setup has nothing for them
+// - .openclaw/openclaw.json, `commands.ownerAllowFrom`: it says who can do more than others, and a setup has nothing for it
+// - .openclaw/openclaw.json, `mcp.servers.calendar`, `cwd`: a setup cannot say in which folder a server starts
+// - .openclaw/openclaw.json, `mcp.servers.older`: it answers in the older way `sse`, and a setup only has servers with `streamable-http`. If it can do that, write it as its `transport`, and export again
+// - .openclaw/openclaw.json, `channels.discord`: it gives strangers a code to get in, and a setup names everybody who can write to it. Set its `dmPolicy` to `allowlist`, and export again
+// - .openclaw/openclaw.json, `channels.slack`: a setup has nothing for this platform
+// - .openclaw/openclaw.json, `channels.telegram`, `groups.-100200301`: only some people or rooms there get an answer, and in a group of a setup everybody does
+// - .openclaw/openclaw.json, `channels.telegram`, `streaming`: a setup has nothing for this part of a channel
+// - .agents/skills/shared/: a setup writes skills to `.openclaw/skills/`. Move it there, and export again
+// - .openclaw/hooks/gate/: it is a program that OpenClaw loads, and a setup cannot hold it. Share it on its own
+// - .openclaw/workspace/SOUL.md: it says who the agent is, and a setup only has instructions. Move the text to `AGENTS.md`, and export again
+// - .openclaw/workspace/schedules/night.md: the time and the place for the answer are in the database of OpenClaw. `openclaw automations list` shows them
+// - .openclaw/openclaw.json, `agents.defaults.model.fallbacks`: a setup has nothing for this setting
+// - .openclaw/openclaw.json, `meta`: OpenClaw keeps it there for itself
+// - .openclaw/openclaw.json, `tools.exec.node`: a setup has nothing for this setting
+
+skill notes {
+  description = "Finds a note"
+  instructions = "Look in `~/notes`."
+  openclaw {
+    user_invocable = false
+  }
+}
+
+mcp calendar {
+  run = ["~/bin/calendar-server", "--price", "$\{PRICE\}"]
+  environment = { "CALENDAR_KEY" = secret("CALENDAR_KEY") }
+  openclaw {
+    timeout = 30000
+  }
+}
+
+const notes_mcp = mcp "notes" {
+  url = "https://notes.example.com/mcp"
+  headers = { "Authorization" = "Bearer {secret("NOTES_TOKEN")}" }
+  openclaw {
+    enabled = false
+    tools = ["find"]
+    hidden_tools = ["delete"]
+  }
+}
+
+channel telegram {
+  platform = "telegram"
+  token = secret("FAMILY_TOKEN")
+  people = ["12345678", "23456789"]
+  groups = ["-100200300"]
+  mention = false
+}
+
+pub setup personal {
+  targets = [openclaw]
+  instructions = "Answer in one paragraph."
+  model = "anthropic/claude-opus-5-5"
+  memory = false
+  skills = [notes]
+  mcp = [calendar, notes_mcp]
+  channels = [telegram]
+  openclaw {
+    gateway_mode = "local"
+    tools_profile = "messaging"
+    more_tools = ["read", "group:web"]
+    denied_tools = ["browser"]
+    workspace_only = true
+    exec_mode = "ask"
+    thinking = "high"
+    timezone = "Europe/Rome"
+    dm_scope = "per-peer"
+  }
+}
