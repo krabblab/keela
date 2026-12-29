@@ -1,0 +1,30 @@
+{
+  "jobs": [
+    {
+      "id": "3f2a9c1b7d4e",
+      "name": "Morning Digest",
+      "prompt": "Tell me what is in my calendar today, in three lines.",
+      "skills": [],
+      "schedule": { "kind": "cron", "expr": "0 8 * * 1-5", "display": "0 8 * * 1-5" },
+      "schedule_display": "0 8 * * 1-5",
+      "timezone": "Europe/Rome",
+      "deliver": "telegram:12345678",
+      "enabled": true,
+      "state": "scheduled",
+      "next_run_at": "2026-12-28T08:00:00+01:00",
+      "last_run_at": null,
+      "repeat": { "times": null, "completed": 12 }
+    },
+    {
+      "id": "77aa01c2de3f",
+      "name": "Watch the disk",
+      "prompt": "",
+      "script": "disk.sh",
+      "no_agent": true,
+      "schedule": { "kind": "interval", "minutes": 30, "display": "every 30m" },
+      "deliver": "local",
+      "enabled": true
+    }
+  ],
+  "updated_at": "2026-12-27T08:00:12+01:00"
+}

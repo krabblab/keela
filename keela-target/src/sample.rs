@@ -127,7 +127,8 @@ fn other_event(target: &Description) -> Option<&str> {
 }
 
 const PEOPLE: [&str; 2] = ["12345", "23456"];
-const GROUPS: [&str; 2] = ["67890", "78901"];
+/// Some platforms tell a group from a person by its minus.
+const GROUPS: [&str; 2] = ["-67890", "-78901"];
 
 /// Who can get an answer on the channel of a sample.
 fn receivers(target: &Description) -> [&'static str; 2] {

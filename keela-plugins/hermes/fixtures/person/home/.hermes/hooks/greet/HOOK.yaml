@@ -1,0 +1,2 @@
+name: greet
+events: [gateway:startup]

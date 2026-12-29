@@ -1,0 +1,57 @@
+# My settings.
+_config_version: 31
+
+model:
+  provider: openrouter
+  default: anthropic/claude-opus-5-5   # The good one.
+  base_url: https://openrouter.ai/api/v1
+
+agent:
+  reasoning_effort: high
+  max_turns: 60
+  disabled_toolsets: [browser, image_gen]
+
+approvals:
+  mode: manual
+  deny:
+    - "git push --force*"
+
+memory:
+  memory_enabled: true
+  user_profile_enabled: true
+  write_approval: true
+
+timezone: Europe/Rome
+
+terminal:
+  backend: local
+
+mcp_servers:
+  calendar:
+    command: calendar-server
+    args: ["--days", "7"]
+    env:
+      CALENDAR_KEY: "${CALENDAR_KEY}"
+    timeout: 30
+    sampling:
+      enabled: false
+  notes:
+    url: https://notes.example.com/mcp
+    headers:
+      Authorization: "Bearer ${NOTES_TOKEN}"
+    enabled: false
+    tools:
+      include: find
+      resources: false
+  older:
+    url: https://old.example.com/sse
+    transport: sse
+
+quick_commands:
+  status:
+    type: exec
+    command: uptime
+
+telegram:
+  unauthorized_dm_behavior: ignore
+  reactions: true

@@ -1,0 +1,85 @@
+// Exported from Hermes by its plugin 0.1.0.
+//
+// This is only a part of the setup. It leaves out:
+// - .hermes/config.yaml, `quick_commands`: it names programs that Hermes runs, and a setup has nothing for them
+// - .hermes/skills/devops/deploy/: a setup writes this skill to `.hermes/skills/deploy/`. Move it there, and export again
+// - .hermes/config.yaml, `mcp_servers.older`: it answers in the older way `sse`, which a setup does not have. If the server can do without, take its `transport` out, and export again
+// - .hermes/.env, discord: `DISCORD_ALLOWED_USERS` has "ada", which does not say who that is, and a setup names everybody by an ID
+// - .hermes/.env, its other variables: they can have passwords and keys, and a setup only has the names of those that it needs
+// - .hermes/cron/jobs.json, `Morning Digest`: a setup makes a job of its own. Before you apply it here, take this one out with `hermes cron remove 3f2a9c1b7d4e`, or both run
+// - .hermes/cron/jobs.json, `Watch the disk`: its `script` makes something else of it than a task for the agent
+// - .hermes/hooks/greet/: it is a program that Hermes loads, and a setup cannot hold it. Share it on its own
+// - .hermes/config.yaml, `_config_version`: Hermes keeps it there for itself
+// - .hermes/config.yaml, `model.base_url`: a setup has nothing for this setting
+// - .hermes/config.yaml, `terminal`: a setup has nothing for this setting
+// - .hermes/config.yaml, `telegram.reactions`: a setup has nothing for this setting
+// - .hermes/skills/notes/SKILL.md, `metadata`: a setup has nothing for this field of a skill
+// - .hermes/config.yaml, `mcp_servers.calendar`, `sampling`: a setup has nothing for this part of a server
+// - .hermes/config.yaml, `mcp_servers.notes`, `tools.resources`: a setup has nothing for this part of a server
+
+skill notes {
+  description = "Finds a note"
+  instructions = "Look in `~/notes`."
+  files = { "scripts/find.sh" = """
+    #!/bin/sh
+    grep -ril "$1" ~/notes
+
+    """ }
+  hermes {
+    platforms = ["linux", "macos"]
+  }
+}
+
+mcp calendar {
+  run = ["calendar-server", "--days", "7"]
+  environment = { "CALENDAR_KEY" = secret("CALENDAR_KEY") }
+  hermes {
+    timeout = 30
+  }
+}
+
+const notes_mcp = mcp "notes" {
+  url = "https://notes.example.com/mcp"
+  headers = { "Authorization" = "Bearer {secret("NOTES_TOKEN")}" }
+  hermes {
+    enabled = false
+    tools = ["find"]
+  }
+}
+
+channel telegram {
+  platform = "telegram"
+  token = secret("TELEGRAM_BOT_TOKEN")
+  people = ["12345678", "23456789"]
+  groups = ["-100200300"]
+  mention = true
+}
+
+const morning_digest = schedule "morning-digest" {
+  cron = "0 8 * * 1-5"
+  instructions = "Tell me what is in my calendar today, in three lines."
+  timezone = "Europe/Rome"
+  channels = [telegram]
+  to = "12345678"
+}
+
+pub setup personal {
+  targets = [hermes]
+  instructions = "You are Hermes, a calm assistant. Answer in one paragraph."
+  model = "anthropic/claude-opus-5-5"
+  memory = true
+  skills = [notes]
+  mcp = [calendar, notes_mcp]
+  channels = [telegram]
+  schedules = [morning_digest]
+  hermes {
+    provider = "openrouter"
+    reasoning_effort = "high"
+    disabled_toolsets = ["browser", "image_gen"]
+    approvals = "manual"
+    denied_commands = ["git push --force*"]
+    memory_approval = true
+    timezone = "Europe/Rome"
+    max_turns = 60
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".hermes/config.yaml",
+        "format": "yaml",
+        "key": [
+          "model",
+          "default"
+        ],
+        "value": {
+          "text": "anthropic/claude-sonnet-5-5"
+        }
+      }
+    }
+  ]
+}

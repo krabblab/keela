@@ -1,0 +1,17 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "model",
+          "value": {
+            "text": "anthropic/claude-sonnet-5-5"
+          }
+        }
+      ]
+    }
+  ],
+  "left": []
+}

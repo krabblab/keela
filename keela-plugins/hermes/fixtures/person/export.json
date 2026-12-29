@@ -1,0 +1,505 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "You are Hermes, a calm assistant. Answer in one paragraph."
+          }
+        },
+        {
+          "name": "model",
+          "value": {
+            "text": "anthropic/claude-opus-5-5"
+          }
+        },
+        {
+          "name": "memory",
+          "value": {
+            "bool": true
+          }
+        },
+        {
+          "name": "skills",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "skill",
+                  "name": "notes",
+                  "fields": [
+                    {
+                      "name": "description",
+                      "value": {
+                        "text": "Finds a note"
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "Look in `~/notes`."
+                      }
+                    },
+                    {
+                      "name": "files",
+                      "value": {
+                        "map": [
+                          [
+                            "scripts/find.sh",
+                            {
+                              "text": "#!/bin/sh\ngrep -ril \"$1\" ~/notes\n"
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "hermes",
+                      "value": {
+                        "block": {
+                          "kind": "hermes",
+                          "fields": [
+                            {
+                              "name": "platforms",
+                              "value": {
+                                "list": [
+                                  {
+                                    "text": "linux"
+                                  },
+                                  {
+                                    "text": "macos"
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "mcp",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "calendar",
+                  "fields": [
+                    {
+                      "name": "run",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "calendar-server"
+                          },
+                          {
+                            "text": "--days"
+                          },
+                          {
+                            "text": "7"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "environment",
+                      "value": {
+                        "map": [
+                          [
+                            "CALENDAR_KEY",
+                            {
+                              "secret": [
+                                {
+                                  "secret": "CALENDAR_KEY"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "hermes",
+                      "value": {
+                        "block": {
+                          "kind": "hermes",
+                          "fields": [
+                            {
+                              "name": "timeout",
+                              "value": {
+                                "int": 30
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "block": {
+                  "kind": "mcp",
+                  "name": "notes",
+                  "fields": [
+                    {
+                      "name": "url",
+                      "value": {
+                        "text": "https://notes.example.com/mcp"
+                      }
+                    },
+                    {
+                      "name": "headers",
+                      "value": {
+                        "map": [
+                          [
+                            "Authorization",
+                            {
+                              "secret": [
+                                {
+                                  "text": "Bearer "
+                                },
+                                {
+                                  "secret": "NOTES_TOKEN"
+                                }
+                              ]
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "name": "hermes",
+                      "value": {
+                        "block": {
+                          "kind": "hermes",
+                          "fields": [
+                            {
+                              "name": "enabled",
+                              "value": {
+                                "bool": false
+                              }
+                            },
+                            {
+                              "name": "tools",
+                              "value": {
+                                "list": [
+                                  {
+                                    "text": "find"
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "channels",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "channel",
+                  "name": "telegram",
+                  "fields": [
+                    {
+                      "name": "platform",
+                      "value": {
+                        "text": "telegram"
+                      }
+                    },
+                    {
+                      "name": "token",
+                      "value": {
+                        "secret": [
+                          {
+                            "secret": "TELEGRAM_BOT_TOKEN"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "people",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "12345678"
+                          },
+                          {
+                            "text": "23456789"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "groups",
+                      "value": {
+                        "list": [
+                          {
+                            "text": "-100200300"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "mention",
+                      "value": {
+                        "bool": true
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "schedules",
+          "value": {
+            "list": [
+              {
+                "block": {
+                  "kind": "schedule",
+                  "name": "morning-digest",
+                  "fields": [
+                    {
+                      "name": "cron",
+                      "value": {
+                        "text": "0 8 * * 1-5"
+                      }
+                    },
+                    {
+                      "name": "instructions",
+                      "value": {
+                        "text": "Tell me what is in my calendar today, in three lines."
+                      }
+                    },
+                    {
+                      "name": "timezone",
+                      "value": {
+                        "text": "Europe/Rome"
+                      }
+                    },
+                    {
+                      "name": "channels",
+                      "value": {
+                        "list": [
+                          {
+                            "block": {
+                              "kind": "channel",
+                              "name": "telegram",
+                              "fields": [
+                                {
+                                  "name": "platform",
+                                  "value": {
+                                    "text": "telegram"
+                                  }
+                                },
+                                {
+                                  "name": "token",
+                                  "value": {
+                                    "secret": [
+                                      {
+                                        "secret": "TELEGRAM_BOT_TOKEN"
+                                      }
+                                    ]
+                                  }
+                                },
+                                {
+                                  "name": "people",
+                                  "value": {
+                                    "list": [
+                                      {
+                                        "text": "12345678"
+                                      },
+                                      {
+                                        "text": "23456789"
+                                      }
+                                    ]
+                                  }
+                                },
+                                {
+                                  "name": "groups",
+                                  "value": {
+                                    "list": [
+                                      {
+                                        "text": "-100200300"
+                                      }
+                                    ]
+                                  }
+                                },
+                                {
+                                  "name": "mention",
+                                  "value": {
+                                    "bool": true
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "to",
+                      "value": {
+                        "text": "12345678"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "hermes",
+          "value": {
+            "block": {
+              "kind": "hermes",
+              "fields": [
+                {
+                  "name": "provider",
+                  "value": {
+                    "text": "openrouter"
+                  }
+                },
+                {
+                  "name": "reasoning_effort",
+                  "value": {
+                    "text": "high"
+                  }
+                },
+                {
+                  "name": "disabled_toolsets",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "browser"
+                      },
+                      {
+                        "text": "image_gen"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "approvals",
+                  "value": {
+                    "text": "manual"
+                  }
+                },
+                {
+                  "name": "denied_commands",
+                  "value": {
+                    "list": [
+                      {
+                        "text": "git push --force*"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "memory_approval",
+                  "value": {
+                    "bool": true
+                  }
+                },
+                {
+                  "name": "timezone",
+                  "value": {
+                    "text": "Europe/Rome"
+                  }
+                },
+                {
+                  "name": "max_turns",
+                  "value": {
+                    "int": 60
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".hermes/config.yaml, `quick_commands`",
+      "why": "it names programs that Hermes runs, and a setup has nothing for them"
+    },
+    {
+      "what": ".hermes/skills/devops/deploy/",
+      "why": "a setup writes this skill to `.hermes/skills/deploy/`. Move it there, and export again"
+    },
+    {
+      "what": ".hermes/config.yaml, `mcp_servers.older`",
+      "why": "it answers in the older way `sse`, which a setup does not have. If the server can do without, take its `transport` out, and export again"
+    },
+    {
+      "what": ".hermes/.env, discord",
+      "why": "`DISCORD_ALLOWED_USERS` has \"ada\", which does not say who that is, and a setup names everybody by an ID"
+    },
+    {
+      "what": ".hermes/.env, its other variables",
+      "why": "they can have passwords and keys, and a setup only has the names of those that it needs"
+    },
+    {
+      "what": ".hermes/cron/jobs.json, `Morning Digest`",
+      "why": "a setup makes a job of its own. Before you apply it here, take this one out with `hermes cron remove 3f2a9c1b7d4e`, or both run"
+    },
+    {
+      "what": ".hermes/cron/jobs.json, `Watch the disk`",
+      "why": "its `script` makes something else of it than a task for the agent"
+    },
+    {
+      "what": ".hermes/hooks/greet/",
+      "why": "it is a program that Hermes loads, and a setup cannot hold it. Share it on its own"
+    },
+    {
+      "what": ".hermes/config.yaml, `_config_version`",
+      "why": "Hermes keeps it there for itself"
+    },
+    {
+      "what": ".hermes/config.yaml, `model.base_url`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".hermes/config.yaml, `terminal`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".hermes/config.yaml, `telegram.reactions`",
+      "why": "a setup has nothing for this setting"
+    },
+    {
+      "what": ".hermes/skills/notes/SKILL.md, `metadata`",
+      "why": "a setup has nothing for this field of a skill"
+    },
+    {
+      "what": ".hermes/config.yaml, `mcp_servers.calendar`, `sampling`",
+      "why": "a setup has nothing for this part of a server"
+    },
+    {
+      "what": ".hermes/config.yaml, `mcp_servers.notes`, `tools.resources`",
+      "why": "a setup has nothing for this part of a server"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "blocks": [
+    {
+      "kind": "setup",
+      "name": "personal",
+      "fields": [
+        {
+          "name": "instructions",
+          "value": {
+            "text": "Be kind."
+          }
+        }
+      ]
+    }
+  ],
+  "left": [
+    {
+      "what": ".hermes/config.yaml",
+      "why": "line 1 is nothing that Keela can read: anchors, aliases, and tags cannot be read"
+    },
+    {
+      "what": ".hermes/.env",
+      "why": "it has a line that programs read in different ways, so nobody can say who can write to Hermes"
+    },
+    {
+      "what": ".hermes/cron/jobs.json",
+      "why": "it is no JSON, so Hermes cannot read it either: line 1, column 11"
+    }
+  ]
+}
