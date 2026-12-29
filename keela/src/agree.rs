@@ -175,8 +175,8 @@ fn given(variables: &[String]) -> Option<String> {
     Some(format!("the {what} {} from your environment", names.join(", ")))
 }
 
-/// The commands of its program that Keela can run once it wrote the file, for people. They see each before anything of it
-/// runs.
+/// What Keela can download for a plugin, and which commands of its program it can run, for people. They see each before
+/// anything of it happens.
 pub fn run_by_keela(description: &Description) -> Vec<String> {
     let steps = description.takes.iter().flat_map(|takes| {
         takes.steps.iter().map(move |step| {
@@ -191,12 +191,43 @@ pub fn run_by_keela(description: &Description) -> Vec<String> {
 
     let given = given(variables).map(|variables| format!("gives its program {variables}"));
 
-    steps.chain(given).collect()
+    installing(description).chain(steps).chain(given).collect()
 }
 
-/// What Keela can run for a plugin, and could not for the one before.
+/// Where its program comes from, for people.
+fn installing(description: &Description) -> impl Iterator<Item = String> {
+    fn quoted<'n>(names: impl IntoIterator<Item = &'n str>) -> String {
+        names.into_iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ")
+    }
+
+    description.install.iter().flat_map(|install| {
+        let commands = quoted(install.commands.iter().map(|command| &*command.name));
+        let others = quoted(install.others());
+
+        let on = if others.is_empty() {
+            String::new()
+        } else {
+            format!(", also when that leads to {others}")
+        };
+
+        [
+            format!(
+                "lets Keela download {commands} from {}{on}, for a setup that names a version",
+                quoted(install.sources())
+            ),
+            format!(
+                "lets Keela run `{} {}` to ask for its version",
+                install.program,
+                install.version.join(" ")
+            ),
+        ]
+    })
+}
+
+/// What Keela can download and run for a plugin, and could not for the one before.
 pub fn run_otherwise(new: &Description, old: &Description) -> Vec<String> {
     let before = run_by_keela(old);
+
     let more = run_by_keela(new).into_iter().filter(|line| !before.contains(line));
 
     more.map(|line| format!("It {line}.")).collect()

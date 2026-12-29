@@ -40,6 +40,9 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
   something into the file of a setup that the setup does not say.
 - **A program is only of a setup once Keela saw that it has all of it.** An exit code is a claim, and after a failure nobody knows who changed what. So what somebody did in between is
   theirs, and what the file brings counts as new until then, whoever wrote it.
+- **A plugin says where its program comes from, and Keela gets it.** The plugin only has words for it: a few hosts, addresses with the version in them, and where the checksum stands.
+  So whoever installs the plugin sees every host, one place checks each download, and a script of a vendor, which no plan could show, never runs. A setup chooses the version and nothing
+  else, because a stranger's file could otherwise name a source of its own. A checksum from the same host finds a broken download, and not a host that somebody took over. Signatures come after it.
 - **What is unknown is refused.** An older Keela that ignored a new field would do less than the plan
   of the plugin says, and nobody would see it.
 - **The environment is not passed on.** It holds keys of other programs, which end in logs when a plugin fails.
@@ -62,4 +65,5 @@ This keeps mistakes away and not attacks. A plugin has the rights of its user, s
 ## Open Again When
 
 - a program needs commands with something from a setup in them, which no list of fixed words has;
+- an agent can only be installed by a script, or its source has no checksums;
 - starting a plugin takes long enough to be felt.

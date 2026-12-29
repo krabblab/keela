@@ -251,6 +251,7 @@ impl Target for Plugin {
             hiding: Vec::new(),
             programs: vec![self.name.to_owned()],
             takes: Some(self.takes()),
+            install: None,
         }
     }
 

@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::install::Install;
 use crate::protocol::{Hiding, Location, Scope};
 use crate::takes::Takes;
 
@@ -32,6 +33,9 @@ pub struct Description {
     /// How a program takes the file of a setup, when it keeps its settings itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub takes: Option<Takes>,
+    /// Where its program comes from. Without it, a setup cannot install it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<Install>,
 }
 
 /// A field that the target has something for. It lacks every field that is not listed.

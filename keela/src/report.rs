@@ -528,18 +528,40 @@ struct JsonTarget<'a> {
     /// The commands that Keela can run for it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     runs: Vec<String>,
+    /// The programs that Keela can install for it, where they come from, and the only hosts that it asks for them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    installs: Option<JsonInstall<'a>>,
+}
+
+#[derive(Serialize)]
+struct JsonInstall<'a> {
+    commands: Vec<&'a str>,
+    from: BTreeSet<&'a str>,
+    hosts: &'a [String],
 }
 
 impl<'a> From<&'a Installed> for JsonTarget<'a> {
     fn from(installed: &'a Installed) -> Self {
         let Installed { description, sha256, from, .. } = installed;
-        let Description { name, title, version, programs, takes, .. } = description;
+        let Description { name, title, version, programs, takes, install, .. } = description;
 
         let runs = takes
             .iter()
             .flat_map(|takes| takes.steps.iter().flat_map(|step| step.lines(&takes.program)));
 
-        Self { name, title, version, sha256, from, programs, runs: runs.collect() }
+        let asks = install
+            .iter()
+            .map(|install| format!("{} {}", install.program, install.version.join(" ")));
+
+        let runs = asks.chain(runs).collect();
+
+        let installs = install.as_ref().map(|install| JsonInstall {
+            commands: install.commands.iter().map(|command| &*command.name).collect(),
+            from: install.sources(),
+            hosts: &install.hosts,
+        });
+
+        Self { name, title, version, sha256, from, programs, runs, installs }
     }
 }
 

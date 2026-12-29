@@ -11,7 +11,7 @@ Semantic Versioning.
 - `keela check` finds the mistakes in a program, and says where each one is and how to fix it.
 - Describe agents, skills, hooks, and MCP servers in typed fields. `keela check` finds what would not work, and `keela explain` shows every field.
 - Name a secret with `secret("NAME")`. Its value never enters your source.
-- Write a plugin for any agent. It answers questions in JSON, only Keela writes files, and `keela target test` tells you what is missing. It can also say how a program takes the file that Keela wrote.
+- Write a plugin for any agent. It answers questions in JSON, only Keela writes files, and `keela target test` tells you what is missing. It can also say how a program takes the file that Keela wrote, and where the program comes from. `keela target add` shows where Keela could download from.
 - Try a plugin with whole setups: `keela target test --fixtures FOLDER` exports each one, writes and applies it, and compares the answers with those that `--record` stored.
 - Set up Claude Code, for a project or for yourself: instructions, settings, permissions, skills, subagents, hooks, MCP servers, and plugins. `keela export claude_code` turns what you have into source, and what it cannot say is named.
 - Set up Codex, for a project or for yourself: instructions, settings, approvals, profiles, MCP servers, skills, subagents, and hooks. A project cannot turn off questions or the sandbox for everyone who works there.

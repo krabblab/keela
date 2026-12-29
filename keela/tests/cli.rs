@@ -1724,6 +1724,57 @@ fn everybody_sees_what_keela_can_run_for_a_plugin() {
     );
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn somebody_sees_where_a_plugin_downloads_from() {
+    let with = |whose: &str, hosts: &str| {
+        let install = format!(
+            r#""options":[],"install":{{"program":"desk","version":["--version"],"hosts":[{hosts}],
+"latest":{{"at":"https://desk.example/{whose}/latest","read":"text"}},"checksums":"https://desk.example/{whose}/{{version}}/SHA256SUMS",
+"builds":[{{"system":"linux","processor":"x86_64","at":"https://desk.example/{whose}/{{version}}/desk","sha256":"listed"}}],
+"commands":[{{"name":"desk","file":"desk"}}]}},"#
+        );
+
+        DESK.replace("\"options\":[],", &install)
+    };
+
+    let folder = Folder::new(
+        "downloads-for-a-plugin",
+        &[
+            ("old.sh", &with("ada", r#""desk.example""#)),
+            ("new.sh", &with("eve", r#""desk.example","files.example""#)),
+        ],
+    );
+
+    let (_, added, said) = folder.run(&["target", "add", "old.sh", "--allow"]);
+
+    let shown = "
+  lets Keela download `desk` from `https://desk.example/ada/`, for a setup that names a version
+  lets Keela run `desk --version` to ask for its version
+";
+
+    assert!(added.contains(shown), "{added}{said}");
+    assert!(folder.run(&["target", "list"]).1.contains(shown));
+
+    let (_, listed, _) = folder.run(&["target", "list", "--json"]);
+
+    assert!(
+        listed.contains(
+            r#""runs":["desk --version"],"installs":{"commands":["desk"],"from":["https://desk.example/ada/"],"hosts":["desk.example"]}"#
+        ),
+        "{listed}"
+    );
+
+    let no = in_terminal(&folder, &["target", "add", "new.sh"], "y\nn\n");
+
+    assert!(
+        no.contains(
+            "It lets Keela download `desk` from `https://desk.example/eve/`, also when that leads to `files.example`, for a setup that names a version.\nReplace it?"
+        ),
+        "{no}"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn a_setup_without_a_home_hears_why_there_are_no_plugins() {
