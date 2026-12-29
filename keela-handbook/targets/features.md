@@ -17,7 +17,7 @@ and not the others, such as a model or a color.
 **No does not mean that a target has no limits.** Codex has `sandbox_mode`, and Krabb has `preset`, each in its own block. Krabb keeps
 its instructions in its own home, where `krabb hatch` changes them.
 
-A few rules only show in `keela plan`, such as what a project cannot choose for everyone who works there. The page of each target
+A few rules only show in `keela plan`, such as a setting that a target does not read in a project. The page of each target
 has them, and how it does what stands here.
 
 ## Targets
@@ -73,7 +73,7 @@ The fields of [`setup`](../language/setups.md#setups).
 | `mcp` | Yes | Yes | Yes | In part | No | In part | Yes | Yes |
 | `hooks` | Yes | Yes | Yes | No | No | No | No | No |
 | `agents` | Yes | Yes | Yes | No | Yes | No | Yes | No |
-| `channels` | No | No | No | In part | In part | In part | No | No |
+| `channels` | No | No | No | In part | Yes | In part | No | No |
 | `schedules` | No | No | No | In part | No | In part | No | No |
 | `memory` | No | No | No | In part | No | In part | No | No |
 | `allow` | Yes | No | In part | No | No | No | Yes | No |
@@ -86,7 +86,7 @@ The same in words:
 - Codex has nothing for `tools`, `channels`, `schedules`, `memory`, `allow`, `confirm`, and `deny`.
 - Gemini CLI has nothing for `tools`, `channels`, `schedules`, and `memory`. Of `allow`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`. Of `confirm`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`. Of `deny`, only at home, it has `run`, and nothing for `read`, `write`, and `connect`.
 - Hermes has nothing for `tools`, `hooks`, `agents`, `allow`, `confirm`, and `deny`. Of `instructions`, it has all only at home. Of `model`, it has all only at home. Of `skills`, it has all only at home. Of `mcp`, it has all only at home. Of `channels`, it has all only at home. Of `schedules`, it has all only at home. Of `memory`, it has all only at home.
-- Krabb has nothing for `instructions`, `tools`, `skills`, `mcp`, `hooks`, `schedules`, `memory`, `allow`, `confirm`, and `deny`. Of `channels`, it has all only at home.
+- Krabb has nothing for `instructions`, `tools`, `skills`, `mcp`, `hooks`, `schedules`, `memory`, `allow`, `confirm`, and `deny`.
 - OpenClaw has nothing for `tools`, `hooks`, `agents`, `allow`, `confirm`, and `deny`. Of `instructions`, it has all only at home. Of `model`, it has all only at home. Of `skills`, it has all only at home. Of `mcp`, it has all only at home. Of `channels`, it has all only at home. Of `schedules`, it has all only at home. Of `memory`, it has all only at home.
 - OpenCode has nothing for `tools`, `hooks`, `channels`, `schedules`, and `memory`.
 - Pi has nothing for `tools`, `hooks`, `agents`, `channels`, `schedules`, `memory`, `allow`, `confirm`, and `deny`.
@@ -164,7 +164,7 @@ The fields of [`channel`](../language/setups.md#channels).
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `platform` | No | No | No | In part | In part | In part | No | No |
 | `token` | No | No | No | In part | No | In part | No | No |
-| `people` | No | No | No | In part | In part | In part | No | No |
+| `people` | No | No | No | In part | Yes | In part | No | No |
 | `groups` | No | No | No | In part | No | In part | No | No |
 | `mention` | No | No | No | In part | No | In part | No | No |
 
@@ -174,7 +174,7 @@ The same in words:
 - Codex has nothing for any of it.
 - Gemini CLI has nothing for any of it.
 - Hermes has something for all of it. Of `platform`, only at home, it has `telegram`, `discord`, and `whatsapp`. Of `token`, it has all only at home. Of `people`, it has all only at home. Of `groups`, it has all only at home. Of `mention`, it has all only at home.
-- Krabb has nothing for `token`, `groups`, and `mention`. Of `platform`, only at home, it has `telegram`, `discord`, `slack`, `signal`, and `whatsapp`. Of `people`, it has all only at home.
+- Krabb has nothing for `token`, `groups`, and `mention`. Of `platform`, it has `telegram`, `discord`, `slack`, `signal`, and `whatsapp`.
 - OpenClaw has something for all of it. Of `platform`, only at home, it has `telegram`, `discord`, and `whatsapp`. Of `token`, it has all only at home. Of `people`, it has all only at home. Of `groups`, it has all only at home. Of `mention`, it has all only at home.
 - OpenCode has nothing for any of it.
 - Pi has nothing for any of it.
@@ -210,17 +210,16 @@ many there are, because a project cannot have all of them.
 | Target | Project | Home |
 | --- | --- | --- |
 | Claude Code | 53 | 53 |
-| Codex | 30 | 33 |
-| Gemini CLI | 24 | 29 |
+| Codex | 32 | 33 |
+| Gemini CLI | 27 | 29 |
 | Hermes | None | 14 |
-| Krabb | 44 | 47 |
+| Krabb | 47 | 47 |
 | OpenClaw | None | 16 |
 | OpenCode | 14 | 14 |
-| Pi | 19 | 23 |
+| Pi | 21 | 23 |
 
 Only at home:
 
-- Codex: `network_access`, `profile`, and `writable_roots`.
-- Gemini CLI: `allow_tools`, `deny_tools`, `include_directories`, `sandbox`, and `trust`.
-- Krabb: `admin`, `member`, and `owner`.
-- Pi: `cache_warming`, `project_trust`, `session_folder`, and `share_destination`.
+- Codex: `profile`.
+- Gemini CLI: `allow_tools` and `deny_tools`.
+- Pi: `cache_warming` and `project_trust`.

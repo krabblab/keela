@@ -512,12 +512,6 @@ fn what_opencode_would_not_do_is_refused() {
     ] {
         assert_eq!(refused(Scope::Home, json!([field])), wanted);
     }
-
-    assert_eq!(
-        refused(Scope::Project, json!([own(json!([text("share", "auto")]))])),
-        "no project can have `share = \"auto\"`, because every conversation there would get a public address. Take \
-         it out, or apply the setup with `--home`"
-    );
 }
 
 /// A rule only has the beginning of the name of a tool.

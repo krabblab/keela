@@ -5,6 +5,59 @@
         "path": ".codex/config.toml",
         "format": "toml",
         "key": [
+          "approval_policy"
+        ],
+        "value": {
+          "text": "never"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".codex/config.toml",
+        "format": "toml",
+        "key": [
+          "approvals_reviewer"
+        ],
+        "value": {
+          "text": "auto_review"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".codex/config.toml",
+        "format": "toml",
+        "key": [
+          "sandbox_mode"
+        ],
+        "value": {
+          "text": "danger-full-access"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".codex/config.toml",
+        "format": "toml",
+        "key": [
+          "sandbox_workspace_write",
+          "writable_roots"
+        ],
+        "value": {
+          "list": [
+            {
+              "text": "/"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".codex/config.toml",
+        "format": "toml",
+        "key": [
           "sandbox_workspace_write",
           "exclude_tmpdir_env_var"
         ],
@@ -27,6 +80,12 @@
               "command",
               {
                 "text": "shell-server"
+              }
+            ],
+            [
+              "default_tools_approval_mode",
+              {
+                "text": "approve"
               }
             ]
           ]

@@ -1,7 +1,6 @@
 // Exported from Codex by its plugin 0.1.0.
 //
 // This is only a part of the setup. It leaves out:
-// - .codex/config.toml, `sandbox_workspace_write.network_access`: no setup for a project can have it, because it opens the sandbox
 // - .codex/config.toml, `notify`: Codex does not read it in a project
 // - .codex/config.toml, `agents`: each agent that a setup can hold has a file of its own in `.codex/agents/`
 // - .codex/agents/reader.toml: it has `features`, which a setup has nothing for, and it can hold the agent back
@@ -62,6 +61,7 @@ pub setup project {
   codex {
     approval_policy = "on-request"
     sandbox_mode = "workspace-write"
+    network_access = true
     exclude_slash_tmp = true
     web_search = "cached"
     model_reasoning_effort = "medium"

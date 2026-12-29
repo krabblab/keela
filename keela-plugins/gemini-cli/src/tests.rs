@@ -203,11 +203,6 @@ fn what_gemini_cli_would_not_do_is_refused() {
              keys. Take it out, or put it between backticks if it is only a text",
         ),
         (
-            own(json!([text("approval_mode", "default")])),
-            "no project can have `approval_mode = \"default\"`, because it would do more there than somebody chose for \
-             themselves. Take it out, or apply the setup with `--home`",
-        ),
-        (
             agent("generalist", json!([about()])),
             "Gemini CLI does not take the agent `generalist`: it has one of its own with this name, and uses that. \
              Give this one another name",

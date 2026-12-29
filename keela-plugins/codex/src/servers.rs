@@ -186,17 +186,10 @@ pub fn read(
     let mut skipped = Vec::new();
     let own = options::read(scope, &SERVER, server, &mut skipped);
 
-    // Without one of these, it could do more than before. A project that asks nobody is no limit.
+    // Without one of these, it could do more than before.
     let limits = ["enabled", "enabled_tools", "disabled_tools", "default_tools_approval_mode"];
 
-    let is_risky =
-        get(server, "default_tools_approval_mode").and_then(Value::as_text) == Some("approve");
-
-    let lost = skipped.iter().find(|(key, _)| {
-        limits.contains(&key.as_str()) && !(key == "default_tools_approval_mode" && is_risky)
-    });
-
-    if let Some((key, _)) = lost {
+    if let Some((key, _)) = skipped.iter().find(|(key, _)| limits.contains(&key.as_str())) {
         return Err(format!("its `{key}` is not what Codex takes there"));
     }
 

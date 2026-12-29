@@ -140,7 +140,7 @@ impl Writer {
 
         self.settings(&main, &options::write(self.scope, &MAIN, setup)?)?;
 
-        if let Some((id, plugin)) = plugins::write(self.scope, setup)? {
+        if let Some((id, plugin)) = plugins::write(setup)? {
             if self.plugins.get(&id).is_some_and(|other| *other != plugin) {
                 return Err(format!(
                     "the setup needs the plugin `{id}` in two different ways. Keep one of them"
@@ -155,14 +155,6 @@ impl Writer {
 
     /// Whom a channel answers. A member is the least that somebody with a name can be.
     fn people(&mut self, channel: &Block) -> Result<(), String> {
-        if self.scope == Scope::Project {
-            return Err(format!(
-                "the channel `{}` names people, and whoever imports the file of a project would hand their Krabb to \
-                 them. Use it with `--home`",
-                channel.name
-            ));
-        }
-
         let platform = channel.field("platform").and_then(|field| field.value.as_text());
 
         let (Some(platform), Some(people)) = (platform, channel.field("people")) else {
@@ -202,7 +194,7 @@ impl Writer {
 
         settings.hold_back(self.scope, &plugins);
 
-        if let Some(wrong) = settings.mistake(self.scope) {
+        if let Some(wrong) = settings.mistake() {
             return Err(wrong);
         }
 

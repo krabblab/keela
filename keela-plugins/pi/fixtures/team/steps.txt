@@ -1,5 +1,4 @@
 $ keela export pi --output setup.keela --reviewed
-Left out .pi/settings.json, `sessionDir`: no setup for a project can have it, because it would say where the conversations of others are kept, also before anybody trusts the project
 Left out .pi/settings.json, `packages`: it names programs that Pi loads, and a setup has nothing for them
 Left out .pi/mcp.json, `mcpServers.company`: it changes a server that each person has for themselves, and a setup has nothing for that
 Left out .pi/mcp.json, `mcpServers.stock`, `cwd`: a setup cannot say in which folder a server starts
@@ -68,7 +67,8 @@ A shared file has only what the setup adds. If you have one, add it there instea
   ],
   "images": {
     "blockImages": true
-  }
+  },
+  "sessionDir": "sessions"
 }
 
 # build/pi/.pi/skills/release-notes/SKILL.md
@@ -96,6 +96,7 @@ In /home/ada/shop
   + add     .pi/settings.json, `defaultThinkingLevel`  for pi
   + add     .pi/settings.json, `enabledModels`  for pi
   + add     .pi/settings.json, `images.blockImages`  for pi
+  + add     .pi/settings.json, `sessionDir`  for pi
   + add     .pi/skills/release-notes/SKILL.md  for pi
   + add     .pi/skills/release-notes/scripts/list.sh  for pi
   + add     AGENTS.md, section `setup`  for pi
@@ -109,9 +110,10 @@ What it can do then
   + add     option mcp tickets hidden_tools: `delete_*`  for pi
   + add     option setup project block_images: `on`  for pi
   + add     option setup project enabled_models: `anthropic/*`  for pi
+  + add     option setup project session_folder: `sessions`  for pi
   + add     option setup project thinking_level: `high`  for pi
   + add     option setup project tools: `-bash`  for pi
-11 to add, 0 to change, 0 to remove. Nothing is changed yet.
+12 to add, 0 to change, 0 to remove. Nothing is changed yet.
 
 $ keela apply setup.keela --yes --allow
 In /home/ada/shop
@@ -123,6 +125,7 @@ In /home/ada/shop
   + add     .pi/settings.json, `defaultThinkingLevel`  for pi
   + add     .pi/settings.json, `enabledModels`  for pi
   + add     .pi/settings.json, `images.blockImages`  for pi
+  + add     .pi/settings.json, `sessionDir`  for pi
   + add     .pi/skills/release-notes/SKILL.md  for pi
   + add     .pi/skills/release-notes/scripts/list.sh  for pi
   + add     AGENTS.md, section `setup`  for pi
@@ -136,9 +139,10 @@ What it can do then
   + add     option mcp tickets hidden_tools: `delete_*`  for pi
   + add     option setup project block_images: `on`  for pi
   + add     option setup project enabled_models: `anthropic/*`  for pi
+  + add     option setup project session_folder: `sessions`  for pi
   + add     option setup project thinking_level: `high`  for pi
   + add     option setup project tools: `-bash`  for pi
-Done: 11 added, 0 changed, 0 removed.
+Done: 12 added, 0 changed, 0 removed.
 
 # Files After The Apply
 .pi/mcp.json
@@ -181,6 +185,7 @@ In /home/ada/shop
   - remove  .pi/settings.json, `defaultThinkingLevel`  for pi
   - remove  .pi/settings.json, `enabledModels`  for pi
   - remove  .pi/settings.json, `images.blockImages`  for pi
+  - remove  .pi/settings.json, `sessionDir`  for pi
   - remove  .pi/skills/release-notes/SKILL.md  for pi
   - remove  .pi/skills/release-notes/scripts/list.sh  for pi
   - remove  AGENTS.md, section `setup`  for pi
@@ -194,6 +199,7 @@ What it can do then
   - remove  option mcp tickets hidden_tools: `delete_*`  for pi
   - remove  option setup project block_images: `on`  for pi
   - remove  option setup project enabled_models: `anthropic/*`  for pi
+  - remove  option setup project session_folder: `sessions`  for pi
   - remove  option setup project thinking_level: `high`  for pi
   - remove  option setup project tools: `-bash`  for pi
-Done: 0 added, 0 changed, 11 removed.
+Done: 0 added, 0 changed, 12 removed.

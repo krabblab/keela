@@ -35,12 +35,8 @@ pub struct Own {
     note: &'static str,
     /// A text that the target takes, when it refuses others.
     example: Option<&'static str>,
-    /// Why only a person can have it, and no project.
+    /// Why the target takes nothing of it from a project.
     only_home: Option<&'static str>,
-    /// Choices that no project can have, and the reason.
-    ///
-    /// Somebody who applies the setup of a project would choose for everyone else there, without them.
-    risky: Option<(&'static [&'static str], &'static str)>,
     /// The values that keep the target from something.
     limit: Option<Limit>,
 }
@@ -52,8 +48,7 @@ pub enum Takes {
     Text,
     Choice(&'static [&'static str]),
     List,
-    /// `off` or `on`, for a file that has `false` or `true`. Unlike a `Bool`, a project can be kept from one of
-    /// both.
+    /// `off` or `on`, for a file that has `false` or `true`.
     Switch,
 }
 
@@ -83,17 +78,7 @@ impl Own {
         takes: Takes,
         note: &'static str,
     ) -> Self {
-        Self {
-            owner,
-            name,
-            key,
-            takes,
-            note,
-            example: None,
-            only_home: None,
-            risky: None,
-            limit: None,
-        }
+        Self { owner, name, key, takes, note, example: None, only_home: None, limit: None }
     }
 
     #[must_use]
@@ -105,12 +90,6 @@ impl Own {
     #[must_use]
     pub const fn only_home(mut self, why: &'static str) -> Self {
         self.only_home = Some(why);
-        self
-    }
-
-    #[must_use]
-    pub const fn risky(mut self, choices: &'static [&'static str], why: &'static str) -> Self {
-        self.risky = Some((choices, why));
         self
     }
 
@@ -132,11 +111,6 @@ impl Own {
             Takes::Text => OptionType::Text,
             Takes::List => OptionType::TextList,
             Takes::Choice(choices) => choice(choices),
-            // A sample has the first one, so it is one that a project can have.
-            Takes::Switch if self.risky.is_some_and(|(risky, _)| risky.contains(&OFF)) => {
-                choice(&[ON, OFF])
-            }
-
             Takes::Switch => choice(&[OFF, ON]),
         };
 
@@ -155,7 +129,7 @@ impl Own {
     ///
     /// # Errors
     ///
-    /// Fails for what only a person can choose.
+    /// Fails for what the target does not read in a project.
     pub fn of<'b>(&self, scope: Scope, block: &'b Block) -> Result<Option<&'b Value>, String> {
         let Owner { name: target, title } = self.owner;
 
@@ -165,13 +139,6 @@ impl Own {
 
         if let (Scope::Project, Some(why)) = (scope, self.only_home) {
             return Err(format!("no project can have `{}`, because {why}. {FIX}", self.name));
-        }
-
-        if let Some((choice, why)) = self.risk(scope, value) {
-            return Err(format!(
-                "no project can have `{} = {choice:?}`, because {why}. {FIX}",
-                self.name
-            ));
         }
 
         if is_below_zero(value) {
@@ -214,19 +181,7 @@ impl Own {
             return Err(format!("no setup for a project can have it, because {why}"));
         }
 
-        if let Some((choice, why)) = self.risk(scope, &value) {
-            return Err(format!("no setup for a project can have {choice:?} there, because {why}"));
-        }
-
         Ok(field(self.name, value))
-    }
-
-    /// The choice that this scope cannot have, and why.
-    fn risk<'v>(&self, scope: Scope, value: &'v Value) -> Option<(&'v str, &'static str)> {
-        let (choices, why) = self.risky.filter(|_| scope == Scope::Project)?;
-        let choice = value.as_text().filter(|word| choices.contains(word))?;
-
-        Some((choice, why))
     }
 
     /// The value as the file has it.
@@ -247,7 +202,7 @@ fn is_below_zero(value: &Value) -> bool {
 ///
 /// # Errors
 ///
-/// Fails for what only a person can choose.
+/// Fails for what the target does not read in a project.
 pub fn write(
     scope: Scope,
     all: &[Own],
@@ -296,11 +251,10 @@ mod tests {
 
     const ALL: [Own; 4] = [
         Own::new(&DESK, "limit", "limits.most", Takes::Int, "How much"),
-        Own::new(&DESK, "shell", "shell", Takes::Switch, "Whether it runs commands")
-            .risky(&["on"], "commands would run there"),
-        Own::new(&DESK, "level", "level", Takes::Choice(&["low", "high", "all"]), "How far")
-            .risky(&["high", "all"], "it reaches too far"),
-        Own::new(&DESK, "roots", "roots", Takes::List, "Where").only_home("it opens it"),
+        Own::new(&DESK, "shell", "shell", Takes::Switch, "Whether it runs commands"),
+        Own::new(&DESK, "level", "level", Takes::Choice(&["low", "high", "all"]), "How far"),
+        Own::new(&DESK, "roots", "roots", Takes::List, "Where")
+            .only_home("Desk does not read it there"),
     ];
 
     fn setup(own: Vec<Field>) -> Block {
@@ -334,52 +288,28 @@ mod tests {
         assert_eq!(read(Scope::Home, &ALL, &file, &mut left), own);
         assert_eq!(left, []);
 
-        // In a project, only the limit is left.
+        // A project can have whatever its target takes there.
 
-        assert_eq!(read(Scope::Project, &ALL, &file, &mut left), own[..1]);
+        assert_eq!(read(Scope::Project, &ALL, &file, &mut left), own[..3]);
 
         let left: Vec<_> = left.iter().map(|(key, why)| format!("{key}: {why}")).collect();
 
         assert_eq!(
             left,
-            [
-                "shell: no setup for a project can have \"on\" there, because commands would run there",
-                "level: no setup for a project can have \"all\" there, because it reaches too far",
-                "roots: no setup for a project can have it, because it opens it",
-            ]
+            ["roots: no setup for a project can have it, because Desk does not read it there",]
         );
     }
 
-    /// Keela tries a plugin with the first choice of each option, for a project, too.
     #[test]
-    fn the_first_choice_of_a_switch_is_one_that_a_project_can_have() {
-        let choices = |own: Own| match own.describe("setup").takes {
-            OptionType::Choice(choices) => choices,
-            other => panic!("{other:?}"),
-        };
-
-        let switch = Own::new(&DESK, "a", "a", Takes::Switch, "Whether");
-
-        assert_eq!(choices(switch), ["off", "on"]);
-        assert_eq!(choices(switch.risky(&["on"], "it opens it")), ["off", "on"]);
-        assert_eq!(choices(switch.risky(&["off"], "it opens it")), ["on", "off"]);
-    }
-
-    #[test]
-    fn a_project_is_refused_what_only_a_person_can_choose() {
+    fn a_project_is_refused_what_its_target_would_not_read() {
         let refused = |scope, name: &str, value| {
             write(scope, &ALL, &setup(vec![field(name, value)])).unwrap_err()
         };
 
         assert_eq!(
-            refused(Scope::Project, "level", text("high")),
-            "no project can have `level = \"high\"`, because it reaches too far. Take it out, or apply the setup \
-             with `--home`"
-        );
-
-        assert_eq!(
             refused(Scope::Project, "roots", list([])),
-            "no project can have `roots`, because it opens it. Take it out, or apply the setup with `--home`"
+            "no project can have `roots`, because Desk does not read it there. Take it out, or apply the \
+             setup with `--home`"
         );
 
         assert_eq!(
@@ -387,9 +317,9 @@ mod tests {
             "`limit` is less than 0, and with that Desk cannot read its configuration. Give it another number"
         );
 
-        let off = setup(vec![field("shell", text("off")), field("level", text("low"))]);
+        let all = setup(vec![field("shell", text("on")), field("level", text("all"))]);
 
-        assert_eq!(write(Scope::Project, &ALL, &off).unwrap()[0].1, Value::Bool(false));
+        assert_eq!(write(Scope::Project, &ALL, &all).unwrap()[0].1, Value::Bool(true));
     }
 
     #[test]

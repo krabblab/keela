@@ -252,6 +252,12 @@
                   }
                 },
                 {
+                  "name": "network_access",
+                  "value": {
+                    "bool": true
+                  }
+                },
+                {
                   "name": "exclude_slash_tmp",
                   "value": {
                     "bool": true
@@ -321,10 +327,6 @@
     }
   ],
   "left": [
-    {
-      "what": ".codex/config.toml, `sandbox_workspace_write.network_access`",
-      "why": "no setup for a project can have it, because it opens the sandbox"
-    },
     {
       "what": ".codex/config.toml, `notify`",
       "why": "Codex does not read it in a project"

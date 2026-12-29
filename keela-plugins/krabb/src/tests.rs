@@ -243,38 +243,22 @@ fn a_setup_is_for_all_of_krabb_or_for_one_place() {
     );
 }
 
-/// Whoever applies the setup of a project chooses for everybody who imports it.
+/// The plan shows each of them, so whoever applies the setup of a project decides.
 #[test]
-fn a_project_cannot_take_the_limits_away() {
-    let question = "it would work there without a question to anybody";
-    let files = "commands would read the files of a person there";
-    let administrator = "commands would run there as the administrator";
-
-    for (name, choice, why) in [
-        ("approval", "auto", question),
-        ("preset", "loose", question),
-        ("preset", "unrestricted", question),
-        ("owner_preset", "loose", question),
-        ("member_preset", "unrestricted", question),
-        ("admin_visibility", "all", "it shows the conversations of others there"),
-        ("member_visibility", "integration", "it shows the conversations of others there"),
-        ("owner_files", "home", files),
-        ("admin_files", "system", files),
-        ("owner_elevation", "packages", administrator),
-        ("admin_elevation", "services", administrator),
-        ("member_elevation", "full", administrator),
+fn a_project_can_have_whatever_krabb_takes() {
+    for (name, choice) in [
+        ("approval", "auto"),
+        ("preset", "unrestricted"),
+        ("owner_preset", "loose"),
+        ("member_visibility", "integration"),
+        ("admin_files", "system"),
+        ("member_elevation", "full"),
     ] {
         let one = setup(json!([own(json!([text(name, choice)]))]));
 
-        assert_eq!(
-            Krabb.write(Scope::Project, std::slice::from_ref(&one)).unwrap_err(),
-            format!(
-                "no project can have `{name} = {choice:?}`, because {why}. Take it out, or apply the setup with \
-                 `--home`"
-            )
-        );
-
-        assert!(Krabb.write(Scope::Home, &[one]).is_ok(), "{name}");
+        for scope in [Scope::Project, Scope::Home] {
+            assert!(Krabb.write(scope, std::slice::from_ref(&one)).is_ok(), "{name}");
+        }
     }
 }
 
@@ -352,16 +336,9 @@ fn a_plugin_is_from_where_a_person_can_trust_it() {
         "ssh://git@github.com/a/telegram.git",
         &format!("https://example.com/telegram.tar.gz#sha256={checksum}"),
     ] {
-        assert!(write(Scope::Home, source).is_ok(), "{source}");
-
-        assert_eq!(
-            write(Scope::Project, source).unwrap_err(),
-            format!(
-                "no project can have the plugin `telegram` from {source:?}, because it runs with all rights of the \
-                 person who imports it. Take it from the official index with `index:telegram`, or apply the setup \
-                 with `--home`"
-            )
-        );
+        for scope in [Scope::Project, Scope::Home] {
+            assert!(write(scope, source).is_ok(), "{source}");
+        }
     }
 
     for source in ["slack", "index:slack", "index:telegram@0.2.0"] {
@@ -379,7 +356,10 @@ fn the_source_of_a_plugin_has_no_secret() {
     for source in ["https://me:hunter2@example.com/a", "https://hunter2@example.com/a"] {
         for (scope, wanted) in [
             (Scope::Home, "the source of the plugin `telegram` looks like it has a secret in it"),
-            (Scope::Project, "no project can have the plugin `telegram` from there"),
+            (
+                Scope::Project,
+                "the source of the plugin `telegram` looks like it has a secret in it",
+            ),
         ] {
             let why = Krabb.write(scope, &[plugin(source)]).unwrap_err();
 
@@ -413,13 +393,12 @@ fn the_people_of_a_channel_are_members_there() {
     );
 }
 
-/// Nobody can hand the Krabb of somebody else to people, and no list wins in silence.
+/// No list wins in silence.
 #[test]
-fn the_people_of_a_channel_are_said_once_and_only_at_home() {
+fn the_people_of_a_channel_are_said_once() {
     let family = setup(json!([chat("telegram", &["1"])]));
-    let refused = Krabb.write(Scope::Project, std::slice::from_ref(&family)).unwrap_err();
 
-    assert!(refused.contains("Use it with `--home`"), "{refused}");
+    assert!(Krabb.write(Scope::Project, std::slice::from_ref(&family)).is_ok());
 
     let other = setup(json!([own(json!([text("channel", "telegram"), list("member", &["9"])]))]));
 
@@ -671,14 +650,6 @@ fn a_place_stays_behind_as_a_whole_with_a_limit_that_no_setup_can_say() {
             ),
         ),
         (
-            Scope::Project,
-            "clients.tui]\nshell = true",
-            format!(
-                "{whole} of its `shell`: no setup for a project can have \"on\" there, because commands would run \
-                 there, on the computer of everybody who imports it"
-            ),
-        ),
-        (
             Scope::Home,
             "channels.telegram]\ntools = true",
             "the channel `telegram` has `tools` on and names nobody, so every stranger there could use it. Name \
@@ -747,10 +718,7 @@ fn a_plugin_that_no_setup_can_have_is_left() {
         "Krabbfile, `plugins, number 1`: Krabb needs the texts `id`, `source`, `revision`, and `version`"
     ));
 
-    assert!(
-        told(of(Scope::Project, &one("https://x.com/a")))[0]
-            .starts_with("Krabbfile, `plugins, number 1`: no project can have the plugin `a` from")
-    );
+    assert_eq!(told(of(Scope::Project, &one("https://x.com/a"))), [""; 0]);
 
     assert_eq!(
         told(of(Scope::Home, &[one("index:a"), one("index:a")].join(", "))),
@@ -845,7 +813,7 @@ fn an_export_says_when_no_preset_comes_along() {
         told(export).iter().any(|line| line.starts_with("Krabbfile, `config`: no `preset`"))
     };
 
-    assert!(alarm(export(Scope::Project, "name = \"a\"\npreset = \"loose\"")));
+    assert!(!alarm(export(Scope::Project, "name = \"a\"\npreset = \"loose\"")));
 
     let kept = "[config.channels.a]\nowner = \"1\"\npreset = \"hardened\"";
     let lost = format!("{kept}\nquiet = true");
@@ -934,6 +902,14 @@ fn a_project_with_a_preset_turns_commands_off_everywhere() {
         for around in ["channel", "client"] {
             assert_eq!(off(Scope::Project, Some(role.clone()), around), everywhere);
             assert_eq!(off(Scope::Home, Some(role.clone()), around), [""; 0]);
+
+            // Whoever wants them in a project says so.
+            let on = setup(json!([own(json!([text("client", "tui"), role, text("shell", "on")]))]));
+
+            assert!(
+                written(Scope::Project, &[on])
+                    .contains(&"config.clients.tui.shell = true".to_owned())
+            );
         }
     }
 
@@ -992,37 +968,17 @@ fn an_option_that_krabb_would_ignore_is_refused() {
     );
 }
 
-/// The Krabb of whoever imports it would belong to them.
 #[test]
-fn a_project_names_no_people() {
+fn a_project_can_name_people_and_run_commands() {
     for people in [text("owner", "666"), list("admin", &["666"]), list("member", &["666"])] {
-        let name = people["name"].as_str().unwrap().to_owned();
-        let fields = json!([text("channel", "telegram"), people]);
+        let fields = json!([text("channel", "telegram"), people, text("shell", "on")]);
 
-        assert_eq!(
-            refused(Scope::Project, fields.clone()),
-            format!(
-                "no project can have `{name}`, because whoever imports it would hand their Krabb to the people in \
-                 it. Take it out, or apply the setup with `--home`"
-            )
-        );
-
-        assert!(Krabb.write(Scope::Home, &[setup(json!([own(fields)]))]).is_ok());
+        assert!(Krabb.write(Scope::Project, &[setup(json!([own(fields)]))]).is_ok());
     }
 
     let export = export(Scope::Project, "[config.channels.telegram]\nowner = \"666\"");
 
-    assert_eq!(export.blocks, []);
-    assert!(told(export)[0].starts_with("Krabbfile, `config.channels.telegram`"));
-}
-
-#[test]
-fn a_project_runs_no_commands() {
-    assert_eq!(
-        refused(Scope::Project, json!([text("client", "tui"), text("shell", "on")])),
-        "no project can have `shell = \"on\"`, because commands would run there, on the computer of everybody who \
-         imports it. Take it out, or apply the setup with `--home`"
-    );
+    assert_eq!(names(&export), ["telegram"]);
 }
 
 /// Krabb gives a message without a sender the empty ID.

@@ -156,6 +156,7 @@ who gets it. Only the command of a hook can have them, as in `"$GEMINI_PROJECT_D
 They need `--home`. For a project, `keela plan` refuses them, because
 [Gemini CLI does not read the rules of a project](https://geminicli.com/docs/reference/policy-engine), and nobody should count on a limit
 that is not there.
+For whole tools, `tools.exclude` in `.gemini/settings.json` works in a project that people trust. No option has it, so write it there yourself.
 
 ```keela
 pub setup mine {
@@ -192,8 +193,9 @@ changes files.
 
 ### Your Setup And The One Of A Project
 
-The settings of a project count more than yours, one by one. A project cannot have the options that would open what you closed, as the
-table of options says. **A server of a project takes the place of yours with the same name,** as a whole: your `exclude_tools` for it are
+The settings of a project count more than yours, one by one. So it can open what you closed, as with `sandbox`,
+`approval_mode`, or `trust` for a server, and `keela plan` shows each that it would write. A file that came with
+the project counts for its agent already, and the plan only says that it is there, so look into the setup, too. **A server of a project takes the place of yours with the same name,** as a whole: your `exclude_tools` for it are
 gone, what you allowed for its tools counts for the other one, and a sign-in that Gemini CLI keeps for this name could go there. So look at the servers in `keela plan` before you
 apply the setup of somebody else, and give your own ones names that no project has.
 
@@ -246,20 +248,20 @@ These go into a block `gemini_cli { ... }` inside of the block that they are for
 | `setup` | `context_files` | `List<String>` | The files with instructions that it reads in each folder and in ~/.gemini, all with .md at the end. Without it, only GEMINI.md |
 | `setup` | `allow_tools` | `List<String>` | Tools that it uses without a question. Only with --home |
 | `setup` | `deny_tools` | `List<String>` | Tools that it never uses. Only with --home |
-| `setup` | `approval_mode` | `"plan"`, `"default"`, `"auto_edit"` | Whether it only plans, asks before each change, or changes files at once. A project can only choose plan |
-| `setup` | `checkpointing` | `"off"`, `"on"` | Whether it keeps a copy before it changes a file, for `/restore`. A project cannot turn it off |
+| `setup` | `approval_mode` | `"plan"`, `"default"`, `"auto_edit"` | Whether it only plans, asks before each change, or changes files at once |
+| `setup` | `checkpointing` | `"off"`, `"on"` | Whether it keeps a copy before it changes a file, for `/restore` |
 | `setup` | `enable_notifications` | `Bool` | Whether the terminal tells you when it waits or is done |
 | `setup` | `max_session_turns` | `Int` | How many turns a conversation keeps. Without it, all |
-| `setup` | `include_directories` | `List<String>` | More folders that it works in. Only with --home |
-| `setup` | `respect_git_ignore` | `"off"`, `"on"` | Whether it skips what Git ignores, often files with keys. A project cannot turn it off |
-| `setup` | `respect_gemini_ignore` | `"off"`, `"on"` | Whether it skips what `.geminiignore` names. A project cannot turn it off |
-| `setup` | `sandbox` | `"docker"`, `"podman"`, `"sandbox-exec"`, `"runsc"`, `"lxc"`, `"windows-native"` | What it runs in, so that it reaches less of the computer. The network stays open. Only with --home |
-| `setup` | `tool_sandboxing` | `"off"`, `"on"` | Whether each tool runs in a sandbox of its own. A project cannot turn it off |
-| `setup` | `disable_yolo_mode` | `"off"`, `"on"` | Whether nobody can start it without any questions. A project cannot turn it off |
-| `setup` | `disable_always_allow` | `"off"`, `"on"` | Whether nobody can answer a question for good. A project cannot turn it off |
-| `setup` | `redact_environment` | `"off"`, `"on"` | Whether commands get no variables that can hold a secret. A project cannot turn it off |
+| `setup` | `include_directories` | `List<String>` | More folders that it works in |
+| `setup` | `respect_git_ignore` | `"off"`, `"on"` | Whether it skips what Git ignores, often files with keys |
+| `setup` | `respect_gemini_ignore` | `"off"`, `"on"` | Whether it skips what `.geminiignore` names |
+| `setup` | `sandbox` | `"docker"`, `"podman"`, `"sandbox-exec"`, `"runsc"`, `"lxc"`, `"windows-native"` | What it runs in, so that it reaches less of the computer. The network stays open |
+| `setup` | `tool_sandboxing` | `"off"`, `"on"` | Whether each tool runs in a sandbox of its own |
+| `setup` | `disable_yolo_mode` | `"off"`, `"on"` | Whether nobody can start it without any questions |
+| `setup` | `disable_always_allow` | `"off"`, `"on"` | Whether nobody can answer a question for good |
+| `setup` | `redact_environment` | `"off"`, `"on"` | Whether commands get no variables that can hold a secret |
 | `setup` | `shell_timeout` | `Int` | How many seconds a command can stay silent. Without it, 300 |
-| `setup` | `usage_statistics` | `"off"`, `"on"` | Whether Google hears how it is used. A project cannot turn it on |
+| `setup` | `usage_statistics` | `"off"`, `"on"` | Whether Google hears how it is used |
 | `agent` | `display_name` | `String` | What people see as its name |
 | `agent` | `max_turns` | `Int` | After how many turns it stops. Without it, 30 |
 | `agent` | `timeout_mins` | `Int` | After how many minutes it stops. Without it, 10 |
@@ -269,7 +271,7 @@ These go into a block `gemini_cli { ... }` inside of the block that they are for
 | `hook` | `matcher` | `String` | What else it runs for: a pattern for the names of tools, or how a session starts or ends |
 | `hook` | `sequential` | `Bool` | Whether the hooks of its event wait for each other |
 | `mcp` | `timeout` | `Int` | How many milliseconds it has to answer. Without it, 600000 |
-| `mcp` | `trust` | `Bool` | Whether nobody is asked about its tools. Only with --home |
+| `mcp` | `trust` | `Bool` | Whether nobody is asked about its tools |
 | `mcp` | `include_tools` | `List<String>` | The only tools of it that Gemini CLI uses |
 | `mcp` | `exclude_tools` | `List<String>` | The tools of it that Gemini CLI never uses |
 

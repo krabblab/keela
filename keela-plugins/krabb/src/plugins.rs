@@ -5,7 +5,7 @@
 //! See <https://github.com/krabblab/krabb/blob/v0.1.4/krabb-docs/krabfile.md#schema>.
 
 use keela_target::values::{field, get, list, option, text, texts};
-use keela_target::{Block, Field, Scope, Value, is_suspect};
+use keela_target::{Block, Field, Value, is_suspect};
 
 use crate::describe::NAME;
 use crate::options::{PLUGIN, is_id};
@@ -17,7 +17,7 @@ const INDEX: &str = "index:";
 const LOCAL: &str = "local";
 
 /// The plugin of a setup, with its ID.
-pub fn write(scope: Scope, setup: &Block) -> Result<Option<(String, Value)>, String> {
+pub fn write(setup: &Block) -> Result<Option<(String, Value)>, String> {
     let word = |name: &str| {
         let text = option(setup, NAME, name).and_then(Value::as_text);
 
@@ -69,7 +69,7 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Option<(String, Value)>, Str
         ),
     )?;
 
-    let source = source(scope, id, version, from)?;
+    let source = source(id, version, from)?;
     let is_official = source.starts_with(INDEX);
 
     let revision = match word("plugin_revision") {
@@ -114,7 +114,7 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Option<(String, Value)>, Str
 }
 
 /// Where the plugin is from, as Krabb takes it.
-fn source(scope: Scope, id: &str, version: &str, from: &str) -> Result<String, String> {
+fn source(id: &str, version: &str, from: &str) -> Result<String, String> {
     // Krabb would look for a folder with such a name beside the file, which nobody means.
     let is_bare = !from.contains(['/', '\\', ':', '.']);
     let from = if is_bare { format!("{INDEX}{from}") } else { from.to_owned() };
@@ -137,14 +137,6 @@ fn source(scope: Scope, id: &str, version: &str, from: &str) -> Result<String, S
         }
 
         return Ok(from);
-    }
-
-    if scope == Scope::Project {
-        return Err(format!(
-            "no project can have the plugin `{id}` from {}, because it runs with all rights of the person who \
-             imports it. Take it from the official index with `{INDEX}{id}`, or apply the setup with `--home`",
-            if has_secret(&from) { "there".to_owned() } else { format!("{from:?}") }
-        ));
     }
 
     if has_secret(&from) {

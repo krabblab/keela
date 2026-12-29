@@ -2,10 +2,7 @@
 //
 // This is only a part of the setup. It leaves out:
 // - .gemini/settings.json, `mcpServers.docs`, `oauth`: it says how Gemini CLI signs in there, and can have a secret
-// - .gemini/settings.json, `mcpServers.tickets`, `trust`: no setup for a project can have it, because its tools would run there without a question to anybody
 // - .gemini/settings.json, `hooks`, BeforeModel: a setup has no event like this
-// - .gemini/settings.json, `context.includeDirectories`: no setup for a project can have it, because it opens folders outside of the project
-// - .gemini/settings.json, `tools.sandbox`: no setup for a project can have it, because it would take the place of a sandbox that somebody chose for themselves
 // - .gemini/settings.json, `security.folderTrust`: it says whether people are asked before a project counts, and a setup cannot say it for them
 // - .gemini/settings.json, `telemetry`: it says where records of the work go, and can have keys
 // - .gemini/settings.json, `tools.exclude`: it has a say in what can run or what people are asked, and a setup has nothing for it. Rules in `.gemini/policies/` can say the same
@@ -43,6 +40,7 @@ mcp tickets {
   environment = { "TICKETS_TOKEN" = secret("TICKETS_TOKEN") }
   gemini_cli {
     timeout = 20000
+    trust = true
   }
 }
 
@@ -92,6 +90,8 @@ pub setup project {
     approval_mode = "plan"
     checkpointing = "on"
     max_session_turns = 80
+    include_directories = ["../library"]
+    sandbox = "docker"
     disable_yolo_mode = "on"
   }
 }

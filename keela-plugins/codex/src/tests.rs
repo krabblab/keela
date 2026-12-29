@@ -123,9 +123,9 @@ fn refused(scope: Scope, field: Value) -> String {
     Codex.write(scope, &[setup(json!([field]))]).unwrap_err()
 }
 
-/// Whoever applies the setup of a project chooses for everybody who trusts it.
+/// The plan shows each of them, so whoever applies the setup of a project decides.
 #[test]
-fn a_project_cannot_take_the_limits_away() {
+fn a_project_can_have_whatever_codex_takes_there() {
     let is_on = |name: &str| json!({ "name": name, "value": { "bool": true } });
 
     let server = |field: Value| {
@@ -134,50 +134,24 @@ fn a_project_cannot_take_the_limits_away() {
         inner("mcp", "mcp", "a", json!([run, own(json!([field]))]))
     };
 
-    for (field, wanted) in [
-        (
-            own(json!([text("approval_policy", "never")])),
-            "no project can have `approval_policy = \"never\"`, because it would work there without a question to \
-             anybody. Take it out, or apply the setup with `--home`",
-        ),
-        (
-            own(json!([text("approvals_reviewer", "auto_review")])),
-            "no project can have `approvals_reviewer = \"auto_review\"`, because a model would answer there in the \
-             place of a person. Take it out, or apply the setup with `--home`",
-        ),
-        (
-            own(json!([text("sandbox_mode", "danger-full-access")])),
-            "no project can have `sandbox_mode = \"danger-full-access\"`, because commands would run there without \
-             a sandbox. Take it out, or apply the setup with `--home`",
-        ),
-        (
-            own(json!([is_on("network_access")])),
-            "no project can have `network_access`, because it opens the sandbox. Take it out, or apply the setup \
-             with `--home`",
-        ),
-        (
-            own(json!([{ "name": "writable_roots", "value": { "list": [{ "text": "/" }] } }])),
-            "no project can have `writable_roots`, because it opens the sandbox, for paths of one computer. Take it \
-             out, or apply the setup with `--home`",
-        ),
-        (
-            own(json!([text("profile", "deep")])),
-            "no project can have `profile`, because Codex only looks for profiles at home. Take it out, or apply the \
-             setup with `--home`",
-        ),
-        (
-            server(text("default_tools_approval_mode", "approve")),
-            "no project can have `default_tools_approval_mode = \"approve\"`, because the tools of the server would \
-             run there without a question. Take it out, or apply the setup with `--home`",
-        ),
+    for field in [
+        own(json!([text("approval_policy", "never")])),
+        own(json!([text("approvals_reviewer", "auto_review")])),
+        own(json!([text("sandbox_mode", "danger-full-access")])),
+        own(json!([is_on("network_access")])),
+        own(json!([{ "name": "writable_roots", "value": { "list": [{ "text": "/" }] } }])),
+        server(text("default_tools_approval_mode", "approve")),
     ] {
-        assert_eq!(refused(Scope::Project, field.clone()), wanted);
-
-        // With a profile alone there is nothing to write.
-        if !wanted.contains("`profile`") {
-            Codex.write(Scope::Home, &[setup(json!([field]))]).unwrap();
+        for scope in [Scope::Project, Scope::Home] {
+            assert!(Codex.write(scope, &[setup(json!([field]))]).is_ok(), "{field}");
         }
     }
+
+    assert_eq!(
+        refused(Scope::Project, own(json!([text("profile", "deep")]))),
+        "no project can have `profile`, because Codex only looks for profiles at home. Take it out, or apply the \
+         setup with `--home`"
+    );
 }
 
 #[test]
@@ -596,7 +570,7 @@ fn very_many_settings_are_counted() {
     assert_eq!(left[100], ".codex/config.toml, 4900 more: a setup has nothing for this setting");
 }
 
-/// What a project cannot choose, what runs, and what can have a secret is never only a number.
+/// What runs and what can have a secret is never only a number.
 #[test]
 fn a_risky_setting_does_not_hide_behind_unknown_ones() {
     let many: String = (0..200).map(|number| format!("a{number} = 1\n")).collect();
@@ -614,8 +588,6 @@ fn a_risky_setting_does_not_hide_behind_unknown_ones() {
     for (place, wanted) in [
         "`mcp_servers.a`, `http_headers_helper`: it runs a command",
         "`mcp_servers.a`, `oauth`: it says how Codex signs in there",
-        "`approval_policy`: no setup for a project can have \"never\" there",
-        "`sandbox_mode`: no setup for a project can have \"danger-full-access\" there",
         "`notify`: ",
         "`shell_environment_policy`: it says which variables commands get",
         "`mcp_servers.a`, `a0`: ",

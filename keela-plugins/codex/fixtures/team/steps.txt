@@ -1,5 +1,4 @@
 $ keela export codex --output setup.keela --reviewed
-Left out .codex/config.toml, `sandbox_workspace_write.network_access`: no setup for a project can have it, because it opens the sandbox
 Left out .codex/config.toml, `notify`: Codex does not read it in a project
 Left out .codex/config.toml, `agents`: each agent that a setup can hold has a file of its own in `.codex/agents/`
 Left out .codex/agents/reader.toml: it has `features`, which a setup has nothing for, and it can hold the agent back
@@ -55,6 +54,7 @@ model_reasoning_effort = "medium"
 project_doc_fallback_filenames = ["TEAM.md"]
 
 [sandbox_workspace_write]
+network_access = true
 exclude_slash_tmp = true
 
 [mcp_servers.tickets]
@@ -93,6 +93,7 @@ In /home/ada/shop
   + add     .codex/config.toml, `model`  for codex
   + add     .codex/config.toml, `approval_policy`  for codex
   + add     .codex/config.toml, `sandbox_mode`  for codex
+  + add     .codex/config.toml, `sandbox_workspace_write.network_access`  for codex
   + add     .codex/config.toml, `sandbox_workspace_write.exclude_slash_tmp`  for codex
   + add     .codex/config.toml, `web_search`  for codex
   + add     .codex/config.toml, `model_reasoning_effort`  for codex
@@ -112,10 +113,11 @@ What it can do then
   + add     option setup project approval_policy: `on-request`  for codex
   + add     option setup project exclude_slash_tmp: true  for codex
   + add     option setup project model_reasoning_effort: `medium`  for codex
+  + add     option setup project network_access: true  for codex
   + add     option setup project project_doc_fallback_filenames: `TEAM.md`  for codex
   + add     option setup project sandbox_mode: `workspace-write`  for codex
   + add     option setup project web_search: `cached`  for codex
-14 to add, 0 to change, 0 to remove. Nothing is changed yet.
+15 to add, 0 to change, 0 to remove. Nothing is changed yet.
 
 $ keela apply setup.keela --yes --allow
 In /home/ada/shop
@@ -126,6 +128,7 @@ In /home/ada/shop
   + add     .codex/config.toml, `model`  for codex
   + add     .codex/config.toml, `approval_policy`  for codex
   + add     .codex/config.toml, `sandbox_mode`  for codex
+  + add     .codex/config.toml, `sandbox_workspace_write.network_access`  for codex
   + add     .codex/config.toml, `sandbox_workspace_write.exclude_slash_tmp`  for codex
   + add     .codex/config.toml, `web_search`  for codex
   + add     .codex/config.toml, `model_reasoning_effort`  for codex
@@ -145,10 +148,11 @@ What it can do then
   + add     option setup project approval_policy: `on-request`  for codex
   + add     option setup project exclude_slash_tmp: true  for codex
   + add     option setup project model_reasoning_effort: `medium`  for codex
+  + add     option setup project network_access: true  for codex
   + add     option setup project project_doc_fallback_filenames: `TEAM.md`  for codex
   + add     option setup project sandbox_mode: `workspace-write`  for codex
   + add     option setup project web_search: `cached`  for codex
-Done: 14 added, 0 changed, 0 removed.
+Done: 15 added, 0 changed, 0 removed.
 
 # Files After The Apply
 .agents/skills/release-notes/SKILL.md
@@ -189,6 +193,7 @@ In /home/ada/shop
   - remove  .codex/config.toml, `model`  for codex
   - remove  .codex/config.toml, `approval_policy`  for codex
   - remove  .codex/config.toml, `sandbox_mode`  for codex
+  - remove  .codex/config.toml, `sandbox_workspace_write.network_access`  for codex
   - remove  .codex/config.toml, `sandbox_workspace_write.exclude_slash_tmp`  for codex
   - remove  .codex/config.toml, `web_search`  for codex
   - remove  .codex/config.toml, `model_reasoning_effort`  for codex
@@ -209,7 +214,8 @@ What it can do then
   - remove  option setup project approval_policy: `on-request`  for codex
   - remove  option setup project exclude_slash_tmp: true  for codex
   - remove  option setup project model_reasoning_effort: `medium`  for codex
+  - remove  option setup project network_access: true  for codex
   - remove  option setup project project_doc_fallback_filenames: `TEAM.md`  for codex
   - remove  option setup project sandbox_mode: `workspace-write`  for codex
   - remove  option setup project web_search: `cached`  for codex
-Done: 0 added, 0 changed, 14 removed.
+Done: 0 added, 0 changed, 15 removed.

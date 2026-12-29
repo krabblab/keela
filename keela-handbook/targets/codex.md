@@ -172,14 +172,16 @@ when Codex starts.
 
 ### Approvals And The Sandbox
 
-Codex takes these settings from a project that somebody trusts. So a setup for a project could take the questions and the sandbox away
-from everyone who works there, and Keela refuses it:
+Codex takes these settings from a project that somebody trusts. So a setup for a project can take the questions and the sandbox away from
+everyone who works there:
 
 - `approval_policy = "never"` and `approvals_reviewer = "auto_review"`
 - `sandbox_mode = "danger-full-access"`, `network_access`, and `writable_roots`
 - `default_tools_approval_mode = "approve"` of a server
 
-With `--home` you choose them for yourself, and `keela plan` shows each. An export of a project names them and leaves them where they are.
+`keela plan` shows each that it would write, and nothing changes without your yes. A file that came with
+the project counts for its agent already, and the plan only says that it is there, so look into the setup, too. When you
+only want them for yourself, apply them with `--home`.
 
 ## What Each Field Means
 
@@ -198,7 +200,7 @@ counterpart, because Codex decides with its sandbox. Its [rules](https://learn.c
 something else: what they allow runs outside of the sandbox.
 
 Some rules only show when the files are made. `keela check` does not know them, and only `keela plan` refuses what breaks one: a project
-cannot have [some settings](#approvals-and-the-sandbox) and [some secrets](#secrets), an agent needs a `description` and `instructions`,
+cannot have a `profile` or [some secrets](#secrets), an agent needs a `description` and `instructions`,
 a hook on `end` has three seconds, and one on `prompt` or `finish` cannot have a `matcher`.
 
 ## Options
@@ -209,11 +211,11 @@ in.
 | In | Option | Takes | Does |
 | --- | --- | --- | --- |
 | `setup` | `profile` | `String` | The profile that has the instructions, the settings, the servers, and the hooks, for `codex --profile`. Only with --home |
-| `setup` | `approval_policy` | `"on-request"`, `"never"` | When it asks before it does something. A project cannot choose never |
-| `setup` | `approvals_reviewer` | `"user"`, `"auto_review"` | Who answers when it asks. A project cannot choose auto_review |
-| `setup` | `sandbox_mode` | `"read-only"`, `"workspace-write"`, `"danger-full-access"` | What commands can reach. A project cannot choose danger-full-access |
-| `setup` | `network_access` | `Bool` | Whether commands reach the network with workspace-write. Only with --home |
-| `setup` | `writable_roots` | `List<String>` | More folders that commands can change with workspace-write, as whole paths. Only with --home |
+| `setup` | `approval_policy` | `"on-request"`, `"never"` | When it asks before it does something |
+| `setup` | `approvals_reviewer` | `"user"`, `"auto_review"` | Who answers when it asks |
+| `setup` | `sandbox_mode` | `"read-only"`, `"workspace-write"`, `"danger-full-access"` | What commands can reach |
+| `setup` | `network_access` | `Bool` | Whether commands reach the network with workspace-write |
+| `setup` | `writable_roots` | `List<String>` | More folders that commands can change with workspace-write, as whole paths |
 | `setup` | `exclude_slash_tmp` | `Bool` | Whether commands cannot change /tmp with workspace-write |
 | `setup` | `exclude_tmpdir_env_var` | `Bool` | Whether commands cannot change the folder in TMPDIR with workspace-write |
 | `setup` | `allow_login_shell` | `Bool` | Whether commands can run in a login shell |
@@ -240,7 +242,7 @@ in.
 | `mcp` | `tool_timeout_sec` | `Int` | How many seconds each of its tools has |
 | `mcp` | `enabled_tools` | `List<String>` | The only tools of it that Codex uses |
 | `mcp` | `disabled_tools` | `List<String>` | The tools of it that Codex never uses |
-| `mcp` | `default_tools_approval_mode` | `"prompt"`, `"auto"`, `"writes"`, `"approve"` | When Codex asks before it uses its tools. A project cannot choose approve |
+| `mcp` | `default_tools_approval_mode` | `"prompt"`, `"auto"`, `"writes"`, `"approve"` | When Codex asks before it uses its tools |
 
 ## What An Export Leaves Out
 
@@ -249,7 +251,7 @@ An export says each of these with its reason. Nothing of it is changed.
 - Settings that no option has, each by its name. Among them are trust in folders, permission profiles, providers of models, `notify`, and an
   `approval_policy` with `granular`. What can run, holds something back, sends work
   elsewhere, changes the instructions, or can have a secret comes first. Of all others, a file with more than 100 only gets their number.
-- What a project cannot choose, as [above](#approvals-and-the-sandbox), and what Codex does not read in a project.
+- What Codex does not read in a project.
 - `[profiles.NAME]` and `profile` in `config.toml`, which Codex no longer reads.
 - Hooks for other events, those that do not run a command, and those with `commandWindows` or another field that a setup has nothing for.
 - A server with rules for single `tools`, and an agent with `features` or `skills`. These can hold it back, and it could do more without them.

@@ -106,15 +106,15 @@ impl Settings {
     }
 
     /// What Krabb would refuse, not do, or do for strangers.
-    pub fn mistake(&self, scope: Scope) -> Option<String> {
-        self.open_channel(scope)
+    pub fn mistake(&self) -> Option<String> {
+        self.open_channel()
             .or_else(|| self.shell_without_tools())
             .or_else(|| self.too_many_agents())
             .or_else(|| self.low_ceiling())
     }
 
     /// Everybody who finds a channel can write to it, and without a name in it, everybody is the same.
-    fn open_channel(&self, scope: Scope) -> Option<String> {
+    fn open_channel(&self) -> Option<String> {
         let names_somebody = |id: &str| {
             NAMES.iter().any(|name| match self.get(&["config", "channels", id, name]) {
                 Some(Value::List(people)) => !people.is_empty(),
@@ -123,15 +123,10 @@ impl Settings {
         };
 
         self.on().find_map(|(table, id, name)| {
-            let home = match scope {
-                Scope::Project => ". Only a setup with `--home` can do that, so take it out here",
-                Scope::Home => "",
-            };
-
             (table == "channels" && !names_somebody(id)).then(|| {
                 format!(
                     "the channel `{id}` has `{name}` on and names nobody, so every stranger there could use it. Name \
-                     people with `owner`, `admin`, or `member`{home}"
+                     people with `owner`, `admin`, or `member`"
                 )
             })
         })

@@ -1,6 +1,18 @@
 {
   "outputs": [
     {
+      "entry": {
+        "path": ".opencode/opencode.json",
+        "format": "json",
+        "key": [
+          "share"
+        ],
+        "value": {
+          "text": "auto"
+        }
+      }
+    },
+    {
       "file": {
         "path": ".opencode/agents/steps.md",
         "text": "---\ndescription: x\nmode: subagent\n---\n\nx\n"

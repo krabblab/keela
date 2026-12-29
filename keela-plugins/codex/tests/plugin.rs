@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use keela_host::{Fixtures, Plugin, examine, gather};
-use keela_target::{Block, Description, Scope, hide, is_faithful, source};
+use keela_target::{Block, Description, Scope, abilities, hide, is_faithful, source};
 use keela_types::{Project, checked, is_taken};
 
 fn plugin() -> Plugin {
@@ -56,6 +56,43 @@ fn compiled(text: String, description: &Description) -> Vec<Block> {
     assert_eq!(omitted.len(), 0);
 
     setup.blocks
+}
+
+/// Whoever agrees to the setup of a project sees everything in it that takes a question or the sandbox away.
+#[test]
+fn a_project_shows_each_setting_that_loosens_a_guard() {
+    let plugin = plugin();
+    let description = plugin.describe().unwrap();
+
+    let options = [
+        "approval_policy = \"never\"",
+        "approvals_reviewer = \"auto_review\"",
+        "sandbox_mode = \"danger-full-access\"",
+        "network_access = true",
+        "writable_roots = [\"/\"]",
+    ];
+
+    let setup = format!(
+        "pub setup team {{\n  targets = [codex]\n\n  codex {{\n    {}\n  }}\n}}\n",
+        options.join("\n    ")
+    );
+
+    let blocks = compiled(setup, &description);
+
+    assert!(plugin.write(&description, Scope::Project, &blocks).is_ok());
+
+    let shown: Vec<_> = abilities(&blocks, &description).into_iter().map(|one| one.name).collect();
+
+    assert_eq!(
+        shown,
+        [
+            "setup team approval_policy",
+            "setup team approvals_reviewer",
+            "setup team network_access",
+            "setup team sandbox_mode",
+            "setup team writable_roots",
+        ]
+    );
 }
 
 /// An export as a file of Keela makes the same files as the export itself.
