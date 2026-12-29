@@ -12,7 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use keela_target::{
-    Build, Description, Install, LATEST, Processor, System, compare, is_name, is_version,
+    Build, Description, Install, LATEST, Processor, System, VERSION, compare, is_name, is_version,
     version_in,
 };
 
@@ -82,6 +82,8 @@ pub struct InstalledProgram {
     aside: BTreeMap<PathBuf, Vec<PathBuf>>,
     /// The setups that want it, by their whole paths. It stays until none does.
     pub setups: BTreeSet<String>,
+    /// The folders that setups named for its settings. It can run once for each.
+    pub homes: BTreeSet<PathBuf>,
 }
 
 /// What becomes of the programs that moved aside, once the one of Keela is gone.
@@ -108,6 +110,12 @@ pub enum Planned {
     /// This one is right, whoever installed it.
     Right(Found),
     Comes(Box<Installing>),
+    /// This one is here, and goes to the version that is wanted only by itself, with the words after its name.
+    Moves {
+        found: Found,
+        wanted: String,
+        words: Vec<String>,
+    },
 }
 
 /// A program that has to come.
@@ -131,6 +139,8 @@ pub struct Installing {
     pub moved: Vec<PathBuf>,
     /// The other setups that have the program from Keela, too.
     pub others: BTreeSet<String>,
+    /// Whether a newer one could have been here, which nobody can ask any more.
+    pub may_go_back: bool,
     /// Whether people can call it without its folder.
     pub is_on_path: bool,
     install: Install,
@@ -257,7 +267,13 @@ impl Installs {
         let before = self.look(name, install, strange)?;
 
         let is_right = |found: &Found| {
-            let is_whole = !found.is_ours || self.is_whole(name, install);
+            let is_whole = if install.updates.is_empty() {
+                self.is_whole(name, install)
+            } else {
+                self.is_there(name, install)
+            };
+
+            let is_whole = !found.is_ours || is_whole;
 
             is_whole
                 && found.version.as_deref().is_some_and(|here| {
@@ -267,6 +283,21 @@ impl Installs {
 
         if let Some(found) = before.as_ref().filter(|found| is_right(found)) {
             return Ok(Planned::Right(found.clone()));
+        }
+
+        // It cannot do anything itself when it is broken. Going back is still up to a person.
+        let is_broken = |found: &Found| {
+            found.is_ours
+                && !self.is_there(name, install)
+                && found.version.as_ref().is_some_and(|here| !compare(here, &wanted).is_gt())
+        };
+
+        let itself = before.as_ref().filter(|_| !install.updates.is_empty());
+
+        if let Some(found) = itself.filter(|found| !is_broken(found)) {
+            let words = install.updates.iter().map(|word| word.replace(VERSION, &wanted));
+
+            return Ok(Planned::Moves { found: found.clone(), words: words.collect(), wanted });
         }
 
         let is_on_path = self.is_first(before.as_ref()).map_err(|other| {
@@ -292,6 +323,11 @@ impl Installs {
 
         let moved = install.commands.iter().flat_map(|command| self.strangers(name, &command.name));
 
+        // Only the program knows how far it went by itself.
+        let may_go_back = !install.updates.is_empty()
+            && before.is_none()
+            && self.notes.programs.contains_key(name);
+
         let others = self.notes.programs.get(name).map(|program| program.setups.clone());
         let mut others = others.unwrap_or_default();
 
@@ -309,6 +345,7 @@ impl Installs {
             before,
             moved: moved.collect(),
             others,
+            may_go_back,
             is_on_path,
             build: build.clone(),
             install: install.clone(),
@@ -426,6 +463,7 @@ impl Installs {
         let before = self.notes.programs.get(target).cloned();
 
         let (mut aside, mut setups) = (BTreeMap::new(), BTreeSet::new());
+        let homes = before.as_ref().map(|before| before.homes.clone()).unwrap_or_default();
 
         if let Some(before) = &before {
             aside.clone_from(&before.aside);
@@ -465,6 +503,7 @@ impl Installs {
             commands: commands.collect(),
             aside,
             setups,
+            homes,
         };
 
         let gone = before.iter().flat_map(|before| before.commands.keys());
@@ -507,6 +546,21 @@ impl Installs {
         let program = self.notes.programs.get_mut(target);
 
         if program.is_some_and(|program| program.setups.insert(source.to_owned())) {
+            self.write()?;
+        }
+
+        Ok(())
+    }
+
+    /// Notes the folder that a setup names for the settings of a program, whatever becomes of its file.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the note cannot be written.
+    pub fn lives_in(&mut self, target: &str, home: &Path) -> Result<(), String> {
+        let program = self.notes.programs.get_mut(target);
+
+        if program.is_some_and(|program| program.homes.insert(home.to_owned())) {
             self.write()?;
         }
 
@@ -599,10 +653,17 @@ impl Installs {
             Err(_) => return Ok(None),
         };
 
+        let is_ours = is_same(&path, &at) && self.is_ours(target, &install.program);
+
+        // A script is still a file when its program is gone, and a link is not.
+        if is_ours && self.program_of(target, &install.program).is_none() {
+            return Ok(None);
+        }
+
         trust::check(&path, strange)?;
 
         Ok(Some(Found {
-            is_ours: is_same(&path, &at) && self.is_ours(target, &install.program),
+            is_ours,
             // One that does not start is no reason to stop. It is what somebody wants to replace.
             version: ask(&path, install, strange).unwrap_or_default(),
             path,
@@ -626,11 +687,20 @@ impl Installs {
         self.is_below(target, &self.at(command))
     }
 
+    /// Whether each command still has a program of Keela. One that updates itself can have another than the note says.
+    fn is_there(&self, target: &str, install: &Install) -> bool {
+        install.commands.iter().all(|command| self.program_of(target, &command.name).is_some())
+    }
+
+    /// The program that Keela installed for a target, whatever else has its name.
+    pub fn program_of(&self, target: &str, command: &str) -> Option<PathBuf> {
+        let at = self.at(command);
+
+        (self.is_ours(target, command) && leads_to(&at)?.is_file()).then(|| runnable(at))
+    }
+
     fn is_below(&self, target: &str, at: &Path) -> bool {
-        leads_to(at).is_some_and(|to| {
-            to.starts_with(self.folder.join(target))
-                && to.components().all(|part| part != Component::ParentDir)
-        })
+        leads_to(at).is_some_and(|to| is_inside_of(&to, &self.folder.join(target)))
     }
 
     /// Where the programs are that had the names of its commands before.
@@ -669,11 +739,7 @@ impl Installs {
     }
 
     fn at(&self, command: &str) -> PathBuf {
-        self.commands.join(if cfg!(windows) {
-            format!("{command}.cmd")
-        } else {
-            command.to_owned()
-        })
+        self.commands.join(file_of(command))
     }
 
     fn unlink(&self, target: &str, command: &str) -> io::Result<()> {
@@ -797,7 +863,7 @@ fn remove_others(around: &Path, keep: &[Option<PathBuf>]) {
     }
 }
 
-fn is_same(one: &Path, other: &Path) -> bool {
+pub(crate) fn is_same(one: &Path, other: &Path) -> bool {
     one.file_name() == other.file_name()
         && match (one.parent(), other.parent()) {
             (Some(one), Some(other)) => is_same_folder(one, other),
@@ -823,6 +889,38 @@ fn link(at: &Path, to: &Path) -> io::Result<()> {
 
     std::os::unix::fs::symlink(to, &new)?;
     fs::rename(new, at)
+}
+
+/// The file that somebody calls by the name of a command.
+fn file_of(command: &str) -> String {
+    if cfg!(windows) { format!("{command}.cmd") } else { command.to_owned() }
+}
+
+/// A command that Keela put there, also when its folder is not in `PATH`.
+pub(crate) fn command_of(name: &str) -> Option<PathBuf> {
+    let at = folders::home()?.join(".local").join("bin").join(file_of(name));
+    let programs = folders::data()?.join("programs");
+
+    leads_to(&at).is_some_and(|to| is_inside_of(&to, &programs) && to.is_file()).then_some(at)
+}
+
+/// Whether a command that Keela put there has lost its program. On Windows the script is still a file then, and hides
+/// every program of that name behind it.
+pub(crate) fn is_left_over(at: &Path) -> bool {
+    let programs = folders::data().map(|data| data.join("programs"));
+
+    leads_to(at)
+        .zip(programs)
+        .is_some_and(|(to, programs)| is_inside_of(&to, &programs) && !to.is_file())
+}
+
+fn is_inside_of(path: &Path, folder: &Path) -> bool {
+    path.starts_with(folder) && path.components().all(|part| part != Component::ParentDir)
+}
+
+/// What Keela starts for one of its commands. The script in the place of a link cannot take every word.
+pub(crate) fn runnable(at: PathBuf) -> PathBuf {
+    leads_to(&at).filter(|_| cfg!(windows)).unwrap_or(at)
 }
 
 /// The program that a command of Keela runs.

@@ -406,3 +406,43 @@ fn versions_have_an_order_and_are_found_in_what_a_program_says() {
 
     assert_eq!(version_in("paper 1.4"), None);
 }
+
+#[test]
+fn a_program_that_takes_a_file_updates_itself() {
+    let without = mistakes_with(|install| drop(install.as_object_mut().unwrap().remove("updates")));
+
+    assert_eq!(
+        without,
+        ["a program that takes a file has to change its version itself, so it needs `updates`"]
+    );
+
+    for words in [json!([""]), json!(["update\n"]), json!(["--token", KEY])] {
+        assert_eq!(
+            mistakes_with(|install| install["updates"] = words.clone()),
+            [
+                "it needs 1 to 19 plain words that make its program go to another version, with at most 200 characters"
+            ],
+            "{words}"
+        );
+    }
+
+    let any = |folder: &str| {
+        mistakes_with(|install| install["builds"][0]["packed"]["folder"] = json!(folder))
+    };
+
+    assert_eq!(any("*"), [""; 0]);
+    assert_eq!(any("paper-*").len(), 1);
+}
+
+#[test]
+fn the_program_that_takes_the_file_is_the_one_that_is_installed() {
+    let other = mistakes_with(|install| {
+        install["program"] = json!("paperd");
+        install["commands"] = json!([{ "name": "paper", "file": "bin/paper" }, { "name": "paperd", "file": "bin/paperd" }]);
+    });
+
+    assert_eq!(
+        other,
+        ["the program that it installs is another one than the one that takes its file"]
+    );
+}

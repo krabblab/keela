@@ -32,7 +32,7 @@ and each one is a plugin. [Claude Code](keela-handbook/targets/claude-code.md),
 ## A First Look
 
 This is how Keela is written. One function describes a reviewer, and a loop gives one for each
-language to Claude Code and to Codex. Keela sets agents up already, and can install one whose plugin says where it is, as those for Claude Code and Codex do. The one for Krabb learns it next:
+language to Claude Code and to Codex. Keela sets agents up already, and installs them when a setup names a `version`:
 
 ```keela
 fn reviewer(language: String) -> Agent {

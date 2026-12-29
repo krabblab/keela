@@ -10,7 +10,7 @@ use std::time::Duration;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use keela_host::{Answer, Downloads, Reach, build_for, checksum, open_into};
-use keela_target::{Archive, Install, Processor, System};
+use keela_target::{Archive, Install, ONLY, Processor, System};
 use serde_json::{from_value, json};
 use tar::{EntryType, Header};
 use zip::ZipWriter;
@@ -386,5 +386,43 @@ fn nothing_leaves_the_folder_of_an_archive() {
         let opened = open_into(&file(&folder, bytes), kind, None, &folder.join("into"));
 
         assert!(opened.unwrap_err().to_string().starts_with("the archive is damaged: "));
+    }
+}
+
+/// Some vendors name the folder after the version, and others change their mind.
+#[test]
+fn the_only_folder_of_an_archive_can_have_any_name() {
+    let several = "the archive has not everything in one folder, as its plugin expects. A newer plugin can help";
+
+    let one = [
+        tar(&[
+            ("desk-1/", EntryType::Directory, 0o755, ""),
+            ("desk-1/bin/desk", FILE, 0o755, "desk"),
+        ]),
+        tar(&[("desk/bin/desk", FILE, 0o755, "desk")]),
+    ];
+
+    for (index, bytes) in one.iter().enumerate() {
+        let folder = folder(&format!("only-{index}"));
+        let into = folder.join("into");
+
+        open_into(&file(&folder, bytes), Archive::TarGz, Some(ONLY), &into).unwrap();
+
+        assert_eq!(fs::read_to_string(into.join("bin/desk")).unwrap(), "desk");
+    }
+
+    let more = [
+        tar(&[("desk-1/bin/desk", FILE, 0o755, "x"), ("desk-2/bin/desk", FILE, 0o755, "y")]),
+        tar(&[("desk-1/bin/desk", FILE, 0o755, "x"), ("README.md", FILE, 0o644, "y")]),
+        tar(&[("desk", FILE, 0o755, "x")]),
+    ];
+
+    for (index, bytes) in more.iter().enumerate() {
+        let folder = folder(&format!("several-{index}"));
+
+        let opened =
+            open_into(&file(&folder, bytes), Archive::TarGz, Some(ONLY), &folder.join("into"));
+
+        assert_eq!(opened.unwrap_err().to_string(), several, "{index}");
     }
 }
