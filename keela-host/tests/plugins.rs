@@ -104,7 +104,7 @@ fn nothing_is_taken_that_leaves_the_places_of_the_target() {
     for (how, wanted) in [
         (
             "chains",
-            "command 1 for a person has a word with something else than letters, digits, and `-_./:=@,+`, so \
+            "command 1 for a person has a word with something else than letters, digits, and `-_./:=@,+`, or single blanks and `*` between them, so \
              it could be two commands",
         ),
         ("whispers", "command 1 for a person has something that looks like a secret"),

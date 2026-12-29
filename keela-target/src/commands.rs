@@ -14,6 +14,9 @@ const MOST_COMMANDS: usize = 10;
 pub(crate) const MOST_WORDS: usize = 20;
 pub(crate) const LONGEST_COMMAND: usize = 200;
 
+/// The same for one that a person copies. A job for some time of the day needs a time, a zone, and a place to answer.
+const LONGEST_SHOWN: usize = 300;
+
 /// How many programs a target can name. Somebody reads all of them when they install it.
 const MOST_PROGRAMS: usize = 5;
 
@@ -96,8 +99,8 @@ impl Command {
     /// same everywhere, also on Windows.
     pub fn line(&self) -> String {
         let words = self.words.iter().map(|word| {
-            // Some shells read a list, an address, or the path of a program there.
-            if word.contains(['@', ',']) || word.starts_with('=') {
+            // Some shells read a list, an address, or the path of a program there, and all of them split at a blank.
+            if word.contains(['@', ',', ' ']) || word.starts_with('=') {
                 format!("\"{word}\"")
             } else {
                 word.clone()
@@ -166,17 +169,18 @@ impl Description {
 
         let length = words.iter().map(|word| word.chars().count() + 1).sum::<usize>();
 
-        if words.len() > MOST_WORDS || length > LONGEST_COMMAND {
-            return Some("is longer than 20 words or 200 characters");
+        if words.len() > MOST_WORDS || length > LONGEST_SHOWN {
+            return Some("is longer than 20 words or 300 characters");
         }
 
         if !words.first().is_some_and(|program| self.programs.contains(program)) {
             return Some("does not begin with a program that the description names");
         }
 
-        if !words.iter().all(|word| is_word(word)) {
+        if !words.iter().all(|word| is_word(word) || is_phrase(word)) {
             return Some(
-                "has a word with something else than letters, digits, and `-_./:=@,+`, so it could be two commands",
+                "has a word with something else than letters, digits, and `-_./:=@,+`, or single blanks and `*` between \
+                 them, so it could be two commands",
             );
         }
 
@@ -187,7 +191,9 @@ impl Description {
         let line = words.join(" ");
 
         // A flag such as `--token` has its value in the next word, so it has no place here at all.
-        let is_secret = words.iter().any(|word| asked_value(word).is_some())
+        let mut parts = words.iter().flat_map(|word| word.split(' '));
+
+        let is_secret = parts.any(|word| asked_value(word).is_some())
             || [line.as_str(), why, when].into_iter().any(looks_secret);
 
         is_secret.then_some("has something that looks like a secret")
@@ -230,4 +236,13 @@ pub(crate) fn is_program(word: &str) -> bool {
 pub(crate) fn is_word(word: &str) -> bool {
     !word.is_empty()
         && word.chars().all(|letter| letter.is_ascii_alphanumeric() || "-_./:=@,+".contains(letter))
+}
+
+/// Whether something with blanks is one word in every shell once it has quotes, such as a time for a job.
+///
+/// A `*` alone, or in a path, could be all files for a program that looks for it by itself. A flag has no blank.
+fn is_phrase(text: &str) -> bool {
+    text.contains(' ')
+        && !text.starts_with('-')
+        && text.split(' ').all(|word| word == "*" || is_word(word))
 }
