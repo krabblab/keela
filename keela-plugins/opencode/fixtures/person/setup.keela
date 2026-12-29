@@ -1,7 +1,7 @@
 // Exported from OpenCode by its plugin 0.1.0.
 //
 // This is only a part of the setup. It leaves out:
-// - .config/opencode/opencode.json, `update`: Keela writes it when the setup has a `version`
+// - .config/opencode/opencode.json, `update`: a setup can only turn it off, and does so when it has a `version`
 // - .config/opencode/opencode.json, `mcp.servers.calendar`, `cwd`: a setup cannot say in which folder a server starts
 
 skill notes {

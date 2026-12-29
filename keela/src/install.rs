@@ -362,7 +362,7 @@ impl Step {
 }
 
 fn write_more(text: &mut String, installing: &Installing) {
-    let Installing { target, title, commands, host, before, moved, others, .. } = installing;
+    let Installing { target, title, commands, host, node, before, moved, others, .. } = installing;
     let commands: Vec<_> = commands.iter().map(|command| format!("`{command}`")).collect();
 
     let _ = writeln!(
@@ -370,6 +370,12 @@ fn write_more(text: &mut String, installing: &Installing) {
         "      {DIM}From {host}, with the SHA-256 that its release names. You call it with {}.{DIM:#}",
         commands.join(" and ")
     );
+
+    if let Some(node) = node {
+        let node = printable(&node.display().to_string());
+
+        let _ = writeln!(text, "      {DIM}It runs with Node.js, which is {node} here.{DIM:#}");
+    }
 
     let mut warnings = Vec::new();
 

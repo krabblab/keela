@@ -446,3 +446,31 @@ fn the_program_that_takes_the_file_is_the_one_that_is_installed() {
         ["the program that it installs is another one than the one that takes its file"]
     );
 }
+
+#[test]
+fn a_script_says_which_node_it_needs_and_nothing_else() {
+    let with = |needs: Value| {
+        let mut changed = whole();
+
+        changed["install"]["needs"] = needs;
+        changed.as_object_mut().unwrap().remove("takes");
+        from_value::<Description>(changed)
+    };
+
+    assert_eq!(with(json!({ "node": "20.0.0" })).unwrap().mistakes(), [""; 0]);
+
+    assert_eq!(
+        with(json!({ "node": "20" })).unwrap().mistakes(),
+        ["the oldest Node.js for its program needs three numbers, as in `20.0.0`"]
+    );
+
+    // Whoever could name any program here could run anything.
+
+    assert!(with(json!({ "python": "3.12.0" })).is_err());
+    assert!(with(json!({ "node": "20.0.0", "words": ["--eval"] })).is_err());
+
+    assert_eq!(
+        mistakes_with(|install| install["needs"] = json!({ "node": "20.0.0" })),
+        ["a program that takes a file cannot need Node.js"]
+    );
+}

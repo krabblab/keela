@@ -1,5 +1,5 @@
 $ keela export opencode --output setup.keela --reviewed --home
-Left out .config/opencode/opencode.json, `update`: Keela writes it when the setup has a `version`
+Left out .config/opencode/opencode.json, `update`: a setup can only turn it off, and does so when it has a `version`
 Left out .config/opencode/opencode.json, `mcp.servers.calendar`, `cwd`: a setup cannot say in which folder a server starts
 Exported 2 parts of the setup of OpenCode into setup.keela.
 It is not all of it. The file says what is missing, too.

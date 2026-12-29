@@ -12,8 +12,8 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use keela_target::{
-    Build, Description, Install, LATEST, Processor, System, VERSION, compare, is_name, is_version,
-    version_in,
+    Build, Description, Install, LATEST, Needs, Processor, Program, System, VERSION, compare,
+    is_name, is_version, version_in,
 };
 
 use serde::{Deserialize, Serialize};
@@ -38,6 +38,24 @@ const MOST_WAITING: Duration = Duration::from_secs(10);
 
 /// How long a program can take to say its version. A large one is slow the first time.
 const PATIENCE: Duration = Duration::from_secs(30);
+
+/// What people call Node.js.
+const NODE: &str = "node";
+
+/// How a script on Windows finds Node.js. By its name alone, the one of a project somebody is in would come first, and a
+/// project could run a program of its own that way.
+///
+/// It looks from the folder of the script, because an empty part of `PATH`, or one like `.`, means the folder somebody is in.
+#[cfg(not(unix))]
+const FIND_NODE: &str = "@setlocal DisableDelayedExpansion\r\n\
+    @set \"KEELA_NODE=\"\r\n\
+    @pushd \"%~dp0\"\r\n\
+    @for %%I in (node.exe node.com node.cmd node.bat) do @if not defined KEELA_NODE set \"KEELA_NODE=%%~$PATH:I\"\r\n\
+    @popd\r\n\
+    @if not defined KEELA_NODE (echo There is no Node.js in the folders of PATH. Install it first.>&2& exit /b 1)\r\n";
+
+#[cfg(not(unix))]
+const CALL_NODE: &str = "\"%KEELA_NODE%\" ";
 
 /// The folder beside the commands for what had one of their names before. It is on the same disk, so moving is one step.
 const ASIDE: &str = ".keela";
@@ -133,6 +151,8 @@ pub struct Installing {
     pub host: String,
     /// Where the program will be called.
     pub at: PathBuf,
+    /// The Node.js that it runs with, when it needs one.
+    pub node: Option<PathBuf>,
     /// The one that counts until then.
     pub before: Option<Found>,
     /// What else has one of the names, and moves aside.
@@ -319,6 +339,8 @@ impl Installs {
             ))
         })?;
 
+        let node = node_for(install, strange).map_err(|why| failed(&why))?;
+
         let sha256 = downloads.sha256(&wanted, build).map_err(|error| failed(&error))?;
 
         let moved = install.commands.iter().flat_map(|command| self.strangers(name, &command.name));
@@ -342,6 +364,7 @@ impl Installs {
             sha256,
             host: Downloads::host_of(build).to_owned(),
             at: self.at(&install.program),
+            node,
             before,
             moved: moved.collect(),
             others,
@@ -387,7 +410,7 @@ impl Installs {
         // An archive is no program, and a program is there right away.
         let path = match &build.packed {
             Some(_) => folder.path().join("download"),
-            None => whole.join(format!("{}{EXE_SUFFIX}", install.commands[0].file)),
+            None => whole.join(file_in(install, &install.commands[0])),
         };
 
         let mut file = File::create_new(&path).map_err(kept)?;
@@ -408,7 +431,7 @@ impl Installs {
         }
 
         for command in &install.commands {
-            let path = whole.join(format!("{}{EXE_SUFFIX}", command.file));
+            let path = whole.join(file_in(install, command));
 
             if !path.symlink_metadata().is_ok_and(|found| found.is_file()) {
                 return Err(failed(&format!(
@@ -426,9 +449,9 @@ impl Installs {
         let program = install.commands.iter().find(|command| command.name == install.program);
 
         let program = program.ok_or_else(|| failed(&"its plugin names no program"))?;
-        let program = whole.join(format!("{}{EXE_SUFFIX}", program.file));
+        let program = whole.join(file_in(install, program));
 
-        let says = ask(&program, install, strange)
+        let says = starts(&program, install, strange)
             .map_err(|why| failed(&format!("it does not start on this computer. {why}")))?;
 
         if says.as_deref() != Some(version) {
@@ -492,9 +515,10 @@ impl Installs {
             moves.push((from, to));
         }
 
-        let commands = install.commands.iter().map(|command| {
-            (command.name.clone(), folder.join(format!("{}{EXE_SUFFIX}", command.file)))
-        });
+        let commands = install
+            .commands
+            .iter()
+            .map(|command| (command.name.clone(), folder.join(file_in(install, command))));
 
         let program = InstalledProgram {
             title: title.clone(),
@@ -526,7 +550,7 @@ impl Installs {
         for (name, to) in &program.commands {
             let at = self.at(name);
 
-            link(&at, to).map_err(|error| failed(&at, &error))?;
+            link(&at, to, install.needs.is_some()).map_err(|error| failed(&at, &error))?;
         }
 
         // It can still run, and starts its helpers from there.
@@ -665,7 +689,7 @@ impl Installs {
         Ok(Some(Found {
             is_ours,
             // One that does not start is no reason to stop. It is what somebody wants to replace.
-            version: ask(&path, install, strange).unwrap_or_default(),
+            version: ask(&path, &install.program, &words_of(install), strange).unwrap_or_default(),
             path,
         }))
     }
@@ -806,16 +830,81 @@ fn has_glibc() -> bool {
         .any(|loader| Path::new(loader).exists())
 }
 
-/// The version that a program says, or nothing when it says none.
-fn ask(program: &Path, install: &Install, strange: &[PathBuf]) -> Result<Option<String>, String> {
-    let words: Vec<_> = install.version.iter().map(PathBuf::from).collect();
+/// The file of a command in what is unpacked. A script has the same name on each system.
+fn file_in(install: &Install, command: &Program) -> String {
+    let end = if install.needs.is_some() { "" } else { EXE_SUFFIX };
 
+    format!("{}{end}", command.file)
+}
+
+/// The Node.js of this computer, for a program that needs one.
+fn node_for(install: &Install, strange: &[PathBuf]) -> Result<Option<PathBuf>, String> {
+    let Some(Needs { node: oldest }) = &install.needs else { return Ok(None) };
+
+    // A script on Windows looks for one ending after the other, so the same one is found here.
+    let found = names_of(NODE).find_map(|name| search(&name).ok());
+
+    let path = found.ok_or_else(|| {
+        format!("it needs Node.js {oldest} or newer, and there is no `{NODE}` in the folders of `PATH`. Install that first")
+    })?;
+
+    trust::check(&path, strange)?;
+
+    let here = ask(&path, NODE, &[PathBuf::from("--version")], strange).map_err(|why| {
+        format!(
+            "it needs Node.js {oldest} or newer, and {} does not say its version: {why}. Try `{NODE} --version`",
+            path.display()
+        )
+    })?;
+
+    match here {
+        Some(here) if !compare(&here, oldest).is_lt() => Ok(Some(path)),
+
+        here => Err(format!(
+            "it needs Node.js {oldest} or newer, and {} is {}. Install a newer one first",
+            path.display(),
+            here.as_deref().unwrap_or("none that says its version")
+        )),
+    }
+}
+
+fn words_of(install: &Install) -> Vec<PathBuf> {
+    install.version.iter().map(PathBuf::from).collect()
+}
+
+/// The version that a program says which has no command yet.
+fn starts(
+    program: &Path,
+    install: &Install,
+    strange: &[PathBuf],
+) -> Result<Option<String>, String> {
+    let words = words_of(install);
+
+    // Only there does nothing read the first line of a script.
+    if cfg!(windows)
+        && let Some(node) = node_for(install, strange)?
+    {
+        let words: Vec<_> = std::iter::once(program.to_owned()).chain(words).collect();
+
+        return ask(&node, &install.program, &words, strange);
+    }
+
+    ask(program, &install.program, &words, strange)
+}
+
+/// The version that a program says, or nothing when it says none.
+fn ask(
+    program: &Path,
+    name: &str,
+    words: &[PathBuf],
+    strange: &[PathBuf],
+) -> Result<Option<String>, String> {
     let programs = folders_of_programs(strange);
 
     let ended = Call {
         program,
-        name: &install.program,
-        words: &words,
+        name,
+        words,
         variables: &[],
         place: None,
         programs: programs.as_deref(),
@@ -828,12 +917,7 @@ fn ask(program: &Path, install: &Install, strange: &[PathBuf]) -> Result<Option<
     if ended.status != 0 {
         let why = ended.errors.lines().next().unwrap_or_default();
 
-        return Err(format!(
-            "`{}` ended with {}: {}",
-            install.program,
-            ended.status,
-            printable(why)
-        ));
+        return Err(format!("`{name}` ended with {}: {}", ended.status, printable(why)));
     }
 
     Ok(version_in(&ended.output).or_else(|| version_in(&ended.errors)).map(str::to_owned))
@@ -880,8 +964,10 @@ fn is_same_folder(one: &Path, other: &Path) -> bool {
 }
 
 /// Makes a command run a program. There is no moment without the command.
+///
+/// A script for Node.js says in its first line what runs it.
 #[cfg(unix)]
-fn link(at: &Path, to: &Path) -> io::Result<()> {
+fn link(at: &Path, to: &Path, _: bool) -> io::Result<()> {
     let around = at.parent().unwrap_or(Path::new("/"));
 
     let folder = Temporary::new_in(around, "link")?;
@@ -931,8 +1017,8 @@ fn leads_to(at: &Path) -> Option<PathBuf> {
 
 /// A link needs rights on Windows that most people do not have, so a small script stands there.
 #[cfg(not(unix))]
-fn link(at: &Path, to: &Path) -> io::Result<()> {
-    write_whole(at, script(to).as_bytes(), false)
+fn link(at: &Path, to: &Path, needs_node: bool) -> io::Result<()> {
+    write_whole(at, script(to, needs_node).as_bytes(), false)
 }
 
 /// The script has the name of a variable instead of the folder of the user, whose letters it could not hold.
@@ -942,7 +1028,18 @@ const DATA: &str = "LOCALAPPDATA";
 #[cfg(not(unix))]
 fn leads_to(at: &Path) -> Option<PathBuf> {
     let text = fs::read_to_string(at).ok()?;
-    let program = text.strip_prefix("@\"")?.strip_suffix("\" %*\r\n")?;
+
+    let with_node = text
+        .strip_prefix(FIND_NODE)
+        .and_then(|text| text.strip_prefix('@')?.strip_prefix(CALL_NODE));
+
+    let text = with_node.or_else(|| text.strip_prefix('@'))?;
+    let program = text.strip_prefix('"')?.strip_suffix("\" %*\r\n")?;
+
+    // Somebody wrote words of their own into it.
+    if program.contains('"') {
+        return None;
+    }
 
     match program.strip_prefix(&format!("%{DATA}%\\")) {
         Some(below) => Some(PathBuf::from(std::env::var_os(DATA)?).join(below)),
@@ -951,7 +1048,7 @@ fn leads_to(at: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(not(unix))]
-fn script(to: &Path) -> String {
+fn script(to: &Path, needs_node: bool) -> String {
     let data = std::env::var_os(DATA).map(PathBuf::from);
     let below = data.and_then(|data| to.strip_prefix(data).ok().map(Path::to_owned));
 
@@ -960,5 +1057,7 @@ fn script(to: &Path) -> String {
         None => to.display().to_string(),
     };
 
-    format!("@\"{program}\" %*\r\n")
+    let (find, call) = if needs_node { (FIND_NODE, CALL_NODE) } else { ("", "") };
+
+    format!("{find}@{call}\"{program}\" %*\r\n")
 }

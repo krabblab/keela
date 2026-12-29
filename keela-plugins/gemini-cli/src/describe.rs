@@ -3,7 +3,7 @@
 use keela_target::options::Owner;
 use keela_target::{Description, Feature, Scope};
 
-use crate::{options, places};
+use crate::{install, options, places};
 
 /// What a setup calls this target.
 pub const NAME: &str = "gemini_cli";
@@ -56,6 +56,6 @@ pub fn description() -> Description {
         hiding: Vec::new(),
         programs: Vec::new(),
         takes: None,
-        install: None,
+        install: Some(install::install()),
     }
 }

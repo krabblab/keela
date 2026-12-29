@@ -114,6 +114,9 @@ impl<'a> Downloads<'a> {
         let address = with(&self.install.checksums, version);
         let text = self.text(&address, Some(version))?;
 
+        let at = with(&build.at, version);
+        let name = at.rsplit('/').next().unwrap_or_default();
+
         let found = match &build.sha256 {
             Sum::Json(names) => {
                 let names: Vec<_> = names.iter().map(|name| with(name, version)).collect();
@@ -121,11 +124,8 @@ impl<'a> Downloads<'a> {
                 found_in(&text, &names)
             }
 
-            Sum::Listed => {
-                let at = with(&build.at, version);
-
-                listed(&text, at.rsplit('/').next().unwrap_or_default())
-            }
+            Sum::Listed => listed(&text, name),
+            Sum::Release => in_release(&text, name),
         };
 
         found.map(|found| found.to_ascii_lowercase()).filter(|found| is_checksum(found)).ok_or_else(
@@ -282,6 +282,21 @@ fn found_in(text: &str, names: &[String]) -> Option<String> {
     let found = names.iter().try_fold(&whole, |value, name| value.get(name))?;
 
     found.as_str().map(str::to_owned)
+}
+
+/// The checksum of a file in what GitHub says about a release:
+/// <https://docs.github.com/en/rest/releases/releases#get-a-release-by-tag-name>.
+fn in_release(text: &str, file: &str) -> Option<String> {
+    let whole: Value = serde_json::from_str(text).ok()?;
+    let assets = whole.get("assets")?.as_array()?;
+
+    let mut found =
+        assets.iter().filter(|asset| asset.get("name").and_then(Value::as_str) == Some(file));
+
+    // Two of them would leave open which one is right.
+    let asset = found.next().filter(|_| found.next().is_none())?;
+
+    asset.get("digest")?.as_str()?.strip_prefix("sha256:").map(str::to_owned)
 }
 
 /// The checksum before the name of a file. A `*` there says that nothing was changed for Windows.

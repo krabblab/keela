@@ -74,6 +74,10 @@ pub struct Install {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub updates: Vec<String>,
 
+    /// What has to be on a computer already. The files of its commands are scripts for it then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Needs>,
+
     /// Everything comes from these, also after a redirect.
     pub hosts: Vec<String>,
     pub latest: Latest,
@@ -82,6 +86,16 @@ pub struct Install {
     pub builds: Vec<Build>,
     /// What people can call afterwards.
     pub commands: Vec<Program>,
+}
+
+/// What a program needs to start. Keela looks for it, and never installs it.
+///
+/// A plugin cannot name any program here, because such a program runs whatever it gets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Needs {
+    /// The oldest Node.js with which it starts.
+    pub node: String,
 }
 
 /// Where the number of the newest version stands.
@@ -146,6 +160,8 @@ pub enum Sum {
     Listed,
     /// The names that lead to it in JSON, from the outside in.
     Json(Vec<String>),
+    /// In the JSON about a release, as GitHub has it: one of the `assets` has the `name` of the file, and its `digest`.
+    Release,
 }
 
 /// What a download holds.
@@ -286,6 +302,17 @@ impl Description {
         );
 
         wrong(
+            install.needs.as_ref().is_some_and(|needs| !is_version(&needs.node)),
+            "the oldest Node.js for its program needs three numbers, as in `20.0.0`",
+        );
+
+        // Keela calls such a program itself, and only knows how to call one that needs nothing.
+        wrong(
+            install.needs.is_some() && self.takes.is_some(),
+            "a program that takes a file cannot need Node.js",
+        );
+
+        wrong(
             self.options.iter().any(|option| option.of == SETUP && option.name == OPTION.name),
             "a setup says with `version` which one of its program it wants, so no option can have that name",
         );
@@ -355,7 +382,9 @@ impl Install {
 
             let name = at.rsplit('/').next().unwrap_or_default();
 
-            if *sha256 == Sum::Listed && *listed.entry(name).or_insert(at) != at {
+            if matches!(sha256, Sum::Listed | Sum::Release)
+                && *listed.entry(name).or_insert(at) != at
+            {
                 found.push(format!(
                     "{what} has the same name as another file, so nobody can say which checksum is its own"
                 ));

@@ -36,7 +36,7 @@ pub use draft::Draft;
 pub use answers::{DEEPEST, FIELDS, KEYWORDS, PERMISSION_FIELDS, SECTION_MARK};
 
 pub use install::{
-    Archive, Build, Install, LATEST, Latest, ONLY, Packed, Processor, Program, Reading, Sum,
+    Archive, Build, Install, LATEST, Latest, Needs, ONLY, Packed, Processor, Program, Reading, Sum,
     System, VERSION, compare, is_version, version_in,
 };
 

@@ -46,6 +46,7 @@ pub fn install() -> Install {
         // Older ones do not know everything that a setup writes.
         oldest: Some("1.3.0".to_owned()),
         updates: Vec::new(),
+        needs: None,
         hosts: HOSTS.map(str::to_owned).into(),
         latest: Latest {
             at: format!("{RELEASES}/latest"),

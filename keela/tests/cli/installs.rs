@@ -934,3 +934,160 @@ fn somebody_at_a_terminal_hears_that_the_file_was_not_taken() {
     assert!(said.contains("it found settings from before"), "{said}");
     assert_eq!(place.0.read(".cache/till/settings"), "a=7\n");
 }
+
+const GEMINI: &str = "pub setup machine {
+  targets = [gemini_cli]
+  gemini_cli { version = \"0.74.1\" }
+}
+";
+
+/// A computer with a made-up Node.js of this version, which runs each script as if it were the real one.
+fn with_node(name: &str, version: &str) -> Place {
+    let place = Place(Folder::new(name, &[("main.keela", GEMINI)]));
+
+    let (file, text) = if cfg!(windows) {
+        ("node.cmd", format!("@if \"%1\"==\"--version\" (echo v{version}) else (echo 0.74.1)\r\n"))
+    } else {
+        ("node", format!("#!/bin/sh\n[ \"$1\" = --version ] && echo v{version} || echo 0.74.1\n"))
+    };
+
+    let node = place.path("bin").join(file);
+
+    fs::create_dir_all(node.parent().unwrap()).unwrap();
+    fs::write(&node, text).unwrap();
+
+    #[cfg(unix)]
+    fs::set_permissions(&node, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+
+    let mut whole = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+
+    whole.start_file("gemini.js", zip::write::SimpleFileOptions::default()).unwrap();
+    std::io::Write::write_all(&mut whole, b"#!/usr/bin/env node\n").unwrap();
+
+    let whole = whole.finish().unwrap().into_inner();
+    let hosts = place.path("hosts");
+    let releases = hosts.join("github.com/google-gemini/gemini-cli/releases/download/v0.74.1");
+    let about = hosts.join("api.github.com/repos/google-gemini/gemini-cli/releases/tags");
+
+    let said = format!(
+        r#"{{"assets":[{{"name":"gemini-cli-bundle.zip","digest":"sha256:{}"}}]}}"#,
+        checksum(&whole)
+    );
+
+    fs::create_dir_all(&releases).unwrap();
+    fs::create_dir_all(&about).unwrap();
+    fs::write(releases.join("gemini-cli-bundle.zip"), whole).unwrap();
+    fs::write(about.join("v0.74.1"), said).unwrap();
+
+    let plugin = built("keela-plugin-gemini-cli");
+    let (code, said, errors) = place.run(&["target", "add", plugin.to_str().unwrap(), "--allow"]);
+
+    assert_eq!(code, 0, "{said}{errors}");
+    assert!(said.contains("lets Keela run `node --version`"), "{said}");
+
+    place
+}
+
+#[test]
+fn a_script_comes_only_where_its_node_is() {
+    let place = with_node("install-node-old", "18.20.4");
+    let (code, _, errors) = place.run(&["plan", "--home"]);
+
+    assert_ne!(code, 0);
+    assert!(errors.contains("it needs Node.js 20.0.0 or newer, and "), "{errors}");
+    assert!(errors.contains(" is 18.20.4. Install a newer one first"), "{errors}");
+
+    let mut without = place.command(&["plan", "--home"]);
+
+    without.env("PATH", place.path("nothing"));
+
+    let (code, _, errors) = said(without);
+
+    assert_ne!(code, 0);
+    assert!(errors.contains("there is no `node` in the folders of `PATH`"), "{errors}");
+}
+
+#[test]
+fn a_node_that_fails_is_named_with_what_is_needed() {
+    let place = with_node("install-node-broken", "22.0.0");
+
+    let (file, text) = if cfg!(windows) {
+        ("node.cmd", "@exit /b 3\r\n")
+    } else {
+        ("node", "#!/bin/sh\nexit 3\n")
+    };
+
+    fs::write(place.path("bin").join(file), text).unwrap();
+
+    let (code, _, errors) = place.run(&["plan", "--home"]);
+
+    assert_ne!(code, 0);
+    assert!(errors.contains("it needs Node.js 20.0.0 or newer, and "), "{errors}");
+    assert!(errors.contains("`node` ended with 3"), "{errors}");
+    assert!(errors.contains("Try `node --version`"), "{errors}");
+}
+
+/// A project can have a program with the name of Node.js, and nobody agreed to run that.
+#[cfg(windows)]
+#[test]
+fn a_script_never_runs_the_node_of_a_project() {
+    let place = with_node("install-node-project", "22.0.0");
+    let (code, _, errors) = place.apply(&[]);
+
+    assert_eq!(code, 0, "{errors}");
+
+    let project = place.path("project");
+
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join("node.cmd"), "@echo of the project\r\n").unwrap();
+
+    let call = |path: std::ffi::OsString| {
+        let mut call = Command::new(place.at("gemini"));
+
+        call.args(["--model", "a b"])
+            .current_dir(&project)
+            .env("LOCALAPPDATA", place.path(".cache"))
+            .env("PATH", path)
+            .env_remove("NoDefaultCurrentDirectoryInExePath");
+
+        said(call)
+    };
+
+    let system = Path::new(&std::env::var_os("SystemRoot").unwrap()).join("System32");
+    let mut folders = std::ffi::OsString::from(".;;");
+
+    // Some computers have a part without a folder in it, or one that is no whole path.
+    folders.push(std::env::join_paths([place.path("bin"), system.clone()]).unwrap());
+
+    assert_eq!(call(folders).1.trim(), "0.74.1");
+
+    let (code, text, errors) = call(system.into_os_string());
+
+    assert_eq!((code, &*text), (1, ""), "{errors}");
+    assert!(errors.contains("There is no Node.js in the folders of PATH"), "{errors}");
+}
+
+#[test]
+fn a_script_is_a_command_like_any_other() {
+    let place = with_node("install-node", "22.0.0");
+    let (code, said, errors) = place.apply(&[]);
+
+    assert_eq!(code, 0, "{said}{errors}");
+    assert!(said.contains("1 program installed."), "{said}");
+    assert!(said.contains("It runs with Node.js, which is "), "{said}");
+    assert!(place.at("gemini").exists());
+
+    let settings = place.0.read(".cache/.gemini/settings.json");
+
+    assert!(settings.contains("\"enableAutoUpdate\": false"), "{settings}");
+
+    // It is asked for its version by its command now.
+    let (code, said, errors) = place.run(&["plan", "--home", "--check"]);
+
+    assert_eq!((code, &*said), (0, "Nothing to change.\n"), "{errors}");
+
+    let (code, _, errors) = place.run(&["remove", "--home", "--yes"]);
+
+    assert_eq!(code, 0, "{errors}");
+    assert!(!place.at("gemini").exists());
+}

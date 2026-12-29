@@ -42,6 +42,7 @@ pub fn install() -> Install {
         oldest: Some("2.1.118".to_owned()),
         // It would only refuse, because of `DISABLE_UPDATES`.
         updates: Vec::new(),
+        needs: None,
         hosts: vec![HOST.to_owned()],
         latest: Latest {
             at: format!("{RELEASES}/latest"),

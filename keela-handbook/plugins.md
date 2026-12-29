@@ -397,11 +397,12 @@ it. Name the official source of the program, and nothing that repeats it.
 | `version` | The words after it that make it do so, such as `["--version"]`. Keela takes the first version in what it says |
 | `oldest` | The oldest version that understands what the plugin writes. Leave it out when each one does |
 | `updates` | The words after it with which it goes to another version by itself, such as `["update", "{version}"]`. Keela then installs the program only where there is none, and shows people this command for everything else. A target with `takes` needs it, and installs the program that takes its file, because Keela asks the program about its settings before anything changes |
+| `needs` | What has to be on the computer already: `{ "node": "20.0.0" }` for scripts that need this version of Node.js or a newer one. Keela asks `node --version` before it downloads anything, and never installs Node.js. A target with `takes` cannot have it |
 | `hosts` | The names of 1 to 5 hosts. Keela asks no other one, also when an address leads to another place, so name those as well |
 | `latest` | Where the number of the newest version stands: the address `at`, how to `read` it, and the text that it comes `after`, such as `v` |
 | `checksums` | The address of the file with the checksums of a version |
 | `builds` | What each kind of computer gets, at most 8 |
-| `commands` | What people can call [afterwards](commands.md#programs-that-a-setup-installs), 1 to 5: the `name`, and the `file` in what is unpacked. Neither has an ending such as `.exe`, which Keela adds on Windows. No command is a shell, or named like Keela |
+| `commands` | What people can call [afterwards](commands.md#programs-that-a-setup-installs), 1 to 5: the `name`, and the `file` in what is unpacked. Neither has an ending such as `.exe`, which Keela adds on Windows. With `needs`, the `file` is a script with its whole name, such as `paper.js`. No command is a shell, or named like Keela |
 
 An address begins with `https://` and one of the `hosts`. `{version}` stands for the version there, in `updates`, and in the names of files and folders. `checksums` and each build need it, so that a
 version is never another one. `latest` cannot have it. An address has at most 300 characters, and each part of its path only letters, digits, and
@@ -418,13 +419,15 @@ version is never another one. `latest` cannot have it. An address has at most 30
 | `system` | `linux`, `linux_musl`, `macos`, or `windows`. A program for `linux_musl` needs no library of the system, so it is also for the other Linux when there is none for `linux` |
 | `processor` | `x86_64` or `aarch64` |
 | `at` | The address of the file |
-| `sha256` | Where its checksum is in `checksums`: `"listed"` before the name of the file, as `sha256sum` writes it, which no other build has then, or `{ "json": ["linux-x64", "checksum"] }` |
+| `sha256` | Where its checksum is in `checksums`: `"listed"` before the name of the file, as `sha256sum` writes it, which no other build has then, or `{ "json": ["linux-x64", "checksum"] }`, or `"release"`: `checksums` is [what GitHub says about a release](https://docs.github.com/en/rest/releases/releases#get-a-release-by-tag-name), and one of its `assets` has the `name` of the file with a `digest` |
 | `packed` | What the file is `as`, `tar_gz` or `zip`, and the `folder` in it where everything is, or `*` for the only one at the top, whatever its name is. Without `packed`, the file is the program, and there is one command, whose `file` is its `name` |
 
 - **People see where it comes from.** `keela target add` and `keela target list` show the addresses as far as the version, because many people can have files on one host. When another version of the plugin
   names another place, they hear of it before they agree.
 - **There is always a checksum.** A source without one is none that Keela can use.
 - **No script runs.** A program that only its own script can install is left to a person.
+- **A script that is the program** needs `needs`, and its `file` has its whole name, such as `paper.js`. Its first line has to be `#!/usr/bin/env node`, which starts it everywhere but
+  on Windows, where Keela does that.
 - **A setup only chooses the version,** so nobody else's setup can name another source. The word `version` belongs to Keela then, and no option of a `setup` can have that name.
   The plugin still gets it with the other fields of its target, as in `1.4.0` or `latest`, for instance to switch off updates that the program would do by itself.
 

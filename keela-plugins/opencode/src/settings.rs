@@ -162,7 +162,7 @@ fn reason(key: &str) -> &'static str {
             "skills" => "it names other places with skills. Give the skills to the setup",
             "references" | "reference" => "it names other folders and repositories to look into",
             "commands" | "command" => "a setup has nothing for a command. Make a skill of it first",
-            UPDATE => "Keela writes it when the setup has a `version`",
+            UPDATE => "a setup can only turn it off, and does so when it has a `version`",
             _ => NOTHING,
         }
     }
