@@ -55,6 +55,7 @@ What it can do then
   + add     option setup telegram plugin_capabilities: `channel`  for krabb
   + add     option setup telegram plugin_source: `index:telegram`  for krabb
   + add     option setup telegram plugin_version: `0.1.0`  for krabb
+Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 Once this is applied, these are left to you for krabb, in /home/ada. Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
   krabb validate --path Krabbfile
@@ -87,6 +88,7 @@ What it can do then
   + add     option setup telegram plugin_capabilities: `channel`  for krabb
   + add     option setup telegram plugin_source: `index:telegram`  for krabb
   + add     option setup telegram plugin_version: `0.1.0`  for krabb
+Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 These are left to you for krabb, in /home/ada. Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
   krabb validate --path Krabbfile
@@ -104,6 +106,7 @@ Done: 3 added, 0 changed, 0 removed.
 Krabbfile
 
 $ keela plan setup.keela --check --home
+Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 Nothing to change.
 
 # Somebody Edits Krabbfile
@@ -125,6 +128,7 @@ In /home/ada
   ! drift   Krabbfile, `config`  for krabb, and is overwritten
       - config.channels.telegram.owner = "987654321"
       + config.channels.telegram.owner = "123456789"
+Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 These are left to you for krabb, in /home/ada. Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
   krabb validate --path Krabbfile

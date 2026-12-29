@@ -215,6 +215,7 @@ What it can do then
   + add     option setup shop sandbox_mode: `workspace-write`  for codex
   + add     option agent reviewer provider: `openai`  for krabb
   + add     option setup shop preset: `standard`  for krabb
+Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 Once this is applied, these are left to you for krabb, in /home/ada/shop. Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
   krabb validate --path Krabbfile
@@ -271,6 +272,7 @@ What it can do then
   + add     option setup shop sandbox_mode: `workspace-write`  for codex
   + add     option agent reviewer provider: `openai`  for krabb
   + add     option setup shop preset: `standard`  for krabb
+Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 These are left to you for krabb, in /home/ada/shop. Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
   krabb validate --path Krabbfile
@@ -304,6 +306,7 @@ $ keela plan setup.keela --check
 `krabb` leaves out `mcp` of the setup `shop`.
 `krabb` leaves out `hooks` of the setup `shop`.
 `krabb` leaves out `description` of the agent `reviewer`.
+Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 Nothing to change.
 
 # Somebody Edits .claude/agents/reviewer.md
@@ -359,6 +362,7 @@ In /home/ada/shop
   ! drift   Krabbfile, `config`  for krabb, and is overwritten
       - config.preset = "unrestricted"
       + config.preset = "standard"
+Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 These are left to you for krabb, in /home/ada/shop. Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
   krabb validate --path Krabbfile

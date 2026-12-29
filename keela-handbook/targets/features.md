@@ -132,7 +132,7 @@ many there are, because a project cannot have all of them.
 | --- | --- | --- |
 | Claude Code | 53 | 53 |
 | Codex | 30 | 33 |
-| Krabb | 43 | 46 |
+| Krabb | 44 | 47 |
 
 Only at home:
 

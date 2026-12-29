@@ -18,6 +18,10 @@ const WAITING: usize = 4;
 /// How long a command gets to end by itself after it was asked to.
 const PATIENCE: Duration = Duration::from_secs(2);
 
+/// How long to wait for the rest of the output once the command has ended. Something that it started
+/// can hold on to it, and got away from its group.
+pub(crate) const REST: Duration = Duration::from_secs(1);
+
 /// How often somebody looks at what a command does elsewhere.
 const BETWEEN_LOOKS: Duration = Duration::from_millis(100);
 
@@ -42,8 +46,9 @@ pub(crate) struct Limits {
     /// How many bytes of memory it can have. It is only for a command that began with the same limit.
     pub most_memory: Option<u64>,
     pub most_output: usize,
-    /// How much is kept of what it says beside its output. The rest goes nowhere.
+    /// How much is kept of what it says beside its output, and whether that is the end of it. The rest goes nowhere.
     pub most_said: usize,
+    pub keeps_end: bool,
 }
 
 /// What came out of a command that ended.
@@ -155,10 +160,20 @@ impl Running {
         let (mut output, mut said) = (Vec::new(), Vec::new());
         let (mut open, mut status) = (2, None);
         let mut look = Instant::now() + BETWEEN_LOOKS;
+        let mut until = limits.until;
 
         while open > 0 || status.is_none() {
-            let event = self.next(limits.until.min(look));
+            let event = self.next(until.min(look));
             let now = Instant::now();
+
+            // One that never stops talking leaves no moment without an event.
+            if now >= until && !matches!(event, Some(Event::Ended(_))) {
+                if status.is_some() {
+                    break;
+                }
+
+                return Err(Unended::Slow);
+            }
 
             if now >= look {
                 if !is_fine() {
@@ -173,11 +188,13 @@ impl Running {
             }
 
             match event {
-                None if now >= limits.until => return Err(Unended::Slow),
-
                 None => {}
                 Some(Event::Closed) => open -= 1,
-                Some(Event::Ended(ended)) => status = Some(ended.map_err(Unended::Lost)?),
+
+                Some(Event::Ended(ended)) => {
+                    status = Some(ended.map_err(Unended::Lost)?);
+                    until = now + REST;
+                }
 
                 Some(Event::Piece(Stream::Output, piece)) => {
                     if output.len() + piece.len() > limits.most_output {
@@ -185,6 +202,11 @@ impl Running {
                     }
 
                     output.extend(piece);
+                }
+
+                Some(Event::Piece(Stream::Errors, piece)) if limits.keeps_end => {
+                    said.extend(piece);
+                    said.drain(..said.len().saturating_sub(limits.most_said));
                 }
 
                 Some(Event::Piece(Stream::Errors, piece)) => {
@@ -217,7 +239,7 @@ impl Drop for Running {
         let until = Instant::now() + PATIENCE;
 
         // What it still says goes nowhere, but it could not end while nobody takes that.
-        while !self.has_ended && self.next(until).is_some() {}
+        while !self.has_ended && Instant::now() < until && self.next(until).is_some() {}
 
         self.group.stop();
     }
@@ -247,4 +269,52 @@ fn pass_on(mut from: impl Read, stream: Stream, to: &SyncSender<Event>) {
     }
 
     let _ = to.send(Event::Closed);
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    fn finished(script: &str, time: Duration, keeps_end: bool) -> Result<Ended, Unended> {
+        let limits = Limits {
+            until: Instant::now() + time,
+            most_memory: None,
+            most_output: usize::MAX,
+            most_said: 3,
+            keeps_end,
+        };
+
+        let mut command = Command::new("/bin/sh");
+
+        Running::start_with(command.args(["-c", script]), Vec::new(), None)
+            .unwrap()
+            .finish(&limits, || true)
+    }
+
+    #[test]
+    fn the_start_or_the_end_of_an_error_is_kept() {
+        for (keeps_end, wanted) in [(false, "one"), (true, "two")] {
+            let ended = finished("printf 'one, two' >&2", Duration::from_secs(20), keeps_end);
+
+            assert_eq!(ended.unwrap().said, wanted.as_bytes());
+        }
+    }
+
+    #[test]
+    fn a_command_that_never_stops_talking_has_a_limit_too() {
+        let ended = finished("while :; do echo a; done", Duration::from_millis(300), true);
+
+        assert!(matches!(ended, Err(Unended::Slow)), "{ended:?}");
+    }
+
+    /// Something that got away from its group can hold the output for as long as it wants.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn nobody_waits_for_what_a_command_left_behind() {
+        let start = Instant::now();
+        let ended = finished("setsid sleep 8 & sleep 0.3; echo a", Duration::from_secs(20), true);
+
+        assert_eq!(ended.unwrap().output, b"a\n");
+        assert!(start.elapsed() < Duration::from_secs(6));
+    }
 }

@@ -50,6 +50,7 @@ What it can do then
   + add     option setup discord channel: `discord`  for krabb
   + add     option setup discord shell: `off`  for krabb
   + add     option setup project preset: `standard`  for krabb
+Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 Once this is applied, these are left to you for krabb, in /home/ada/shop. Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
   krabb validate --path Krabbfile
@@ -73,6 +74,7 @@ What it can do then
   + add     option setup discord channel: `discord`  for krabb
   + add     option setup discord shell: `off`  for krabb
   + add     option setup project preset: `standard`  for krabb
+Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 These are left to you for krabb, in /home/ada/shop. Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
   krabb validate --path Krabbfile
@@ -90,6 +92,7 @@ Done: 3 added, 0 changed, 0 removed.
 Krabbfile
 
 $ keela plan setup.keela --check
+Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 Nothing to change.
 
 # Somebody Edits Krabbfile
@@ -111,6 +114,7 @@ In /home/ada/shop
   ! drift   Krabbfile, `config`  for krabb, and is overwritten
       - config.preset = "unrestricted"
       + config.preset = "standard"
+Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 These are left to you for krabb, in /home/ada/shop. Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
   krabb validate --path Krabbfile

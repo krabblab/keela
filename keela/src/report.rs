@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use anstyle::{AnsiColor, Style};
 use keela_host::{Action, Hidden, Installed, Note, Part, Recovered, Requirement, STATE, printable};
 use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
-use keela_target::{Ability, Command, Description, Left, Omission, PROTOCOL, Suspect};
+use keela_target::{Ability, Command, Description, Left, Omission, PROTOCOL, Stands, Suspect};
 use serde::Serialize;
 
 use crate::agree;
@@ -17,6 +17,7 @@ use crate::export;
 use crate::import;
 use crate::plan::{self, Worked};
 use crate::snippet;
+use crate::take::{Act, Program};
 
 const RED: Style = AnsiColor::Red.on_default().bold();
 const BOLD: Style = Style::new().bold();
@@ -220,6 +221,9 @@ struct JsonPlan<'a> {
     commands: Vec<JsonCommand<'a>>,
     conflicts: Vec<Left>,
     missing: Vec<&'a str>,
+    /// The programs that take a file.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    programs: Vec<JsonProgram<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     file: Option<String>,
 }
@@ -273,6 +277,37 @@ struct JsonHidden<'a> {
     setup: Option<&'a str>,
 }
 
+/// What Keela does with a program that takes a file.
+#[derive(Serialize)]
+struct JsonProgram<'a> {
+    target: &'a str,
+    does: &'a str,
+    /// Why the program does not get the file from Keela.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    why: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    program: Option<&'a Stands>,
+    /// Where the program is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
+    /// Whether it was set up already, and not by this setup.
+    takes_over: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from: Option<&'a str>,
+    /// The settings that get another value, those that the file does not name, and those that somebody changed.
+    different: &'a [String],
+    others: &'a [String],
+    edits: Vec<JsonEdit<'a>>,
+    runs: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct JsonEdit<'a> {
+    /// What `--overwrite` takes.
+    name: &'a str,
+    overwritten: bool,
+}
+
 /// A command that Keela never runs.
 #[derive(Serialize)]
 struct JsonCommand<'a> {
@@ -318,6 +353,34 @@ impl<'a> JsonChange<'a> {
 
             secrets,
             deleted: false,
+        }
+    }
+}
+
+impl<'a> JsonProgram<'a> {
+    fn new(program: &'a Program, root: &Path) -> Self {
+        let why = match &program.act {
+            Act::Leave(why) | Act::Stop(why) => Some(&**why),
+            _ => None,
+        };
+
+        let edits = program
+            .edits
+            .iter()
+            .map(|edit| JsonEdit { name: &edit.name, overwritten: edit.is_overwritten });
+
+        Self {
+            target: &program.target,
+            does: program.does(),
+            why,
+            program: program.stands.as_ref(),
+            path: program.path().map(|path| path.display().to_string()),
+            takes_over: program.takes_over.is_some(),
+            from: program.takes_over.as_ref().and_then(Option::as_deref),
+            different: &program.different,
+            others: &program.others,
+            edits: edits.collect(),
+            runs: program.runs(root),
         }
     }
 }
@@ -395,6 +458,11 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             commands: commands.collect(),
             conflicts: notes(&planned.conflicts),
             missing: planned.missing.iter().map(String::as_str).collect(),
+            programs: worked
+                .programs
+                .iter()
+                .map(|one| JsonProgram::new(one, &place.root))
+                .collect(),
             file: file.as_ref().map(|file| file.display().to_string()),
         }
     }

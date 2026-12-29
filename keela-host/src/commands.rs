@@ -13,7 +13,7 @@ use crate::files::{Attempt, cause, finish};
 use crate::memory::Charge;
 use crate::operations::MODULE;
 use crate::permissions::Refusal;
-use crate::process::{Event, Running, Stream};
+use crate::process::{Event, REST, Running, Stream};
 
 use crate::state::{
     FINISHED, Host, Outcome, Ref, State, record, reserve, take, text, text_in, wrong,
@@ -28,10 +28,6 @@ const USUAL_LIMIT: Amount =
 
 /// How much a command may print, in each of its two ways.
 const MOST_BYTES: usize = 10_000_000;
-
-/// How long to wait for the rest of the output once the command has ended. Something that it started
-/// can hold on to it, and got away from its group.
-const REST: Duration = Duration::from_secs(1);
 
 /// How often something that waits looks whether another round stopped the program.
 pub(crate) const LOOK: Duration = Duration::from_millis(50);
@@ -268,13 +264,13 @@ fn run(host: &mut Host<'_>, call: &Call) -> Attempt<Finished> {
 }
 
 #[cfg(unix)]
-fn ended_by(status: &ExitStatus) -> Option<i32> {
+pub(crate) fn ended_by(status: &ExitStatus) -> Option<i32> {
     std::os::unix::process::ExitStatusExt::signal(status)
 }
 
 /// Windows has a status for each end.
 #[cfg(not(unix))]
-fn ended_by(_: &ExitStatus) -> Option<i32> {
+pub(crate) fn ended_by(_: &ExitStatus) -> Option<i32> {
     None
 }
 

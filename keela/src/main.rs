@@ -11,8 +11,10 @@ mod plan;
 mod report;
 mod run;
 mod snippet;
+mod take;
 mod target;
 
+use std::collections::BTreeSet;
 use std::io::{self, ErrorKind, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -105,6 +107,9 @@ Examples:
         #[arg(long, value_name = "NAME")]
         overwrite: Vec<String>,
 
+        #[command(flatten)]
+        programs: Programs,
+
         /// End with the exit code 4 when anything here is not what the setup says, also an edit that stays.
         #[arg(long)]
         check: bool,
@@ -147,8 +152,11 @@ Examples:
         #[arg(long, value_name = "NAME")]
         overwrite: Vec<String>,
 
+        #[command(flatten)]
+        programs: Programs,
+
         /// Do a plan that `keela plan --output` kept, when everything is still the same.
-        #[arg(long, value_name = "FILE", conflicts_with_all = ["file", "target", "home", "overwrite"])]
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["file", "target", "home", "overwrite", "replace", "files_only"])]
         plan: Option<PathBuf>,
 
         /// Agree to the changes without a question.
@@ -429,6 +437,19 @@ Examples:
     },
 }
 
+/// What becomes of the programs that take a file of a setup.
+#[derive(clap::Args)]
+struct Programs {
+    /// Give a program this setup, although it is set up already and not by this one. The name is the one of
+    /// its target. Can be there several times.
+    #[arg(long, value_name = "NAME")]
+    replace: Vec<String>,
+
+    /// Only write files. Keela then neither asks nor changes the programs that take them.
+    #[arg(long, conflicts_with = "replace")]
+    files_only: bool,
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
 
@@ -446,12 +467,14 @@ fn main() -> ExitCode {
 
         Command::Fmt { paths, check } => fmt::run(&paths, check),
 
-        Command::Plan { file, target, home, overwrite, check, commands, output } => {
+        Command::Plan { file, target, home, overwrite, programs, check, commands, output } => {
             let overwrite = overwrite.into_iter().collect();
             let wish = plan::Wish {
                 target,
                 is_home: home,
                 overwrite,
+                replace: programs.replace.into_iter().collect(),
+                is_files_only: programs.files_only,
                 output,
                 is_change: false,
                 is_check: check,
@@ -461,12 +484,14 @@ fn main() -> ExitCode {
             plan::run(&file, &wish)
         }
 
-        Command::Apply { file, target, home, overwrite, plan, yes, allow } => {
+        Command::Apply { file, target, home, overwrite, programs, plan, yes, allow } => {
             let overwrite = overwrite.into_iter().collect();
             let wish = plan::Wish {
                 target,
                 is_home: home,
                 overwrite,
+                replace: programs.replace.into_iter().collect(),
+                is_files_only: programs.files_only,
                 output: None,
                 is_change: true,
                 is_check: false,
@@ -482,6 +507,8 @@ fn main() -> ExitCode {
                 target,
                 is_home: home,
                 overwrite,
+                replace: BTreeSet::new(),
+                is_files_only: true,
                 output: None,
                 is_change: true,
                 is_check: false,

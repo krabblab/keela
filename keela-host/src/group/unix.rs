@@ -141,6 +141,7 @@ pub(crate) fn watch() {
                 let running = running();
 
                 end_all(running.iter().flatten().copied());
+                crate::folders::remove_temporary();
 
                 // The program ends as if nobody had listened, so that others see why.
                 let _ = emulate_default_handler(signal);

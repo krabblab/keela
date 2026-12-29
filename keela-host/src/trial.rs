@@ -3,44 +3,15 @@
 use std::collections::BTreeSet;
 use std::fmt::Display;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use keela_target::{Description, Existing, Output, Scope, is_inside};
 
 use crate::apply::apply;
 use crate::existing::{Gathered, gather};
+use crate::folders::Temporary;
 use crate::ownership::Ownership;
 use crate::plan::{Plan, Request, Wanted, plan};
-
-/// An empty folder that nobody else uses. It goes away again.
-pub struct Folder(PathBuf);
-
-impl Folder {
-    pub fn new() -> io::Result<Self> {
-        static COUNT: AtomicU64 = AtomicU64::new(0);
-
-        let count = COUNT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("keela-conformance-{}-{count}", std::process::id());
-        let folder = std::env::temp_dir().join(name);
-
-        // It fails when something is there, which could belong to somebody else.
-        fs::create_dir(&folder)?;
-
-        Ok(Self(folder))
-    }
-
-    pub fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 /// The names of what is in a folder.
 pub fn names_in(folder: &Path) -> Result<Vec<String>, String> {
@@ -61,7 +32,7 @@ pub struct Trial<'d> {
     scope: Scope,
     root: PathBuf,
     ownership: Ownership,
-    _folder: Folder,
+    _folder: Temporary,
 }
 
 impl<'d> Trial<'d> {
@@ -71,7 +42,7 @@ impl<'d> Trial<'d> {
         scope: Scope,
         files: &[Existing],
     ) -> Result<Self, String> {
-        let folder = Folder::new().map_err(text)?;
+        let folder = Temporary::new("conformance").map_err(text)?;
         let root = folder.path().join("root");
 
         fs::create_dir(&root).map_err(text)?;

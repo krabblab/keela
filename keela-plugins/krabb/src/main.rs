@@ -12,6 +12,7 @@ mod options;
 mod places;
 mod plugins;
 mod settings;
+mod takes;
 mod whole;
 mod write;
 
@@ -21,7 +22,9 @@ mod tests;
 use std::io;
 use std::process::ExitCode;
 
-use keela_target::{Block, Description, Existing, Export, Proposal, Scope, Target, serve};
+use keela_target::{
+    Block, Description, Existing, Export, Proposal, Ran, Scope, Target, Took, serve,
+};
 
 struct Krabb;
 
@@ -36,6 +39,10 @@ impl Target for Krabb {
 
     fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, String> {
         write::write(scope, blocks).map(commands::with)
+    }
+
+    fn took(&self, ran: &Ran) -> Result<Took, String> {
+        takes::took(ran)
     }
 }
 

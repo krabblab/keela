@@ -364,6 +364,7 @@ impl Git<'_> {
             most_memory: Some(MOST_MEMORY),
             most_output: most,
             most_said: MOST_SAID_BYTES,
+            keeps_end: false,
         };
 
         let running =
