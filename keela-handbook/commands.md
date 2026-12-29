@@ -333,7 +333,7 @@ A command can take a whole file, also what others wrote into .paper/settings.jso
 - **They wait until everything is as the setup says.** A command takes what is in the file, so as long as an edit outside Keela stays there,
   or a secret has no value, you only read that something is left to you later. The same goes for an edit in a part of another setup in the
   same file, and Keela names that setup.
-- **What Keela did not write is not looked at.** That is also an edit in a part that a setup no longer has,
+- **What Keela did not write is not looked at.** That is also an edit that `keela remove` left behind,
   because it is yours then. So look at the file itself before you run a command that takes all of it.
 - **They come from the plugin, and Keela checks their form.** Each is one program that `keela target add` showed you, with plain words, so
   there is no second command in it, no shell that Keela knows, and nothing that looks like a secret. Keela does not know what the program
@@ -454,6 +454,11 @@ In /home/ada/shop
   nothing is changed. So is one that means two parts, as `a.b.c` does when a key has a dot in it.
 - **Nothing new goes into an edit.** When the setup no longer has a part that somebody changed, and has something new for the same place,
   the plan stops there. Move the edit away, or overwrite it.
+- **An edit in a part that the setup no longer has stays, too,** and every plan names it. Put the part back into the setup with the edit, or
+  remove it by hand or with `--overwrite`. To have it for yourself, move it out of the file, run `keela apply`, and put it back. `keela remove`
+  leaves such edits to you as well, with `--target` those of one target.
+- **Of a text that the setup no longer has, a plan only says how long it is.** A secret can be in it that Keela does not know any more. Look into
+  the file before you remove it.
 - **What an edit holds up is asked about again.** When the setup has something else for a part that stays, Keela cannot say whether the
   hooks, servers, and permissions that are new since then are there. The next change for that target shows each of them as one that
   `can be there already`, and needs your yes or `--allow` again. What goes away or changes says that an edit `can still do what it did`.
@@ -478,8 +483,8 @@ setup says:
 - **`planned.differs`** in the JSON of `plan`, `apply`, and `remove` says the same without another exit code. It is there whenever `planned` is.
 
 Something to add, to change, or to remove counts, and so do an edit that stays, something that was deleted, and something in the way. After an
-apply, only an edit that stays is left. What the setup says nothing about does not count, such as an entry of your own in a shared file. An
-edit of what the setup has no more counts once, and is yours after the next apply.
+apply, only an edit that stays is left. What the setup says nothing about does not count, such as an entry of your own in a shared file.
+An edited item of a list counts once when the setup has it no more, because it has no name. It is yours after the next apply.
 
 ## An Apply
 

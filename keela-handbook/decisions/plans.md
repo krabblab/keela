@@ -13,7 +13,8 @@ Nobody should find out after an apply what a setup did. `keela plan` shows every
 - **Everything in the way is named at once,** because each step would otherwise need another plan. For an entry, the plan compares it with
   the setup, and names what would be lost without it. Only names show, because a value there can be a secret.
 - **An edit is a change of its own, and stays.** The plan shows it with a difference, and does the rest. Keela remembers what it wrote
-  there, so the next plan says the same. What the setup no longer has belongs to that person then, and Keela forgets it.
+  there, so the next plan says the same, also when the setup has that part no more. It ends when somebody overwrites the edit, takes it away, or
+  takes it into the setup. An item of a list has no name to choose it by, so that belongs to the person at once, and so does everything after `keela remove`.
 - **Only a name overwrites an edit.** `--yes` agrees to what a plan does, and there the edit stays. So no script loses one that nobody saw.
 - **What an edit holds up is asked about again.** Only a plugin knows which part brings a server or a permission. So when somebody agrees
   to one while an old part stays, the record marks it, and it can come with every later change. The question then comes again, and the

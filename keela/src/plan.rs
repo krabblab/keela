@@ -90,6 +90,8 @@ struct Given {
     versions: BTreeMap<String, String>,
     /// The repositories that a part of it comes from.
     imports: Vec<Repository>,
+    /// Whether it goes away, so it says nothing any more.
+    is_removal: bool,
 }
 
 /// A plan in a file. It is no list of orders: `keela apply` plans again, and goes on only when
@@ -604,7 +606,15 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
 
         let mut worked = worked_out(
             place,
-            Given { source: sum_of(&project), plugins, wanted, folders, versions, imports },
+            Given {
+                source: sum_of(&project),
+                plugins,
+                wanted,
+                folders,
+                versions,
+                imports,
+                is_removal: false,
+            },
             wish,
         )?;
 
@@ -632,6 +642,7 @@ pub fn work_out_removal(file: &Path, wish: &Wish, report: &mut Report) -> Result
             folders: BTreeMap::new(),
             versions: BTreeMap::new(),
             imports: Vec::new(),
+            is_removal: true,
         };
 
         let mut worked = worked_out(place, given, wish)?;
@@ -814,6 +825,7 @@ fn compare(
         only: wish.target.as_deref(),
         overwrite: &wish.overwrite,
         is_unread: &|name| values.is_unread(name),
+        is_end: given.is_removal,
     };
 
     let plan = plan(&request, ownership, |name| values.get(name))
@@ -1064,18 +1076,24 @@ fn write_drift(text: &mut String, line: &Line, drift: &Drift) {
     }
 
     if diff.more > 0 {
-        let _ = writeln!(text, "      {} not shown.", count(diff.more, "more line"));
+        let what = if diff.lines.is_empty() { "line" } else { "more line" };
+
+        let _ = writeln!(text, "      {} not shown.", count(diff.more, what));
     }
 }
 
 /// What somebody can do about an edit that stays.
-fn advice(drift: &Drift, is_done: bool) -> String {
+fn advice(drift: &Drift, is_removal: bool, is_done: bool) -> String {
     let what = match drift.action {
         // Keela knows nothing about it any more.
-        Action::Remove if is_done => return "It is yours now.".to_owned(),
+        Action::Remove if is_removal && is_done => return "It is yours now.".to_owned(),
         Action::Add => "One item is changed or gone. To add it again",
         Action::Change => "To write what the setup has",
-        Action::Remove => "It is yours then. To remove it",
+        Action::Remove if is_removal => "It is yours then. To remove it",
+
+        Action::Remove => {
+            "The setup has it no more. Put it back in there with the edit, or, to remove it"
+        }
     };
 
     format!("{what}, add `--overwrite {}`.", shells::word(&drift.part.name()))
@@ -1175,7 +1193,8 @@ pub fn text(worked: &Worked) -> String {
         write_drift(&mut text, line, drift);
 
         if !drift.is_overwritten {
-            let _ = writeln!(text, "      {}", advice(drift, worked.is_done));
+            let _ =
+                writeln!(text, "      {}", advice(drift, worked.given.is_removal, worked.is_done));
         }
     }
 
@@ -1398,7 +1417,7 @@ fn not_yet(worked: &Worked, target: &str) -> String {
 
 /// The same with the programs that take a file.
 pub fn summary_of(worked: &Worked) -> String {
-    let mut summary = summary(&worked.plan, worked.is_done);
+    let mut summary = summary(&worked.plan, worked.given.is_removal, worked.is_done);
 
     if let Some(installs) = install::summary(&worked.installs, worked.is_done) {
         let rest = if summary == NOTHING { "No file to change." } else { &summary };
@@ -1429,7 +1448,7 @@ pub fn summary_of(worked: &Worked) -> String {
 const NOTHING: &str = "Nothing to change.";
 
 /// How much changes, or did already, and what is not as the setup says after that.
-pub fn summary(plan: &Plan, is_done: bool) -> String {
+pub fn summary(plan: &Plan, is_removal: bool, is_done: bool) -> String {
     let has_change = !plan.changes.is_empty() || !plan.abilities.is_empty();
 
     let number = |action| plan.changes.iter().filter(|change| change.action == action).count();
@@ -1456,7 +1475,7 @@ pub fn summary(plan: &Plan, is_done: bool) -> String {
     });
 
     let all: Vec<_> =
-        [counts, deleted, edits(plan), leftovers(plan)].into_iter().flatten().collect();
+        [counts, deleted, edits(plan), leftovers(plan, is_removal)].into_iter().flatten().collect();
 
     if all.is_empty() { NOTHING.to_owned() } else { all.join(" ") }
 }
@@ -1483,15 +1502,35 @@ fn edits(plan: &Plan) -> Option<String> {
     ))
 }
 
-/// The edits of what the setup has no more. They belong to whoever made them.
-fn leftovers(plan: &Plan) -> Option<String> {
+/// The edits of what the setup has no more. An item of a list has no name to choose it by, so it belongs to whoever
+/// made it, and so does everything once the whole setup goes away.
+fn leftovers(plan: &Plan, is_removal: bool) -> Option<String> {
     let parts = plan.kept().filter(|drift| drift.action == Action::Remove).count();
 
-    let left = parts + plan.edited_items;
+    let known = if is_removal { 0 } else { parts };
 
-    let stay = if left == 1 { "stays" } else { "stay" };
+    let theirs = parts - known + plan.edited_items;
 
-    (left > 0).then(|| format!("{} changed outside Keela, and {stay} as yours.", things(left)))
+    let stay = |number| if number == 1 { "stays" } else { "stay" };
+
+    let known = (known > 0).then(|| {
+        let what = if known == 1 { "it" } else { "each" };
+
+        format!(
+            "{} changed outside Keela that the setup has no more, and {}. Remove {what} with `--overwrite`, or put \
+             {what} back into the setup.",
+            things(known),
+            stay(known)
+        )
+    });
+
+    let theirs = (theirs > 0).then(|| {
+        format!("{} changed outside Keela, and {} as yours.", things(theirs), stay(theirs))
+    });
+
+    let all: Vec<_> = known.into_iter().chain(theirs).collect();
+
+    (!all.is_empty()).then(|| all.join(" "))
 }
 
 fn things(number: usize) -> String {

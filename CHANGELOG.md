@@ -14,6 +14,7 @@ Semantic Versioning.
 - Hear which limits a setup loses when it goes to another agent, such as a sandbox that only Claude Code has.
 - Write `skill release_notes`, and every agent finds it as `release-notes`, by the rules for skills that agents share.
 - Name a secret with `secret("NAME")`. Its value never enters your source.
+- See an edit in a part that the setup has no more in every plan, until you overwrite it or take it into the setup.
 - Say with `keela folder add` where a folder of an agent really is, as in a repository with your settings.
 - Take the value of a secret from 1Password, Bitwarden, or pass with `keela secret add`. Keela notes the place for you alone, and never the value.
 - Write a plugin for any agent. It answers questions in JSON, only Keela writes files, and `keela target test` tells you what is missing. In files that you share with it, it owns single entries, in JSON, TOML, YAML, and `.env`. In a list that an agent changes, too, it owns single fields of its own records, and Keela holds the lock of the agent for that. It can also say how a program takes the file that Keela wrote, and where the program comes from. `keela target add` shows where Keela could download from.

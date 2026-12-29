@@ -68,6 +68,7 @@ impl Folder {
             only,
             overwrite: &overwrite,
             is_unread: &|name| name == "LOCKED",
+            is_end: wanted.is_empty(),
         };
 
         let value_of = |name: &str| match name {
@@ -431,14 +432,14 @@ fn what_somebody_changed_stays_until_somebody_overwrites_it() {
     assert_eq!(drifts(&folder.plan(&second)).len(), 2);
     assert_eq!(folder.read(".desk/a.md").unwrap(), "One.\nMine.\n");
 
-    // The same goes for what has to go away.
+    // The same goes for what has to go away, of which a plan only says how long it is.
     let plan = folder.plan_over("/team.keela", &[], None, &["DESK.md:team"]);
 
     assert_eq!(
         drifts(&plan),
         [
-            (".desk/a.md".to_owned(), Remove, "- One.\n- Mine.\n- ".to_owned()),
-            ("DESK.md:team".to_owned(), Remove, "- Be rude.\n- ".to_owned()),
+            (".desk/a.md".to_owned(), Remove, String::new()),
+            ("DESK.md:team".to_owned(), Remove, String::new()),
         ]
     );
 
@@ -1146,7 +1147,11 @@ fn two_setups_share_a_file_and_never_a_place() {
         let why = &plan.conflicts[0].why;
 
         assert!(why.starts_with("the setup /team.keela has "), "{why}");
-        assert!(why.ends_with(" for `desk` already. Remove it there first"), "{why}");
+
+        assert!(
+            why.contains(" for `desk` already. Remove it there first. When it is gone there"),
+            "{why}"
+        );
     }
 
     folder.apply(folder.plan(&[]));
@@ -1556,7 +1561,8 @@ fn two_targets_can_share_a_part_and_not_a_place() {
 
     assert_eq!(
         why,
-        "the setup /team.keela has `hooks.stop` for `paper` already. Remove it there first"
+        "the setup /team.keela has `hooks.stop` for `paper` already. Remove it there first. When it is gone \
+             there, somebody changed it, and `keela plan` with that setup says what to do"
     );
 }
 
@@ -1575,6 +1581,7 @@ fn a_name_that_cannot_be_used_stops_the_plan() {
         only: None,
         overwrite: &BTreeSet::new(),
         is_unread: &|_| false,
+        is_end: false,
     };
 
     let plan = plan(&request, &folder.1.borrow(), |_| None).unwrap();
@@ -1765,7 +1772,8 @@ fn one_plan_names_everything_that_is_in_the_way() {
         [
             ".desk/a.md: it is there already, and Keela did not write it. Bring what the setup lacks of it into \
              the setup, and then move it away",
-            ".desk/settings.json: the setup /other.keela has `o` for `desk` already. Remove it there first",
+            ".desk/settings.json: the setup /other.keela has `o` for `desk` already. Remove it there first. When it is gone \
+             there, somebody changed it, and `keela plan` with that setup says what to do",
             ".desk/settings.json: `l` is no list, so nothing can be added to it. Change it, and try again",
             ".desk/settings.json: `a`: it is there already, and Keela did not write it. The setup has something \
              else for `a`. Move it away, or bring that into the setup if it has a place for it",
@@ -2222,6 +2230,7 @@ fn an_edit_of_another_setup_in_the_same_file_is_named() {
                 only: None,
                 overwrite: &BTreeSet::new(),
                 is_unread: &|_| false,
+                is_end: false,
             };
 
             plan(&request, &folder.1.borrow(), |_| None).unwrap()
@@ -2522,6 +2531,118 @@ fn two_folders_that_are_really_one_do_not_get_the_same_file() {
 
     assert_eq!(plan.conflicts.len(), 1);
     assert!(plan.conflicts[0].why.contains("it is the same file as .desk/a.md"), "{plan:?}");
+}
+
+#[test]
+fn an_edit_that_leaves_the_setup_is_named_until_it_is_settled() {
+    let folder = Folder::new("drift-stays");
+    let path = ".desk/settings.json";
+    let both = [wanted(json!([file("One."), entry(&["a"], "1")]))];
+    let less = [wanted(json!([file("One.")]))];
+
+    let edit = || {
+        folder.apply(folder.plan(&both));
+        folder.write(path, &folder.read(path).unwrap().replace("\"1\"", "\"mine\""));
+
+        // An apply that leaves it alone settles nothing.
+        for _ in 0..2 {
+            let plan = folder.plan(&less);
+
+            assert_eq!(drifts(&plan).len(), 1);
+            assert!(plan.changes.is_empty() && plan.differs(true));
+
+            folder.apply(plan);
+        }
+    };
+
+    edit();
+
+    let name = format!("{path}:a");
+
+    folder.apply(folder.plan_over("/team.keela", &less, None, &[&name]));
+
+    assert_eq!(folder.read(path), None, "also the file that Keela made");
+    assert!(!folder.plan(&less).differs(false));
+
+    edit();
+
+    // Another setup cannot take what is not settled.
+    let plan = folder.plan_of("/other.keela", &[wanted(json!([entry(&["a"], "2")]))], None);
+
+    assert_eq!(plan.conflicts.len(), 1);
+
+    let again = [wanted(json!([file("One."), entry(&["a"], "mine")]))];
+    let plan = folder.plan(&again);
+
+    assert!(plan.drift.is_empty() && plan.changes.is_empty() && plan.conflicts.is_empty());
+
+    folder.apply(plan);
+
+    assert!(!folder.plan(&again).differs(false));
+
+    folder.apply(folder.plan(&[]));
+
+    assert_eq!(folder.read(path), None);
+}
+
+/// Once the setup has no part with the secret any more, nobody can look for its value.
+#[test]
+fn an_edit_of_a_text_that_is_gone_from_the_setup_shows_none_of_it() {
+    let folder = Folder::new("drift-unseen");
+    let token = "${TOKEN}";
+    let both = [wanted(json!([file("One."), entry(&["a"], "1"), entry(&["token"], token)]))];
+    let less = [wanted(json!([entry(&["a"], "1")]))];
+
+    folder.apply(folder.plan(&both));
+    folder.write(".desk/a.md", "One.\nUse blue-horse-7 for it.");
+
+    for _ in 0..2 {
+        let plan = folder.plan(&less);
+
+        assert_eq!((plan.drift[0].diff.lines.len(), plan.drift[0].diff.more), (0, 2), "{plan:?}");
+
+        folder.apply(plan);
+    }
+
+    folder.apply(folder.plan(&[]));
+
+    assert_eq!(folder.read(".desk/a.md").as_deref(), Some("One.\nUse blue-horse-7 for it."));
+    assert!(folder.plan(&less).drift.is_empty(), "nobody knows of it any more");
+}
+
+#[test]
+fn an_edit_that_left_the_setup_is_named_beside_a_conflict() {
+    let folder = Folder::new("drift-blocked");
+    let path = ".desk/settings.json";
+
+    folder.apply(folder.plan(&[wanted(json!([entry(&["a"], "1")]))]));
+    folder.write(path, "{ \"a\": \"mine\", \"b\": \"also mine\" }");
+
+    let plan = folder.plan(&[wanted(json!([entry(&["b"], "2")]))]);
+
+    assert_eq!(plan.conflicts.len(), 1);
+
+    assert!(
+        format!("{:?}", plan.notes).contains("1 thing in it was changed outside Keela"),
+        "{plan:?}"
+    );
+}
+
+/// Edits go to their person only with the whole setup.
+#[test]
+fn a_setup_without_a_target_still_knows_its_edits() {
+    let folder = Folder::new("drift-empty");
+
+    folder.apply(folder.plan(&[wanted(json!([file("One.")]))]));
+    folder.write(".desk/a.md", "Mine.");
+
+    for _ in 0..2 {
+        let plan = folder.plan(&[wanted(json!([]))]);
+
+        assert_eq!(drifts(&plan).len(), 1);
+
+        folder.apply(plan);
+    }
 }
 
 /// A folder that is really `path` in the folder of a test. Nothing has to be in its usual place.

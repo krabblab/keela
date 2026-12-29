@@ -55,6 +55,8 @@ pub struct Request<'a> {
     pub overwrite: &'a BTreeSet<String>,
     /// Whether a secret has a value that could not be read.
     pub is_unread: &'a dyn Fn(&str) -> bool,
+    /// Whether the whole setup goes away, so that an edit has nothing to agree with any more.
+    pub is_end: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -197,6 +199,7 @@ pub fn plan(
         shared: Vec::new(),
         held: Vec::new(),
         dropped: Vec::new(),
+        is_end: request.is_end,
         plan: Plan {
             made: ownership.made().clone(),
             unended: ownership.unended().clone(),
@@ -266,7 +269,7 @@ pub fn plan(
         let compared = match gone.iter().find(is_moved) {
             Some(old) => Err(vec![format!(
                 "Keela wrote {old} for this setup, and both cannot be there. Take the target `{}` out of \
-                 the setup, apply that, and then add it again",
+                 the setup, apply that, and then add it again. When somebody changed {old}, move it away first",
                 wanted[0].0
             )]),
 
@@ -350,8 +353,10 @@ struct Planner<'a> {
     shared: Vec<(&'a Output, &'a str)>,
     /// The parts that stay as somebody made them, and that the setup still has.
     held: Vec<Held>,
-    /// The edited ones that the setup has no more. They stay, and are not Keela's any longer.
+    /// The edited ones that the setup has no more. They stay.
     dropped: Vec<Owned>,
+    /// Whether those belong to whoever made them from now on. Otherwise Keela names them each time.
+    is_end: bool,
     plan: Plan,
 }
 
@@ -606,7 +611,10 @@ impl<'w> Planner<'w> {
 
         let was_there: Vec<_> = mine.iter().chain(&others).map(|owned| &owned.part).collect();
 
-        let edited: Vec<_> = self.dropped.iter().map(|owned| owned.part.clone()).collect();
+        // What Keela still knows is not theirs yet.
+        let is_theirs = |owned: &&Owned| !self.plan.owned.contains(owned);
+        let edited = self.dropped.iter().filter(is_theirs);
+        let edited: Vec<_> = edited.map(|owned| owned.part.clone()).collect();
         let past = Past { edited: &edited, removed: &removed };
 
         let mut records = Vec::new();
@@ -783,7 +791,8 @@ impl<'w> Planner<'w> {
                     )
                 } else {
                     format!(
-                        "the setup {} has {what} for `{}` already. Remove it there first",
+                        "the setup {} has {what} for `{}` already. Remove it there first. When it is \
+                         gone there, somebody changed it, and `keela plan` with that setup says what to do",
                         other.source, other.target
                     )
                 });
@@ -1221,10 +1230,7 @@ impl<'w> Planner<'w> {
             Part::File { .. } => {
                 let print = shared::print_text(&text, self.salt);
 
-                self.may_remove(owned, &print, |planner| {
-                    Diff::of_text(&text, None, &planner.values())
-                })
-                .then_some(None)
+                self.may_remove(owned, &print, |_| Diff::unseen(&text)).then_some(None)
             }
 
             Part::Section { name, .. } => {
@@ -1234,9 +1240,7 @@ impl<'w> Planner<'w> {
 
                 let print = shared::print_text(found, self.salt);
 
-                let may_remove = self.may_remove(owned, &print, |planner| {
-                    Diff::of_text(found, None, &planner.values())
-                });
+                let may_remove = self.may_remove(owned, &print, |_| Diff::unseen(found));
 
                 may_remove
                     .then(|| shared::remove_section(&text, name).map(Some))
@@ -1313,6 +1317,11 @@ impl<'w> Planner<'w> {
 
         if !may_remove {
             self.dropped.push(owned.clone());
+
+            // It is still known what Keela wrote there, so the next plan says the same.
+            if !self.is_end {
+                self.plan.owned.push(owned.clone());
+            }
         }
 
         may_remove
@@ -1504,7 +1513,8 @@ impl<'w> Planner<'w> {
     /// Takes the edits of a file out that has something in the way, and says that they are there.
     fn hide_edits(&mut self, path: &str) {
         let is_here = |drift: &Drift| drift.part.path() == path;
-        let is_edit = |drift: &&Drift| is_here(drift) && drift.action != Action::Remove;
+        let is_theirs = |drift: &Drift| self.is_end && drift.action == Action::Remove;
+        let is_edit = |drift: &&Drift| is_here(drift) && !is_theirs(drift);
 
         let edits = self.plan.drift.iter().filter(is_edit).count();
 

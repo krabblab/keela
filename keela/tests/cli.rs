@@ -2189,6 +2189,57 @@ fn an_edit_is_shown_and_stays_until_somebody_names_it() {
 }
 
 #[test]
+fn an_edit_of_what_the_setup_has_no_more_is_named_each_time() {
+    let Some(paper) = paper() else { return };
+
+    let folder = edited_setup("drifts-on", &paper);
+    let run = |arguments: &[&str]| with_secret(&folder, arguments);
+
+    let text = "pub agent helper {\n  targets = [paper]\n  instructions = \"Help.\"\n}\n";
+
+    fs::write(folder.0.join("main.keela"), text).unwrap();
+
+    assert_eq!(run(&["apply", "--yes", "--allow"]).0, 0);
+
+    for command in [&["plan"][..], &["apply", "--yes", "--allow"], &["plan"]] {
+        let (code, result, _) = run(command);
+
+        assert_eq!(code, 0, "{result}");
+
+        assert!(
+            result.contains(
+                "The setup has it no more. Put it back in there with the edit, or, to remove it, add \
+                 `--overwrite .paper/reviewer.md`."
+            ),
+            "{result}"
+        );
+
+        assert!(
+            result.contains(
+                "2 things were changed outside Keela that the setup has no more, and stay. Remove each with \
+                 `--overwrite`, or put each back into the setup."
+            ),
+            "{result}"
+        );
+    }
+
+    assert_eq!(run(&["plan", "--check"]).0, 4);
+
+    let overwrite = [
+        "apply",
+        "--yes",
+        "--overwrite",
+        ".paper/reviewer.md",
+        "--overwrite",
+        ".paper/settings.json:servers.tickets",
+    ];
+
+    assert_eq!(run(&overwrite).0, 0);
+    assert_eq!(run(&["plan", "--check"]).0, 0);
+    assert!(!folder.0.join(".paper/reviewer.md").exists());
+}
+
+#[test]
 fn an_edit_answers_no_question_about_what_can_run() {
     let Some(paper) = paper() else { return };
 
@@ -3698,7 +3749,7 @@ fn an_edit_of_another_setup_holds_a_command_back() {
 
     assert_eq!(json["planned"]["commands"][0]["due"], false);
 
-    // The other setup lets it go, and nobody knows of the edit any more. The text says that it can be there.
+    // The other setup has that part no more, and the edit is still in the file.
     fs::write(
         folder.0.join("one.keela"),
         "pub agent one { targets = [paper], instructions = \"One.\" }\n",
@@ -3706,6 +3757,11 @@ fn an_edit_of_another_setup_holds_a_command_back() {
     .unwrap();
 
     run(&["apply", "one.keela", "--yes"]);
+
+    assert!(run(&["plan", "two.keela", "--commands"]).contains(&held));
+
+    // With the whole setup gone, the edit belongs to its person. The text says that it can be there.
+    run(&["remove", "one.keela", "--yes"]);
 
     let result = run(&["plan", "two.keela", "--commands"]);
 

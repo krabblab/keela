@@ -72,6 +72,7 @@ impl Folder {
             only: None,
             overwrite: &BTreeSet::new(),
             is_unread: &|_| false,
+            is_end: false,
         };
 
         plan(&request, &self.ownership, |_| Some("s3cret".to_owned())).unwrap()
