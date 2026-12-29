@@ -45,6 +45,7 @@ pub fn description() -> Description {
         places: places::written(),
         reads: places::read(),
         hiding: Vec::new(),
+        locks: Vec::new(),
         programs: vec![schedules::PROGRAM.to_owned()],
         takes: None,
         install: None,

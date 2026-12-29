@@ -2,7 +2,9 @@
 //!
 //! Agents also read files with comments and with a comma after the last entry, so those are fine here.
 
-use crate::layout::{BLANKS, Kind, Node, Part, Style, at, insert, without};
+use keela_target::record_in;
+
+use crate::layout::{BLANKS, Kind, Node, Part, Style, at, insert, step, without};
 use crate::shared::{SharedError, Tree};
 
 /// More than what a plugin may propose, and far from the end of the stack.
@@ -37,17 +39,21 @@ pub(crate) fn add(text: &str, key: &[String], value: &str) -> Result<String, Sha
 
 /// Takes away the entry at a key.
 pub(crate) fn remove(text: &str, key: &[String]) -> Result<String, SharedError> {
-    let (Some((last, above)), Some(root)) = (key.split_last(), parse(text)?) else {
+    let (Some((_, above)), Some(root)) = (key.split_last(), parse(text)?) else {
         return Ok(text.to_owned());
     };
 
-    let Some(Node { kind: Kind::Object(entries), .. }) = at(&root, above)? else {
+    let Some(node) = at(&root, above)? else { return Ok(text.to_owned()) };
+
+    let Some(gone) = step(node, key, above.len())? else { return Ok(text.to_owned()) };
+
+    let (Kind::Object(parts) | Kind::Array(parts)) = &node.kind else {
         return Ok(text.to_owned());
     };
 
-    let index = entries.iter().position(|entry| entry.key == *last);
+    let index = parts.iter().position(|part| part.span == gone.span);
 
-    Ok(index.map_or_else(|| text.to_owned(), |index| without(text, entries, index)))
+    Ok(index.map_or_else(|| text.to_owned(), |index| without(text, parts, index)))
 }
 
 /// Takes one item out of the list at a key.
@@ -100,29 +106,41 @@ fn change(
     let mut node = &root;
 
     for (depth, name) in key.iter().enumerate() {
-        let Kind::Object(entries) = &node.kind else {
-            return Err(SharedError::NoTable(key[..depth].join(".")));
+        if let Some(part) = step(node, key, depth)? {
+            node = &part.value;
+            continue;
+        }
+
+        let inside = around(&key[depth + 1..], value);
+
+        let (parts, part) = match &node.kind {
+            Kind::Object(entries) => (entries, format!("{}: {inside}", quoted(name))),
+            Kind::Array(items) => (items, with_id(name, &inside)),
+            Kind::Text(_) | Kind::Plain => continue,
         };
 
-        match entries.iter().find(|entry| entry.key == *name) {
-            Some(entry) => node = &entry.value,
-
-            None => {
-                let entry = format!("{}: {}", quoted(name), around(&key[depth + 1..], value));
-
-                return Ok(insert(text, node, entries, &entry, &style));
-            }
-        }
+        return Ok(insert(text, node, parts, &part, &style));
     }
 
     found(text, node, &style)
 }
 
-/// Objects that lead to a value.
+/// Objects and lists that lead to a value.
 fn around(key: &[String], value: &str) -> String {
     key.iter().rev().fold(value.to_owned(), |inside, name| {
+        if record_in(name).is_some() {
+            return format!("[\n  {}\n]", with_id(name, &inside).replace('\n', "\n  "));
+        }
+
         format!("{{\n  {}: {}\n}}", quoted(name), inside.replace('\n', "\n  "))
     })
+}
+
+/// An object with fields as the record that a part of a key names.
+fn with_id(name: &str, object: &str) -> String {
+    let id = quoted(record_in(name).unwrap_or_default());
+
+    object.replacen('{', &format!("{{\n  \"id\": {id},"), 1)
 }
 
 fn quoted(text: &str) -> String {

@@ -566,6 +566,7 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
                 outputs: proposal.outputs,
                 abilities: abilities(&blocks, target),
                 hiding: target.hiding.iter().filter(|one| one.scope == scope).cloned().collect(),
+                locks: target.locks_in(scope),
                 commands: proposal.commands,
             });
         }

@@ -58,6 +58,7 @@ impl Target for Loom {
             places: vec![place(Scope::Project), place(Scope::Home)],
             reads: vec![place(Scope::Project), place(Scope::Home)],
             hiding: Vec::new(),
+            locks: Vec::new(),
             programs: Vec::new(),
             takes: None,
             install: Some(install()),

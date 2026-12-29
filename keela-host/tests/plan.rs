@@ -97,6 +97,7 @@ fn wanted(outputs: Value) -> Wanted {
         outputs,
         abilities: Vec::new(),
         hiding: Vec::new(),
+        locks: Vec::new(),
         commands: Vec::new(),
     }
 }
@@ -2272,4 +2273,177 @@ fn a_command_with_the_value_of_a_secret_is_covered() {
     let setup = Wanted { commands: commands[..1].to_vec(), ..wanted(json!([entry])) };
 
     assert_eq!(folder.plan(&[setup]).commands, [left(Some(commands[0].clone()))]);
+}
+
+/// A job in the list of a program, which writes there, too.
+fn job(fields: &[(&str, &str)]) -> Vec<Wanted> {
+    let entry = |(name, text): &(&str, &str)| {
+        json!({ "entry": {
+            "path": "jobs.json", "format": "json", "key": ["jobs", "[id=digest]", name],
+            "value": { "text": text }
+        } })
+    };
+
+    vec![wanted(fields.iter().map(entry).collect())]
+}
+
+#[test]
+fn a_record_shares_its_list_and_itself_with_the_program() {
+    let folder = Folder::new("records");
+    let mine = "{ \"jobs\": [{ \"id\": \"mine\" }] }\n";
+    let setup = job(&[("prompt", "Sum up."), ("model", "small")]);
+
+    folder.write("jobs.json", mine);
+    folder.apply(folder.plan(&setup));
+
+    // What the program notes about its run is no edit.
+    let text = folder.read("jobs.json").unwrap();
+    let used = text.replace("\"digest\",", "\"digest\", \"runs\": 3,");
+
+    assert_ne!(text, used);
+
+    folder.write("jobs.json", &used);
+
+    let plan = folder.plan(&setup);
+
+    assert_eq!((plan.files.len(), plan.drift.len(), plan.unchanged), (0, 0, 2));
+
+    // A field that the setup has no more goes alone.
+    folder.apply(folder.plan(&job(&[("prompt", "Sum it up.")])));
+
+    let text = folder.read("jobs.json").unwrap();
+
+    assert!(text.contains("\"runs\": 3") && text.contains("Sum it up."), "{text}");
+    assert!(!text.contains("small"), "{text}");
+
+    folder.apply(folder.plan(&[]));
+
+    assert_eq!(folder.read("jobs.json").as_deref(), Some(mine));
+}
+
+#[test]
+fn a_record_with_an_edit_in_it_stays() {
+    let folder = Folder::new("records-edited");
+
+    folder.apply(folder.plan(&job(&[("prompt", "Sum up."), ("model", "small")])));
+
+    let text = folder.read("jobs.json").unwrap();
+
+    folder.write("jobs.json", &text.replace("Sum up.", "Sum it up for Ada."));
+
+    let plan = folder.plan(&job(&[("prompt", "Sum up."), ("model", "small")]));
+
+    assert_eq!(drifts(&plan)[0].0, "jobs.json:jobs.[id=digest].prompt");
+
+    folder.apply(folder.plan(&[]));
+
+    let text = folder.read("jobs.json").unwrap();
+
+    assert!(text.contains("Sum it up for Ada.") && !text.contains("small"), "{text}");
+}
+
+/// What is in the way of an edit is only the file, so each of these changes it as somebody could.
+fn edited(folder: &Folder, from: &str, to: &str) {
+    let text = folder.read("jobs.json").unwrap();
+
+    assert!(text.contains(from), "{text}");
+
+    folder.write("jobs.json", &text.replace(from, to));
+}
+
+#[test]
+fn an_edit_in_a_record_outlives_the_setup_also_in_two_steps() {
+    let folder = Folder::new("records-steps");
+
+    folder.apply(folder.plan(&job(&[("prompt", "Sum up."), ("model", "small")])));
+    edited(&folder, "small", "large");
+
+    folder.apply(folder.plan(&job(&[("prompt", "Sum up.")])));
+    folder.apply(folder.plan(&[]));
+
+    let text = folder.read("jobs.json").unwrap();
+
+    assert!(text.contains("large") && !text.contains("Sum up."), "{text}");
+}
+
+#[test]
+fn an_edited_item_in_a_record_outlives_the_setup() {
+    let folder = Folder::new("records-items");
+
+    let item = json!([{ "item": {
+        "path": "jobs.json", "format": "json", "key": ["jobs", "[id=digest]", "tags"],
+        "value": { "text": "news" }
+    } }]);
+
+    folder.apply(folder.plan(&[wanted(item)]));
+    edited(&folder, "news", "work");
+    folder.apply(folder.plan(&[]));
+
+    assert!(folder.read("jobs.json").unwrap().contains("work"));
+}
+
+#[test]
+fn a_record_that_somebody_made_their_own_stays() {
+    let folder = Folder::new("records-own");
+
+    folder.apply(folder.plan(&job(&[("prompt", "Sum up.")])));
+    edited(&folder, "\"prompt\": \"Sum up.\"", "\"note\": \"Mine.\"");
+    folder.apply(folder.plan(&[]));
+
+    assert!(folder.read("jobs.json").unwrap().contains("Mine."));
+
+    // The setup wants just what somebody put there.
+    let folder = Folder::new("records-same");
+
+    folder.apply(folder.plan(&job(&[("prompt", "Sum up.")])));
+    edited(&folder, "\"digest\",", "\"digest\", \"model\": \"small\",");
+    folder.apply(folder.plan(&job(&[("model", "small")])));
+    folder.apply(folder.plan(&[]));
+
+    assert!(folder.read("jobs.json").unwrap().contains("small"));
+}
+
+#[test]
+fn a_plan_says_when_a_record_goes_with_more_than_its_fields() {
+    let folder = Folder::new("records-whole");
+    let says = |plan: &Plan| plan.notes.iter().any(|note| note.why.contains("goes as a whole"));
+
+    folder.apply(folder.plan(&job(&[("prompt", "Sum up.")])));
+
+    assert!(!says(&folder.plan(&[])));
+
+    edited(&folder, "\"digest\",", "\"digest\", \"runs\": 3,");
+
+    let plan = folder.plan(&[]);
+
+    assert!(says(&plan), "{:?}", plan.notes);
+
+    folder.apply(plan);
+
+    assert_eq!(folder.read("jobs.json"), None);
+}
+
+#[test]
+fn two_records_with_one_id_are_never_guessed() {
+    let folder = Folder::new("records-twice");
+
+    folder.write("jobs.json", "{ \"jobs\": [{ \"id\": \"digest\" }] }\n");
+    folder.apply(folder.plan(&job(&[("prompt", "Sum up.")])));
+    edited(&folder, "[{", "[{ \"id\": \"digest\" }, {");
+
+    assert!(!folder.plan(&[]).conflicts.is_empty());
+}
+
+#[test]
+fn a_setup_goes_also_when_its_list_is_none_any_more() {
+    let folder = Folder::new("records-no-list");
+
+    folder.apply(folder.plan(&job(&[("prompt", "Sum up.")])));
+    folder.write("jobs.json", "{ \"jobs\": {} }\n");
+
+    let plan = folder.plan(&[]);
+
+    assert!(plan.conflicts.is_empty(), "{:?}", plan.conflicts);
+
+    folder.apply(plan);
 }

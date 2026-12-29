@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use keela_target::{Format, Output, Part, Value};
+use keela_target::{Format, Output, Part, Value, record_in};
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table};
 
 use crate::{env, yaml};
@@ -102,6 +102,11 @@ fn place<'v>(root: &'v mut Value, key: &[String]) -> &'v mut Value {
     let mut value = root;
 
     for name in key {
+        if let Some(id) = record_in(name) {
+            value = record(value, id);
+            continue;
+        }
+
         if !matches!(value, Value::Map(_)) {
             *value = Value::Map(Vec::new());
         }
@@ -117,6 +122,25 @@ fn place<'v>(root: &'v mut Value, key: &[String]) -> &'v mut Value {
     }
 
     value
+}
+
+/// The record with an id in a list.
+fn record<'v>(list: &'v mut Value, id: &str) -> &'v mut Value {
+    if !matches!(list, Value::List(_)) {
+        *list = Value::List(Vec::new());
+    }
+
+    let Value::List(items) = list else { unreachable!("it was made a list") };
+
+    let named = ("id".to_owned(), Value::Text(id.to_owned()));
+    let is_it = |item: &Value| matches!(item, Value::Map(entries) if entries.contains(&named));
+
+    let at = items.iter().position(is_it).unwrap_or_else(|| {
+        items.push(Value::Map(vec![named.clone()]));
+        items.len() - 1
+    });
+
+    &mut items[at]
 }
 
 fn collect(value: &Value, secrets: &mut BTreeSet<String>) {

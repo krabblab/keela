@@ -81,7 +81,7 @@ pub use installs::{
 };
 
 pub use keela_target::is_hidden;
-pub use ownership::{Able, Made, Owned, Ownership, OwnershipError, Part, STATE, Unended};
+pub use ownership::{Able, Locks, Made, Owned, Ownership, OwnershipError, Part, STATE, Unended};
 pub use permissions::{Asked, Permissions, real, working_folder};
 pub use pins::{LOCK_FILE, Pins, PinsError};
 

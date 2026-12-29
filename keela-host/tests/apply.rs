@@ -8,11 +8,13 @@ use keela_host::{
     ApplyError, Ownership, Plan, PlanRequest, Recovered, Wanted, apply, checksum, plan, recover,
 };
 
+use keela_target::Lock;
 use serde_json::{Value, json};
 
 struct Folder {
     folder: PathBuf,
     ownership: Ownership,
+    locks: Vec<Lock>,
 }
 
 impl Folder {
@@ -26,7 +28,7 @@ impl Folder {
 
         let ownership = Ownership::open_in(&folder.join("state"), &folder.join("project"));
 
-        Self { folder, ownership: ownership.unwrap() }
+        Self { folder, ownership: ownership.unwrap(), locks: Vec::new() }
     }
 
     fn path(&self, path: &str) -> PathBuf {
@@ -45,13 +47,19 @@ impl Folder {
     }
 
     fn plan(&self, outputs: Value) -> Plan {
+        self.plan_for(&["desk"], outputs)
+    }
+
+    /// Without a target, the setup is gone, and so could its plugin be.
+    fn plan_for(&self, targets: &[&str], outputs: Value) -> Plan {
         let root = self.path("");
 
-        let wanted = Wanted {
-            target: "desk".to_owned(),
-            outputs: serde_json::from_value(outputs).unwrap(),
+        let wanted = |target: &&str| Wanted {
+            target: (*target).to_owned(),
+            outputs: serde_json::from_value(outputs.clone()).unwrap(),
             abilities: Vec::new(),
             hiding: Vec::new(),
+            locks: self.locks.clone(),
             commands: Vec::new(),
         };
 
@@ -59,7 +67,7 @@ impl Folder {
             root: &root,
             source: "/team.keela",
             section: "team",
-            wanted: &[wanted],
+            wanted: &targets.iter().map(wanted).collect::<Vec<_>>(),
             only: None,
             overwrite: &BTreeSet::new(),
         };
@@ -495,4 +503,133 @@ fn a_file_of_keela_is_closed_when_it_gets_a_secret() {
     let mode = fs::metadata(folder.path("a.json")).unwrap().permissions().mode();
 
     assert_eq!(mode & 0o077, 0, "{mode:o}");
+}
+
+#[test]
+fn what_an_agent_locks_is_held_for_a_change() {
+    let mut folder = Folder::new("locks");
+
+    let lock = json!({ "scope": "project", "path": "cron/jobs.json", "lock": "cron/.jobs.lock" });
+
+    folder.locks = vec![serde_json::from_value(lock).unwrap()];
+
+    let outputs = json!([file("cron/jobs.json", "One."), file("other.md", "Other.")]);
+    let plan = folder.plan(outputs);
+
+    folder.apply(plan).unwrap();
+
+    assert!(
+        !folder.path("cron/.jobs.lock").exists(),
+        "no agent was here, and Keela leaves nothing"
+    );
+
+    folder.write("cron/.jobs.lock", "");
+
+    let agent = fs::File::open(folder.path("cron/.jobs.lock")).unwrap();
+
+    agent.lock().unwrap();
+
+    // What has no lock does not wait for one.
+    let plan = folder.plan(json!([file("cron/jobs.json", "One."), file("other.md", "New.")]));
+
+    folder.apply(plan).unwrap();
+
+    let plan = folder.plan_for(&[], json!([]));
+    let error = folder.apply(plan).unwrap_err();
+
+    assert!(matches!(&error, ApplyError::Busy(path) if path == "cron/.jobs.lock"), "{error}");
+    assert_eq!(folder.read("cron/jobs.json").unwrap(), "One.");
+    assert_eq!(folder.read("other.md").unwrap(), "New.");
+
+    let plan = folder.plan_for(&[], json!([]));
+
+    let agent = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(agent);
+    });
+
+    folder.apply(plan).unwrap();
+    agent.join().unwrap();
+
+    assert_eq!(folder.read("cron/jobs.json"), None);
+    assert!(folder.ownership.locks().is_empty());
+
+    // It is free again once a change is done.
+    let agent = fs::File::open(folder.path("cron/.jobs.lock")).unwrap();
+
+    agent.try_lock().unwrap();
+}
+
+#[test]
+fn a_lock_counts_as_long_as_its_plugin_names_it() {
+    let mut folder = Folder::new("locks-named");
+
+    let lock = |lock: &str| {
+        let lock = json!({ "scope": "project", "path": "jobs.json", "lock": lock });
+
+        vec![serde_json::from_value::<Lock>(lock).unwrap()]
+    };
+
+    folder.write("old.lock", "");
+    folder.write("new.lock", "");
+    folder.locks = lock("old.lock");
+
+    let plan = folder.plan(json!([file("jobs.json", "One.")]));
+
+    folder.apply(plan).unwrap();
+
+    let old = fs::File::open(folder.path("old.lock")).unwrap();
+    let new = fs::File::open(folder.path("new.lock")).unwrap();
+
+    old.lock().unwrap();
+    folder.locks = lock("new.lock");
+
+    let plan = folder.plan(json!([file("jobs.json", "Two.")]));
+
+    folder.apply(plan).unwrap();
+    new.lock().unwrap();
+
+    let plan = folder.plan(json!([file("jobs.json", "Three.")]));
+    let error = folder.apply(plan).unwrap_err();
+
+    assert!(matches!(&error, ApplyError::Busy(path) if path == "new.lock"), "{error}");
+
+    // It names none any more, because it writes nothing there. What is left still goes under the last one.
+    folder.locks.clear();
+
+    let plan = folder.plan(json!([file("other.md", "One.")]));
+    let error = folder.apply(plan).unwrap_err();
+
+    assert!(matches!(&error, ApplyError::Busy(path) if path == "new.lock"), "{error}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_lock_that_is_no_file_never_holds_up_a_change() {
+    let mut folder = Folder::new("locks-odd");
+
+    let lock = json!({ "scope": "project", "path": "jobs.json", "lock": "jobs.lock" });
+
+    folder.locks = vec![serde_json::from_value(lock).unwrap()];
+
+    let outside = folder.folder.join("outside");
+
+    fs::write(&outside, "").unwrap();
+
+    for make in [
+        &|path: &std::path::Path| fs::create_dir(path) as std::io::Result<()>,
+        &|path: &std::path::Path| std::os::unix::fs::symlink(&outside, path),
+    ] as [&dyn Fn(&std::path::Path) -> std::io::Result<()>; 2]
+    {
+        let path = folder.path("jobs.lock");
+        let _ = fs::remove_dir(&path);
+
+        make(&path).unwrap();
+
+        let plan = folder.plan(json!([file("jobs.json", "One.")]));
+        let error = folder.apply(plan).unwrap_err();
+
+        assert!(matches!(error, ApplyError::Locked { .. }), "{error}");
+        assert_eq!(folder.read("jobs.json"), None);
+    }
 }

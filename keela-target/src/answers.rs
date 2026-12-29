@@ -4,8 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::commands::looks_secret;
 use crate::describe::{Description, OptionType};
-use crate::names::{Together, is_hidden, is_inside, is_name, is_variable};
-use crate::protocol::{Export, Format, Hiding, Output, Scope};
+use crate::names::{Together, is_hidden, is_inside, is_name, is_variable, record_in};
+use crate::protocol::{Export, Format, Hiding, Lock, Output, Scope};
 use crate::setup::{Block, Part, Value};
 use crate::verify::{PERMISSIONS, verify_found};
 
@@ -86,6 +86,7 @@ impl Description {
             ("places", self.places.len()),
             ("places to read", self.reads.len()),
             ("files that hide others", self.hiding.len()),
+            ("locks", self.locks.len()),
             ("words for one feature", words.clone().map(Vec::len).max().unwrap_or_default()),
             ("choices for one option", choices.clone().map(Vec::len).max().unwrap_or_default()),
         ] {
@@ -207,6 +208,35 @@ impl Description {
             }
         }
 
+        let mut seen = HashSet::new();
+
+        for Lock { scope, path, lock } in &self.locks {
+            if looks_secret(path) || looks_secret(lock) {
+                found.push("a lock has something like a secret".to_owned());
+                continue;
+            }
+
+            let what = format!("{lock:?}, the lock of {path:?},");
+
+            if !is_inside(lock) {
+                found.push(format!("{what} is no file inside of its folder"));
+            }
+
+            let is_path = |one: &Lock| one.scope == *scope && one.path.eq_ignore_ascii_case(lock);
+
+            if self.locks.iter().any(is_path) {
+                found.push(format!("{what} is a file that a setup writes"));
+            }
+
+            if !is_inside(path) || !self.owns(*scope, path) {
+                found.push(format!("{what} is for nothing in a place of this target"));
+            }
+
+            if !seen.insert((scope, path)) {
+                found.push(format!("{path:?} has two locks"));
+            }
+        }
+
         found.extend(self.mistake_in_programs());
         found.extend(self.mistakes_in_takes());
         found.extend(self.mistakes_in_install());
@@ -240,6 +270,16 @@ impl Description {
 
             if !is_inside(path) || !self.owns(scope, path) {
                 found.push(format!("{path:?} is in no place of this target"));
+            }
+
+            if self
+                .locks
+                .iter()
+                .any(|one| one.scope == scope && one.lock.eq_ignore_ascii_case(path))
+            {
+                found.push(format!(
+                    "{path:?} is a lock, and Keela cannot hold one that it replaces"
+                ));
             }
 
             if let Some(other) = together.clash(path) {
@@ -289,6 +329,13 @@ impl Description {
                     let is_variable = matches!(output, Output::Entry { .. })
                         && matches!(&at[..], [name] if is_variable(name))
                         && !matches!(value, Value::List(_) | Value::Map(_));
+
+                    if !is_way_to_record(output, at) {
+                        found.push(format!(
+                            "{at:?} in {path:?} is no way to a record: `[id=NAME]` stands between the list and \
+                             a field other than `id`, in a `json` file"
+                        ));
+                    }
 
                     if is_env && !is_variable {
                         found.push(format!("{at:?} in {path:?} is no variable with one value"));
@@ -541,6 +588,23 @@ fn joined_key(output: &Output) -> Option<String> {
     let is_key = !key.is_empty() && key.len() <= DEEPEST && key.iter().all(is_name);
 
     is_key.then(|| key.join(&BETWEEN.to_string()))
+}
+
+/// Whether each part of a key that names a record has a list before it and a field behind it. The `id` comes with the
+/// record.
+fn is_way_to_record(output: &Output, key: &[String]) -> bool {
+    let is_json = matches!(way_of(output), Way::Entries(Format::Json));
+
+    let mut steps = key.iter().enumerate().filter(|(_, part)| part.starts_with("[id="));
+
+    steps.all(|(index, part)| {
+        let is_field = |next: &String| next != "id" && !next.starts_with("[id=");
+
+        is_json
+            && index > 0
+            && record_in(part).is_some()
+            && key.get(index + 1).is_some_and(is_field)
+    })
 }
 
 /// Whether a value of an entry can stand in a file.

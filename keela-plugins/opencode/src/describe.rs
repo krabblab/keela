@@ -46,6 +46,7 @@ pub fn description() -> Description {
         reads: places::read(),
         // One `opencode.jsonc` beside the other file adds to it, and hides nothing.
         hiding: Vec::new(),
+        locks: Vec::new(),
         programs: Vec::new(),
         takes: None,
         install: Some(install::install()),

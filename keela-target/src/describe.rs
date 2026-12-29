@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::install::{self, Install};
-use crate::protocol::{Hiding, Location, Scope};
+use crate::protocol::{Hiding, Location, Lock, Scope};
 use crate::takes::Takes;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +26,9 @@ pub struct Description {
     /// The files that hide what a setup writes, as long as they are there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hiding: Vec<Hiding>,
+    /// What the agent holds while it changes a file that a setup writes, too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locks: Vec<Lock>,
     /// The programs whose commands it can leave to a person, by their plain names. People see them when they
     /// install it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -100,6 +103,11 @@ impl Description {
         found.features.retain(|feature| feature.scope.is_none_or(|only| only == scope));
         found.options.retain(|option| option.scope.is_none_or(|only| only == scope));
         found
+    }
+
+    /// What its agent locks in one scope.
+    pub fn locks_in(&self, scope: Scope) -> Vec<Lock> {
+        self.locks.iter().filter(|one| one.scope == scope).cloned().collect()
     }
 
     /// What it has in the place of one kind of block. The version of its program is one of Keela itself.

@@ -47,6 +47,7 @@ impl Target for Paper {
             places: vec![place(Scope::Project), place(Scope::Home)],
             reads: vec![place(Scope::Project), place(Scope::Home)],
             hiding: [Scope::Project, Scope::Home].map(hiding).into(),
+            locks: Vec::new(),
             programs: vec!["paper".to_owned()],
             takes: Some(takes()),
             install: None,

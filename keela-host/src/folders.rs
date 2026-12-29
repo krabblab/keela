@@ -151,7 +151,11 @@ pub fn is_private(_folder: &Path) -> bool {
 pub fn lock(path: &Path, most: Duration) -> io::Result<Option<File>> {
     let mut options = File::options();
 
-    let file = options.write(true).create(true).truncate(false).open(path)?;
+    hold(options.write(true).create(true).truncate(false).open(path)?, most)
+}
+
+/// The same for one that is open.
+pub fn hold(file: File, most: Duration) -> io::Result<Option<File>> {
     let until = Instant::now() + most;
 
     loop {

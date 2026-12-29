@@ -113,6 +113,13 @@ fn a_description_has_to_make_sense() {
         ("/hiding/0/hides", json!(".paper/sk-abc123def456ghi789jkl012")),
         ("/hiding/0/why", json!("It needs sk-abc123def456ghi789jkl012")),
         ("/hiding/0/why", json!("")),
+        ("/locks/0/lock", json!("../jobs.lock")),
+        ("/locks/0/lock", json!(".paper/")),
+        ("/locks/0/lock", json!(".paper/settings.json")),
+        ("/locks/0/lock", json!(".PAPER/settings.json")),
+        ("/locks/0/lock", json!(".paper/sk-abc123def456ghi789jkl012")),
+        ("/locks/0/path", json!(".bashrc")),
+        ("/locks/0/path", json!(".paper/")),
         ("/programs", json!(["a", "b", "c", "d", "e", "f"])),
         ("/programs", json!(["paper", "paper"])),
         ("/programs/0", json!("")),
@@ -142,6 +149,7 @@ fn a_description_has_to_make_sense() {
         // A place that is gone has nothing left to hide.
         if path.starts_with("/places") {
             changed["hiding"] = json!([]);
+            changed["locks"] = json!([]);
         }
 
         let description: Description = from_value(changed).unwrap();
@@ -200,6 +208,18 @@ fn an_answer_stays_in_its_places_and_says_each_thing_once() {
         ),
         (json!([file(".paper/SETTIN~1.JSO")]), "is in no place"),
         (json!([entry(".paper/a", "env", &["A", "B"], on())]), "no variable with one value"),
+        (json!([entry(".paper/a", "yaml", &["a", "[id=b]", "c"], on())]), "is no way to a record"),
+        (json!([entry(".paper/a", "json", &["[id=b]", "c"], on())]), "is no way to a record"),
+        (json!([entry(".paper/a", "json", &["a", "[id=b]"], on())]), "is no way to a record"),
+        (json!([entry(".paper/a", "json", &["a", "[id=b]", "id"], on())]), "is no way to a record"),
+        (
+            json!([entry(".paper/a", "json", &["a", "[id=b c]", "d"], on())]),
+            "is no way to a record",
+        ),
+        (
+            json!([entry(".paper/a", "json", &["a", "[id=b]", "[id=c]", "d"], on())]),
+            "is no way to a record",
+        ),
         (json!([entry(".paper/a", "env", &["a-b"], on())]), "no variable with one value"),
         (
             json!([entry(".paper/a", "env", &["A"], json!({ "list": [] }))]),
@@ -585,6 +605,7 @@ fn a_file_that_hides_another_is_named_once_and_in_its_own_scope() {
     let mut elsewhere = description();
 
     elsewhere.places.retain(|place| place.scope == Scope::Home);
+    elsewhere.locks.clear();
 
     assert_eq!(
         elsewhere.mistakes(),
@@ -747,6 +768,7 @@ fn a_description_has_a_size_that_somebody_could_have_written() {
         ("/places", many(whole["places"][0].clone())),
         ("/reads", many(whole["reads"][0].clone())),
         ("/hiding", many(whole["hiding"][0].clone())),
+        ("/locks", many(whole["locks"][0].clone())),
         ("/features/1/words", many(json!("read"))),
         ("/options/0/takes/choice", many(json!("red"))),
     ] {
@@ -892,6 +914,7 @@ fn a_place_can_stand_for_names_of_one_kind() {
 
         target.places[0].path = path.to_owned();
         target.hiding.clear();
+        target.locks.clear();
         target
     };
 

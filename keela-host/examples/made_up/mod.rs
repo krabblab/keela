@@ -321,6 +321,7 @@ impl Target for Plugin {
             places: vec![place(Scope::Project), place(Scope::Home)],
             reads: Vec::new(),
             hiding: Vec::new(),
+            locks: Vec::new(),
             programs: vec![self.name.to_owned()],
             takes: Some(self.takes()),
             install: self.install(),

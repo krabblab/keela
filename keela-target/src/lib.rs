@@ -42,14 +42,15 @@ pub use install::{
     System, VERSION, compare, is_version, version_in,
 };
 
-pub use names::{is_hidden, is_inside, is_variable};
+pub use names::{is_hidden, is_inside, is_variable, record_in};
 
 pub use names::is_name;
 pub use outputs::Outputs;
 
 pub use protocol::{
     Answer, Answered, Asked, Command, Envelope, Existing, Export, Format, Hiding, Left, Location,
-    MAX_MESSAGE_BYTES, Output, PROTOCOL, Pattern, Proposal, Question, Scope, Speaks, Versions,
+    Lock, MAX_MESSAGE_BYTES, Output, PROTOCOL, Pattern, Proposal, Question, Scope, Speaks,
+    Versions,
 };
 
 pub use reduce::only_for;

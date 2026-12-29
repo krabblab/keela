@@ -122,6 +122,7 @@ impl<'d> Trial<'d> {
             outputs: outputs.to_vec(),
             abilities: Vec::new(),
             hiding: Vec::new(),
+            locks: self.description.locks_in(self.scope),
             commands: Vec::new(),
         }];
 

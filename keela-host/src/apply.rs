@@ -3,21 +3,27 @@
 //! Before the first change, a private copy of every file is kept. A failure puts them back right away, and
 //! after a crash the next Keela finds the copy. It is deleted once all is well, because it can have secrets.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use cap_std::ambient_authority;
-use cap_std::fs::{Dir, OpenOptions};
+use cap_std::fs::{Dir, Metadata, OpenOptions};
 use keela_target::{Format, is_inside};
 use serde::{Deserialize, Serialize};
 
+use crate::folders;
 use crate::ownership::Part;
 use crate::ownership::{Ownership, OwnershipError};
 use crate::plan::{FileChange, Plan, read_in};
 
 /// The end of a name that a file has until it is complete.
 const PART: &str = "keela-part";
+
+/// Longer than an agent needs to write one file.
+const MOST_WAITING: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApplyError {
@@ -27,6 +33,16 @@ pub enum ApplyError {
     Interrupted,
     #[error("{0} changed since the plan was made. Nothing was changed. Make the plan again")]
     Changed(String),
+    #[error(
+        "{0} is locked, because its agent changes a file of this plan right now. Keela changed nothing now. \
+         Try again, and stop the agent when it stays like this"
+    )]
+    Busy(String),
+    #[error(
+        "cannot lock {path}, which its agent does before it changes a file: {error}. Keela changed \
+         nothing now"
+    )]
+    Locked { path: String, error: io::Error },
     #[error("cannot change {path}: {error}. Everything is as it was before")]
     Failed { path: String, error: io::Error },
     #[error(
@@ -70,6 +86,9 @@ pub(crate) struct Copy {
     pub folders: Vec<String>,
     /// The folders that Keela made once and needs no more after this.
     pub unneeded: Vec<String>,
+    /// What to hold while the files are put back.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    locks: BTreeSet<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -106,6 +125,7 @@ impl Copy {
     /// Whether it leads nowhere else, because it is only a file that somebody could have changed.
     pub fn is_sound(&self) -> bool {
         self.files.iter().all(|file| is_inside(&file.path))
+            && self.locks.iter().all(|lock| is_inside(lock))
             && self.folders.iter().chain(&self.unneeded).all(|folder| is_inside(folder))
     }
 }
@@ -126,6 +146,11 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
     }
 
     let folder = open(root)?;
+
+    let locks = plan.files.iter().filter_map(|file| plan.locks.get(&file.path));
+    let locks: BTreeSet<_> = locks.flat_map(BTreeMap::values).cloned().collect();
+    let _held = hold(&folder, &locks)?;
+
     let mut files = Vec::new();
     let mut folders = BTreeSet::new();
 
@@ -154,6 +179,9 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
         files.push(Kept { path: file.path.clone(), before, after });
     }
 
+    // After a crash, an agent that goes on writing makes it hard to put a file back, so theirs come last.
+    files.sort_by_key(|file| plan.locks.contains_key(&file.path));
+
     let folders: Vec<_> = folders.into_iter().collect();
 
     let next = ownership.next(
@@ -161,6 +189,7 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
         plan.made.clone(),
         plan.able.clone(),
         plan.unended.clone(),
+        plan.locks.clone(),
         &folders,
     )?;
 
@@ -174,7 +203,7 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
         return Ok(());
     }
 
-    let copy = Copy { after: next.print()?, files, folders, unneeded };
+    let copy = Copy { after: next.print()?, files, folders, unneeded, locks };
 
     ownership.keep(&copy)?;
 
@@ -207,6 +236,7 @@ pub fn recover(root: &Path, ownership: &mut Ownership) -> Result<Option<Recovere
     let Some(copy) = ownership.copy()? else { return Ok(None) };
 
     let folder = open(root)?;
+    let _held = hold(&folder, &copy.locks)?;
 
     // The record comes last, so it is all meant to be there. After a power cut, a file can still be old.
     if copy.after == ownership.print()? {
@@ -254,6 +284,44 @@ fn stuck(root: &Path, left: Vec<String>, ownership: &Ownership) -> ApplyError {
 fn open(root: &Path) -> Result<Dir, ApplyError> {
     Dir::open_ambient_dir(root, ambient_authority())
         .map_err(|error| ApplyError::Folder { path: root.to_owned(), error })
+}
+
+/// Holds what agents lock, until the result is dropped. An agent that never locked its file has not written there,
+/// and Keela leaves no file behind that nobody asked for.
+fn hold(folder: &Dir, locks: &BTreeSet<String>) -> Result<Vec<File>, ApplyError> {
+    let mut held = Vec::new();
+
+    for path in locks {
+        let failed = |error| ApplyError::Locked { path: path.clone(), error };
+
+        let is_file = |found: &Metadata| match found.is_file() {
+            true => Ok(()),
+            false => Err(failed(io::Error::other("it is no file"))),
+        };
+
+        match folder.metadata(path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            found => is_file(&found.map_err(failed)?)?,
+        }
+
+        let mut options = OpenOptions::new();
+
+        options.read(true);
+
+        // Somebody could put a pipe there just now, and opening one waits for its other end.
+        #[cfg(unix)]
+        cap_std::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+
+        let file = folder.open_with(path, &options).map_err(failed)?;
+
+        is_file(&file.metadata().map_err(failed)?)?;
+
+        let file = folders::hold(file.into_std(), MOST_WAITING).map_err(failed)?;
+
+        held.push(file.ok_or_else(|| ApplyError::Busy(path.clone()))?);
+    }
+
+    Ok(held)
 }
 
 /// Puts back the files that were changed, and says how that went. The one that failed is still as it was.
