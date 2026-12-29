@@ -1,0 +1,331 @@
+$ keela export gemini_cli --output setup.keela --reviewed
+Left out .gemini/settings.json, `mcpServers.docs`, `oauth`: it says how Gemini CLI signs in there, and can have a secret
+Left out .gemini/settings.json, `mcpServers.tickets`, `trust`: no setup for a project can have it, because its tools would run there without a question to anybody
+Left out .gemini/settings.json, `hooks`, BeforeModel: a setup has no event like this
+Left out .gemini/settings.json, `context.includeDirectories`: no setup for a project can have it, because it opens folders outside of the project
+Left out .gemini/settings.json, `tools.sandbox`: no setup for a project can have it, because it would take the place of a sandbox that somebody chose for themselves
+Left out .gemini/settings.json, `security.folderTrust`: it says whether people are asked before a project counts, and a setup cannot say it for them
+Left out .gemini/settings.json, `telemetry`: it says where records of the work go, and can have keys
+Left out .gemini/settings.json, `tools.exclude`: it has a say in what can run or what people are asked, and a setup has nothing for it. Rules in `.gemini/policies/` can say the same
+Left out GEMINI.md, `@`: it takes in other files, which do not come with it
+Left out .gemini/agents/far.md: it runs somewhere else, and a setup only has agents that run here
+Left out .gemini/agents/planner.md, `mcp_servers`: only this agent has them, and a setup gives its servers to everybody. Move them to the settings
+Left out .gemini/commands/release.toml: a setup has nothing for a command. Make a skill of it first
+Left out .gemini/policies/team.toml: Gemini CLI reads no rules of a project, so it does nothing there
+Left out .gemini/settings.json, `general.vimMode`: a setup has nothing for this setting
+Left out .gemini/settings.json, `model.compressionThreshold`: a setup has nothing for this setting
+Left out .gemini/settings.json, `tools.sandboxNetworkAccess`: a setup has nothing for this setting
+Left out .gemini/skills/release-notes/SKILL.md, `license`: a setup has nothing for this field of a skill
+Left out .gemini/agents/reviewer.md, `temperature`: a setup has nothing for this field of an agent
+Exported 3 parts of the setup of Gemini CLI into setup.keela.
+It is not all of it. The file says what is missing, too.
+It has no value of an `environment` or of `headers`. Whoever uses it needs one for `DOCS_TOKEN`, `TICKETS_TOKEN`.
+Read it before you share it: only you know what is private in it.
+
+$ keela check setup.keela
+No mistakes in 1 file.
+
+$ keela build setup.keela
+  gemini_cli/.gemini/agents/planner.md
+  gemini_cli/.gemini/agents/reviewer.md
+  gemini_cli/.gemini/settings.json  (shared)
+  gemini_cli/.gemini/skills/release-notes/SKILL.md
+  gemini_cli/.gemini/skills/release-notes/scripts/changes.sh
+  gemini_cli/GEMINI.md  (shared)
+Built 6 files into build. No agent reads them there.
+Copy what is in build/gemini_cli into the folder of a project for Gemini CLI.
+A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
+
+# build/gemini_cli/.gemini/agents/planner.md
+---
+name: planner
+description: Plans the work
+timeout_mins: 5
+---
+
+Ask what is unclear before you plan.
+
+# build/gemini_cli/.gemini/agents/reviewer.md
+---
+name: reviewer
+description: Reviews a change before it is merged
+tools:
+  - read_file
+  - read_many_files
+  - list_directory
+  - grep_search
+  - glob
+  - mcp_docs_*
+model: gemini-2.5-pro
+display_name: Reviewer
+max_turns: 20
+---
+
+Look for mistakes first, and for style last.
+
+# build/gemini_cli/.gemini/settings.json
+{
+  "model": {
+    "name": "gemini-2.5-pro",
+    "maxSessionTurns": 80
+  },
+  "context": {
+    "fileName": [
+      "GEMINI.md",
+      "AGENTS.md"
+    ]
+  },
+  "general": {
+    "defaultApprovalMode": "plan",
+    "checkpointing": {
+      "enabled": true
+    }
+  },
+  "security": {
+    "disableYoloMode": true
+  },
+  "mcpServers": {
+    "docs": {
+      "type": "http",
+      "url": "https://docs.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${DOCS_TOKEN}"
+      },
+      "includeTools": [
+        "search",
+        "read"
+      ]
+    },
+    "tickets": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@example/tickets"
+      ],
+      "env": {
+        "TICKETS_TOKEN": "${TICKETS_TOKEN}"
+      },
+      "timeout": 20000
+    }
+  },
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "^(replace|write_file)$",
+        "sequential": true,
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$GEMINI_PROJECT_DIR\"/scripts/guard.sh",
+            "timeout": 1500,
+            "name": "guard"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "scripts/log.sh"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git status --short",
+            "description": "Shows what is open"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+# build/gemini_cli/.gemini/skills/release-notes/SKILL.md
+---
+name: release-notes
+description: Writes the notes for a release
+---
+
+Read the log since the last tag.
+
+# build/gemini_cli/.gemini/skills/release-notes/scripts/changes.sh
+#!/bin/sh
+git log --oneline
+
+# build/gemini_cli/GEMINI.md
+# Shop
+
+Run `make test` before you say that something works.
+
+@docs/style.md
+
+$ keela plan setup.keela
+In /home/ada/shop
+  + add     .gemini/agents/planner.md  for gemini_cli
+  + add     .gemini/agents/reviewer.md  for gemini_cli
+  + add     .gemini/settings.json, one item of `hooks.BeforeTool`  for gemini_cli
+  + add     .gemini/settings.json, one item of `hooks.BeforeTool`  for gemini_cli
+  + add     .gemini/settings.json, one item of `hooks.SessionStart`  for gemini_cli
+  + add     .gemini/settings.json, `model.name`  for gemini_cli
+  + add     .gemini/settings.json, `context.fileName`  for gemini_cli
+  + add     .gemini/settings.json, `general.defaultApprovalMode`  for gemini_cli
+  + add     .gemini/settings.json, `general.checkpointing.enabled`  for gemini_cli
+  + add     .gemini/settings.json, `model.maxSessionTurns`  for gemini_cli
+  + add     .gemini/settings.json, `security.disableYoloMode`  for gemini_cli
+  + add     .gemini/settings.json, `mcpServers.docs`  for gemini_cli
+  + add     .gemini/settings.json, `mcpServers.tickets`  for gemini_cli
+  + add     .gemini/skills/release-notes/SKILL.md  for gemini_cli
+  + add     .gemini/skills/release-notes/scripts/changes.sh  for gemini_cli
+  + add     GEMINI.md, section `setup`  for gemini_cli
+What it can do then
+  + add     hook before_tool_1: runs `"$GEMINI_PROJECT_DIR"/scripts/guard.sh` on `before_tool`, for `edit`  for gemini_cli
+  + add     hook before_tool_2: runs `scripts/log.sh` on `before_tool`  for gemini_cli
+  + add     hook start_1: runs `git status --short` on `start`  for gemini_cli
+  + add     skill release-notes: brings `scripts/changes.sh`  for gemini_cli
+  + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for gemini_cli
+  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for gemini_cli
+  + add     permission agent reviewer, tools: `read`, `search`  for gemini_cli
+  + add     option agent planner timeout_mins: 5  for gemini_cli
+  + add     option agent reviewer display_name: `Reviewer`  for gemini_cli
+  + add     option agent reviewer max_turns: 20  for gemini_cli
+  + add     option agent reviewer other_tools: `mcp_docs_*`  for gemini_cli
+  + add     option hook before_tool_1 name: `guard`  for gemini_cli
+  + add     option hook before_tool_1 sequential: true  for gemini_cli
+  + add     option hook before_tool_2 matcher: `mcp_.*`  for gemini_cli
+  + add     option hook start_1 description: `Shows what is open`  for gemini_cli
+  + add     option hook start_1 matcher: `startup`  for gemini_cli
+  + add     option mcp docs include_tools: `search`, `read`  for gemini_cli
+  + add     option mcp tickets timeout: 20000  for gemini_cli
+  + add     option setup project approval_mode: `plan`  for gemini_cli
+  + add     option setup project checkpointing: `on`  for gemini_cli
+  + add     option setup project context_files: `GEMINI.md`, `AGENTS.md`  for gemini_cli
+  + add     option setup project disable_yolo_mode: `on`  for gemini_cli
+  + add     option setup project max_session_turns: 80  for gemini_cli
+16 to add, 0 to change, 0 to remove. Nothing is changed yet.
+
+$ keela apply setup.keela --yes --allow
+In /home/ada/shop
+  + add     .gemini/agents/planner.md  for gemini_cli
+  + add     .gemini/agents/reviewer.md  for gemini_cli
+  + add     .gemini/settings.json, one item of `hooks.BeforeTool`  for gemini_cli
+  + add     .gemini/settings.json, one item of `hooks.BeforeTool`  for gemini_cli
+  + add     .gemini/settings.json, one item of `hooks.SessionStart`  for gemini_cli
+  + add     .gemini/settings.json, `model.name`  for gemini_cli
+  + add     .gemini/settings.json, `context.fileName`  for gemini_cli
+  + add     .gemini/settings.json, `general.defaultApprovalMode`  for gemini_cli
+  + add     .gemini/settings.json, `general.checkpointing.enabled`  for gemini_cli
+  + add     .gemini/settings.json, `model.maxSessionTurns`  for gemini_cli
+  + add     .gemini/settings.json, `security.disableYoloMode`  for gemini_cli
+  + add     .gemini/settings.json, `mcpServers.docs`  for gemini_cli
+  + add     .gemini/settings.json, `mcpServers.tickets`  for gemini_cli
+  + add     .gemini/skills/release-notes/SKILL.md  for gemini_cli
+  + add     .gemini/skills/release-notes/scripts/changes.sh  for gemini_cli
+  + add     GEMINI.md, section `setup`  for gemini_cli
+What it can do then
+  + add     hook before_tool_1: runs `"$GEMINI_PROJECT_DIR"/scripts/guard.sh` on `before_tool`, for `edit`  for gemini_cli
+  + add     hook before_tool_2: runs `scripts/log.sh` on `before_tool`  for gemini_cli
+  + add     hook start_1: runs `git status --short` on `start`  for gemini_cli
+  + add     skill release-notes: brings `scripts/changes.sh`  for gemini_cli
+  + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for gemini_cli
+  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for gemini_cli
+  + add     permission agent reviewer, tools: `read`, `search`  for gemini_cli
+  + add     option agent planner timeout_mins: 5  for gemini_cli
+  + add     option agent reviewer display_name: `Reviewer`  for gemini_cli
+  + add     option agent reviewer max_turns: 20  for gemini_cli
+  + add     option agent reviewer other_tools: `mcp_docs_*`  for gemini_cli
+  + add     option hook before_tool_1 name: `guard`  for gemini_cli
+  + add     option hook before_tool_1 sequential: true  for gemini_cli
+  + add     option hook before_tool_2 matcher: `mcp_.*`  for gemini_cli
+  + add     option hook start_1 description: `Shows what is open`  for gemini_cli
+  + add     option hook start_1 matcher: `startup`  for gemini_cli
+  + add     option mcp docs include_tools: `search`, `read`  for gemini_cli
+  + add     option mcp tickets timeout: 20000  for gemini_cli
+  + add     option setup project approval_mode: `plan`  for gemini_cli
+  + add     option setup project checkpointing: `on`  for gemini_cli
+  + add     option setup project context_files: `GEMINI.md`, `AGENTS.md`  for gemini_cli
+  + add     option setup project disable_yolo_mode: `on`  for gemini_cli
+  + add     option setup project max_session_turns: 80  for gemini_cli
+Done: 16 added, 0 changed, 0 removed.
+
+# Files After The Apply
+.gemini/agents/planner.md
+.gemini/agents/reviewer.md
+.gemini/settings.json
+.gemini/skills/release-notes/SKILL.md
+.gemini/skills/release-notes/scripts/changes.sh  (can run)
+GEMINI.md
+
+$ keela plan setup.keela --check
+Nothing to change.
+
+# Somebody Edits .gemini/settings.json
+- "defaultApprovalMode": "plan"
++ "defaultApprovalMode": "default"
+
+$ keela plan setup.keela --check
+In /home/ada/shop
+  ! drift   .gemini/settings.json, `general.defaultApprovalMode`  for gemini_cli, and stays
+      - defaultApprovalMode = "default"
+      + defaultApprovalMode = "plan"
+      To write what the setup has, add `--overwrite .gemini/settings.json:general.defaultApprovalMode`.
+.gemini/settings.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
+(exit code 4)
+
+$ keela apply setup.keela --yes --allow --overwrite .gemini/settings.json:general.defaultApprovalMode
+In /home/ada/shop
+  ~ change  .gemini/settings.json, `general.defaultApprovalMode`  for gemini_cli
+  ! drift   .gemini/settings.json, `general.defaultApprovalMode`  for gemini_cli, and is overwritten
+      - defaultApprovalMode = "default"
+      + defaultApprovalMode = "plan"
+Done: 0 added, 1 changed, 0 removed.
+
+$ keela remove setup.keela --yes
+In /home/ada/shop
+  - remove  .gemini/agents/planner.md  for gemini_cli
+  - remove  .gemini/agents/reviewer.md  for gemini_cli
+  - remove  .gemini/settings.json, `model.name`  for gemini_cli
+  - remove  .gemini/settings.json, `context.fileName`  for gemini_cli
+  - remove  .gemini/settings.json, `general.defaultApprovalMode`  for gemini_cli
+  - remove  .gemini/settings.json, `general.checkpointing.enabled`  for gemini_cli
+  - remove  .gemini/settings.json, `model.maxSessionTurns`  for gemini_cli
+  - remove  .gemini/settings.json, `security.disableYoloMode`  for gemini_cli
+  - remove  .gemini/settings.json, `mcpServers.docs`  for gemini_cli
+  - remove  .gemini/settings.json, `mcpServers.tickets`  for gemini_cli
+  - remove  .gemini/settings.json, one item of `hooks.BeforeTool`  for gemini_cli
+  - remove  .gemini/settings.json, one item of `hooks.BeforeTool`  for gemini_cli
+  - remove  .gemini/settings.json, one item of `hooks.SessionStart`  for gemini_cli
+  - remove  .gemini/skills/release-notes/SKILL.md  for gemini_cli
+  - remove  .gemini/skills/release-notes/scripts/changes.sh  for gemini_cli
+  - remove  GEMINI.md, section `setup`  for gemini_cli
+What it can do then
+  - remove  hook before_tool_1: runs `"$GEMINI_PROJECT_DIR"/scripts/guard.sh` on `before_tool`, for `edit`  for gemini_cli
+  - remove  hook before_tool_2: runs `scripts/log.sh` on `before_tool`  for gemini_cli
+  - remove  hook start_1: runs `git status --short` on `start`  for gemini_cli
+  - remove  skill release-notes: brings `scripts/changes.sh`  for gemini_cli
+  - remove  server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for gemini_cli
+  - remove  server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for gemini_cli
+  - remove  permission agent reviewer, tools: `read`, `search`  for gemini_cli
+  - remove  option agent planner timeout_mins: 5  for gemini_cli
+  - remove  option agent reviewer display_name: `Reviewer`  for gemini_cli
+  - remove  option agent reviewer max_turns: 20  for gemini_cli
+  - remove  option agent reviewer other_tools: `mcp_docs_*`  for gemini_cli
+  - remove  option hook before_tool_1 name: `guard`  for gemini_cli
+  - remove  option hook before_tool_1 sequential: true  for gemini_cli
+  - remove  option hook before_tool_2 matcher: `mcp_.*`  for gemini_cli
+  - remove  option hook start_1 description: `Shows what is open`  for gemini_cli
+  - remove  option hook start_1 matcher: `startup`  for gemini_cli
+  - remove  option mcp docs include_tools: `search`, `read`  for gemini_cli
+  - remove  option mcp tickets timeout: 20000  for gemini_cli
+  - remove  option setup project approval_mode: `plan`  for gemini_cli
+  - remove  option setup project checkpointing: `on`  for gemini_cli
+  - remove  option setup project context_files: `GEMINI.md`, `AGENTS.md`  for gemini_cli
+  - remove  option setup project disable_yolo_mode: `on`  for gemini_cli
+  - remove  option setup project max_session_turns: 80  for gemini_cli
+Done: 0 added, 0 changed, 16 removed.

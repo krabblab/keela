@@ -420,6 +420,39 @@ fn a_person_with_codex() {
 }
 
 #[test]
+fn a_team_with_gemini_cli() {
+    let edit = Edit {
+        file: ".gemini/settings.json",
+        from: "\"defaultApprovalMode\": \"plan\"",
+        to: "\"defaultApprovalMode\": \"default\"",
+    };
+
+    a_fixture(
+        &Fixture {
+            plugin: "gemini-cli",
+            name: "team",
+            target: "gemini_cli",
+            scope: Scope::Project,
+        },
+        &edit,
+    );
+}
+
+#[test]
+fn a_person_with_gemini_cli() {
+    let edit = Edit {
+        file: ".gemini/agents/clerk.md",
+        from: "Move nothing without a question.",
+        to: "Move whatever you like.",
+    };
+
+    a_fixture(
+        &Fixture { plugin: "gemini-cli", name: "person", target: "gemini_cli", scope: Scope::Home },
+        &edit,
+    );
+}
+
+#[test]
 fn a_team_with_opencode() {
     let edit = Edit {
         file: ".opencode/opencode.json",

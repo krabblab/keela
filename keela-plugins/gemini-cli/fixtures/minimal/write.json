@@ -1,0 +1,17 @@
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "model",
+          "name"
+        ],
+        "value": {
+          "text": "gemini-3.5-flash"
+        }
+      }
+    }
+  ]
+}

@@ -95,6 +95,11 @@ impl Own {
             Takes::Text => OptionType::Text,
             Takes::List => OptionType::TextList,
             Takes::Choice(choices) => choice(choices),
+            // A sample has the first one, so it is one that a project can have.
+            Takes::Switch if self.risky.is_some_and(|(risky, _)| risky.contains(&OFF)) => {
+                choice(&[ON, OFF])
+            }
+
             Takes::Switch => choice(&[OFF, ON]),
         };
 
@@ -305,6 +310,21 @@ mod tests {
                 "roots: no setup for a project can have it, because it opens it",
             ]
         );
+    }
+
+    /// Keela tries a plugin with the first choice of each option, for a project, too.
+    #[test]
+    fn the_first_choice_of_a_switch_is_one_that_a_project_can_have() {
+        let choices = |own: Own| match own.describe("setup").takes {
+            OptionType::Choice(choices) => choices,
+            other => panic!("{other:?}"),
+        };
+
+        let switch = Own::new(&DESK, "a", "a", Takes::Switch, "Whether");
+
+        assert_eq!(choices(switch), ["off", "on"]);
+        assert_eq!(choices(switch.risky(&["on"], "it opens it")), ["off", "on"]);
+        assert_eq!(choices(switch.risky(&["off"], "it opens it")), ["on", "off"]);
     }
 
     #[test]

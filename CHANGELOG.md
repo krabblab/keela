@@ -16,6 +16,7 @@ Semantic Versioning.
 - Set up Claude Code, for a project or for yourself: instructions, settings, permissions, skills, subagents, hooks, MCP servers, and plugins. `keela export claude_code` turns what you have into source, and what it cannot say is named.
 - Set up Codex, for a project or for yourself: instructions, settings, approvals, profiles, MCP servers, skills, subagents, and hooks. A project cannot turn off questions or the sandbox for everyone who works there.
 - Set up OpenCode, for a project or for yourself: instructions, settings, permissions, skills, agents with only the tools that you name, and MCP servers. With a `version`, Keela installs it, too.
+- Set up Gemini CLI, for a project or for yourself: instructions, settings, skills, agents with only the tools that you name, MCP servers, and hooks. With `--home`, also which commands and tools it can use. A project cannot open what you closed.
 - Set up Krabb, for a project or for yourself: models, presets and roles, channels, clients, agents, limits, and plugins, in a `Krabbfile`. The whole file belongs to your setups, a channel that names nobody gets no tools, and a project cannot name people, run commands, or turn off questions for everyone who imports it.
 - Compare the targets in one page of tables, [What Each Target Has](keela-handbook/targets/features.md), which is made from what the plugins say about themselves.
 - Install a plugin with `keela target add`. Keela keeps the exact file that you trusted, and `keela check --target` compares a setup with it.

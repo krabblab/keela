@@ -1,0 +1,67 @@
+{
+  "model": "old",
+  "general": {
+    "checkpointing": null,
+    "defaultApprovalMode": "yolo"
+  },
+  "context": {
+    "fileName": "AGENTS.md"
+  },
+  "mcpServers": {
+    "my_docs": {
+      "command": "x"
+    },
+    "key": {
+      "url": "https://a.example/$KEY"
+    },
+    "default": {
+      "command": "x",
+      "env": {
+        "A": "${B:-c}"
+      }
+    },
+    "old": {
+      "url": "https://a.example",
+      "type": "sse"
+    },
+    "nothing": {
+      "cwd": "x"
+    },
+    "loads": {
+      "command": "x",
+      "env": {
+        "LD_PRELOAD": "a.so"
+      }
+    },
+    "odd": {
+      "command": "x",
+      "includeTools": "all"
+    }
+  },
+  "hooks": {
+    "BeforeTool": [
+      {
+        "hooks": "x"
+      },
+      {
+        "hooks": [
+          {
+            "type": "other",
+            "command": "x"
+          },
+          {
+            "type": "command",
+            "command": "x",
+            "timeout": 0
+          },
+          {
+            "type": "command",
+            "command": "x",
+            "env": {}
+          }
+        ]
+      }
+    ],
+    "AfterTool": {}
+  }
+}

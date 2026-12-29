@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use keela_target::values::{block, entries, field, get, part, text, texts};
-use keela_target::{Block, Draft, Existing, Export, Field, Scope, Value};
+use keela_target::{Block, Draft, Existing, Export, Field, Scope, Value, json};
 
-use crate::describe::{NAME, description};
+use crate::describe::{NAME, TITLE, description};
 use crate::rules::{self, Rule};
 use crate::{agents, config, instructions, places, servers, settings, skills};
 
@@ -121,7 +121,7 @@ impl Reader {
 
             let mut empty = Vec::new();
 
-            let all = match config::read(&file.text, &mut empty) {
+            let all = match json::read(&file.text, TITLE, &mut empty) {
                 Ok(all) => all,
 
                 Err(why) => {

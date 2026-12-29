@@ -1,0 +1,378 @@
+{
+  "outputs": [
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "model",
+          "name"
+        ],
+        "value": {
+          "text": "gemini-2.5-pro"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "context",
+          "fileName"
+        ],
+        "value": {
+          "list": [
+            {
+              "text": "GEMINI.md"
+            },
+            {
+              "text": "AGENTS.md"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "general",
+          "defaultApprovalMode"
+        ],
+        "value": {
+          "text": "plan"
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "general",
+          "checkpointing",
+          "enabled"
+        ],
+        "value": {
+          "bool": true
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "model",
+          "maxSessionTurns"
+        ],
+        "value": {
+          "int": 80
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "security",
+          "disableYoloMode"
+        ],
+        "value": {
+          "bool": true
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".gemini/skills/release-notes/SKILL.md",
+        "text": "---\nname: release-notes\ndescription: Writes the notes for a release\n---\n\nRead the log since the last tag.\n"
+      }
+    },
+    {
+      "file": {
+        "path": ".gemini/skills/release-notes/scripts/changes.sh",
+        "text": "#!/bin/sh\ngit log --oneline\n",
+        "is_executable": true
+      }
+    },
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "mcpServers",
+          "docs"
+        ],
+        "value": {
+          "map": [
+            [
+              "type",
+              {
+                "text": "http"
+              }
+            ],
+            [
+              "url",
+              {
+                "text": "https://docs.example.com/mcp"
+              }
+            ],
+            [
+              "headers",
+              {
+                "map": [
+                  [
+                    "Authorization",
+                    {
+                      "text": "Bearer ${DOCS_TOKEN}"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "includeTools",
+              {
+                "list": [
+                  {
+                    "text": "search"
+                  },
+                  {
+                    "text": "read"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "entry": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "mcpServers",
+          "tickets"
+        ],
+        "value": {
+          "map": [
+            [
+              "command",
+              {
+                "text": "npx"
+              }
+            ],
+            [
+              "args",
+              {
+                "list": [
+                  {
+                    "text": "-y"
+                  },
+                  {
+                    "text": "@example/tickets"
+                  }
+                ]
+              }
+            ],
+            [
+              "env",
+              {
+                "map": [
+                  [
+                    "TICKETS_TOKEN",
+                    {
+                      "text": "${TICKETS_TOKEN}"
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              "timeout",
+              {
+                "int": 20000
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "item": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "hooks",
+          "BeforeTool"
+        ],
+        "value": {
+          "map": [
+            [
+              "matcher",
+              {
+                "text": "^(replace|write_file)$"
+              }
+            ],
+            [
+              "sequential",
+              {
+                "bool": true
+              }
+            ],
+            [
+              "hooks",
+              {
+                "list": [
+                  {
+                    "map": [
+                      [
+                        "type",
+                        {
+                          "text": "command"
+                        }
+                      ],
+                      [
+                        "command",
+                        {
+                          "text": "\"$GEMINI_PROJECT_DIR\"/scripts/guard.sh"
+                        }
+                      ],
+                      [
+                        "timeout",
+                        {
+                          "int": 1500
+                        }
+                      ],
+                      [
+                        "name",
+                        {
+                          "text": "guard"
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "item": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "hooks",
+          "BeforeTool"
+        ],
+        "value": {
+          "map": [
+            [
+              "matcher",
+              {
+                "text": "mcp_.*"
+              }
+            ],
+            [
+              "hooks",
+              {
+                "list": [
+                  {
+                    "map": [
+                      [
+                        "type",
+                        {
+                          "text": "command"
+                        }
+                      ],
+                      [
+                        "command",
+                        {
+                          "text": "scripts/log.sh"
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "item": {
+        "path": ".gemini/settings.json",
+        "format": "json",
+        "key": [
+          "hooks",
+          "SessionStart"
+        ],
+        "value": {
+          "map": [
+            [
+              "matcher",
+              {
+                "text": "startup"
+              }
+            ],
+            [
+              "hooks",
+              {
+                "list": [
+                  {
+                    "map": [
+                      [
+                        "type",
+                        {
+                          "text": "command"
+                        }
+                      ],
+                      [
+                        "command",
+                        {
+                          "text": "git status --short"
+                        }
+                      ],
+                      [
+                        "description",
+                        {
+                          "text": "Shows what is open"
+                        }
+                      ]
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "file": {
+        "path": ".gemini/agents/planner.md",
+        "text": "---\nname: planner\ndescription: Plans the work\ntimeout_mins: 5\n---\n\nAsk what is unclear before you plan.\n"
+      }
+    },
+    {
+      "file": {
+        "path": ".gemini/agents/reviewer.md",
+        "text": "---\nname: reviewer\ndescription: Reviews a change before it is merged\ntools:\n  - read_file\n  - read_many_files\n  - list_directory\n  - grep_search\n  - glob\n  - mcp_docs_*\nmodel: gemini-2.5-pro\ndisplay_name: Reviewer\nmax_turns: 20\n---\n\nLook for mistakes first, and for style last.\n"
+      }
+    },
+    {
+      "section": {
+        "path": "GEMINI.md",
+        "text": "# Shop\n\nRun `make test` before you say that something works.\n\n@docs/style.md\n"
+      }
+    }
+  ]
+}
