@@ -6,7 +6,7 @@ use keela_host::gather;
 
 use keela_target::{
     Answer, Answered, Block, Existing, Export, Output, PROTOCOL, Proposal, Scope, Target, hide,
-    samples, serve,
+    misplaced, samples, serve,
 };
 
 use serde_json::{Value, json};
@@ -120,7 +120,7 @@ fn inner(list: &str, kind: &str, name: &str, fields: Value) -> Value {
 }
 
 fn refused(scope: Scope, field: Value) -> String {
-    Codex.write(scope, &[setup(json!([field]))]).unwrap_err()
+    Codex.write(scope, &[setup(json!([field]))]).unwrap_err().to_string()
 }
 
 /// The plan shows each of them, so whoever applies the setup of a project decides.
@@ -147,11 +147,12 @@ fn a_project_can_have_whatever_codex_takes_there() {
         }
     }
 
-    assert_eq!(
-        refused(Scope::Project, own(json!([text("profile", "deep")]))),
-        "no project can have `profile`, because Codex only looks for profiles at home. Take it out, or apply the \
-         setup with `--home`"
-    );
+    let profile = [setup(json!([own(json!([text("profile", "deep")]))]))];
+
+    let found = misplaced(&profile, &description(), Scope::Project);
+
+    assert_eq!(found[0].message, "Codex has no `profile` for a project");
+    assert_eq!(misplaced(&profile, &description(), Scope::Home), []);
 }
 
 #[test]
@@ -277,7 +278,7 @@ fn a_long_text_is_fine_once_the_limit_is_said() {
     // One that is too small is a limit as well.
 
     assert_eq!(
-        write(40_000).unwrap_err(),
+        write(40_000).unwrap_err().to_string(),
         "the instructions have 40001 bytes, and Codex reads the first 40000 of a project. Make them shorter, or \
          raise `project_doc_max_bytes`"
     );
@@ -291,12 +292,12 @@ fn a_profile_has_what_is_only_for_it() {
     let home = |fields: Value| Codex.write(Scope::Home, &[setup(fields)]);
 
     assert_eq!(
-        home(json!([profile("a/b"), text("model", "x")])).unwrap_err(),
+        home(json!([profile("a/b"), text("model", "x")])).unwrap_err().to_string(),
         "the profile \"a/b\" of the setup `team` cannot be the name of a file. Use letters, digits, `-`, and `_`"
     );
 
     assert_eq!(
-        home(json!([profile("deep")])).unwrap_err(),
+        home(json!([profile("deep")])).unwrap_err().to_string(),
         "the setup `team` has nothing for its profile \"deep\". Give it a setting, instructions, a server, or a hook"
     );
 
@@ -322,7 +323,10 @@ fn setups_share_one_section_and_no_setting() {
     };
 
     assert_eq!(
-        Codex.write(Scope::Home, &[one("a", "x", "A"), one("b", "y", "B")]).unwrap_err(),
+        Codex
+            .write(Scope::Home, &[one("a", "x", "A"), one("b", "y", "B")])
+            .unwrap_err()
+            .to_string(),
         "the setup needs `model` in .codex/config.toml in two different ways. Keep one of them"
     );
 
@@ -395,7 +399,7 @@ fn the_files_of_a_project_get_no_secret() {
              takes a whole header by its name. Make all of it the secret, or apply the setup with `--home`",
         ),
     ] {
-        assert_eq!(written(Scope::Project, &server).unwrap_err(), wanted);
+        assert_eq!(written(Scope::Project, &server).unwrap_err().to_string(), wanted);
 
         assert!(written(Scope::Home, &server).unwrap().contains(r#"{"secret":"KEY"}"#));
     }

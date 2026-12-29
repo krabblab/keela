@@ -1,8 +1,9 @@
 //! The protocol as the handbook shows it, and what Keela refuses to take from a plugin.
 
 use keela_target::{
-    Answer, Answered, Asked, Command, Description, Existing, Export, Output, Proposal, Question,
-    Scope, Target, differences, hide, samples, serve, source, verify,
+    Answer, Answered, Asked, Block, Command, Description, Existing, Export, MovedBy, Output,
+    Proposal, Question, Refused, Scope, Target, Undo, differences, hide, samples, serve, source,
+    verify,
 };
 
 use serde_json::{Value, from_str, from_value, json, to_value};
@@ -47,7 +48,7 @@ fn mistakes_in(outputs: &Value) -> Vec<String> {
 fn the_examples_are_the_protocol() {
     let (questions, answers) = (examples("question"), examples("answer"));
 
-    assert_eq!((questions.len(), answers.len()), (5, 7));
+    assert_eq!((questions.len(), answers.len()), (5, 8));
 
     for text in questions {
         let message: Asked = from_str(text).unwrap();
@@ -106,7 +107,6 @@ fn a_description_has_to_make_sense() {
         ("/hiding/0/path", json!(".paper/")),
         ("/hiding/0/path", json!(".paper/*.json")),
         ("/hiding/0/path", json!(".PAPER/settings.json")),
-        ("/hiding/0/hides", json!(".bashrc")),
         ("/hiding/0/hides", json!(".paper/")),
         ("/hiding/0/path", json!(".paper/sk-abc123def456ghi789jkl012")),
         ("/hiding/0/path", json!("a.sk-abc123def456ghi789jkl012")),
@@ -150,6 +150,7 @@ fn a_description_has_to_make_sense() {
         if path.starts_with("/places") {
             changed["hiding"] = json!([]);
             changed["locks"] = json!([]);
+            changed["moved_by"] = json!([]);
         }
 
         let description: Description = from_value(changed).unwrap();
@@ -158,6 +159,98 @@ fn a_description_has_to_make_sense() {
 
         assert_eq!(mistakes.len(), 1, "{path} {value}: {mistakes:?}");
         assert!(!mistakes[0].contains("sk-abc"), "{mistakes:?}");
+    }
+}
+
+/// A person copies the command, so an address must not end it and begin another one.
+#[test]
+fn what_is_different_on_each_computer_is_described_plainly() {
+    let whole = Description { install: None, takes: None, ..description() };
+
+    let by_hand = |name: &str, value: &str| {
+        let mut by_hand = json!({
+            "program": "paper",
+            "page": "https://docs.paper.example/install",
+            "unix": "https://paper.example/install.sh",
+            "windows": "https://paper.example/install.ps1",
+        });
+
+        by_hand[name] = json!(value);
+
+        Description { by_hand: Some(from_value(by_hand).unwrap()), ..whole.clone() }
+    };
+
+    let sound = by_hand("program", "paper");
+
+    assert_eq!(sound.mistakes(), [""; 0]);
+
+    let command = |is_windows| sound.by_hand.as_ref().unwrap().command(is_windows);
+
+    assert_eq!(command(false), "curl -fsSL https://paper.example/install.sh | bash");
+    assert_eq!(command(true), "irm https://paper.example/install.ps1 | iex");
+
+    assert_eq!(Description { by_hand: sound.by_hand.clone(), ..description() }.mistakes().len(), 1);
+
+    for (name, value) in [
+        ("program", "bash"),
+        ("program", "a; b"),
+        ("page", "http://paper.example/install"),
+        ("unix", "https://paper.example/a.sh | rm"),
+        ("unix", "https://paper.example/$(rm)"),
+        ("unix", "https://paper.example@evil.example/a.sh"),
+        ("unix", "https://paper.example/{version}/a.sh"),
+        ("unix", "https://paper.example/../a.sh"),
+        ("windows", "https://paper.example/a;b"),
+        ("windows", "https://paper.example/a?b=c&d"),
+    ] {
+        assert_eq!(by_hand(name, value).mistakes().len(), 1, "{name} {value}");
+    }
+
+    for (variable, folder, below, is_sound) in [
+        ("PAPER_HOME", ".paper", "", true),
+        ("XDG_CONFIG_HOME", ".paper", "paper", true),
+        ("PATH", ".paper", "", false),
+        ("a b", ".paper", "", false),
+        ("PAPER_HOME", ".bashrc", "", false),
+        ("PAPER_HOME", "../.paper", "", false),
+        ("PAPER_HOME", ".paper/", "", false),
+        ("PAPER_HOME", ".paper", "../a", false),
+        ("PAPER_HOME", ".paper", "sk-abc123def456ghi789jkl012", false),
+    ] {
+        let moved = MovedBy {
+            variable: variable.to_owned(),
+            folder: folder.to_owned(),
+            below: below.to_owned(),
+            files: Vec::new(),
+        };
+
+        let mistakes = Description { moved_by: vec![moved], ..whole.clone() }.mistakes();
+
+        assert_eq!(
+            mistakes.len(),
+            usize::from(!is_sound),
+            "{variable} {folder} {below}: {mistakes:?}"
+        );
+    }
+
+    // A file beside it is one of the places, and none is there twice.
+    for (files, is_sound) in [
+        (vec![".paper.json"], true),
+        (vec![".paper.json", ".paper.json"], false),
+        (vec![".bashrc"], false),
+        (vec![".paper"], false),
+    ] {
+        let mut changed = to_value(&whole).unwrap();
+
+        changed["places"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "scope": "home", "path": ".paper.json" }));
+        changed["moved_by"][0]["files"] = json!(files);
+
+        let description: Description = from_value(changed).unwrap();
+
+        assert_eq!(description.mistakes().is_empty(), is_sound, "{files:?}");
     }
 }
 
@@ -385,7 +478,7 @@ impl Target for Nothing {
         Err("there is no paper".to_owned())
     }
 
-    fn write(&self, _: Scope, _: &[keela_target::Block]) -> Result<Proposal, String> {
+    fn write(&self, _: Scope, _: &[Block]) -> Result<Proposal, Refused> {
         Ok(Proposal::default())
     }
 }
@@ -414,13 +507,13 @@ fn the_side_of_a_plugin_answers_everything_with_one_line() {
         assert_eq!(ask(question), json!({ "failed": "nothing takes the file of a setup here" }));
     }
 
-    assert_eq!(ask(r#"{"protocol":3,"new":1}"#), json!({ "speaks": [2] }));
+    assert_eq!(ask(r#"{"protocol":4,"new":1}"#), json!({ "speaks": [3] }));
 
     // An older Keela asks in the first version, and knows then what to say.
 
-    assert_eq!(ask(r#"{"protocol":1,"ask":"describe"}"#), json!({ "speaks": [2] }));
+    assert_eq!(ask(r#"{"protocol":1,"ask":"describe"}"#), json!({ "speaks": [3] }));
 
-    for question in ["", "[]", r#"{"protocol":2}"#, r#"{"protocol":2,"ask":"dance"}"#] {
+    for question in ["", "[]", r#"{"protocol":3}"#, r#"{"protocol":3,"ask":"dance"}"#] {
         assert!(ask(question)["failed"].is_string());
     }
 }
@@ -461,6 +554,7 @@ fn command(words: &[&str], why: &str, when: &str) -> Command {
         words: words.iter().map(ToString::to_string).collect(),
         why: why.to_owned(),
         when: when.to_owned(),
+        undo: None,
     }
 }
 
@@ -588,10 +682,61 @@ fn a_command_for_a_person_has_no_secret() {
 }
 
 #[test]
+fn what_undoes_a_command_is_one_too_and_about_a_file_of_the_setup() {
+    let undone = |of: &str, words: &[&str], why: &str| {
+        let plain = command(words, why, "Now");
+        let undo = Undo { of: of.to_owned(), words: plain.words, why: plain.why };
+
+        Command { undo: Some(undo), ..command(&["paper", of], "So", "Now") }
+    };
+
+    let sound = undone(".paper/a.md", &["paper", "forget", "a"], "Its job stays");
+
+    let is_no_file =
+        "what undoes command 1 is not about a file of its own that this writes as a whole";
+
+    let mistakes = |commands| {
+        let outputs = [
+            json!({ "file": { "path": ".paper/a.md", "text": "a" } }),
+            json!({ "section": { "path": "AGENTS.md", "text": "a" } }),
+        ];
+
+        let outputs = outputs.map(|one| serde_json::from_value(one).unwrap()).into();
+
+        description().mistakes_in_commands(&Proposal { outputs, commands })
+    };
+
+    assert_eq!(mistakes(vec![sound.clone()]), [""; 0]);
+
+    for (one, wanted) in [
+        (undone(".paper/b.md", &["paper"], "So"), is_no_file),
+        (undone("AGENTS.md", &["paper"], "So"), is_no_file),
+        (
+            undone(".paper/a.md", &["rm", "-rf", "."], "So"),
+            "what undoes command 1 does not begin with a program that the description names",
+        ),
+        (
+            undone(".paper/a.md", &["paper"], "a\nb"),
+            "what undoes command 1 needs one short line for each reason",
+        ),
+        (
+            undone(".paper/a.md", &["paper", "--token", "x"], "So"),
+            "what undoes command 1 has something that looks like a secret",
+        ),
+    ] {
+        assert_eq!(mistakes(vec![one]), [wanted]);
+    }
+
+    let again = Command { words: command(&["paper", "2"], "", "").words, ..sound.clone() };
+
+    assert_eq!(mistakes(vec![sound, again]), [is_no_file.replace('1', "2")]);
+}
+
+#[test]
 fn the_commands_for_a_person_stay_few_and_short() {
     let plain = |number: usize| command(&["paper", &number.to_string()], "So", "Now");
     let long = "command 1 for a person is longer than 20 words or 300 characters";
-    let lines = "command 1 for a person needs one short line for why, and one for when";
+    let lines = "command 1 for a person needs one short line for each reason";
     let longest = "a".repeat(200);
 
     assert_eq!(mistakes_with((0..10).map(plain).collect()), [""; 0]);
@@ -639,8 +784,8 @@ fn a_file_that_hides_another_is_named_once_and_in_its_own_scope() {
     assert_eq!(
         elsewhere.mistakes(),
         [
-            "\".paper/settings.mine.json\", which hides \".paper/settings.json\", hides nothing in a place of this \
-          target"
+            "\".paper/settings.mine.json\", which hides \".paper/settings.json\", has nothing to do with a place of \
+          this target"
         ]
     );
 

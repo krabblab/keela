@@ -8,7 +8,7 @@ use keela_target::values::{block, field, list, part, text};
 
 use keela_target::{
     Answer, Answered, Block, Existing, Export, Field, PROTOCOL, Proposal, Scope, Target, Value,
-    hide, samples, serve,
+    hide, misplaced, samples, serve,
 };
 
 use serde_json::json;
@@ -96,7 +96,7 @@ fn words(name: &str, all: &[&str]) -> Field {
 }
 
 fn refused(scope: Scope, blocks: &[Block]) -> String {
-    Pi.write(scope, blocks).unwrap_err()
+    Pi.write(scope, blocks).unwrap_err().to_string()
 }
 
 #[test]
@@ -245,7 +245,10 @@ fn only_what_pi_does_not_read_in_a_project_is_refused_there() {
     ] {
         let setup = [setup(vec![field(name, text(value))])];
 
-        assert_eq!(Pi.write(Scope::Project, &setup).is_ok(), is_read, "{name}");
+        let found = |scope| misplaced(&setup, &description(), scope);
+
+        assert_eq!(found(Scope::Project).is_empty(), is_read, "{name}");
+        assert_eq!(found(Scope::Home), [], "{name}");
         assert!(Pi.write(Scope::Home, &setup).is_ok(), "{name}");
     }
 }

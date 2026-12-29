@@ -242,6 +242,12 @@ struct JsonPlan<'a> {
     left: Vec<Left>,
     hidden: Vec<JsonHidden<'a>>,
     exposed: Vec<JsonExposed<'a>>,
+    /// The folders that an agent looks for somewhere else.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    strayed: Vec<JsonStrayed<'a>>,
+    /// The programs that are not there, and that only a person installs.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    absent: Vec<JsonAbsent<'a>>,
     commands: Vec<JsonCommand<'a>>,
     conflicts: Vec<Left>,
     missing: Vec<&'a str>,
@@ -256,6 +262,25 @@ struct JsonPlan<'a> {
     installs: Vec<JsonStep<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     file: Option<String>,
+}
+
+#[derive(Serialize)]
+struct JsonStrayed<'a> {
+    target: &'a str,
+    variable: &'a str,
+    folder: &'a str,
+    /// Whether that is a file beside a folder.
+    file: bool,
+    /// Where it is, when a folder is there.
+    path: Option<String>,
+}
+
+#[derive(Serialize)]
+struct JsonAbsent<'a> {
+    target: &'a str,
+    program: &'a str,
+    command: &'a str,
+    page: &'a str,
 }
 
 #[derive(Serialize)]
@@ -311,6 +336,8 @@ struct JsonHidden<'a> {
     target: &'a str,
     path: &'a str,
     by: &'a str,
+    /// Whether the setup brings the other file.
+    new: bool,
     why: &'a str,
     /// The setup that Keela wrote the other file for.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -567,9 +594,10 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             unsure: change.is_unsure,
         });
 
-        let hidden = planned.hidden.iter().map(|Hidden { target, path, by, why, setup }| {
-            JsonHidden { target, path, by, why, setup: setup.as_deref() }
-        });
+        let hidden =
+            planned.hidden.iter().map(|Hidden { target, path, by, is_new, why, setup }| {
+                JsonHidden { target, path, by, new: *is_new, why, setup: setup.as_deref() }
+            });
 
         let exposed = planned.exposed.iter().map(|Exposed { path, to, folder }| JsonExposed {
             path,
@@ -580,6 +608,21 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
                 Exposure::Unsure => "unknown",
                 Exposure::Readable => "computer",
             },
+        });
+
+        let strayed = worked.strayed.iter().map(|one| JsonStrayed {
+            target: &one.target,
+            variable: &one.variable,
+            folder: &one.folder,
+            file: one.is_file,
+            path: one.real.as_ref().map(|path| path.display().to_string()),
+        });
+
+        let absent = worked.absent.iter().map(|one| JsonAbsent {
+            target: &one.target,
+            program: &one.program,
+            command: &one.command,
+            page: &one.page,
         });
 
         let commands = worked.commands().map(|(left, due)| JsonCommand {
@@ -602,6 +645,8 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             left: notes(&planned.notes),
             hidden: hidden.collect(),
             exposed: exposed.collect(),
+            strayed: strayed.collect(),
+            absent: absent.collect(),
             commands: commands.collect(),
             conflicts: notes(&planned.conflicts),
             missing: planned.missing.iter().map(String::as_str).collect(),

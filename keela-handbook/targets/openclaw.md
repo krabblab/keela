@@ -17,7 +17,7 @@ cargo build --release --package keela-plugin-openclaw
 keela target add target/release/keela-plugin-openclaw
 ```
 
-Keela does not install OpenClaw itself yet. [Install it](https://docs.openclaw.ai/install) first, and give it your provider with `openclaw onboard`.
+Keela does not install OpenClaw itself, because it has no finished program with a checksum. When it is not there, `keela plan` shows you the official command. [Install it](https://docs.openclaw.ai/install) first, and give it your provider with `openclaw onboard`.
 Keela never sees your keys for it.
 
 ## Begin With What You Have
@@ -169,7 +169,8 @@ openclaw automations add --declaration-key keela:morning --name morning --cron "
   The top of the file says which time and receiver the setup has, so `keela plan` shows when one changed.
   `keela plan --commands` shows it again.
 - **It needs the tool `read`** to open the file. With `tools_profile = "messaging"`, add it to `more_tools`. Otherwise, `keela plan` refuses the schedule.
-- **When you take a schedule out of a setup,** its job stays, and finds no file. `openclaw automations list` shows its ID, and `openclaw automations rm ID` takes it away.
+- **When you take a schedule out of a setup,** its job stays, and finds no file. Keela then shows you `openclaw automations show morning`, which says its ID, and
+  `openclaw automations rm ID` takes it away.
 - **Without `timezone`,** the time is that of the machine. A job for each full hour, such as `0 * * * *`, can begin up to five minutes later, because OpenClaw spreads them.
 - **Without `to`, nobody gets the answer.** `openclaw automations runs` shows it.
 - **Its file is one that the agent can change,** as everything in its workspace. If a message made it do so, the next run would follow that. `keela plan` shows the change.

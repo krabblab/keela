@@ -4,7 +4,7 @@
 
 use keela_target::options;
 use keela_target::values::{block, entries, field, get, list, option, part, text, texts};
-use keela_target::{Block, Scope, Value, frontmatter};
+use keela_target::{Block, Refused, Scope, Value, frontmatter};
 
 use crate::describe::NAME;
 use crate::options::{AGENT, OTHER_TOOLS, Own};
@@ -24,7 +24,7 @@ const ONLY_FOR_ONE: &str = "only this agent has them, and a setup gives its serv
 /// The file of an agent. Its skills and its servers are for others to write.
 ///
 /// Gemini CLI refuses the whole file for one value that it does not take.
-pub fn write(scope: Scope, agent: &Block) -> Result<String, String> {
+pub fn write(agent: &Block) -> Result<String, Refused> {
     let Block { name, .. } = agent;
     let word = |field: &str| agent.field(field).and_then(|field| field.value.as_text());
 
@@ -34,16 +34,19 @@ pub fn write(scope: Scope, agent: &Block) -> Result<String, String> {
         .map_err(|why| format!("Gemini CLI does not take the agent `{name}`: {why}"))?;
 
     if let Some(found) = placeholder(instructions) {
-        return Err(format!(
-            "the instructions of the agent `{name}` have `{found}` in them, and Gemini CLI would look for a value for \
-             it and not start the agent. Write it without the `{{` and `}}`"
+        return Err(Refused::field(
+            "instructions",
+            format!(
+                "the instructions of the agent `{name}` have `{found}` in them, and Gemini CLI would look for a value for \
+                 it and not start the agent. Write it without the `{{` and `}}`"
+            ),
         ));
     }
 
     let description = word("description").filter(|text| !text.trim().is_empty()).ok_or_else(|| {
-        format!(
+        Refused::field("description", format!(
             "the agent `{name}` needs a `description`, because Gemini CLI refuses an agent without one"
-        )
+        ))
     })?;
 
     let mut fields = vec![
@@ -57,12 +60,16 @@ pub fn write(scope: Scope, agent: &Block) -> Result<String, String> {
 
     fields.extend(word("model").map(|model| ("model".to_owned(), text(model))));
 
-    for (key, value) in options::write(scope, &AGENT, agent)? {
+    for (key, value) in options::write(&AGENT, agent)? {
         if matches!(value, Value::Int(0)) {
-            return Err(format!(
+            let field = AGENT.iter().find(|own| own.key == key.join(".")).map(Own::field);
+
+            let why = format!(
                 "the agent `{name}` has 0 for `{}`, and Gemini CLI refuses that. Take it out, or write 1 or more",
                 key.join(".")
-            ));
+            );
+
+            return Err(Refused::Whole { field, why });
         }
 
         fields.push((key.join("."), value));
@@ -97,7 +104,7 @@ fn placeholder(instructions: &str) -> Option<&str> {
 }
 
 /// The tools of an agent that does not have all of them.
-fn only_tools(agent: &Block) -> Result<Option<Vec<String>>, String> {
+fn only_tools(agent: &Block) -> Result<Option<Vec<String>>, Refused> {
     let more = option(agent, NAME, OTHER_TOOLS.name).and_then(texts).unwrap_or_default();
 
     if agent.field("tools").is_none() && more.is_empty() {
@@ -105,7 +112,9 @@ fn only_tools(agent: &Block) -> Result<Option<Vec<String>>, String> {
     }
 
     if let Some(why) = more.iter().find_map(|name| tools::mistake_in(name)) {
-        return Err(format!("`{}` of the agent `{}`: {why}", OTHER_TOOLS.name, agent.name));
+        let why = format!("`{}` of the agent `{}`: {why}", OTHER_TOOLS.name, agent.name);
+
+        return Err(Refused::field(OTHER_TOOLS.field(), why));
     }
 
     let mut all = tools::names(agent.words("tools"));

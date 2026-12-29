@@ -293,7 +293,7 @@ impl Reader<'_> {
             Ok(_) => found,
 
             Err(why) => {
-                self.leave("config", &why);
+                self.leave("config", &why.to_string());
                 Found::default()
             }
         }
@@ -385,7 +385,7 @@ impl Reader<'_> {
         let found = Found { model, own: std::iter::once(place).chain(own).collect() };
 
         // A channel for everybody, or one with a name that Krabb does not take.
-        write(self.scope, &[found.clone().into_setup("a")])?;
+        write(self.scope, &[found.clone().into_setup("a")]).map_err(|why| why.to_string())?;
 
         let harmless = harmless.into_iter().map(|key| {
             let why = settings::reason(&key).to_owned();
@@ -405,7 +405,7 @@ impl Reader<'_> {
             let read = plugins::read(plugin).and_then(|(id, own)| {
                 let setup = Found { model: None, own: own.clone() }.into_setup("a");
 
-                write(self.scope, &[setup])?;
+                write(self.scope, &[setup]).map_err(|why| why.to_string())?;
 
                 match found.iter().any(|(other, _)| *other == id) {
                     true => {

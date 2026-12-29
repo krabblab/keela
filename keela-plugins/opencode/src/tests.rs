@@ -117,14 +117,14 @@ fn inner(list: &str, kind: &str, name: &str, fields: Value) -> Value {
 }
 
 fn refused(scope: Scope, fields: Value) -> String {
-    OpenCode.write(scope, &[setup(fields)]).unwrap_err()
+    OpenCode.write(scope, &[setup(fields)]).unwrap_err().to_string()
 }
 
 /// The rules for all agents, as an option would have them.
 fn rules(setups: &[Block]) -> Vec<String> {
     let all: Vec<_> = setups.iter().collect();
 
-    lines(&crate::rules::write(Scope::Project, &all).unwrap())
+    lines(&crate::rules::write(&all).unwrap())
 }
 
 fn lines(rules: &[Rule]) -> Vec<String> {
@@ -178,7 +178,7 @@ fn two_setups_agree_on_what_happens_otherwise() {
     assert_eq!(rules(&[with("deny"), with("deny")]), ["deny * *"]);
 
     assert_eq!(
-        OpenCode.write(Scope::Home, &[with("deny"), with("ask")]).unwrap_err(),
+        OpenCode.write(Scope::Home, &[with("deny"), with("ask")]).unwrap_err().to_string(),
         "two setups have another `otherwise`, and OpenCode has one for all of them. Keep one"
     );
 }
@@ -315,7 +315,7 @@ fn rules_come_back_as_they_were() {
         let fields = shared.into_iter().chain(own).collect();
         let again = keela_target::values::block("setup", "a", fields);
 
-        assert_eq!(crate::rules::write(Scope::Home, &[&again]).unwrap(), all);
+        assert_eq!(crate::rules::write(&[&again]).unwrap(), all);
     }
 }
 
@@ -530,7 +530,7 @@ fn an_agent_does_not_get_a_server_with_a_name_like_its_own() {
     };
 
     assert_eq!(
-        given(json!([server("shop")])).unwrap_err(),
+        given(json!([server("shop")])).unwrap_err().to_string(),
         "the agent `a` has the server `shop` and not `shop_admin`, and a rule of OpenCode for the first one counts \
          for both. Give one of them another name"
     );

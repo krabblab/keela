@@ -33,6 +33,7 @@ mod installs;
 mod json;
 mod layout;
 mod login;
+mod machine;
 mod memory;
 mod numbers;
 mod operations;
@@ -87,7 +88,12 @@ pub use installs::{
 };
 
 pub use keela_target::is_hidden;
-pub use ownership::{Able, Locks, Made, Owned, Ownership, OwnershipError, Part, STATE, Unended};
+pub use machine::{Absent, Strayed, absent, strayed};
+
+pub use ownership::{
+    Able, Beside, Locks, Made, Owned, Ownership, OwnershipError, Part, STATE, Undone, Unended,
+};
+
 pub use permissions::{Asked, Permissions, real, working_folder};
 pub use pins::{LOCK_FILE, Pins, PinsError};
 

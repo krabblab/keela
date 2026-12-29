@@ -6,7 +6,7 @@ use keela_host::gather;
 
 use keela_target::{
     Answer, Answered, Block, Existing, Export, Output, PROTOCOL, Proposal, Scope, Target, hide,
-    samples, serve,
+    misplaced, samples, serve,
 };
 
 use serde_json::{Value, json};
@@ -115,7 +115,7 @@ fn inner(list: &str, kind: &str, name: &str, fields: Value) -> Value {
 }
 
 fn refused(scope: Scope, fields: Value) -> String {
-    GeminiCli.write(scope, &[setup(fields)]).unwrap_err()
+    GeminiCli.write(scope, &[setup(fields)]).unwrap_err().to_string()
 }
 
 /// The one with the highest priority counts, and an answer that somebody gave for good has 950.
@@ -213,16 +213,6 @@ fn what_gemini_cli_would_not_do_is_refused() {
              it and not start the agent. Write it without the `{` and `}`",
         ),
         (
-            inside("deny", json!([list("run", &["rm"])])),
-            "no project can have `deny`, because Gemini CLI reads no rules of a project. Take it out, or apply the \
-             setup with `--home`",
-        ),
-        (
-            own(json!([list("deny_tools", &["glob"])])),
-            "no project can have `deny_tools`, because Gemini CLI reads no rules of a project. Take it out, or apply \
-             the setup with `--home`",
-        ),
-        (
             agent("Clerk", json!([about()])),
             "Gemini CLI does not take the agent `Clerk`: its name has a large letter. Write it with small ones",
         ),
@@ -255,6 +245,17 @@ fn what_gemini_cli_would_not_do_is_refused() {
         assert_eq!(refused(Scope::Project, json!([field])), wanted);
     }
 
+    for (field, what) in [
+        (inside("deny", json!([list("run", &["rm"])])), "deny.run"),
+        (own(json!([list("deny_tools", &["glob"])])), "deny_tools"),
+    ] {
+        let setup = [setup(json!([field]))];
+        let found = misplaced(&setup, &description(), Scope::Project);
+
+        assert_eq!(found[0].message, format!("Gemini CLI has no `{what}` for a project"));
+        assert_eq!(misplaced(&setup, &description(), Scope::Home), []);
+    }
+
     for (kind, command) in [("allow", "git *"), ("deny", " rm"), ("deny", "")] {
         let why = refused(Scope::Home, json!([inside(kind, json!([list("run", &[command])]))]));
 
@@ -281,7 +282,7 @@ fn instructions_that_nobody_reads_are_refused() {
     assert!(GeminiCli.write(Scope::Project, &[with(&["AGENTS.md", "GEMINI.md"])]).is_ok());
 
     assert_eq!(
-        GeminiCli.write(Scope::Project, &[with(&["AGENTS.md"])]).unwrap_err(),
+        GeminiCli.write(Scope::Project, &[with(&["AGENTS.md"])]).unwrap_err().to_string(),
         "the setup `team` has `context_files` without `GEMINI.md`, so Gemini CLI would not read the instructions. Add \
          it to the list"
     );

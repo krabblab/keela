@@ -5,7 +5,7 @@
 //! which only names that file. It can run again: a job with the same key is changed and not added once more.
 
 use keela_target::values::text;
-use keela_target::{Block, Command, Output, Proposal, frontmatter};
+use keela_target::{Block, Command, Output, Proposal, Refused, Undo, frontmatter};
 
 use crate::channels;
 use crate::describe::description;
@@ -20,12 +20,13 @@ const OWNER: &str = "keela:";
 ///
 /// OpenClaw does not read those there. But with them, a change of either is a change of a file, so a person sees that the
 /// command has to run again.
-pub fn file(schedule: &Block) -> Result<Output, String> {
+pub fn file(schedule: &Block) -> Result<Output, Refused> {
     let Block { name, .. } = schedule;
     let word = |key: &str| schedule.field(key).and_then(|field| field.value.as_text());
 
-    let instructions =
-        word("instructions").ok_or_else(|| format!("the schedule `{name}` has no instructions"))?;
+    let instructions = word("instructions").ok_or_else(|| {
+        Refused::field("instructions", format!("the schedule `{name}` has no instructions"))
+    })?;
 
     let fields = ["cron", "timezone"].map(|key| (key, word(key)));
 
@@ -35,7 +36,7 @@ pub fn file(schedule: &Block) -> Result<Output, String> {
         .filter_map(|(key, value)| Some((key.to_owned(), text(value?))));
 
     Ok(Output::File {
-        path: format!("{SCHEDULES}{name}.md"),
+        path: path(name),
         text: frontmatter::write(&fields.collect::<Vec<_>>(), instructions),
         is_executable: false,
     })
@@ -48,11 +49,12 @@ fn platform(schedule: &Block) -> Option<&str> {
     channel.field("platform")?.value.as_text()
 }
 
-pub fn command(schedule: &Block) -> Result<Command, String> {
+pub fn command(schedule: &Block) -> Result<Command, Refused> {
     let Block { name, .. } = schedule;
     let word = |key: &str| schedule.field(key).and_then(|field| field.value.as_text());
 
-    let cron = word("cron").ok_or_else(|| format!("the schedule `{name}` has no time"))?;
+    let cron = word("cron")
+        .ok_or_else(|| Refused::field("cron", format!("the schedule `{name}` has no time")))?;
 
     let mut words = vec![
         PROGRAM.to_owned(),
@@ -91,6 +93,7 @@ pub fn command(schedule: &Block) -> Result<Command, String> {
             "OpenClaw keeps its times itself, and this sets the one of `{name}`. It adds nothing twice"
         ),
         when: "Once, and again when the time or the receiver at the top of its file changes. The Gateway has to run".to_owned(),
+        undo: Some(undo(name)),
     };
 
     let alone = Proposal { outputs: vec![file(schedule)?], commands: vec![command.clone()] };
@@ -99,27 +102,48 @@ pub fn command(schedule: &Block) -> Result<Command, String> {
     if description().mistakes_in_commands(&alone).is_empty() {
         Ok(command)
     } else {
-        Err(format!(
+        Err(Refused::from(format!(
             "the schedule `{name}` does not fit into one command of OpenClaw. Give it a shorter name, and only write letters, \
              digits, and `-_./:=@,+` in its `timezone`"
-        ))
+        )))
     }
 }
 
+/// Its job stays when the file goes, and only its ID leads to it, which OpenClaw makes up itself.
+fn undo(name: &str) -> Undo {
+    Undo {
+        of: path(name),
+        words: [PROGRAM, "automations", "show", name].map(str::to_owned).into(),
+        why: format!(
+            "A job `{name}` that you added stays, and finds no file. This shows its ID, and `openclaw automations rm ID` \
+             removes it"
+        ),
+    }
+}
+
+fn path(name: &str) -> String {
+    format!("{SCHEDULES}{name}.md")
+}
+
 /// Who gets the answer, as OpenClaw needs it. On Discord, a number alone is a room: <https://docs.openclaw.ai/automation/cron-jobs/delivery>.
-fn receiver(schedule: &Block, platform: &str, to: &str) -> Result<String, String> {
+fn receiver(schedule: &Block, platform: &str, to: &str) -> Result<String, Refused> {
     // One that is in no setup was not looked at yet.
-    schedule.listed("channels").try_for_each(|channel| channels::write(channel).map(drop))?;
+    schedule.listed("channels").try_for_each(|channel| {
+        channels::write(channel).map(drop).map_err(|refused| refused.of(channel))
+    })?;
 
     let is_group =
         schedule.listed("channels").any(|channel| channel.words("groups").any(|group| group == to));
 
     Ok(match (platform, is_group) {
         ("discord", true) => {
-            return Err(format!(
-                "the schedule `{}` answers in a group on discord, which is a whole server there and no room. Name a person \
-                 in `to`",
-                schedule.name
+            return Err(Refused::field(
+                "to",
+                format!(
+                    "the schedule `{}` answers in a group on discord, which is a whole server there and no room. Name a person \
+                     in `to`",
+                    schedule.name
+                ),
             ));
         }
 

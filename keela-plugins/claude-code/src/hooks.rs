@@ -2,7 +2,7 @@
 //!
 //! See <https://code.claude.com/docs/en/hooks#configuration>.
 
-use keela_target::{Block, Value};
+use keela_target::{Block, Refused, Value};
 
 use crate::describe::NAME;
 use crate::options::{self, HOOK};
@@ -24,27 +24,36 @@ const EVENTS: [(&str, &str); 6] = [
 const OF_AGENTS: [&str; 3] = ["before_tool", "after_tool", "finish"];
 
 /// The event of a hook, and its group with the one command.
-pub fn write(hook: &Block, agent: Option<&str>) -> Result<(String, Value), String> {
+pub fn write(hook: &Block, agent: Option<&str>) -> Result<(String, Value), Refused> {
     let word = hook.field("on").and_then(|field| field.value.as_text()).unwrap_or_default();
 
     let (_, event) = EVENTS.iter().find(|(known, _)| *known == word).ok_or_else(|| {
-        format!("the hook `{}` waits for `{word}`, which nothing here is", hook.name)
+        Refused::field(
+            "on",
+            format!("the hook `{}` waits for `{word}`, which nothing here is", hook.name),
+        )
     })?;
 
     if let Some(agent) = agent
         && !OF_AGENTS.contains(&word)
     {
-        return Err(format!(
-            "the hook `{}` of the agent `{agent}` waits for `{word}`, which never happens in a subagent. \
-             Give the hook to a setup",
-            hook.name
+        return Err(Refused::field(
+            "on",
+            format!(
+                "the hook `{}` of the agent `{agent}` waits for `{word}`, which never happens in a subagent. \
+                 Give the hook to a setup",
+                hook.name
+            ),
         ));
     }
 
     if option(hook, "condition").is_some() && !word.ends_with("_tool") {
-        return Err(format!(
-            "the hook `{}` has a `condition`, and Claude Code never runs one with that on `{word}`",
-            hook.name
+        return Err(Refused::field(
+            "claude_code.condition",
+            format!(
+                "the hook `{}` has a `condition`, and Claude Code never runs one with that on `{word}`",
+                hook.name
+            ),
         ));
     }
 
@@ -58,10 +67,13 @@ pub fn write(hook: &Block, agent: Option<&str>) -> Result<(String, Value), Strin
 
     if let Some(Value::Duration(seconds)) = hook.field("timeout").map(|field| &field.value) {
         if seconds.starts_with('-') {
-            return Err(format!(
-                "the hook `{}` has a `timeout` of {seconds} seconds, and nothing ends before it starts. Give it \
-                 another one",
-                hook.name
+            return Err(Refused::field(
+                "timeout",
+                format!(
+                    "the hook `{}` has a `timeout` of {seconds} seconds, and nothing ends before it starts. Give it \
+                     another one",
+                    hook.name
+                ),
             ));
         }
 
@@ -239,11 +251,11 @@ fn read_one(name: &str, word: &str, matcher: &str, handler: &Value) -> Result<Bl
 }
 
 /// The hooks of a subagent, by their events.
-pub fn write_all(agent: &Block) -> Result<Option<Value>, String> {
+pub fn write_all(agent: &Block) -> Result<Option<Value>, Refused> {
     let mut events: Vec<(String, Value)> = Vec::new();
 
     for hook in agent.listed("hooks") {
-        let (event, group) = write(hook, Some(&agent.name))?;
+        let (event, group) = write(hook, Some(&agent.name)).map_err(|refused| refused.of(hook))?;
 
         match events.iter_mut().find(|(known, _)| *known == event) {
             Some((_, Value::List(groups))) => groups.push(group),
@@ -292,13 +304,15 @@ mod tests {
         };
 
         assert_eq!(
-            write(&hook("start", Vec::new()), Some("a")).unwrap_err(),
+            write(&hook("start", Vec::new()), Some("a")).unwrap_err().to_string(),
             "the hook `tidy` of the agent `a` waits for `start`, which never happens in a subagent. Give the \
              hook to a setup"
         );
 
         assert_eq!(
-            write(&hook("finish", vec![field("condition", text("Bash"))]), None).unwrap_err(),
+            write(&hook("finish", vec![field("condition", text("Bash"))]), None)
+                .unwrap_err()
+                .to_string(),
             "the hook `tidy` has a `condition`, and Claude Code never runs one with that on `finish`"
         );
     }

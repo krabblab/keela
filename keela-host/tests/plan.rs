@@ -2020,6 +2020,7 @@ fn a_file_that_hides_what_is_written_is_named_and_holds_nothing_up() {
         target: "desk".to_owned(),
         path: ".desk/a.md".to_owned(),
         by: ".desk/a.mine.md".to_owned(),
+        is_new: false,
         why: "Desk reads only that one".to_owned(),
         setup: None,
     }];
@@ -2153,6 +2154,35 @@ fn a_secret_in_the_place_of_a_key_is_not_shown() {
     }
 }
 
+/// Nobody expects that a new file makes an agent forget another one.
+#[test]
+fn a_new_file_that_hides_one_of_a_person_is_named_once() {
+    let folder = Folder::new("hides-mine");
+
+    let hiding = Hiding {
+        scope: Scope::Project,
+        path: ".desk/a.md".to_owned(),
+        hides: "mine.md".to_owned(),
+        why: "Desk reads only that one".to_owned(),
+    };
+
+    let setup = [Wanted { hiding: vec![hiding], ..wanted(json!([file("One.")])) }];
+
+    assert_eq!(folder.plan(&setup).hidden, []);
+
+    folder.write("mine.md", "Mine.");
+
+    let plan = folder.plan(&setup);
+
+    assert_eq!(plan.hidden.len(), 1);
+    assert_eq!((plan.hidden[0].path.as_str(), plan.hidden[0].is_new), ("mine.md", true));
+
+    folder.apply(plan);
+
+    assert_eq!(folder.plan(&setup).hidden, []);
+    assert_eq!(folder.plan(&[wanted(json!([]))]).hidden, []);
+}
+
 /// "Move it away" would only bring it back with the next apply of the other setup.
 #[test]
 fn a_file_of_keela_that_hides_another_names_its_setup() {
@@ -2277,6 +2307,7 @@ fn a_command_with_the_value_of_a_secret_is_covered() {
         words: words.iter().map(|word| (*word).to_owned()).collect(),
         why: why.to_owned(),
         when: when.to_owned(),
+        undo: None,
     };
 
     let commands = vec![
@@ -2304,7 +2335,7 @@ fn a_command_with_the_value_of_a_secret_is_covered() {
     };
 
     let plan = folder.plan(&[setup]);
-    let left = |command| Left { target: "desk".to_owned(), command };
+    let left = |command| Left { target: "desk".to_owned(), command, is_undo: false };
 
     assert_eq!(
         plan.commands,

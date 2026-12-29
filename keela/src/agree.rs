@@ -195,7 +195,15 @@ pub fn run_by_keela(description: &Description) -> Vec<String> {
         format!("lets Keela hold the lock `{lock}` while it changes `{path}`")
     });
 
-    installing(description).chain(steps).chain(given).chain(locks).collect()
+    let by_hand = description.by_hand.iter().map(|by_hand| {
+        format!(
+            "shows you `{}` when there is no `{}`, and Keela never runs it",
+            by_hand.command(cfg!(windows)),
+            by_hand.program
+        )
+    });
+
+    installing(description).chain(by_hand).chain(steps).chain(given).chain(locks).collect()
 }
 
 /// Where its program comes from, for people.

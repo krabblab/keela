@@ -13,7 +13,8 @@ use std::time::Duration;
 use keela_target::{
     Archive, Block, Build, Command, Description, Does, Existing, Export, Feature, Folder, Install,
     Latest, Location, ONLY, OptionField, OptionType, Output, Packed, Processor, Program, Proposal,
-    Ran, Reading, Scope, Setting, Stands, Step, Sum, System, Takes, Target, Took, Word, serve,
+    Ran, Reading, Refused, Scope, Setting, Stands, Step, Sum, System, Takes, Target, Took, Word,
+    serve,
 };
 
 /// Only the program gets words. A plugin reads its question.
@@ -326,6 +327,8 @@ impl Target for Plugin {
             programs: vec![self.name.to_owned()],
             takes: Some(self.takes()),
             install: self.install(),
+            by_hand: None,
+            moved_by: Vec::new(),
         }
     }
 
@@ -333,7 +336,7 @@ impl Target for Plugin {
         Ok(Export::default())
     }
 
-    fn write(&self, _: Scope, blocks: &[Block]) -> Result<Proposal, String> {
+    fn write(&self, _: Scope, blocks: &[Block]) -> Result<Proposal, Refused> {
         let text = blocks
             .iter()
             .find_map(|block| block.field("instructions")?.value.as_text())
@@ -347,7 +350,12 @@ impl Target for Plugin {
                 text: text.to_owned(),
                 is_executable: false,
             }],
-            commands: vec![Command { words, why: "So".to_owned(), when: "Then".to_owned() }],
+            commands: vec![Command {
+                words,
+                why: "So".to_owned(),
+                when: "Then".to_owned(),
+                undo: None,
+            }],
         })
     }
 

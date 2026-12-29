@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use keela_target::{Ability, DEEPEST, Format, is_inside, is_name};
+use keela_target::{Ability, DEEPEST, Format, Undo, is_in, is_inside, is_name};
 use serde::{Deserialize, Serialize};
 
 use crate::apply::Copy;
@@ -145,6 +145,8 @@ struct Record {
     unended: Unended,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     locks: Locks,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    undone: Vec<Undone>,
     /// The folders of the home that are really somewhere else, as its person said.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     elsewhere: Folders,
@@ -157,6 +159,22 @@ pub type Unended = BTreeMap<String, String>;
 /// The files that agents change, too, each with the ones that they lock for that, by their targets. A setup can go when its
 /// plugin is no longer there to say it.
 pub type Locks = BTreeMap<String, BTreeMap<String, String>>;
+
+/// What takes a command of a person back once a target has its file no more.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Undone {
+    pub target: String,
+    pub undo: Undo,
+}
+
+/// What Keela remembers about the files next to what it owns in them.
+#[derive(Debug, Default, Clone)]
+pub struct Beside {
+    pub unended: Unended,
+    pub locks: Locks,
+    pub undone: Vec<Undone>,
+}
 
 /// What Keela owns in one folder. No other Keela can change anything there until this is dropped.
 #[derive(Debug)]
@@ -259,14 +277,11 @@ impl Ownership {
         &self.record.able
     }
 
-    /// The files whose last line had no end before Keela.
-    pub fn unended(&self) -> &Unended {
-        &self.record.unended
-    }
+    /// What else it knows about the files.
+    pub fn beside(&self) -> Beside {
+        let Record { unended, locks, undone, .. } = &self.record;
 
-    /// What agents lock while they change the files here.
-    pub fn locks(&self) -> &Locks {
-        &self.record.locks
+        Beside { unended: unended.clone(), locks: locks.clone(), undone: undone.clone() }
     }
 
     /// The folders that are really somewhere else.
@@ -355,14 +370,7 @@ impl Ownership {
         made: BTreeSet<Made>,
         able: Vec<Able>,
     ) -> Result<(), OwnershipError> {
-        let next = self.next(
-            owned,
-            made,
-            able,
-            self.record.unended.clone(),
-            self.record.locks.clone(),
-            &[],
-        )?;
+        let next = self.next(owned, made, able, self.beside(), &[])?;
 
         self.commit(next)
     }
@@ -373,11 +381,13 @@ impl Ownership {
         owned: Vec<Owned>,
         made: BTreeSet<Made>,
         able: Vec<Able>,
-        mut unended: Unended,
-        mut locks: Locks,
+        beside: Beside,
         folders: &[String],
     ) -> Result<Next, OwnershipError> {
+        let Beside { mut unended, mut locks, mut undone } = beside;
+
         unended.retain(|path, _| is_shared(&owned, path));
+        undone.retain(|one| is_owned_by(&owned, &one.undo.of, &one.target));
 
         locks.retain(|path, locks| {
             locks.retain(|target, _| is_owned_by(&owned, path, target));
@@ -398,6 +408,7 @@ impl Ownership {
             folders,
             unended,
             locks,
+            undone,
             elsewhere: self.record.elsewhere.clone(),
         };
 
@@ -540,11 +551,6 @@ impl Part {
     }
 }
 
-/// Whether a path leads into a folder.
-fn is_in(path: &str, folder: &str) -> bool {
-    path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
-}
-
 fn is_key(key: &[String]) -> bool {
     let is_name = |name: &String| !name.is_empty() && !name.contains(char::is_control);
 
@@ -627,7 +633,7 @@ fn is_around(owned: &[Owned], made: &BTreeSet<Made>) -> bool {
 }
 
 /// Whether a target has a part of a file.
-fn is_owned_by(owned: &[Owned], path: &str, target: &str) -> bool {
+pub(crate) fn is_owned_by(owned: &[Owned], path: &str, target: &str) -> bool {
     owned.iter().any(|one| {
         one.part.path() == path && (one.target == target || one.shared_with.contains(target))
     })
@@ -727,6 +733,7 @@ impl Record {
             folders: BTreeSet::new(),
             unended: Unended::new(),
             locks: Locks::new(),
+            undone: Vec::new(),
             elsewhere: Folders::new(),
         }
     }
@@ -766,6 +773,7 @@ impl Record {
                     .iter()
                     .all(|(target, lock)| is_owned_by(&self.owned, path, target) && is_inside(lock))
             })
+            && self.undone.iter().all(|one| is_owned_by(&self.owned, &one.undo.of, &one.target))
             && self
                 .elsewhere
                 .iter()

@@ -1,10 +1,10 @@
 //! Says which files and entries make a setup.
 
-use keela_target::{Block, Format, Output, Outputs, Scope, Value};
+use keela_target::{Block, Format, Output, Outputs, Refused, Scope, Value};
 
 use crate::{instructions, places, servers, settings, skills};
 
-pub fn write(scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, String> {
+pub fn write(scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, Refused> {
     let mut writer = Writer {
         scope,
         outputs: Outputs::default(),
@@ -12,9 +12,7 @@ pub fn write(scope: Scope, blocks: &[Block]) -> Result<Vec<Output>, String> {
         servers: Vec::new(),
     };
 
-    for block in blocks {
-        writer.block(block)?;
-    }
+    Refused::each(blocks, |block| writer.block(block))?;
 
     if let Some(section) = instructions::write(scope, &writer.instructions)? {
         writer.outputs.add(section)?;
@@ -32,7 +30,11 @@ struct Writer {
 }
 
 impl Writer {
-    fn block(&mut self, block: &Block) -> Result<(), String> {
+    fn block(&mut self, block: &Block) -> Result<(), Refused> {
+        self.part(block).map_err(|refused| refused.of(block))
+    }
+
+    fn part(&mut self, block: &Block) -> Result<(), Refused> {
         match block.kind.as_str() {
             "setup" => self.setup(block),
 
@@ -42,39 +44,38 @@ impl Writer {
 
             "mcp" => self.server(block),
 
-            other => Err(format!("Pi has nothing for a block like `{other}`")),
+            other => Err(Refused::from(format!("Pi has nothing for a block like `{other}`"))),
         }
     }
 
-    fn setup(&mut self, setup: &Block) -> Result<(), String> {
+    fn setup(&mut self, setup: &Block) -> Result<(), Refused> {
         if let Some(text) = setup.field("instructions").and_then(|field| field.value.as_text())
             && !self.instructions.iter().any(|other| other == text)
         {
             self.instructions.push(text.to_owned());
         }
 
-        for (key, value) in settings::write(self.scope, setup)? {
+        for (key, value) in settings::write(setup)? {
             self.entry(places::settings(self.scope), key, value)?;
         }
 
         // Several setups can share these.
-        ["skills", "mcp"]
-            .iter()
-            .flat_map(|field| setup.listed(field))
-            .try_for_each(|inner| self.block(inner))
+        let inner = ["skills", "mcp"].iter().flat_map(|field| setup.listed(field));
+
+        Refused::each(inner, |inner| self.block(inner))
     }
 
-    fn server(&mut self, server: &Block) -> Result<(), String> {
+    fn server(&mut self, server: &Block) -> Result<(), Refused> {
         let Block { name, .. } = server;
 
         // One server can be in several setups.
         let is_same = |other: &&String| *other != name && servers::is_same(other, name);
 
         if let Some(other) = self.servers.iter().find(is_same) {
-            return Err(format!(
+            return Err(Refused::from(format!(
                 "Pi takes the servers `{other}` and `{name}` for one, because `-` and `_` are the same in the names of its \
                  tools. Give one of them another name"
-            ));
+            )));
         }
 
         self.servers.push(name.clone());
@@ -85,7 +86,7 @@ impl Writer {
         self.entry(places::servers(self.scope), key, value)
     }
 
-    fn entry(&mut self, path: String, key: Vec<String>, value: Value) -> Result<(), String> {
+    fn entry(&mut self, path: String, key: Vec<String>, value: Value) -> Result<(), Refused> {
         self.outputs.add(Output::Entry { path, format: Format::Json, key, value })
     }
 }

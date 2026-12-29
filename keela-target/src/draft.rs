@@ -186,6 +186,8 @@ mod tests {
             programs: Vec::new(),
             takes: None,
             install: None,
+            by_hand: None,
+            moved_by: Vec::new(),
         };
 
         Draft::new(target, &[PLAIN])

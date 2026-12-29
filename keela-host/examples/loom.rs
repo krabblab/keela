@@ -6,7 +6,8 @@ use std::process::ExitCode;
 
 use keela_target::{
     Archive, Block, Build, Description, Existing, Export, Feature, Install, Latest, Location,
-    Output, Packed, Processor, Program, Proposal, Reading, Scope, Sum, System, Target, serve,
+    Output, Packed, Processor, Program, Proposal, Reading, Refused, Scope, Sum, System, Target,
+    serve,
 };
 
 /// The program says the version that is beside its folder, so the tests need only one to have many.
@@ -62,6 +63,8 @@ impl Target for Loom {
             programs: Vec::new(),
             takes: None,
             install: Some(install()),
+            by_hand: None,
+            moved_by: Vec::new(),
         }
     }
 
@@ -69,7 +72,7 @@ impl Target for Loom {
         Ok(Export::default())
     }
 
-    fn write(&self, _: Scope, blocks: &[Block]) -> Result<Proposal, String> {
+    fn write(&self, _: Scope, blocks: &[Block]) -> Result<Proposal, Refused> {
         let texts = blocks.iter().filter_map(|block| block.field("instructions")?.value.as_text());
 
         let text = texts.collect::<Vec<_>>().join("\n");

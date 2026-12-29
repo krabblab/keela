@@ -4,7 +4,7 @@
 
 use keela_target::options;
 use keela_target::values::{entries, field, get, list, option, texts};
-use keela_target::{Block, Field, Scope, Value};
+use keela_target::{Block, Field, Refused, Scope, Value};
 
 use crate::describe::NAME;
 use crate::instructions::FILE;
@@ -71,13 +71,12 @@ const REASONS: [(&str, &str); 26] = [
 ];
 
 /// All settings of a setup, each with the names that lead to it.
-pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, String> {
+pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, Refused> {
     let model = setup
         .field("model")
         .map(|field| (vec!["model".to_owned(), "name".to_owned()], field.value.clone()));
 
-    let mut all: Vec<_> =
-        model.into_iter().chain(options::write(scope, &SETTINGS, setup)?).collect();
+    let mut all: Vec<_> = model.into_iter().chain(options::write(&SETTINGS, setup)?).collect();
 
     if scope == Scope::Home && option(setup, NAME, "version").is_some() {
         all.extend(UPDATES.map(|names| (names.map(str::to_owned).into(), Value::Bool(false))));
@@ -85,7 +84,9 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, S
 
     let files = option(setup, NAME, CONTEXT_FILES.name).and_then(texts).unwrap_or_default();
 
-    check_files(&files).map_err(|why| format!("the setup `{}`: {why}", setup.name))?;
+    check_files(&files).map_err(|why| {
+        Refused::field(CONTEXT_FILES.field(), format!("the setup `{}`: {why}", setup.name))
+    })?;
 
     for (_, value) in &all {
         look_at(value).map_err(|why| format!("the setup `{}`: {why}", setup.name))?;

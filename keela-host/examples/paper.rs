@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use keela_target::{
     Answer, Answered, Asked, Block, Command, Description, Does, Envelope, Existing, Export,
-    Feature, Format, Hiding, Left, Location, Output, Proposal, Question, Ran, Scope, Setting,
-    Stands, Step, Takes, Target, Took, Value, Word, is_name, serve,
+    Feature, Format, Hiding, Left, Location, Output, PROTOCOL, Proposal, Question, Ran, Refusal,
+    Refused, Scope, Setting, Stands, Step, Takes, Target, Took, Value, Word, is_name, serve,
 };
 
 struct Paper;
@@ -51,6 +51,8 @@ impl Target for Paper {
             programs: vec!["paper".to_owned()],
             takes: Some(takes()),
             install: None,
+            by_hand: None,
+            moved_by: Vec::new(),
         }
     }
 
@@ -78,7 +80,7 @@ impl Target for Paper {
         Ok(export)
     }
 
-    fn write(&self, _: Scope, blocks: &[Block]) -> Result<Proposal, String> {
+    fn write(&self, _: Scope, blocks: &[Block]) -> Result<Proposal, Refused> {
         let mut outputs = Vec::new();
 
         let mut servers = BTreeMap::new();
@@ -117,6 +119,7 @@ impl Target for Paper {
             words: ["paper", "restart"].map(str::to_owned).into(),
             why: "Paper reads its servers only when it starts".to_owned(),
             when: "After the change".to_owned(),
+            undo: None,
         };
 
         Ok(Proposal { outputs, commands: has_servers.then_some(restart).into_iter().collect() })
@@ -254,16 +257,42 @@ fn broken(how: &str) -> io::Result<()> {
         }
 
         "refuses" => {
-            writeln!(answer, r#"{{"protocol":2,"answer":{{"failed":"the paper is wet"}}}}"#)?;
+            writeln!(answer, r#"{{"protocol":3,"answer":{{"failed":"the paper is wet"}}}}"#)?;
             Err(io::Error::other("wet"))
         }
 
+        // One names what it was asked about, and the other one something else.
+        "picky" | "confused"
+            if asked.contains(r#""write""#) && !asked.contains(r#""blocks":[]"#) =>
+        {
+            let refusal = |name: &str, field: Option<&str>, why: &str| Refusal {
+                kind: "agent".to_owned(),
+                name: name.to_owned(),
+                field: field.map(str::to_owned),
+                why: why.to_owned(),
+            };
+
+            let parts = if how == "picky" {
+                vec![
+                    refusal("sample-agent", None, "its name is too long"),
+                    refusal("sample-agent", Some("instructions"), "they are \u{1b}[31mwet"),
+                ]
+            } else {
+                vec![refusal("nobody", None, "it is not there")]
+            };
+
+            serde_json::to_writer(answer, &Answered::new(Answer::Refused(parts)))?;
+            Ok(())
+        }
+
+        "picky" | "confused" => write!(answer, "{sound}"),
+
         "echo" => {
             let version =
-                serde_json::from_str::<Envelope>(&asked).map_or(2, |asked| asked.protocol);
+                serde_json::from_str::<Envelope>(&asked).map_or(PROTOCOL, |asked| asked.protocol);
             let description = Answer::Description(Paper.describe().into());
 
-            if version == 2 {
+            if version == PROTOCOL {
                 return write!(answer, "{sound}");
             }
 
@@ -276,7 +305,7 @@ fn broken(how: &str) -> io::Result<()> {
             let file = r#"{"outputs":[{"file":{"path":".paper/a.md","text":"always"}}]}"#;
 
             if is_whole {
-                writeln!(answer, r#"{{"protocol":2,"answer":{{"write":{file}}}}}"#)
+                writeln!(answer, r#"{{"protocol":3,"answer":{{"write":{file}}}}}"#)
             } else {
                 write!(answer, "{sound}")
             }
@@ -317,7 +346,7 @@ fn broken(how: &str) -> io::Result<()> {
             if asked.contains(r#""export""#) {
                 return writeln!(
                     answer,
-                    r#"{{"protocol":2,"answer":{{"export":{{"blocks":[]}}}}}}"#
+                    r#"{{"protocol":3,"answer":{{"export":{{"blocks":[]}}}}}}"#
                 );
             }
 
@@ -377,7 +406,7 @@ fn broken(how: &str) -> io::Result<()> {
 
         "chokes" => {
             if asked.contains(r#"{"path":".paper/sample-agent.md""#) {
-                return writeln!(answer, r#"{{"protocol":2,"answer":{{"failed":"too much"}}}}"#);
+                return writeln!(answer, r#"{{"protocol":3,"answer":{{"failed":"too much"}}}}"#);
             }
 
             write!(answer, "{sound}")

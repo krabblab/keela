@@ -53,9 +53,9 @@ fn everything_together_is_written_for_a_person_and_for_no_project() {
     assert_eq!(description().mistakes_in(Scope::Home, &proposal.outputs), Vec::<String>::new());
     assert_eq!(description().mistakes_in_commands(&proposal), Vec::<String>::new());
 
-    let refused = OpenClaw.write(Scope::Project, &whole).unwrap_err();
+    // Keela asks nothing for a project, because there is no place for it.
 
-    assert!(refused.ends_with("Apply it with `--home`"), "{refused}");
+    assert!(description().places.iter().all(|place| place.scope == Scope::Home));
 }
 
 /// A channel with a token, and with some more fields.
@@ -147,8 +147,9 @@ fn only_those_who_are_named_get_an_answer() {
 
 #[test]
 fn a_channel_that_would_let_in_others_is_refused() {
-    let refused =
-        |channel: Block| OpenClaw.write(Scope::Home, &[setup("a", vec![channel])]).unwrap_err();
+    let refused = |channel: Block| {
+        OpenClaw.write(Scope::Home, &[setup("a", vec![channel])]).unwrap_err().to_string()
+    };
 
     for (platform, field, id) in [
         ("telegram", "people", "accessGroup:all"),
@@ -178,7 +179,7 @@ fn a_channel_that_would_let_in_others_is_refused() {
     other.name = "work".to_owned();
 
     let twice = setup("a", vec![channel("telegram", vec![ids("people", &["1"])]), other]);
-    let why = OpenClaw.write(Scope::Home, &[twice]).unwrap_err();
+    let why = OpenClaw.write(Scope::Home, &[twice]).unwrap_err().to_string();
 
     assert!(why.starts_with("the channels `family` and `work` are both on telegram"), "{why}");
 }
@@ -294,8 +295,9 @@ fn a_person_sets_the_time_and_the_words_stay_in_a_file() {
 
 #[test]
 fn a_schedule_that_no_command_can_have_is_refused() {
-    let refused =
-        |schedule: Block| OpenClaw.write(Scope::Home, &[setup("a", vec![schedule])]).unwrap_err();
+    let refused = |schedule: Block| {
+        OpenClaw.write(Scope::Home, &[setup("a", vec![schedule])]).unwrap_err().to_string()
+    };
 
     let odd = schedule("morning", None, vec![field("timezone", text("a;b"))]);
 
@@ -307,7 +309,7 @@ fn a_schedule_that_no_command_can_have_is_refused() {
     assert!(refused(nobody).contains("which is no ID of one person"));
 
     let many = (0..11).map(|number| schedule(&format!("a{number}"), None, vec![]));
-    let why = OpenClaw.write(Scope::Home, &[setup("a", many.collect())]).unwrap_err();
+    let why = OpenClaw.write(Scope::Home, &[setup("a", many.collect())]).unwrap_err().to_string();
 
     assert!(why.starts_with("there are 11 schedules"), "{why}");
 
@@ -344,7 +346,7 @@ fn a_schedule_needs_a_tool_that_opens_its_file() {
         vec![ids("denied_tools", &["group:fs"])],
         vec![ids("more_tools", &["read"]), ids("denied_tools", &["read"])],
     ] {
-        assert!(written(bad).unwrap_err().contains("no tool to open its file"));
+        assert!(written(bad).unwrap_err().to_string().contains("no tool to open its file"));
     }
 
     // Both are in one file.
@@ -467,7 +469,7 @@ fn a_server_has_nothing_that_breaks_the_whole_file() {
             [ids("run", &["b"])].into_iter().chain(part(NAME, vec![own.clone()])).collect(),
         );
 
-        let why = OpenClaw.write(Scope::Home, &[setup_with(server)]).unwrap_err();
+        let why = OpenClaw.write(Scope::Home, &[setup_with(server)]).unwrap_err().to_string();
 
         assert!(why.contains(&format!("a 0 for `{}`", own.name)), "{why}");
     }
@@ -499,6 +501,12 @@ fn a_model_needs_its_provider() {
     for model in ["opus", "/opus", "anthropic/"] {
         let setup = block("setup", "a", vec![field("model", text(model))]);
 
-        assert!(OpenClaw.write(Scope::Home, &[setup]).unwrap_err().contains("needs the provider"));
+        assert!(
+            OpenClaw
+                .write(Scope::Home, &[setup])
+                .unwrap_err()
+                .to_string()
+                .contains("needs the provider")
+        );
     }
 }

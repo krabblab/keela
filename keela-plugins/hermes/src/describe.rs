@@ -1,7 +1,7 @@
 //! What Hermes has for the fields of Keela, and what only it has.
 
 use keela_target::options::Owner;
-use keela_target::{Description, Feature, Scope};
+use keela_target::{ByHand, Description, Feature, MovedBy, Scope};
 
 use crate::{channels, options, places};
 
@@ -51,5 +51,18 @@ pub fn description() -> Description {
         programs: vec![PROGRAM.to_owned()],
         takes: None,
         install: None,
+        by_hand: Some(ByHand {
+            program: "hermes".to_owned(),
+            // As in <https://github.com/NousResearch/hermes-agent#readme>.
+            page: "https://hermesagent.com/docs/getting-started/installation".to_owned(),
+            unix: "https://hermesagent.com/install.sh".to_owned(),
+            windows: "https://hermesagent.com/install.ps1".to_owned(),
+        }),
+        moved_by: vec![MovedBy {
+            variable: "HERMES_HOME".to_owned(),
+            folder: ".hermes".to_owned(),
+            below: String::new(),
+            files: Vec::new(),
+        }],
     }
 }

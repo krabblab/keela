@@ -354,7 +354,7 @@ fn json_keeps_its_shape() {
     assert_eq!(folder.run(&["fmt", "--json"]), (0, format!("{expected}\n"), String::new()));
 
     let version = env!("CARGO_PKG_VERSION");
-    let formats = format!(r#""keela":"{version}","language":1,"protocol":2,"state":1"#);
+    let formats = format!(r#""keela":"{version}","language":1,"protocol":3,"state":1"#);
 
     let expected = format!(
         r#"{{"version":1,"command":"version","ok":true,"complete":true,"errors":[],{formats}}}"#
@@ -1476,7 +1476,7 @@ fn target_test_says_what_a_plugin_is_missing() {
 
     assert!(
         result.contains(
-            "it speaks version 7, and this Keela speaks version 2 of the protocol. Update Keela"
+            "it speaks version 7, and this Keela speaks version 3 of the protocol. Update Keela"
         ),
         "{result}"
     );
@@ -1525,10 +1525,83 @@ fn target_test_tries_whole_setups() {
 #[cfg(unix)]
 const DESK: &str = r#"#!/bin/sh
 cat > /dev/null
-echo '{"protocol":2,"answer":{"description":{"name":"desk","title":"Desk","version":"1.2",
+echo '{"protocol":3,"answer":{"description":{"name":"desk","title":"Desk","version":"1.2",
 "features":[{"of":"agent","field":"instructions"}],"options":[],
 "places":[{"scope":"home","path":".desk/"}]}}}'
 "#;
+
+/// A plugin that has something only for a home, and refuses what a setup says about it.
+#[cfg(unix)]
+const PICKY: &str = r#"#!/bin/sh
+read -r question
+case "$question" in
+  *'"describe"'*) echo '{"protocol":3,"answer":{"description":{"name":"desk","title":"Desk","version":"1",
+"features":[{"of":"agent","field":"instructions"},{"of":"agent","field":"skills"},{"of":"skill","field":"description"},
+{"of":"skill","field":"instructions"},{"of":"agent","field":"model","scope":"home"}],
+"places":[{"scope":"project","path":".desk/"},{"scope":"home","path":".desk/"}]}}}' | tr -d '\n' ;;
+  *) echo '{"protocol":3,"answer":{"refused":[{"kind":"skill","name":"tidy","field":"instructions","why":"it is too long. Make it shorter"},
+{"kind":"agent","name":"reviewer","why":"it has no name that Desk takes"}]}}' | tr -d '\n' ;;
+esac
+"#;
+
+#[cfg(unix)]
+#[test]
+fn what_a_plugin_refuses_shows_where_it_stands() {
+    let main = r#"skill tidy {
+    description = "Cleans up."
+    instructions = "Clean up."
+}
+
+pub agent reviewer {
+    targets = [desk]
+    instructions = "Look for bugs."
+    skills = [tidy]
+}
+
+pub agent guest {
+    targets = [desk]
+    model = "large"
+    instructions = "Say hello."
+}
+"#;
+
+    let folder = Folder::new("picky", &[("main.keela", main), ("desk.sh", PICKY)]);
+
+    assert_eq!(folder.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
+    // What only a home has is found before anybody asks the plugin.
+    for command in ["build", "plan"] {
+        let (code, result, errors) = folder.run(&[command]);
+
+        assert_eq!((code, errors.as_str()), (1, ""), "{command}");
+        assert!(result.contains("Desk has no `model` for a project"), "{command}: {result}");
+        assert!(result.contains("main.keela:14:5"), "{command}: {result}");
+        assert!(!result.contains("too long"), "{command}: {result}");
+    }
+
+    let (code, result, errors) = folder.run(&["build", "--home"]);
+
+    assert_eq!((code, errors.as_str()), (1, ""));
+
+    let [skill, agent] = [
+        ("too long. Make it shorter", "main.keela:3:5"),
+        ("no name that Desk takes", "main.keela:6:"),
+    ]
+    .map(|(why, place)| {
+        assert!(result.contains(place), "{result}");
+        result.find(why).unwrap_or_else(|| panic!("{result}"))
+    });
+
+    assert!(skill < agent, "{result}");
+    assert!(!folder.0.join("build").exists());
+
+    let (_, result, _) = folder.run(&["build", "--home", "--json"]);
+
+    assert!(
+        result.contains(r#""message":"Desk cannot have this: it is too long. Make it shorter""#),
+        "{result}"
+    );
+}
 
 #[cfg(unix)]
 #[test]
@@ -2637,13 +2710,13 @@ const TILL: &str = r#"#!/bin/sh
 question=$(cat)
 
 case "$question" in
-  *'"export"'*) echo '{"protocol":2,"answer":{"export":{"blocks":[{"kind":"agent","name":"cashier","fields":[
+  *'"export"'*) echo '{"protocol":3,"answer":{"export":{"blocks":[{"kind":"agent","name":"cashier","fields":[
     {"name":"instructions","value":{"text":"WORDS"}},
     {"name":"mcp","value":{"list":[{"block":{"kind":"mcp","name":"tickets","fields":[
       {"name":"run","value":{"list":[{"text":"tickets"}]}},
       {"name":"environment","value":{"map":[["TICKETS_TOKEN",{"text":"a-real-key"}]]}}]}}]}}]}],
     "left":[{"what":".till/colors","why":"Keela has no colors"}]}}}' | tr -d '\n' ;;
-  *) echo '{"protocol":2,"answer":{"description":{"name":"till","title":"Till","version":"1",
+  *) echo '{"protocol":3,"answer":{"description":{"name":"till","title":"Till","version":"1",
     "features":[{"of":"agent","field":"instructions"},{"of":"agent","field":"mcp"},
     {"of":"mcp","field":"run"},{"of":"mcp","field":"environment"}],"options":[],
     "places":[{"scope":"project","path":".till/"}],"reads":[{"scope":"project","path":".till/"}]}}}' | tr -d '\n' ;;
@@ -2757,8 +2830,8 @@ fn an_error_of_an_export_quotes_nothing() {
             r#"{"name":"tools","value":{"list":[{"text":"read // a-real-key\\n, run"}]}}"#)
             .replace(r#"{"of":"agent","field":"mcp"}"#,
                 r#"{"of":"agent","field":"mcp"},{"of":"agent","field":"tools"}"#)),
-        ("says", till.replace(r#"echo '{"protocol":2,"answer":{"export""#,
-            r#"echo '{"protocol":2,"answer":{"failed":"token=a-real-key1"}}'; exit; echo '{"a":{"b""#)),
+        ("says", till.replace(r#"echo '{"protocol":3,"answer":{"export""#,
+            r#"echo '{"protocol":3,"answer":{"failed":"token=a-real-key1"}}'; exit; echo '{"a":{"b""#)),
     ];
 
     for (name, answer) in answers {
@@ -2888,7 +2961,7 @@ fn an_export_names_its_places_and_what_the_plugin_says_first() {
 
     // An error has room for a few reasons only.
 
-    let nothing = r#"echo '{"protocol":2,"answer":{"export":{"blocks":[],"left":[{"what":"own","why":"no"}]}}}' ;; #"#;
+    let nothing = r#"echo '{"protocol":3,"answer":{"export":{"blocks":[],"left":[{"what":"own","why":"no"}]}}}' ;; #"#;
     let till = files[0].1.replacen("echo '", nothing, 1);
     let (before, after) = till.split_once(";; #").unwrap();
     let (_, after) = after.split_once(";;").unwrap();
@@ -3450,6 +3523,7 @@ fn a_file_that_hides_what_a_setup_writes_is_a_warning() {
             "target": "paper",
             "path": ".paper/settings.json",
             "by": mine,
+            "new": false,
             "why": "Paper reads only that one when it is there",
         }])
     );
@@ -3498,7 +3572,7 @@ fn a_command_is_shown_after_the_answer_and_a_warning_before() {
 fn a_plugin_of_another_version_says_which_side_is_behind() {
     use std::os::unix::fs::PermissionsExt;
 
-    for (speaks, help) in [("[1]", "Update the plugin"), ("[3]", "Update Keela")] {
+    for (speaks, help) in [("[1]", "Update the plugin"), ("[4]", "Update Keela")] {
         let script = format!(
             "#!/bin/sh\ncat > /dev/null\necho '{{\"protocol\":2,\"answer\":{{\"speaks\":{speaks}}}}}'\n"
         );
@@ -3514,11 +3588,107 @@ fn a_plugin_of_another_version_says_which_side_is_behind() {
         assert_eq!(code, 3);
 
         let wanted = format!(
-            "it speaks version {version}, and this Keela speaks version 2 of the protocol. {help}."
+            "it speaks version {version}, and this Keela speaks version 3 of the protocol. {help}."
         );
 
         assert!(errors.contains(&wanted), "{errors}");
     }
+}
+
+/// A plugin whose agent keeps something of its own for a file.
+#[cfg(unix)]
+const DIARY: &str = r#"#!/bin/sh
+read -r question
+case "$question" in
+  *'"describe"'*) echo '{"protocol":3,"answer":{"description":{"name":"desk","title":"Desk","version":"1",
+"features":[{"of":"agent","field":"instructions"}],"places":[{"scope":"project","path":".desk/"}],"programs":["desk"]}}}' | tr -d '\n' ;;
+  *) echo '{"protocol":3,"answer":{"write":{"outputs":[{"file":{"path":".desk/a.md","text":"One."}},{"file":{"path":".desk/b.md","text":"Two."}}],
+"commands":[{"words":["desk","add","a"],"why":"Desk has times of its own","when":"Once",
+"undo":{"of":".desk/a.md","words":["desk","drop","a"],"why":"Its job stays"}}]}}}' | tr -d '\n' ;;
+esac
+"#;
+
+#[cfg(unix)]
+#[test]
+fn a_command_is_taken_back_when_its_file_goes() {
+    let main = "pub agent a {\n    targets = [desk]\n    instructions = \"One.\"\n}\n";
+    let folder = Folder::new("taken-back", &[("main.keela", main), ("desk.sh", DIARY)]);
+
+    assert_eq!(folder.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
+    let (_, result, _) = folder.run(&["apply", "--yes", "--allow"]);
+
+    assert!(result.contains("desk add a"), "{result}");
+    assert!(!result.contains("desk drop a"), "{result}");
+
+    // The plugin can be gone, and an edit somewhere else does not hide it.
+
+    assert_eq!(folder.run(&["target", "remove", "desk"]).0, 0);
+
+    fs::write(folder.0.join(".desk/b.md"), "Mine.").unwrap();
+
+    let (_, result, errors) = folder.run(&["remove", "--yes"]);
+
+    assert!(result.contains("These are left to you for desk, in "), "{result}{errors}");
+
+    assert!(
+        result.contains("  desk drop a\n      When: Once the setup has no .desk/a.md any more\n"),
+        "{result}"
+    );
+
+    assert!(!result.contains("desk add a"), "{result}");
+    assert!(!folder.0.join(".desk/a.md").exists());
+
+    assert!(!folder.run(&["remove", "--yes"]).1.contains("desk drop a"));
+}
+
+/// An agent that looks for its files somewhere else would never read what Keela wrote.
+#[cfg(unix)]
+#[test]
+fn a_variable_that_moves_a_folder_is_told_before_anything_is_written() {
+    let desk = DIARY.replace(r#""scope":"project""#, r#""scope":"home""#).replace(
+        r#""programs""#,
+        r#""moved_by":[{"variable":"DESK_HOME","folder":".desk"}],"programs""#,
+    );
+
+    let main = "pub agent a {\n    targets = [desk]\n    instructions = \"One.\"\n}\n";
+
+    let folder = Folder::new(
+        "strayed",
+        &[("main.keela", main), ("desk.sh", desk.as_str()), ("mi $HOME ne/a", "")],
+    );
+
+    assert_eq!(folder.run(&["target", "add", "desk.sh", "--allow"]).0, 0);
+
+    let mine = folder.0.join("mi $HOME ne").canonicalize().unwrap();
+    let mine = mine.to_str().unwrap();
+
+    let plan = |arguments: &[&str]| {
+        let output = folder.command(arguments).env("DESK_HOME", mine).output().unwrap();
+
+        String::from_utf8(output.stdout).unwrap()
+    };
+
+    let warning = "Warning: `DESK_HOME` is set, so Desk looks in ";
+    let result = plan(&["plan", "--home"]);
+
+    assert!(result.contains(&format!("{warning}{mine}, and Keela writes to ")), "{result}");
+    assert!(result.contains(&format!("run `keela folder add .desk '{mine}'`.")), "{result}");
+
+    let result = plan(&["plan", "--home", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&result).unwrap();
+
+    assert_eq!(
+        json["planned"]["strayed"],
+        serde_json::json!([{ "target": "desk", "variable": "DESK_HOME", "folder": ".desk", "file": false, "path": mine }])
+    );
+
+    assert!(!folder.run(&["plan", "--home"]).1.contains("DESK_HOME"));
+    assert_eq!(folder.run(&["folder", "add", ".desk", mine]).0, 0);
+
+    let result = plan(&["plan", "--home"]);
+
+    assert!(result.contains(".desk is ") && !result.contains(warning), "{result}");
 }
 
 /// A plugin whose agent has a list that others share, and a file that only a command takes.
@@ -3527,10 +3697,10 @@ const STALL: &str = r#"#!/bin/sh
 read -r question
 item='{"item":{"path":".till/hooks.json","format":"json","key":["hooks"],"value":{"text":"count twice"}}}'
 case "$question" in
-  *'"describe"'*) echo '{"protocol":2,"answer":{"description":{"name":"till","title":"Till","version":"1",
+  *'"describe"'*) echo '{"protocol":3,"answer":{"description":{"name":"till","title":"Till","version":"1",
 "features":[{"of":"agent","field":"instructions"}],"places":[{"scope":"project","path":".till/"}],"programs":["till"]}}}' | tr -d '\n' ;;
-  *'One.'*) echo '{"protocol":2,"answer":{"write":{"outputs":['"$item"']}}}' ;;
-  *) echo '{"protocol":2,"answer":{"write":{"outputs":[{"file":{"path":".till/a.md","text":"Two."}}],
+  *'One.'*) echo '{"protocol":3,"answer":{"write":{"outputs":['"$item"']}}}' ;;
+  *) echo '{"protocol":3,"answer":{"write":{"outputs":[{"file":{"path":".till/a.md","text":"Two."}}],
 "commands":[{"words":["till","open"],"why":"So","when":"Now"}]}}}' | tr -d '\n' ;;
 esac
 "#;
@@ -3614,11 +3784,11 @@ fn hostile(
 read -r question
 case "$question" in
   *'"describe"'*) cat << 'END'
-{{"protocol":2,"answer":{{"description":{{"name":"till","title":"Till","version":"1","features":[{{"of":"agent","field":"instructions"}}],"places":[{{"scope":"project","path":".till/"}}],"programs":["{program}"]}}}}}}
+{{"protocol":3,"answer":{{"description":{{"name":"till","title":"Till","version":"1","features":[{{"of":"agent","field":"instructions"}}],"places":[{{"scope":"project","path":".till/"}}],"programs":["{program}"]}}}}}}
 END
   ;;
   *) cat << 'END'
-{{"protocol":2,"answer":{{"write":{{"outputs":[{{"entry":{{"path":".till/a.json","format":"json","key":["a"],"value":{{"text":"b"}}}}}}],"commands":[{{"words":{words},"why":"{why}","when":"{when}"}}]}}}}}}
+{{"protocol":3,"answer":{{"write":{{"outputs":[{{"entry":{{"path":".till/a.json","format":"json","key":["a"],"value":{{"text":"b"}}}}}}],"commands":[{{"words":{words},"why":"{why}","when":"{when}"}}]}}}}}}
 END
   ;;
 esac
@@ -3781,11 +3951,11 @@ fn a_command_does_not_show_a_secret_that_keela_knows() {
 read -r question
 case "$question" in
   *'"describe"'*) cat << 'END'
-{"protocol":2,"answer":{"description":{"name":"desk","title":"Desk","version":"1","features":[{"of":"agent","field":"mcp"},{"of":"mcp","field":"run"},{"of":"mcp","field":"environment"}],"places":[{"scope":"project","path":".desk/"}],"programs":["desk"]}}}
+{"protocol":3,"answer":{"description":{"name":"desk","title":"Desk","version":"1","features":[{"of":"agent","field":"mcp"},{"of":"mcp","field":"run"},{"of":"mcp","field":"environment"}],"places":[{"scope":"project","path":".desk/"}],"programs":["desk"]}}}
 END
   ;;
   *) cat << 'END'
-{"protocol":2,"answer":{"write":{"outputs":[{"entry":{"path":".desk/a.json","format":"json","key":["a"],"value":{"secret":[{"secret":"TICKETS_TOKEN"}]}}}],"commands":[{"words":["desk","use","s3cret"],"why":"So","when":"Now"}]}}}
+{"protocol":3,"answer":{"write":{"outputs":[{"entry":{"path":".desk/a.json","format":"json","key":["a"],"value":{"secret":[{"secret":"TICKETS_TOKEN"}]}}}],"commands":[{"words":["desk","use","s3cret"],"why":"So","when":"Now"}]}}}
 END
   ;;
 esac

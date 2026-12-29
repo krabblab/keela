@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use crate::describe::{Description, OptionType};
 use crate::install::OPTION;
 use crate::names::{LONGEST_NAME, Together, is_inside, is_name, is_variable};
+use crate::protocol::Scope;
 use crate::setup::{Block, Field, Part, Place, Value};
 
 /// A mistake in a setup.
@@ -71,6 +72,19 @@ pub(crate) fn verify_found(blocks: &[Block], target: &Description, most: usize) 
     let most = Some(most);
 
     Verifier { targets, most, has_values: true, ..Verifier::default() }.compared(blocks, target)
+}
+
+/// Looks for what a target only has in the other scope. The blocks are those that it gets, without what it has nothing for.
+///
+/// Before that nobody knows where the setup goes, so it is no part of [`verify`].
+pub fn misplaced(blocks: &[Block], target: &Description, scope: Scope) -> Vec<Finding> {
+    let mut verifier = Verifier::default();
+
+    for block in blocks {
+        verifier.look_for_scope(block, target, scope);
+    }
+
+    verifier.found.mistakes
 }
 
 /// The targets that a block names. What is inside of it goes to the same ones.
@@ -473,6 +487,58 @@ impl<'b> Verifier<'b> {
                 );
             }
         }
+    }
+
+    fn look_for_scope(&mut self, block: &Block, target: &Description, scope: Scope) {
+        let is_other = |only: Option<Scope>| only.is_some_and(|only| only != scope);
+
+        let is_feature =
+            |of: &str, name: &str| target.feature(of, name).is_some_and(|one| is_other(one.scope));
+
+        let is_option = |name: &str| {
+            let mut options = target.options.iter().filter(|option| option.of == block.kind);
+
+            options.any(|option| option.name == name && is_other(option.scope))
+        };
+
+        for field in &block.fields {
+            match &field.value {
+                Value::Block(inner) if is_permission(&inner.kind) => {
+                    let of = format!("{}.{}", block.kind, inner.kind);
+
+                    for one in inner.fields.iter().filter(|one| is_feature(&of, &one.name)) {
+                        let named = format!("{}.{}", inner.kind, one.name);
+
+                        self.misplace(one, &named, target, scope);
+                    }
+                }
+
+                Value::Block(inner) => {
+                    for one in inner.fields.iter().filter(|one| is_option(&one.name)) {
+                        self.misplace(one, &one.name, target, scope);
+                    }
+                }
+
+                _ if is_feature(&block.kind, &field.name) => {
+                    self.misplace(field, &field.name, target, scope);
+                }
+
+                _ => {
+                    for inner in block.listed(&field.name) {
+                        self.look_for_scope(inner, target, scope);
+                    }
+                }
+            }
+        }
+    }
+
+    fn misplace(&mut self, field: &Field, named: &str, target: &Description, scope: Scope) {
+        let (here, help) = match scope {
+            Scope::Project => ("a project", "Take it out, or apply the setup with `--home`"),
+            Scope::Home => ("a home", "Take it out, or apply the setup without `--home`"),
+        };
+
+        self.report(field.place, format!("{} has no `{named}` for {here}", target.title), help);
     }
 
     /// Looks for what a target has nothing for.

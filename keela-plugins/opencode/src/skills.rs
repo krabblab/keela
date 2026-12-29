@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use keela_target::skills::Skills;
 use keela_target::values::{get, part};
-use keela_target::{Block, Existing, Output, Scope, Value, options};
+use keela_target::{Block, Existing, Output, Refused, Scope, Value, options};
 
 use crate::describe::{NAME, TITLE};
 use crate::options::SKILL;
@@ -26,8 +26,8 @@ fn all(folder: &str) -> Skills<'_> {
     }
 }
 
-pub fn write(scope: Scope, skill: &Block) -> Result<Vec<Output>, String> {
-    let own = options::write(scope, &SKILL, skill)?;
+pub fn write(scope: Scope, skill: &Block) -> Result<Vec<Output>, Refused> {
+    let own = options::write(&SKILL, skill)?;
 
     let own = own.into_iter().map(|(key, value)| (key.join("."), value));
 

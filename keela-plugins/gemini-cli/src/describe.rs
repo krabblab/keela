@@ -1,7 +1,7 @@
 //! What Gemini CLI has for the fields of Keela, and what only it has.
 
 use keela_target::options::Owner;
-use keela_target::{Description, Feature, Scope};
+use keela_target::{Description, Feature, MovedBy, Scope};
 
 use crate::{install, options, places};
 
@@ -58,5 +58,12 @@ pub fn description() -> Description {
         programs: Vec::new(),
         takes: None,
         install: Some(install::install()),
+        by_hand: None,
+        moved_by: vec![MovedBy {
+            variable: "GEMINI_CLI_HOME".to_owned(),
+            folder: ".gemini".to_owned(),
+            below: ".gemini".to_owned(),
+            files: Vec::new(),
+        }],
     }
 }

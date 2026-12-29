@@ -22,7 +22,7 @@ mod tests;
 use std::io;
 use std::process::ExitCode;
 
-use keela_target::{Block, Description, Existing, Export, Proposal, Scope, Target, serve};
+use keela_target::{Block, Description, Existing, Export, Proposal, Refused, Scope, Target, serve};
 
 struct Hermes;
 
@@ -35,8 +35,8 @@ impl Target for Hermes {
         Ok(export::export(files))
     }
 
-    fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, String> {
-        write::write(scope, blocks)
+    fn write(&self, _scope: Scope, blocks: &[Block]) -> Result<Proposal, Refused> {
+        write::write(blocks)
     }
 }
 

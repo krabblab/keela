@@ -2,7 +2,7 @@
 //!
 //! See <https://code.claude.com/docs/en/sub-agents#write-subagent-files>.
 
-use keela_target::{Block, Value, frontmatter};
+use keela_target::{Block, Refused, Value, frontmatter};
 
 use crate::describe::NAME;
 use crate::options::{self, AGENT, HINTS};
@@ -10,12 +10,12 @@ use crate::values::{block, entries, field, get, list, option_texts, part, text, 
 use crate::{hooks, tools};
 
 /// The file of an agent. The files of what it needs are for others to write.
-pub fn write(agent: &Block) -> Result<String, String> {
+pub fn write(agent: &Block) -> Result<String, Refused> {
     let Block { name, .. } = agent;
     let word = |field: &str| agent.field(field).and_then(|field| field.value.as_text());
 
     let description = word("description").filter(|text| !text.trim().is_empty()).ok_or_else(|| {
-        format!("the agent `{name}` needs a `description`, because Claude Code skips an agent without one")
+        Refused::field("description", format!("the agent `{name}` needs a `description`, because Claude Code skips an agent without one"))
     })?;
 
     let mut fields = vec![
@@ -43,7 +43,7 @@ pub fn write(agent: &Block) -> Result<String, String> {
 }
 
 /// The tools of an agent that does not have all of them.
-fn only_tools(agent: &Block) -> Result<Option<Vec<String>>, String> {
+fn only_tools(agent: &Block) -> Result<Option<Vec<String>>, Refused> {
     let more = option_texts(agent, "other_tools");
 
     if agent.field("tools").is_none() && more.is_empty() {
@@ -75,9 +75,12 @@ fn only_tools(agent: &Block) -> Result<Option<Vec<String>>, String> {
     }
 
     if seen.is_empty() {
-        return Err(format!(
-            "the agent `{}` has no tools, and Claude Code does not start one like that. Give it at least one",
-            agent.name
+        return Err(Refused::field(
+            "tools",
+            format!(
+                "the agent `{}` has no tools, and Claude Code does not start one like that. Give it at least one",
+                agent.name
+            ),
         ));
     }
 

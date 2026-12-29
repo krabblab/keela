@@ -124,7 +124,7 @@ fn own(fields: Value) -> Value {
 }
 
 fn refused(scope: Scope, fields: Value) -> String {
-    Krabb.write(scope, &[setup(json!([own(fields)]))]).unwrap_err()
+    Krabb.write(scope, &[setup(json!([own(fields)]))]).unwrap_err().to_string()
 }
 
 /// The settings in the file, as `key = value`.
@@ -345,6 +345,7 @@ fn a_plugin_is_from_where_a_person_can_trust_it() {
         assert!(
             write(Scope::Home, source)
                 .unwrap_err()
+                .to_string()
                 .contains("is not the plugin `telegram` in its version"),
             "{source}"
         );
@@ -361,7 +362,7 @@ fn the_source_of_a_plugin_has_no_secret() {
                 "the source of the plugin `telegram` looks like it has a secret in it",
             ),
         ] {
-            let why = Krabb.write(scope, &[plugin(source)]).unwrap_err();
+            let why = Krabb.write(scope, &[plugin(source)]).unwrap_err().to_string();
 
             assert!(why.starts_with(wanted), "{why}");
             assert!(!why.contains("hunter2"), "{why}");
@@ -423,7 +424,7 @@ fn a_channel_that_names_nobody_gets_no_tools() {
         for nobody in [vec![], vec![list("admin", &[])], vec![list("allow", &["-1"])]] {
             let one = channel([vec![text(name, "on")], nobody].concat());
 
-            assert_eq!(Krabb.write(Scope::Home, &[one]).unwrap_err(), wanted);
+            assert_eq!(Krabb.write(Scope::Home, &[one]).unwrap_err().to_string(), wanted);
         }
 
         // Somebody can be named by another setup for the same channel, and not by one for another.
@@ -434,7 +435,7 @@ fn a_channel_that_names_nobody_gets_no_tools() {
         let other = setup(json!([own(json!([text("channel", "discord"), text("owner", "4")]))]));
 
         assert!(Krabb.write(Scope::Home, &[open.clone(), named]).is_ok());
-        assert_eq!(Krabb.write(Scope::Home, &[open, other]).unwrap_err(), wanted);
+        assert_eq!(Krabb.write(Scope::Home, &[open, other]).unwrap_err().to_string(), wanted);
     }
 }
 
@@ -481,7 +482,10 @@ fn what_krabb_would_refuse_is_told_before() {
 
     let model = setup(json!([text("model", &"m".repeat(257))]));
 
-    assert_eq!(Krabb.write(Scope::Home, &[model]).unwrap_err(), "`model` needs 1 to 256 letters");
+    assert_eq!(
+        Krabb.write(Scope::Home, &[model]).unwrap_err().to_string(),
+        "`model` needs 1 to 256 letters"
+    );
 }
 
 #[test]
@@ -491,7 +495,7 @@ fn two_setups_cannot_want_one_plugin_in_two_ways() {
     assert_eq!(write("telegram").unwrap().outputs.len(), 3);
 
     assert_eq!(
-        write("index:telegram@0.1.0").unwrap_err(),
+        write("index:telegram@0.1.0").unwrap_err().to_string(),
         "the setup needs the plugin `telegram` in two different ways. Keep one of them"
     );
 }
@@ -499,7 +503,7 @@ fn two_setups_cannot_want_one_plugin_in_two_ways() {
 #[test]
 fn an_agent_is_what_krabb_takes() {
     let provider = || own(json!([text("provider", "openai")]));
-    let refused = |agent| Krabb.write(Scope::Project, &[agent]).unwrap_err();
+    let refused = |agent| Krabb.write(Scope::Project, &[agent]).unwrap_err().to_string();
 
     for (one, wanted) in [
         (
@@ -1032,7 +1036,7 @@ fn a_plugin_has_a_version_a_commit_and_a_checksum_and_nothing_else() {
 
     for version in ["../../x", "0.1.0@x", "0.1.0/..", "-1", "1..2", "1 2"] {
         assert_eq!(
-            with("plugin_version", version).unwrap_err(),
+            with("plugin_version", version).unwrap_err().to_string(),
             "`plugin_version` of the plugin `telegram` is no version. Write one as in \"0.1.0\", without anything else"
         );
     }
@@ -1043,7 +1047,7 @@ fn a_plugin_has_a_version_a_commit_and_a_checksum_and_nothing_else() {
 
     for commit in ["--upload-pack=x", "a b", "a..b"] {
         assert_eq!(
-            with("plugin_revision", commit).unwrap_err(),
+            with("plugin_revision", commit).unwrap_err().to_string(),
             "`plugin_revision` of the plugin `telegram` is no commit, branch, or tag. Write its commit, or `local` \
              for a folder"
         );
@@ -1055,7 +1059,7 @@ fn a_plugin_has_a_version_a_commit_and_a_checksum_and_nothing_else() {
     for source in ["https://example.com/a", "index:telegram", "index:slack", "telegram"] {
         for behind in ["hunter2", "sha256=hunter2", &secret, ""] {
             assert_eq!(
-                with("plugin_source", &format!("{source}#{behind}")).unwrap_err(),
+                with("plugin_source", &format!("{source}#{behind}")).unwrap_err().to_string(),
                 "the source of the plugin `telegram` has something behind `#` that is no checksum. Krabb takes \
                  `#sha256=` and 64 digits there, and nothing else"
             );
@@ -1106,7 +1110,10 @@ fn a_number_or_a_model_that_krabb_refuses_is_told_before() {
 
     for model in ["a\tb", "a\nb"] {
         assert_eq!(
-            Krabb.write(Scope::Home, &[setup(json!([text("model", model)]))]).unwrap_err(),
+            Krabb
+                .write(Scope::Home, &[setup(json!([text("model", model)]))])
+                .unwrap_err()
+                .to_string(),
             "`model` needs a name in one line, without a tab"
         );
     }
@@ -1128,7 +1135,7 @@ fn krabb_takes_64_agents() {
     assert!(agents(64).is_ok());
 
     assert_eq!(
-        agents(65).unwrap_err(),
+        agents(65).unwrap_err().to_string(),
         "the setup has 65 agents, and Krabb takes 64. Take some out"
     );
 }

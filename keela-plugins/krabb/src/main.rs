@@ -24,7 +24,7 @@ use std::io;
 use std::process::ExitCode;
 
 use keela_target::{
-    Block, Description, Existing, Export, Proposal, Ran, Scope, Target, Took, serve,
+    Block, Description, Existing, Export, Proposal, Ran, Refused, Scope, Target, Took, serve,
 };
 
 struct Krabb;
@@ -38,7 +38,7 @@ impl Target for Krabb {
         Ok(export::export(scope, files))
     }
 
-    fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, String> {
+    fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, Refused> {
         write::write(scope, blocks).map(commands::with)
     }
 

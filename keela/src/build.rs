@@ -75,7 +75,7 @@ pub fn run(file: &Path, wanted: Wanted) -> Report {
         let request = Request {
             setup: &setup,
             file,
-            installed: project.targets(),
+            project: &project,
             targets: &targets,
             is_chosen: chosen.is_some(),
             scope,

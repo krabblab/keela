@@ -151,7 +151,7 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
 
     let folder = open(root, ownership)?;
 
-    let locks = plan.files.iter().filter_map(|file| plan.locks.get(&file.path));
+    let locks = plan.files.iter().filter_map(|file| plan.beside.locks.get(&file.path));
     let locks: BTreeSet<_> = locks.flat_map(BTreeMap::values).cloned().collect();
     let _held = hold(&folder, &locks)?;
 
@@ -184,7 +184,7 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
     }
 
     // After a crash, an agent that goes on writing makes it hard to put a file back, so theirs come last.
-    files.sort_by_key(|file| plan.locks.contains_key(&file.path));
+    files.sort_by_key(|file| plan.beside.locks.contains_key(&file.path));
 
     let folders: Vec<_> = folders.into_iter().collect();
 
@@ -192,8 +192,7 @@ pub fn apply(root: &Path, plan: &Plan, ownership: &mut Ownership) -> Result<(), 
         plan.owned.clone(),
         plan.made.clone(),
         plan.able.clone(),
-        plan.unended.clone(),
-        plan.locks.clone(),
+        plan.beside.clone(),
         &folders,
     )?;
 

@@ -1,7 +1,7 @@
 //! What OpenCode has for the fields of Keela, and what only it has.
 
 use keela_target::options::Owner;
-use keela_target::{Description, Feature};
+use keela_target::{Description, Feature, MovedBy};
 
 use crate::{install, options, places};
 
@@ -50,5 +50,12 @@ pub fn description() -> Description {
         programs: Vec::new(),
         takes: None,
         install: Some(install::install()),
+        by_hand: None,
+        moved_by: vec![MovedBy {
+            variable: "XDG_CONFIG_HOME".to_owned(),
+            folder: ".config/opencode".to_owned(),
+            below: "opencode".to_owned(),
+            files: Vec::new(),
+        }],
     }
 }

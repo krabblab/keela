@@ -6,12 +6,13 @@
 use serde::{Deserialize, Serialize};
 
 use crate::describe::Description;
+use crate::refusal::Refusal;
 use crate::setup::{Block, Value};
 use crate::takes::{Ran, Took};
 
 /// The version of all of this. It changes when an older plugin or an older Keela would
 /// misunderstand something.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 
 /// How long a question or an answer can be.
 pub const MAX_MESSAGE_BYTES: usize = 16_000_000;
@@ -69,6 +70,8 @@ pub enum Answer {
     Export(Export),
     Write(Proposal),
     Took(Took),
+    /// The parts of the setup that it cannot write, instead of [`Answer::Write`].
+    Refused(Vec<Refusal>),
     /// Why there is no other answer, for people.
     Failed(String),
     /// The versions that the plugin speaks, when the question came in another one.
@@ -146,7 +149,7 @@ pub struct Hiding {
     pub scope: Scope,
     /// The file that hides the other one. It begins in the folder of its scope.
     pub path: String,
-    /// The file that a setup writes.
+    /// The file that the agent does not read then. A setup writes at least one of the two.
     pub hides: String,
     /// How that happens, for people.
     pub why: String,
@@ -219,6 +222,20 @@ pub struct Command {
     pub why: String,
     /// When it is needed, for people, such as `After the import`.
     pub when: String,
+    /// What takes it back once a setup has the file no more that it is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo: Option<Undo>,
+}
+
+/// What takes a command back. Keela remembers it, because the setup and the plugin can be gone by then.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Undo {
+    /// The path of the file that it is about, which the same answer writes as a whole.
+    pub of: String,
+    pub words: Vec<String>,
+    /// What is still there, and what this does about it.
+    pub why: String,
 }
 
 /// Something that a setup needs. An unknown kind or field is an error, because leaving it out would

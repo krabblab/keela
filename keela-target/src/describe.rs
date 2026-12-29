@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::install::{self, Install};
+use crate::machine::{ByHand, MovedBy};
 use crate::protocol::{Hiding, Location, Lock, Scope};
 use crate::setup::{Block, Field, Value};
 use crate::takes::Takes;
@@ -40,6 +41,12 @@ pub struct Description {
     /// Where its program comes from. Without it, a setup cannot install it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub install: Option<Install>,
+    /// How a person installs it, when Keela cannot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_hand: Option<ByHand>,
+    /// What has its agent look for a folder somewhere else.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moved_by: Vec<MovedBy>,
 }
 
 /// A field that the target has something for. It lacks every field that is not listed.
@@ -54,7 +61,7 @@ pub struct Feature {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<Vec<String>>,
 
-    /// The only scope that has it. The plugin refuses a setup that uses it in the other one.
+    /// The only scope that has it. Keela refuses a setup that uses it in the other one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<Scope>,
 }
@@ -74,7 +81,7 @@ pub struct OptionField {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub example: Option<String>,
 
-    /// The only scope that has it. The plugin refuses a setup that uses it in the other one.
+    /// The only scope that has it. Keela refuses a setup that uses it in the other one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<Scope>,
 

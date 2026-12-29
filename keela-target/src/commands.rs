@@ -1,9 +1,11 @@
 //! What a plugin leaves to a person: the commands that Keela shows, and never runs.
 
+use std::collections::HashSet;
+
 use crate::answers::is_line;
 use crate::describe::Description;
 use crate::names::LONGEST_NAME;
-use crate::protocol::{Command, Proposal};
+use crate::protocol::{Command, Output, Proposal, Undo};
 use crate::secrets::{asked_value, is_suspect};
 
 /// More than anybody would type after a change.
@@ -149,55 +151,91 @@ impl Description {
             return vec!["it leaves commands to a person, and writes nothing".to_owned()];
         }
 
+        let is_file = |path: &str| {
+            outputs.iter().any(|one| matches!(one, Output::File { .. }) && one.path() == path)
+        };
+
         let mut found = Vec::new();
+        let mut undone = HashSet::new();
 
         for (index, command) in commands.iter().enumerate() {
-            if let Some(why) = self.mistake_in(command) {
-                found.push(format!("command {} for a person {why}", index + 1));
+            let number = index + 1;
+            let Command { words, why, when, undo } = command;
+
+            if let Some(mistake) = self.mistake_in(words, &[why, when]) {
+                found.push(format!("command {number} for a person {mistake}"));
             }
 
-            if commands[..index].iter().any(|other| other.words == command.words) {
-                found.push(format!("command {} for a person is there twice", index + 1));
+            if commands[..index].iter().any(|other| other.words == *words) {
+                found.push(format!("command {number} for a person is there twice"));
+            }
+
+            let Some(Undo { of, words, why }) = undo else { continue };
+
+            if let Some(mistake) = self.mistake_in(words, &[why]) {
+                found.push(format!("what undoes command {number} {mistake}"));
+            }
+
+            if !is_file(of) || !undone.insert(of) {
+                found.push(format!(
+                    "what undoes command {number} is not about a file of its own that this writes as a whole"
+                ));
             }
         }
 
         found
     }
 
-    fn mistake_in(&self, command: &Command) -> Option<&'static str> {
-        let Command { words, why, when } = command;
-
-        let length = words.iter().map(|word| word.chars().count() + 1).sum::<usize>();
-
-        if words.len() > MOST_WORDS || length > LONGEST_SHOWN {
-            return Some("is longer than 20 words or 300 characters");
-        }
-
+    /// What is wrong with the words of a command, and with the lines about it.
+    fn mistake_in(&self, words: &[String], lines: &[&String]) -> Option<&'static str> {
         if !words.first().is_some_and(|program| self.programs.contains(program)) {
             return Some("does not begin with a program that the description names");
         }
 
-        if !words.iter().all(|word| is_word(word) || is_phrase(word)) {
-            return Some(
-                "has a word with something else than letters, digits, and `-_./:=@,+`, or single blanks and `*` between \
-                 them, so it could be two commands",
-            );
-        }
-
-        if !is_line(why) || !is_line(when) {
-            return Some("needs one short line for why, and one for when");
-        }
-
-        let line = words.join(" ");
-
-        // A flag such as `--token` has its value in the next word, so it has no place here at all.
-        let mut parts = words.iter().flat_map(|word| word.split(' '));
-
-        let is_secret = parts.any(|word| asked_value(word).is_some())
-            || [line.as_str(), why, when].into_iter().any(looks_secret);
-
-        is_secret.then_some("has something that looks like a secret")
+        mistake_in(words, lines)
     }
+}
+
+impl Undo {
+    /// Whether somebody can copy it as it is. A record can have been changed, and the description that names the
+    /// programs of the plugin can be gone by then.
+    pub fn is_sound(&self) -> bool {
+        let Self { words, why, .. } = self;
+
+        words.first().is_some_and(|program| is_program(program))
+            && mistake_in(words, &[why]).is_none()
+    }
+}
+
+/// What is wrong with the words of a command, whatever program it is, and with the lines about it.
+fn mistake_in(words: &[String], lines: &[&String]) -> Option<&'static str> {
+    let length = words.iter().map(|word| word.chars().count() + 1).sum::<usize>();
+
+    if words.len() > MOST_WORDS || length > LONGEST_SHOWN {
+        return Some("is longer than 20 words or 300 characters");
+    }
+
+    if !words.iter().all(|word| is_word(word) || is_phrase(word)) {
+        return Some(
+            "has a word with something else than letters, digits, and `-_./:=@,+`, or single blanks and `*` between \
+                 them, so it could be two commands",
+        );
+    }
+
+    if !lines.iter().all(|line| is_line(line)) {
+        return Some("needs one short line for each reason");
+    }
+
+    let line = words.join(" ");
+
+    // A flag such as `--token` has its value in the next word, so it has no place here at all.
+    let mut parts = words.iter().flat_map(|word| word.split(' '));
+
+    let is_secret = parts.any(|word| asked_value(word).is_some())
+        || looks_secret(&line)
+        || lines.iter().any(|line| looks_secret(line));
+
+    is_secret.then_some("has something that looks like a secret")
 }
 
 /// Whether a secret can be in a text, also as one part of a name with dots, which hide where it begins.

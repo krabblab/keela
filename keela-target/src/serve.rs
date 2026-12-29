@@ -9,6 +9,7 @@ use crate::protocol::{
     Question, Scope,
 };
 
+use crate::refusal::Refused;
 use crate::setup::Block;
 use crate::takes::{Ran, Took};
 
@@ -28,8 +29,8 @@ pub trait Target {
     ///
     /// # Errors
     ///
-    /// Says for people why it cannot.
-    fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, String>;
+    /// Says for people what it cannot write, and of which block that is.
+    fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, Refused>;
 
     /// Reads what a step of `takes` said, or the settings in a file.
     ///
@@ -81,7 +82,16 @@ fn answered(target: &impl Target, asked: &[u8]) -> Answer {
     let answer = match question {
         Question::Describe => Ok(Answer::Description(target.describe().into())),
         Question::Export { scope, files } => target.export(scope, &files).map(Answer::Export),
-        Question::Write { scope, blocks } => target.write(scope, &blocks).map(Answer::Write),
+
+        Question::Write { scope, blocks } => match target.write(scope, &blocks) {
+            Ok(proposal) => Ok(Answer::Write(proposal)),
+            Err(Refused::Parts(parts)) => Ok(Answer::Refused(parts)),
+
+            // A plugin that forgets the block still knows the field.
+            Err(Refused::Whole { field: Some(field), why }) => Err(format!("`{field}`: {why}")),
+            Err(Refused::Whole { field: None, why }) => Err(why),
+        },
+
         Question::Took(ran) => target.took(&ran).map(Answer::Took),
     };
 

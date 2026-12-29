@@ -24,7 +24,7 @@ mod tests;
 use std::io;
 use std::process::ExitCode;
 
-use keela_target::{Block, Description, Existing, Export, Proposal, Scope, Target, serve};
+use keela_target::{Block, Description, Existing, Export, Proposal, Refused, Scope, Target, serve};
 
 struct OpenCode;
 
@@ -37,7 +37,7 @@ impl Target for OpenCode {
         Ok(export::export(scope, files))
     }
 
-    fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, String> {
+    fn write(&self, scope: Scope, blocks: &[Block]) -> Result<Proposal, Refused> {
         write::write(scope, blocks).map(Proposal::from)
     }
 }

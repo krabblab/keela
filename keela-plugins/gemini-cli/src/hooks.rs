@@ -4,7 +4,7 @@
 
 use keela_target::options;
 use keela_target::values::{block, entries, field, get, list, option, part, text};
-use keela_target::{Block, Scope, Value};
+use keela_target::{Block, Refused, Scope, Value};
 
 use crate::describe::NAME;
 use crate::options::{GROUP, HOOK};
@@ -23,18 +23,20 @@ const EVENTS: [(&str, &str); 6] = [
 const MATCHER: &str = GROUP[0].name;
 
 /// The event of a hook, and its group with the one command.
-pub fn write(scope: Scope, hook: &Block) -> Result<(String, Value), String> {
+pub fn write(hook: &Block) -> Result<(String, Value), Refused> {
     let Block { name, .. } = hook;
     let word = hook.field("on").and_then(|field| field.value.as_text()).unwrap_or_default();
 
-    let (_, event) = EVENTS
-        .iter()
-        .find(|(known, _)| *known == word)
-        .ok_or_else(|| format!("the hook `{name}` waits for `{word}`, which nothing here is"))?;
+    let (_, event) = EVENTS.iter().find(|(known, _)| *known == word).ok_or_else(|| {
+        Refused::field("on", format!("the hook `{name}` waits for `{word}`, which nothing here is"))
+    })?;
 
     if option(hook, NAME, MATCHER).is_some() && matches!(word, "prompt" | "finish") {
-        return Err(format!(
-            "the hook `{name}` has a `{MATCHER}`, and Gemini CLI runs it on every `{word}` anyway. Take it out"
+        return Err(Refused::field(
+            "gemini_cli.matcher",
+            format!(
+                "the hook `{name}` has a `{MATCHER}`, and Gemini CLI runs it on every `{word}` anyway. Take it out"
+            ),
         ));
     }
 
@@ -48,19 +50,19 @@ pub fn write(scope: Scope, hook: &Block) -> Result<(String, Value), String> {
 
     if let Some(Value::Duration(seconds)) = hook.field("timeout").map(|field| &field.value) {
         let milliseconds = milliseconds(seconds).ok_or_else(|| {
-            format!(
+            Refused::field("timeout", format!(
                 "the hook `{name}` has a `timeout` of {seconds} seconds, and Gemini CLI counts from 1 millisecond. \
                  Give it another one"
-            )
+            ))
         })?;
 
         handler.push(("timeout".to_owned(), Value::Int(milliseconds)));
     }
 
     let single = |options: &[_]| {
-        let all = options::write(scope, options, hook)?.into_iter();
+        let all = options::write(options, hook)?.into_iter();
 
-        Ok::<_, String>(all.map(|(key, value)| (key.join("."), value)).collect::<Vec<_>>())
+        Ok::<_, Refused>(all.map(|(key, value)| (key.join("."), value)).collect::<Vec<_>>())
     };
 
     handler.extend(single(&HOOK)?);

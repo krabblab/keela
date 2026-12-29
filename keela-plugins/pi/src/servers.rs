@@ -3,7 +3,7 @@
 //! See <https://docs.earendil.com/pi/latest/mcp>.
 
 use keela_target::values::{block, entries, field, get, list, option, part, text, texts};
-use keela_target::{Block, Field, Scope, Value, options};
+use keela_target::{Block, Field, Refused, Scope, Value, options};
 
 use crate::describe::NAME;
 use crate::options::{DIRECT_TOOLS, HIDDEN_TOOLS, SERVER};
@@ -30,7 +30,7 @@ pub fn is_same(one: &str, other: &str) -> bool {
 }
 
 /// The entry of a server.
-pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
+pub fn write(scope: Scope, server: &Block) -> Result<Value, Refused> {
     let Block { name, .. } = server;
 
     let map = |name: &str| {
@@ -60,41 +60,46 @@ pub fn write(scope: Scope, server: &Block) -> Result<Value, String> {
     }
 
     if option(server, NAME, "timeout") == Some(&Value::Int(0)) {
-        return Err(format!(
-            "the server `{name}` has 0 seconds to answer, and Pi leaves out such a server. Give it more, or take \
-             `timeout` out"
+        return Err(Refused::field(
+            "pi.timeout",
+            format!(
+                "the server `{name}` has 0 seconds to answer, and Pi leaves out such a server. Give it more, or take \
+                 `timeout` out"
+            ),
         ));
     }
 
-    for (key, one) in options::write(scope, &SERVER, server)? {
+    for (key, one) in options::write(&SERVER, server)? {
         add(&key.join("."), one);
     }
 
-    if let Some(tools) =
-        tools(scope, server).map_err(|why| format!("the server `{name}`: {why}"))?
-    {
+    if let Some(tools) = tools(server)? {
         add(TOOLS, tools);
     }
 
     Ok(Value::Map(value))
 }
 
-fn tools(scope: Scope, server: &Block) -> Result<Option<Value>, String> {
-    let of = |own: &options::Own| {
-        Ok::<_, String>(own.of(scope, server)?.and_then(texts).unwrap_or_default())
-    };
+fn tools(server: &Block) -> Result<Option<Value>, Refused> {
+    let of =
+        |own: &options::Own| Ok::<_, Refused>(own.of(server)?.and_then(texts).unwrap_or_default());
 
     let (hidden, direct) = (of(&HIDDEN_TOOLS)?, of(&DIRECT_TOOLS)?);
 
     if let Some(tool) = hidden.iter().find(|tool| direct.contains(tool)) {
-        return Err(format!(
+        let why = format!(
             "{tool:?} is in `{}` and in `{}`. Take it out of one of them",
             HIDDEN_TOOLS.name, DIRECT_TOOLS.name
-        ));
+        );
+
+        return Err(Refused::field(DIRECT_TOOLS.field(), why));
     }
 
-    check_stars(&hidden, &direct)
-        .map_err(|why| format!("`{}` and `{}`: {why}", HIDDEN_TOOLS.name, DIRECT_TOOLS.name))?;
+    check_stars(&hidden, &direct).map_err(|why| {
+        let why = format!("`{}` and `{}`: {why}", HIDDEN_TOOLS.name, DIRECT_TOOLS.name);
+
+        Refused::field(DIRECT_TOOLS.field(), why)
+    })?;
 
     let all = hidden.into_iter().map(|tool| (tool, text(HIDDEN)));
 

@@ -3,7 +3,7 @@
 //! See <https://learn.chatgpt.com/docs/config-file/config-reference>.
 
 use keela_target::values::{entries, field, get, part, text};
-use keela_target::{Block, Field, Scope, Value};
+use keela_target::{Block, Field, Refused, Scope, Value};
 
 use crate::describe::NAME;
 use crate::options::{self, SETTINGS};
@@ -98,10 +98,10 @@ const NOT_IN_PROJECTS: [&str; 12] = [
 ];
 
 /// All settings of a setup, each with the names that lead to it.
-pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, String> {
+pub fn write(setup: &Block) -> Result<Vec<(Vec<String>, Value)>, Refused> {
     let model = setup.field("model").map(|field| (vec!["model".to_owned()], field.value.clone()));
 
-    Ok(model.into_iter().chain(options::write(scope, &SETTINGS, setup)?).collect())
+    Ok(model.into_iter().chain(options::write(&SETTINGS, setup)?).collect())
 }
 
 /// The fields of a setup that a file gives. What no field can say goes to `left`, by its key.

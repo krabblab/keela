@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use keela_target::values::{block, entries, field, get, list, option, part, text, texts};
-use keela_target::{Block, Field, Scope, Value, options};
+use keela_target::{Block, Field, Refused, Scope, Value, options};
 
 use crate::describe::NAME;
 use crate::options::{HIDDEN_TOOLS, SERVER, TOOLS};
@@ -18,7 +18,7 @@ pub const NOTHING: &str = "a setup has nothing for this part of a server";
 const SIGN_IN: &str = "it says how Hermes signs in there, and a setup has nothing for it";
 
 /// The entry of a server.
-pub fn write(server: &Block) -> Result<Value, String> {
+pub fn write(server: &Block) -> Result<Value, Refused> {
     let map = |name: &str| {
         let value = &server.field(name)?.value;
 
@@ -47,7 +47,7 @@ pub fn write(server: &Block) -> Result<Value, String> {
 
     let hidden = option(server, NAME, HIDDEN_TOOLS.name).and_then(texts).unwrap_or_default();
 
-    for (key, one) in options::write(Scope::Home, &SERVER, server)? {
+    for (key, one) in options::write(&SERVER, server)? {
         let one =
             if key.join(".") == TOOLS.key { without(&server.name, &one, &hidden)? } else { one };
 
@@ -58,15 +58,17 @@ pub fn write(server: &Block) -> Result<Value, String> {
 }
 
 /// The tools that a model gets. Hermes does not look at the hidden ones as soon as there are others by name.
-fn without(server: &str, tools: &Value, hidden: &[String]) -> Result<Value, String> {
+fn without(server: &str, tools: &Value, hidden: &[String]) -> Result<Value, Refused> {
     let tools = texts(tools).unwrap_or_default();
 
     if !hidden.is_empty() && tools.iter().chain(hidden).any(|tool| tool.contains(['*', '?', '['])) {
-        return Err(format!(
+        let why = format!(
             "the server `{server}` has `{}` and `{}`, and a `*` in one of them. Hermes only looks at `{0}` then. Name \
              each tool, or take one of the two out",
             TOOLS.name, HIDDEN_TOOLS.name
-        ));
+        );
+
+        return Err(Refused::field(HIDDEN_TOOLS.field(), why));
     }
 
     Ok(list(tools.into_iter().filter(|tool| !hidden.contains(tool))))

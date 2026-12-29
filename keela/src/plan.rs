@@ -8,16 +8,17 @@ use anstyle::{AnsiColor, Style};
 use keela_compiler::Setup;
 
 use keela_host::{
-    AbilityChange, Action, Change, Copied, Drift, Elsewhere, Exposed, Exposure, Folders, Hidden,
-    Installs, Left, Note, Ownership, Part, Plan, PlanRequest, Values, Vaults, Wanted, beside,
-    checksum, count_blanks, home, plan, print_text, printable, read_up_to, real, real_path,
-    recover, shells, working_folder, write_whole,
+    AbilityChange, Absent, Action, Change, Copied, Drift, Elsewhere, Exposed, Exposure, Folders,
+    Hidden, Installs, Left, Note, Ownership, Part, Plan, PlanRequest, Strayed, Values, Vaults,
+    Wanted, absent, beside, checksum, count_blanks, home, plan, print_text, printable, read_up_to,
+    real, real_path, recover, shells, strayed, working_folder, write_whole,
 };
 
-use keela_target::{Ability, Command, Description, Output, Scope, abilities};
+use keela_target::{Ability, Command, Description, Output, Scope, abilities, is_in};
 use keela_types::{Project, Repository};
 use serde::{Deserialize, Serialize};
 
+use crate::generate::{Proposed, Unmade};
 use crate::install::{self, SavedInstall, Step};
 use crate::report::{Report, count};
 use crate::take::{Act, Program, SavedProgram, Want};
@@ -65,6 +66,10 @@ pub struct Worked {
     pub programs: Vec<Program>,
     /// The programs that come and go.
     pub installs: Vec<Step>,
+    /// The folders that an agent looks for somewhere else.
+    pub strayed: Vec<Strayed>,
+    /// The programs that are not there, and that only a person installs.
+    pub absent: Vec<Absent>,
     given: Given,
     pub saved: Saved,
     /// Where the plan is kept, when somebody asked for that.
@@ -195,11 +200,9 @@ impl Worked {
         let paths: Vec<_> = changed.chain(edited).chain(mine.map(|owned| &owned.part)).collect();
 
         self.place.ownership.elsewhere().iter().filter_map(move |(usual, real)| {
-            let is_in = |part: &&Part| {
-                part.path().strip_prefix(usual).is_some_and(|rest| rest.starts_with('/'))
-            };
+            let is_used = paths.iter().any(|part| is_in(part.path(), usual));
 
-            paths.iter().any(is_in).then_some((&**usual, &**real))
+            is_used.then_some((&**usual, &**real))
         })
     }
 
@@ -223,16 +226,21 @@ impl Worked {
     /// The commands that Keela leaves to a person, because it does not run them itself.
     pub fn left(&self) -> impl Iterator<Item = &Left> {
         self.plan.commands.iter().filter(|left| {
-            self.programs.iter().all(|program| program.target != left.target || program.is_left())
+            left.is_undo
+                || self
+                    .programs
+                    .iter()
+                    .all(|program| program.target != left.target || program.is_left())
         })
     }
 
     /// The commands that are left to a person, with the target of each, and whether they are due now.
     pub fn commands(&self) -> impl Iterator<Item = (&Left, bool)> {
         self.left().map(|left| {
-            let is_due = self.is_touched(&left.target)
-                && !self.is_held(&left.target)
-                && left.command.is_some();
+            let is_due =
+                left.is_undo || (self.is_touched(&left.target) && !self.is_held(&left.target));
+
+            let is_due = is_due && left.command.is_some();
 
             (left, is_due)
         })
@@ -572,22 +580,30 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
 
     report.omitted = omitted;
 
-    let worked = place.and_then(|place| {
+    let worked = place.map_err(Unmade::from).and_then(|place| {
+        let scope = if wish.is_home { Scope::Home } else { Scope::Project };
+
         let targets = targets_of(file, &place, &project, &setup, chosen)?;
         let mut wanted = Vec::new();
         let mut plugins = BTreeMap::new();
         let mut folders = BTreeMap::new();
         let mut versions = BTreeMap::new();
+        let mut astray = Vec::new();
 
-        for target in &targets {
-            let blocks = generate::blocks_for(&setup, target, chosen.is_some());
-            let scope = if wish.is_home { Scope::Home } else { Scope::Project };
+        let absent = targets.iter().filter_map(|target| absent(target)).collect();
+        let proposals = generate::proposals(&setup, &targets, scope, chosen.is_some())?;
 
+        for Proposed { target, blocks, proposal, sha256 } in proposals {
             if let Some(version) = target.version_for(&blocks)? {
                 versions.insert(target.name.clone(), version.to_owned());
             }
 
-            let (proposal, sha256) = generate::proposal_of(target, scope, &blocks)?;
+            if wish.is_home {
+                let elsewhere = place.ownership.elsewhere();
+                let value_of = |name: &str| std::env::var_os(name);
+
+                astray.extend(strayed(&place.root, elsewhere, target, &proposal.outputs, value_of));
+            }
 
             plugins.insert(target.name.clone(), sha256);
             folders.insert(target.name.clone(), target.folder_in(&blocks));
@@ -618,6 +634,8 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
             wish,
         )?;
 
+        worked.strayed = astray;
+        worked.absent = absent;
         worked.installs = install::work_out(&worked.place, &targets, &worked.given.versions, wish)?;
 
         // One of them can come with this plan.
@@ -627,7 +645,7 @@ pub fn work_out(file: &Path, wish: &Wish, report: &mut Report) -> Option<Worked>
         Ok(worked)
     });
 
-    worked.map_err(|why| report.stop(why)).ok()
+    worked.map_err(|why| why.tell(file, &project, report)).ok()
 }
 
 /// Works out how a setup goes away. Its file is not read, so it can be broken or gone.
@@ -795,6 +813,8 @@ fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String
         place,
         programs: Vec::new(),
         installs: Vec::new(),
+        strayed: Vec::new(),
+        absent: Vec::new(),
         given,
         saved,
         file: None,
@@ -1210,9 +1230,63 @@ pub fn text(worked: &Worked) -> String {
         let _ = writeln!(text, "Left alone {}: {}.", printable(path), printable(why));
     }
 
-    for Hidden { path, by, why, setup, .. } in &plan.hidden {
+    for one in &worked.absent {
+        let Absent { title, program, command, page, .. } = one;
+        let title = printable(title);
+
+        let _ = writeln!(
+            text,
+            "{WARN}Warning{WARN:#}: there is no `{program}` here. This official command installs {title}. Keela does not run it, because \
+             it is a script without a checksum.\n  {command}\n  {DIM}See {page}{DIM:#}"
+        );
+    }
+
+    for one in &worked.strayed {
+        let Strayed { title, variable, folder, is_file, real, .. } = one;
+        let begin = format!("{WARN}Warning{WARN:#}: `{variable}` is set, so {}", printable(title));
+        let at = printable(&place.path_of(folder).display().to_string());
+
+        if *is_file {
+            let _ = writeln!(
+                text,
+                "{begin} looks for {folder} somewhere else than Keela writes it, which is {at}. That file cannot be moved with \
+                 Keela, so what the setup has in it does not arrive until the variable is gone."
+            );
+
+            continue;
+        }
+
+        let _ = match real {
+            Some(real) => {
+                let path = shells::word(&real.display().to_string());
+                let (path, real) = (printable(&path), printable(&real.display().to_string()));
+
+                writeln!(
+                    text,
+                    "{begin} looks in {real}, and Keela writes to {at}. When that is the folder that you use, run \
+                     `keela folder add {folder} {path}`."
+                )
+            }
+
+            None => writeln!(
+                text,
+                "{begin} can look somewhere else than in {at}, where Keela writes. `keela folder add {folder} PATH` says where."
+            ),
+        };
+    }
+
+    for Hidden { path, by, is_new, why, setup, .. } in &plan.hidden {
         let shown = |text: &str| brief(&printable(text), MOST_LETTERS);
         let (path, by, why) = (shown(path), shown(by), shown(why));
+
+        if *is_new {
+            let _ = writeln!(
+                text,
+                "{WARN}Warning{WARN:#}: {by} is new, and hides {path}. {why}. Move what it still needs from {path} into the setup."
+            );
+
+            continue;
+        }
 
         let advice = match setup {
             // Whoever moves it away would only have it back with the next apply.
@@ -1337,7 +1411,9 @@ pub fn commands(worked: &Worked) -> String {
     let targets: BTreeSet<_> = worked.left().map(|left| &left.target).collect();
 
     for target in targets {
-        let is_touched = worked.is_touched(target);
+        let mut undone = worked.left().filter(|left| left.target == *target && left.is_undo);
+        let has_undo = undone.next().is_some();
+        let is_touched = has_undo || worked.is_touched(target);
 
         let is_asked = worked.has_commands || (is_touched && is_free);
 
@@ -1346,9 +1422,14 @@ pub fn commands(worked: &Worked) -> String {
             continue;
         }
 
-        if worked.is_held(target) {
-            let _ = writeln!(text, "{}", not_yet(worked, target));
+        let is_held = worked.is_held(target);
 
+        // It takes no edit along, and nobody would see it again.
+        if is_held && worked.left().any(|left| left.target == *target && !left.is_undo) {
+            let _ = writeln!(text, "{}", not_yet(worked, target));
+        }
+
+        if is_held && !has_undo {
             continue;
         }
 
@@ -1363,7 +1444,7 @@ pub fn commands(worked: &Worked) -> String {
         let shared: Vec<_> = worked.shared(target).into_iter().map(printable).collect();
 
         // What somebody else put there is not Keela's to judge, and an edit can be theirs by now.
-        if !shared.is_empty() {
+        if !shared.is_empty() && !is_held {
             let _ = writeln!(
                 text,
                 "A command can take a whole file, also what others wrote into {}.",
@@ -1371,7 +1452,9 @@ pub fn commands(worked: &Worked) -> String {
             );
         }
 
-        for left in worked.left().filter(|left| left.target == *target) {
+        let mine = worked.left().filter(|left| left.target == *target);
+
+        for left in mine.filter(|left| left.is_undo || !is_held) {
             let Some(Command { why, when, .. }) = &left.command else {
                 text.push_str("  One is not shown, because it has the value of a secret in it.\n");
                 continue;

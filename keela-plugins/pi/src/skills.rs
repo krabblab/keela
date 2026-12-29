@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use keela_target::skills::Skills;
 use keela_target::values::{entries, part};
-use keela_target::{Block, Existing, Output, Scope, Value, options};
+use keela_target::{Block, Existing, Output, Refused, Scope, Value, options};
 
 use crate::describe::{NAME, TITLE};
 use crate::options::SKILL;
@@ -27,17 +27,17 @@ fn all(folder: &str) -> Skills<'_> {
     }
 }
 
-pub fn write(scope: Scope, skill: &Block) -> Result<Vec<Output>, String> {
+pub fn write(scope: Scope, skill: &Block) -> Result<Vec<Output>, Refused> {
     let files = skill.field("files").map(|field| entries(&field.value)).unwrap_or_default();
 
     if let Some((path, _)) = files.iter().find(|(path, _)| IGNORES.contains(&path.as_str())) {
-        return Err(format!(
-            "the skill `{}` has a file `{path}`, and {IGNORED}. Take it out",
-            skill.name
+        return Err(Refused::field(
+            "files",
+            format!("the skill `{}` has a file `{path}`, and {IGNORED}. Take it out", skill.name),
         ));
     }
 
-    let own = options::write(scope, &SKILL, skill)?;
+    let own = options::write(&SKILL, skill)?;
 
     let own = own.into_iter().map(|(key, value)| (key.join("."), value));
 

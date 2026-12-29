@@ -17,7 +17,7 @@ cargo build --release --package keela-plugin-hermes
 keela target add target/release/keela-plugin-hermes
 ```
 
-Keela does not install Hermes itself yet. [Install it](https://hermes-agent.nousresearch.com/docs/getting-started/installation) first, and give it your
+Keela does not install Hermes itself, because it has no finished program with a checksum. When it is not there, `keela plan` shows you the official command. [Install it](https://hermes-agent.nousresearch.com/docs/getting-started/installation) first, and give it your
 provider with `hermes setup`. Keela never sees your keys for it.
 
 ## Begin With What You Have

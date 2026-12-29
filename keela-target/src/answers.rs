@@ -208,8 +208,10 @@ impl Description {
                 found.push(format!("{what} is no other file inside of its folder"));
             }
 
-            if !is_inside(hides) || !self.owns(*scope, hides) {
-                found.push(format!("{what} hides nothing in a place of this target"));
+            let is_ours = |path: &str| self.owns(*scope, path);
+
+            if !is_inside(hides) || !(is_ours(hides) || is_ours(path)) {
+                found.push(format!("{what} has nothing to do with a place of this target"));
             }
 
             if !is_line(why) {
@@ -253,6 +255,7 @@ impl Description {
         found.extend(self.mistake_in_programs());
         found.extend(self.mistakes_in_takes());
         found.extend(self.mistakes_in_install());
+        found.extend(self.mistakes_in_machine());
 
         found.truncate(MOST_TOLD);
         found

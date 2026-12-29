@@ -181,6 +181,9 @@ What it can do then
   + add     option setup personal tools_profile: `messaging`  for openclaw
   + add     option setup personal workspace_only: true  for openclaw
   + add     option skill notes user_invocable: false  for openclaw
+Warning: there is no `openclaw` here. This official command installs OpenClaw. Keela does not run it, because it is a script without a checksum.
+  curl -fsSL https://openclaw.ai/install.sh | bash
+  See https://docs.openclaw.ai/install
 17 to add, 0 to change, 0 to remove. Nothing is changed yet.
 
 $ keela apply setup.keela --yes --allow --home
@@ -221,6 +224,9 @@ What it can do then
   + add     option setup personal tools_profile: `messaging`  for openclaw
   + add     option setup personal workspace_only: true  for openclaw
   + add     option skill notes user_invocable: false  for openclaw
+Warning: there is no `openclaw` here. This official command installs OpenClaw. Keela does not run it, because it is a script without a checksum.
+  curl -fsSL https://openclaw.ai/install.sh | bash
+  See https://docs.openclaw.ai/install
 Done: 17 added, 0 changed, 0 removed.
 
 # Files After The Apply
@@ -229,6 +235,9 @@ Done: 17 added, 0 changed, 0 removed.
 .openclaw/workspace/AGENTS.md
 
 $ keela plan setup.keela --check --home
+Warning: there is no `openclaw` here. This official command installs OpenClaw. Keela does not run it, because it is a script without a checksum.
+  curl -fsSL https://openclaw.ai/install.sh | bash
+  See https://docs.openclaw.ai/install
 Nothing to change.
 
 # Somebody Edits .openclaw/openclaw.json
@@ -241,6 +250,9 @@ In /home/ada
       - mode = "full"
       + mode = "ask"
       To write what the setup has, add `--overwrite .openclaw/openclaw.json:tools.exec.mode`.
+Warning: there is no `openclaw` here. This official command installs OpenClaw. Keela does not run it, because it is a script without a checksum.
+  curl -fsSL https://openclaw.ai/install.sh | bash
+  See https://docs.openclaw.ai/install
 .openclaw/openclaw.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
 (exit code 4)
 
@@ -250,6 +262,9 @@ In /home/ada
   ! drift   .openclaw/openclaw.json, `tools.exec.mode`  for openclaw, and is overwritten
       - mode = "full"
       + mode = "ask"
+Warning: there is no `openclaw` here. This official command installs OpenClaw. Keela does not run it, because it is a script without a checksum.
+  curl -fsSL https://openclaw.ai/install.sh | bash
+  See https://docs.openclaw.ai/install
 Done: 0 added, 1 changed, 0 removed.
 
 $ keela remove setup.keela --yes --home

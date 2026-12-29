@@ -3,7 +3,7 @@
 //! See <https://code.claude.com/docs/en/permissions>. A rule for commands covers `Bash`, and one for hosts the
 //! tool that fetches pages.
 
-use keela_target::{Block, Field, Scope};
+use keela_target::{Block, Field, Refused, Scope};
 
 use crate::values::{field, list};
 
@@ -17,16 +17,18 @@ pub const LISTS: [(&str, &str, &str); 3] = [
 const FIELDS: [&str; 4] = ["read", "write", "run", "connect"];
 
 /// All rules of one permission.
-pub fn write(scope: Scope, setup: &str, permission: &Block) -> Result<Vec<String>, String> {
+pub fn write(scope: Scope, setup: &str, permission: &Block) -> Result<Vec<String>, Refused> {
     let mut rules = Vec::new();
 
     for field in &permission.fields {
         for text in permission.words(&field.name) {
             let rule = rule(scope, &permission.kind, &field.name, text).map_err(|why| {
-                format!(
+                let why = format!(
                     "`{}` of `{}` in the setup `{setup}` cannot have {text:?}: {why}",
                     field.name, permission.kind
-                )
+                );
+
+                Refused::field(format!("{}.{}", permission.kind, field.name), why)
             })?;
 
             rules.push(rule);
@@ -184,7 +186,9 @@ mod tests {
     fn written(scope: Scope, kind: &str, field_name: &str, text: &str) -> Result<String, String> {
         let permission = block(kind, "", vec![field(field_name, list([text.to_owned()]))]);
 
-        write(scope, "a", &permission).map(|mut rules| rules.remove(0))
+        write(scope, "a", &permission)
+            .map(|mut rules| rules.remove(0))
+            .map_err(|why| why.to_string())
     }
 
     #[test]

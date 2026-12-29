@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use keela_target::{
     Answer, Answered, Asked, Block, Description, Envelope, Existing, Export, MAX_MESSAGE_BYTES,
-    PROTOCOL, Proposal, Question, Ran, Scope, Took, Versions,
+    PROTOCOL, Proposal, Question, Ran, Refusal, Scope, Took, Versions,
 };
 
 use crate::process::{Ended, Limits, Running, Unended};
@@ -24,6 +24,9 @@ const MAX_SAID_BYTES: usize = 2_000;
 
 /// How many characters of a text an error shows.
 const MAX_SHOWN: usize = 500;
+
+/// How many parts of a setup it can refuse at once. Whoever mends them asks again.
+const MOST_REFUSED: usize = 20;
 
 /// What a program needs to start on some system. Everything else in the environment stays here, because
 /// it often holds keys.
@@ -72,6 +75,9 @@ pub enum PluginError {
     Other,
     #[error("it says: {0}")]
     Failed(String),
+    /// Which parts of a setup it has no files for. Each is one that it was asked about.
+    #[error("it says: {}", .0.iter().map(|one| &*one.why).collect::<Vec<_>>().join(", and "))]
+    Refused(Vec<Refusal>),
     #[error("{}", .0.join(", and "))]
     Wrong(Vec<String>),
 }
@@ -129,7 +135,7 @@ impl Plugin {
     ///
     /// # Errors
     ///
-    /// Fails when it gives no answer, or proposes something outside of the target's own places, or a command that
+    /// Fails when it gives no answer, refuses a part of the setup, or proposes something outside of the target's own places, or a command that
     /// nobody should copy.
     pub fn write(
         &self,
@@ -139,8 +145,10 @@ impl Plugin {
     ) -> Result<Proposal, PluginError> {
         let question = Question::Write { scope, blocks: blocks.to_vec() };
 
-        let Answer::Write(proposal) = self.ask(question)? else {
-            return Err(PluginError::Other);
+        let proposal = match self.ask(question)? {
+            Answer::Write(proposal) => proposal,
+            Answer::Refused(parts) => return Err(refused(parts, blocks)),
+            _ => return Err(PluginError::Other),
         };
 
         right(description.mistakes_in(scope, &proposal.outputs))?;
@@ -244,8 +252,14 @@ impl Plugin {
         }
 
         // It can say why it failed, and then end like a program that did.
-        if let Ok(Answered { answer: Answer::Failed(why), .. }) = serde_json::from_slice(&answer) {
-            return Err(PluginError::Failed(short(&why)));
+        match serde_json::from_slice(&answer) {
+            Ok(Answered { answer: Answer::Failed(why), .. }) => {
+                return Err(PluginError::Failed(short(&why)));
+            }
+
+            Ok(Answered { answer: Answer::Refused(_), .. }) => return Ok(answer),
+
+            _ => {}
         }
 
         let said = String::from_utf8_lossy(&said);
@@ -265,6 +279,30 @@ fn short(text: &str) -> String {
     }
 
     shown
+}
+
+/// The parts that a plugin refuses, as they can be shown. One that nobody asked about would leave people searching.
+fn refused(mut parts: Vec<Refusal>, blocks: &[Block]) -> PluginError {
+    if parts.is_empty() {
+        return PluginError::Wrong(vec![
+            "it refuses a setup, and does not say what of it".to_owned(),
+        ]);
+    }
+
+    // Before anything looks for their places, because an answer can have very many.
+    parts.truncate(MOST_REFUSED);
+
+    let strange = parts.iter().find(|part| part.place_in(blocks).is_none());
+
+    if let Some(Refusal { kind, name, .. }) = strange {
+        let what = short(&format!("it refuses the {kind} {name:?}, which is not in the setup"));
+
+        return PluginError::Wrong(vec![what]);
+    }
+
+    let shown = parts.into_iter().map(|part| Refusal { why: short(&part.why), ..part });
+
+    PluginError::Refused(shown.collect())
 }
 
 fn unreadable(error: serde_json::Error) -> PluginError {

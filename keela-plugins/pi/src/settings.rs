@@ -3,7 +3,7 @@
 //! See <https://docs.earendil.com/pi/latest/settings>.
 
 use keela_target::values::{entries, field, get, list, option, text, texts};
-use keela_target::{Block, Field, Scope, Value, options};
+use keela_target::{Block, Field, Refused, Scope, Value, options};
 
 use crate::describe::NAME;
 use crate::options::{SETTINGS, TOOLS};
@@ -56,16 +56,16 @@ const REASONS: [(&str, &str); 16] = [
 ];
 
 /// All settings of a setup, each with the names that lead to it.
-pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, String> {
+pub fn write(setup: &Block) -> Result<Vec<(Vec<String>, Value)>, Refused> {
     let mut found = Vec::new();
 
     if let Some(model) = setup.field("model").and_then(|field| field.value.as_text()) {
         let (provider, name) = parts_of(model).ok_or_else(|| {
-            format!(
+            Refused::field("model", format!(
                 "Pi needs the provider of a model before its name, and the setup `{}` has {model:?}. Write it as in \
                  \"anthropic/claude-sonnet-5-5\"",
                 setup.name
-            )
+            ))
         })?;
 
         found.push((vec![PROVIDER.to_owned()], text(provider)));
@@ -74,9 +74,11 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<(Vec<String>, Value)>, S
 
     let tools = option(setup, NAME, TOOLS.name).and_then(texts).unwrap_or_default();
 
-    check_tools(&tools).map_err(|why| format!("the setup `{}`: {why}", setup.name))?;
+    check_tools(&tools).map_err(|why| {
+        Refused::field(TOOLS.field(), format!("the setup `{}`: {why}", setup.name))
+    })?;
 
-    found.extend(options::write(scope, &SETTINGS, setup)?);
+    found.extend(options::write(&SETTINGS, setup)?);
 
     // With an empty list at home and a project that takes one tool away, Pi would begin with the others again.
     let is_none = option(setup, NAME, TOOLS.name).is_some() && tools.is_empty();

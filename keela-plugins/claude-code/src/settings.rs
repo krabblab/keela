@@ -2,7 +2,7 @@
 //!
 //! See <https://code.claude.com/docs/en/settings-reference>. The hooks in it have a module of their own.
 
-use keela_target::{Block, Field, Scope, Value};
+use keela_target::{Block, Field, Refused, Scope, Value};
 
 use crate::describe::NAME;
 use crate::options::{self, SETTINGS};
@@ -31,7 +31,7 @@ fn key(names: &[&str]) -> Vec<String> {
 }
 
 /// All settings of a setup, without its hooks.
-pub fn write(scope: Scope, setup: &Block) -> Result<Vec<Setting>, String> {
+pub fn write(scope: Scope, setup: &Block) -> Result<Vec<Setting>, Refused> {
     let mut found = Vec::new();
 
     if let Some(model) = setup.field("model") {
@@ -43,10 +43,13 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<Setting>, String> {
 
         // See <https://code.claude.com/docs/en/settings-reference#permissions-defaultmode>.
         if name == "permissions.defaultMode" && scope == Scope::Project && is_home_only {
-            return Err(format!(
-                "Claude Code does not let a project choose the `permission_mode` {:?}. Take it out, or apply \
-                 the setup with `--home`",
-                value.as_text().unwrap_or_default()
+            return Err(Refused::field(
+                "claude_code.permission_mode",
+                format!(
+                    "Claude Code does not let a project choose the `permission_mode` {:?}. Take it out, or apply \
+                     the setup with `--home`",
+                    value.as_text().unwrap_or_default()
+                ),
             ));
         }
 
@@ -124,7 +127,7 @@ pub fn write(scope: Scope, setup: &Block) -> Result<Vec<Setting>, String> {
 
 /// The name and the source of a marketplace. See
 /// <https://code.claude.com/docs/en/settings-reference#marketplace-source-types>.
-fn marketplace(whole: &str) -> Result<(String, Value), String> {
+fn marketplace(whole: &str) -> Result<(String, Value), Refused> {
     let is_name = |name: &str| {
         !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
     };
@@ -141,8 +144,9 @@ fn marketplace(whole: &str) -> Result<(String, Value), String> {
     };
 
     if !is_name(name) || source.trim().is_empty() {
-        return Err(format!(
-            "{whole:?} is no marketplace. Write it as in `\"team=owner/repository\"`"
+        return Err(Refused::field(
+            "claude_code.marketplaces",
+            format!("{whole:?} is no marketplace. Write it as in `\"team=owner/repository\"`"),
         ));
     }
 
@@ -458,7 +462,7 @@ mod tests {
         }
 
         assert_eq!(
-            marketplace("a b").unwrap_err(),
+            marketplace("a b").unwrap_err().to_string(),
             "\"a b\" is no marketplace. Write it as in `\"team=owner/repository\"`"
         );
     }

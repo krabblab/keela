@@ -4,7 +4,9 @@
 
 use std::collections::BTreeMap;
 
-use keela_target::{Block, Existing, Output, Value, frontmatter, is_inside, repository_in};
+use keela_target::{
+    Block, Existing, Output, Refused, Value, frontmatter, is_inside, repository_in,
+};
 
 use crate::describe::NAME;
 use crate::options::{self, HINTS, SKILL};
@@ -18,13 +20,13 @@ pub const NOTHING: &str = "a setup has nothing for this field of a skill";
 /// Claude Code keeps the skills of a claude.ai account there, and reads no other one with this name.
 pub const RESERVED: &str = "synced";
 
-pub fn write(skill: &Block) -> Result<Vec<Output>, String> {
+pub fn write(skill: &Block) -> Result<Vec<Output>, Refused> {
     let Block { name, .. } = skill;
 
     if name.eq_ignore_ascii_case(RESERVED) || name.eq_ignore_ascii_case("anthropic-skills") {
-        return Err(format!(
+        return Err(Refused::from(format!(
             "Claude Code reads no skill with the name `{name}`. Give it another one"
-        ));
+        )));
     }
 
     let value =
@@ -44,10 +46,13 @@ pub fn write(skill: &Block) -> Result<Vec<Output>, String> {
 
     // Keela shows every option before a setup is applied, and would show nothing about these commands.
     if let Some(command) = command_in(&main).filter(|_| option(skill, "shell").is_none()) {
-        return Err(format!(
-            "the skill `{name}` runs a command as soon as it is read: `{}`. Say so with `shell = \"bash\"`, so \
-             that people see it before they apply the setup",
-            reason(command)
+        return Err(Refused::field(
+            "instructions",
+            format!(
+                "the skill `{name}` runs a command as soon as it is read: `{}`. Say so with `shell = \"bash\"`, so \
+                 that people see it before they apply the setup",
+                reason(command)
+            ),
         ));
     }
 
@@ -56,24 +61,33 @@ pub fn write(skill: &Block) -> Result<Vec<Output>, String> {
     let files = skill.field("files").map(|field| entries(&field.value)).unwrap_or_default();
 
     if let Some(path) = repository_in(files.iter().map(|(path, _)| path.as_str())) {
-        return Err(format!(
-            "the skill `{name}` has a file `{path}` of a Git repository, and Git runs commands that one names, also \
-             when somebody only looks at it. Take the repository out"
+        return Err(Refused::field(
+            "files",
+            format!(
+                "the skill `{name}` has a file `{path}` of a Git repository, and Git runs commands that one names, also \
+                 when somebody only looks at it. Take the repository out"
+            ),
         ));
     }
 
     for (path, inner) in files {
         if path.eq_ignore_ascii_case(MAIN) {
-            return Err(format!(
-                "the skill `{name}` has a file `{path}`, and that is the skill itself. Write its text into \
-                 `instructions`"
+            return Err(Refused::field(
+                "files",
+                format!(
+                    "the skill `{name}` has a file `{path}`, and that is the skill itself. Write its text into \
+                     `instructions`"
+                ),
             ));
         }
 
         if let Some(folder) = loaded_folder(path) {
-            return Err(format!(
-                "the skill `{name}` has a file `{path}`, and Claude Code loads what is in a `{folder}` by itself, \
-                 with commands that nobody is asked about. Take it out, and give a skill in there to the setup"
+            return Err(Refused::field(
+                "files",
+                format!(
+                    "the skill `{name}` has a file `{path}`, and Claude Code loads what is in a `{folder}` by itself, \
+                     with commands that nobody is asked about. Take it out, and give a skill in there to the setup"
+                ),
             ));
         }
 

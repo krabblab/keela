@@ -1,6 +1,6 @@
 //! What Claude Code has for the fields of Keela, and what only it has.
 
-use keela_target::{Description, Feature, Limits, OptionField, OptionType};
+use keela_target::{Description, Feature, Limits, MovedBy, OptionField, OptionType};
 
 use crate::{install, options, places};
 
@@ -48,6 +48,13 @@ pub fn description() -> Description {
         programs: Vec::new(),
         takes: None,
         install: Some(install::install()),
+        by_hand: None,
+        moved_by: vec![MovedBy {
+            variable: "CLAUDE_CONFIG_DIR".to_owned(),
+            folder: ".claude".to_owned(),
+            below: String::new(),
+            files: vec![".claude.json".to_owned()],
+        }],
     }
 }
 
