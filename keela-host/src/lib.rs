@@ -91,7 +91,8 @@ pub use keela_target::is_hidden;
 pub use machine::{Absent, Strayed, absent, strayed};
 
 pub use ownership::{
-    Able, Beside, Locks, Made, Owned, Ownership, OwnershipError, Part, STATE, Undone, Unended,
+    Able, Beside, Known, Locks, Made, Owned, Ownership, OwnershipError, Part, STATE, Undone,
+    Unended,
 };
 
 pub use permissions::{Asked, Permissions, real, working_folder};

@@ -183,7 +183,7 @@ fn another_version_is_refused_by_its_number() {
 fn a_record_that_keela_did_not_write_like_this_is_refused() {
     type Change = fn(&mut Value);
 
-    let changes: [(&str, Change); 29] = [
+    let changes: [(&str, Change); 30] = [
         ("root", |record| record["root"] = json!("/")),
         ("salt", |record| record["salt"] = json!("")),
         ("field", |record| record["more"] = json!(1)),
@@ -220,6 +220,12 @@ fn a_record_that_keela_did_not_write_like_this_is_refused() {
             let first = record["able"][0].clone();
 
             record["able"].as_array_mut().unwrap().push(first);
+        }),
+        ("secrets", |record| {
+            let secret =
+                json!({ "source": "/a.keela", "name": "s3cret-value", "is_written": true });
+
+            record["secrets"] = json!([secret]);
         }),
         ("twice", |record| {
             let first = record["owned"][0].clone();

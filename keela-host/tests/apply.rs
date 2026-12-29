@@ -8,7 +8,7 @@ use keela_host::{
     ApplyError, Ownership, Plan, PlanRequest, Recovered, Wanted, apply, checksum, plan, recover,
 };
 
-use keela_target::{Command, Lock};
+use keela_target::{Ability, AbilityKind, Command, Lock};
 use serde_json::{Value, json};
 
 struct Folder {
@@ -16,6 +16,14 @@ struct Folder {
     ownership: Ownership,
     locks: Vec<Lock>,
     commands: Vec<Command>,
+    abilities: Vec<Ability>,
+    /// The value of each secret here.
+    value: Option<&'static str>,
+    /// Whether a password manager has it, and does not answer.
+    is_locked: bool,
+    source: &'static str,
+    /// The secrets that the setup has, also when a file only names them.
+    secrets: BTreeSet<String>,
 }
 
 impl Folder {
@@ -29,7 +37,17 @@ impl Folder {
 
         let ownership = Ownership::open_in(&folder.join("state"), &folder.join("project"));
 
-        Self { folder, ownership: ownership.unwrap(), locks: Vec::new(), commands: Vec::new() }
+        Self {
+            folder,
+            ownership: ownership.unwrap(),
+            locks: Vec::new(),
+            commands: Vec::new(),
+            abilities: Vec::new(),
+            value: Some("s3cret"),
+            is_locked: false,
+            source: "/team.keela",
+            secrets: BTreeSet::new(),
+        }
     }
 
     fn path(&self, path: &str) -> PathBuf {
@@ -58,25 +76,31 @@ impl Folder {
         let wanted = |target: &&str| Wanted {
             target: (*target).to_owned(),
             outputs: serde_json::from_value(outputs.clone()).unwrap(),
-            abilities: Vec::new(),
+            abilities: self.abilities.clone(),
             hiding: Vec::new(),
             locks: self.locks.clone(),
             commands: self.commands.clone(),
+            secrets: self.secrets.clone(),
         };
 
         let request = PlanRequest {
             root: &root,
             is_home: false,
-            source: "/team.keela",
+            source: self.source,
             section: "team",
             wanted: &targets.iter().map(wanted).collect::<Vec<_>>(),
             only: None,
             overwrite: &BTreeSet::new(),
-            is_unread: &|_| false,
+            is_unread: &|_| self.is_locked,
             is_end: false,
         };
 
-        plan(&request, &self.ownership, |_| Some("s3cret".to_owned())).unwrap()
+        plan(&request, &self.ownership, |_| self.value.map(str::to_owned)).unwrap()
+    }
+
+    /// The names of the secrets that the record has.
+    fn remembered(&self) -> BTreeSet<String> {
+        self.ownership.beside().secrets.into_iter().map(|secret| secret.name).collect()
     }
 
     fn apply(&mut self, plan: Plan) -> Result<(), ApplyError> {
@@ -634,6 +658,181 @@ fn what_a_person_did_for_a_file_can_be_undone_once_it_goes() {
     folder.apply(plan).unwrap();
 
     assert!(folder.ownership.beside().undone.is_empty());
+}
+
+/// Somebody can have put a secret into any part, and the setup that would name it is not there to say so.
+#[test]
+fn a_secret_that_the_setup_has_no_more_stays_covered() {
+    let mut folder = Folder::new("dropped-secret");
+    let plan = folder.plan(json!([file("a.md", "One.\n"), token("b.json")]));
+
+    folder.apply(plan).unwrap();
+    folder.write("a.md", "One.\nIt is s3cret.\nMine.\n");
+
+    for _ in 0..3 {
+        let plan = folder.plan(json!([file("a.md", "Two.\n")]));
+        let shown = format!("{:?}", plan.drift);
+
+        assert!(shown.contains("Mine.") && !shown.contains("s3cret"), "{shown}");
+
+        folder.apply(plan).unwrap();
+
+        assert_eq!(folder.remembered(), BTreeSet::from(["TOKEN".to_owned()]));
+    }
+
+    let record = fs::read_to_string(folder.record()).unwrap();
+
+    assert!(!record.contains("s3cret"), "{record}");
+
+    // When nobody can say what it was, it can be in any line.
+    folder.value = None;
+
+    let shown = format!("{:?}", folder.plan(json!([file("a.md", "Two.\n")])).drift);
+
+    assert!(!shown.contains("s3cret") && !shown.contains("Mine."), "{shown}");
+
+    // Without an edit, it can be nowhere.
+    folder.write("a.md", "One.\n");
+
+    let plan = folder.plan(json!([file("a.md", "Two.\n")]));
+
+    folder.apply(plan).unwrap();
+
+    assert!(folder.remembered().is_empty());
+}
+
+/// In a project, some agents read the variable themselves, and Keela writes only its name.
+#[test]
+fn a_secret_that_a_file_only_names_is_covered_too() {
+    let mut folder = Folder::new("named-secret");
+
+    folder.secrets = BTreeSet::from(["TOKEN".to_owned()]);
+
+    let plan = folder.plan(json!([file("a.md", "One.\n")]));
+
+    folder.apply(plan).unwrap();
+    folder.write("a.md", "One.\nIt is s3cret.\nMine.\n");
+    folder.secrets.clear();
+
+    for _ in 0..3 {
+        let plan = folder.plan(json!([file("a.md", "Two.\n")]));
+        let shown = format!("{:?}", plan.drift);
+
+        assert!(shown.contains("Mine.") && !shown.contains("s3cret"), "{shown}");
+
+        folder.apply(plan).unwrap();
+    }
+
+    // Keela never had its value, and many people never set it.
+    folder.value = None;
+
+    let shown = format!("{:?}", folder.plan(json!([file("a.md", "Two.\n")])).drift);
+
+    assert!(shown.contains("Mine."), "{shown}");
+}
+
+/// Each setup answers for its own secrets, so the ones of another setup keep no old name here.
+#[test]
+fn a_secret_goes_although_another_setup_has_one() {
+    let mut folder = Folder::new("two-setups");
+    let plan = folder.plan(json!([token("b.json"), file("a.md", "One.\n")]));
+
+    folder.apply(plan).unwrap();
+    folder.source = "/other.keela";
+
+    let other = json!([{ "entry": {
+        "path": "c.json", "format": "json", "key": ["token"], "value": { "secret": [{ "secret": "OTHER" }] }
+    } }]);
+
+    let plan = folder.plan(other.clone());
+
+    folder.apply(plan).unwrap();
+
+    assert_eq!(folder.remembered(), BTreeSet::from(["OTHER".to_owned(), "TOKEN".to_owned()]));
+
+    folder.source = "/team.keela";
+
+    let plan = folder.plan(json!([file("a.md", "One.\n")]));
+
+    folder.apply(plan).unwrap();
+
+    assert_eq!(folder.remembered(), BTreeSet::from(["OTHER".to_owned()]));
+}
+
+/// Only a secret that Keela put somewhere can be in an edit. A hook also reads variables that its agent sets.
+#[test]
+fn a_variable_of_a_hook_covers_nothing() {
+    let mut folder = Folder::new("hook-variable");
+
+    folder.value = None;
+
+    folder.abilities = vec![Ability {
+        kind: AbilityKind::Hook,
+        name: "format".to_owned(),
+        does: "sh ${PROJECT_DIR}/fmt.sh".to_owned(),
+    }];
+
+    let plan = folder.plan(json!([file("a.md", "One.\n")]));
+
+    folder.apply(plan).unwrap();
+    folder.write("a.md", "One.\nMine.\n");
+
+    let shown = format!("{:?}", folder.plan(json!([file("a.md", "One.\n")])).drift);
+
+    assert!(shown.contains("Mine."), "{shown}");
+}
+
+/// The value can be missing in one terminal. A command shows what somebody wrote into the setup, and not an edit.
+#[test]
+fn a_secret_without_a_value_hides_no_command() {
+    let mut folder = Folder::new("unset-secret");
+    let plan = folder.plan(json!([token("b.json"), file("one.md", "One.")]));
+
+    folder.apply(plan).unwrap();
+    folder.value = None;
+
+    folder.commands = serde_json::from_value(json!([{
+        "words": ["desk", "add", "one"], "why": "So", "when": "Now",
+        "undo": { "of": "one.md", "words": ["desk", "drop", "one"], "why": "It stays" },
+    }]))
+    .unwrap();
+
+    let plan = folder.plan(json!([file("one.md", "One.")]));
+
+    assert!(plan.commands[0].command.is_some(), "{:?}", plan.commands);
+
+    folder.apply(plan).unwrap();
+
+    assert_eq!(folder.ownership.beside().undone.len(), 1);
+}
+
+/// Nobody could take the command back any more, only because a password manager was locked once.
+#[test]
+fn a_locked_password_manager_loses_no_undo() {
+    let mut folder = Folder::new("locked-undo");
+
+    folder.commands = serde_json::from_value(json!([{
+        "words": ["desk", "add", "one"], "why": "So", "when": "Now",
+        "undo": { "of": "one.md", "words": ["desk", "drop", "one"], "why": "It stays" },
+    }]))
+    .unwrap();
+
+    let setup = json!([token("b.json"), file("one.md", "One.")]);
+    let plan = folder.plan(setup.clone());
+
+    folder.apply(plan).unwrap();
+
+    let before = folder.ownership.beside().undone;
+
+    assert_eq!(before.len(), 1);
+
+    folder.value = None;
+    folder.is_locked = true;
+
+    let plan = folder.plan(setup);
+
+    assert!(plan.commands[0].command.is_none(), "{:?}", plan.commands);
+    assert_eq!(plan.beside.undone, before);
 }
 
 /// A record can have been changed, and what is in it is shown to be copied.
