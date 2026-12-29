@@ -60,6 +60,7 @@ mod tree;
 mod trial;
 mod trust;
 mod value;
+mod vaults;
 mod yaml;
 
 pub use amounts::Measure;
@@ -107,3 +108,5 @@ pub use taking::{Copied, Taken, TakenNote, Taker, is_still, notes_of, whole_fold
 pub use targets::{
     Candidate, Installed, Targets, TargetsError, checksum, is_checksum, read_up_to, write_whole,
 };
+
+pub use vaults::{Values, Vaults};

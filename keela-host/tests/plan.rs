@@ -66,10 +66,11 @@ impl Folder {
             wanted,
             only,
             overwrite: &overwrite,
+            is_unread: &|name| name == "LOCKED",
         };
 
         let value_of = |name: &str| match name {
-            "MISSING" => None,
+            "MISSING" | "LOCKED" => None,
             "SHORT" => Some("e".to_owned()),
             name => Some(format!("value of {name}")),
         };
@@ -1571,6 +1572,7 @@ fn a_name_that_cannot_be_used_stops_the_plan() {
         wanted: &setup,
         only: None,
         overwrite: &BTreeSet::new(),
+        is_unread: &|_| false,
     };
 
     let plan = plan(&request, &folder.1.borrow(), |_| None).unwrap();
@@ -2216,6 +2218,7 @@ fn an_edit_of_another_setup_in_the_same_file_is_named() {
                 wanted: &others,
                 only: None,
                 overwrite: &BTreeSet::new(),
+                is_unread: &|_| false,
             };
 
             plan(&request, &folder.1.borrow(), |_| None).unwrap()
@@ -2307,6 +2310,19 @@ fn a_command_with_the_value_of_a_secret_is_covered() {
     let setup = Wanted { commands: commands[..1].to_vec(), ..wanted(json!([entry])) };
 
     assert_eq!(folder.plan(&[setup]).commands, [left(Some(commands[0].clone()))]);
+
+    // One that could not be read can be in any of them, for this setup and for another one.
+    let mut locked = able(json!([]), &[]);
+
+    locked[0].outputs = wanted(json!([{ "entry": {
+        "path": ".desk/locked.json", "format": "json", "key": ["token"],
+        "value": { "secret": [{ "secret": "LOCKED" }] }
+    } }]))
+    .outputs;
+
+    locked[0].commands = commands[..1].to_vec();
+
+    assert_eq!(folder.plan(&locked).commands, [left(None)]);
 }
 
 /// A job in the list of a program, which writes there, too.

@@ -59,6 +59,15 @@ pub fn record_in(part: &str) -> Option<&str> {
     part.strip_prefix("[id=")?.strip_suffix(']').filter(|id| is_name(id))
 }
 
+/// Whether a setup can name a secret like this, and its environment variable.
+pub fn is_secret_name(name: &str) -> bool {
+    const LONGEST: usize = 100;
+
+    name.len() <= LONGEST
+        && is_variable(name)
+        && !name.contains(|letter: char| letter.is_ascii_lowercase())
+}
+
 pub fn is_variable(name: &str) -> bool {
     name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
         && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')

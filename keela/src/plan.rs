@@ -9,8 +9,9 @@ use keela_compiler::Setup;
 
 use keela_host::{
     AbilityChange, Action, Change, Copied, Drift, Elsewhere, Exposed, Exposure, Hidden, Installs,
-    Left, Note, Ownership, Part, Plan, PlanRequest, Wanted, beside, checksum, count_blanks, home,
-    plan, print_text, printable, read_up_to, real, recover, shells, working_folder, write_whole,
+    Left, Note, Ownership, Part, Plan, PlanRequest, Values, Vaults, Wanted, beside, checksum,
+    count_blanks, home, plan, print_text, printable, read_up_to, real, recover, shells,
+    working_folder, write_whole,
 };
 
 use keela_target::{Ability, Command, Description, Output, Scope, abilities};
@@ -71,6 +72,7 @@ pub struct Worked {
     pub is_done: bool,
     /// Whether somebody saw it already, with a question below.
     pub is_shown: bool,
+    values: Values,
     is_home: bool,
     /// Whether somebody asked for the commands that are left to a person.
     has_commands: bool,
@@ -172,6 +174,11 @@ fn finish(mut worked: Worked, wish: &Wish, report: &mut Report) {
 }
 
 impl Worked {
+    /// Why each secret has no value that a password manager should have.
+    pub fn unread(&self) -> BTreeMap<String, String> {
+        self.values.failures()
+    }
+
     /// The repositories that a part of the setup comes from.
     pub fn imports(&self) -> &[Repository] {
         &self.given.imports
@@ -265,7 +272,7 @@ impl Worked {
     pub fn overwrite(&mut self, names: BTreeSet<String>, wish: &Wish) -> Result<(), String> {
         let wish = Wish { overwrite: names, ..wish.clone() };
 
-        (self.plan, self.saved) = compare(&self.place, &self.given, &wish)?;
+        (self.plan, self.saved) = compare(&self.place, &self.given, &wish, &self.values)?;
 
         self.decide();
         self.save_installs();
@@ -739,7 +746,8 @@ fn targets_of<'p>(
 }
 
 fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String> {
-    let (plan, saved) = compare(&place, &given, wish)?;
+    let values = Values::of(Vaults::open());
+    let (plan, saved) = compare(&place, &given, wish, &values)?;
 
     Ok(Worked {
         plan,
@@ -751,12 +759,18 @@ fn worked_out(place: Placed, given: Given, wish: &Wish) -> Result<Worked, String
         file: None,
         is_done: false,
         is_shown: false,
+        values,
         is_home: wish.is_home,
         has_commands: wish.has_commands,
     })
 }
 
-fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), String> {
+fn compare(
+    place: &Placed,
+    given: &Given,
+    wish: &Wish,
+    values: &Values,
+) -> Result<(Plan, Saved), String> {
     let Placed { root, source, setup, section, ownership, .. } = place;
 
     let Given { source: sum, plugins, wanted, imports, .. } = given;
@@ -768,9 +782,10 @@ fn compare(place: &Placed, given: &Given, wish: &Wish) -> Result<(Plan, Saved), 
         wanted,
         only: wish.target.as_deref(),
         overwrite: &wish.overwrite,
+        is_unread: &|name| values.is_unread(name),
     };
 
-    let plan = plan(&request, ownership, |name| std::env::var(name).ok())
+    let plan = plan(&request, ownership, |name| values.get(name))
         .map_err(|error| format!("cannot open {}: {error}", root.display()))?;
 
     let proposal = wanted.iter().map(|one| (&one.outputs, &one.commands)).collect::<Vec<_>>();
@@ -1179,13 +1194,29 @@ pub fn text(worked: &Worked) -> String {
         text.push_str(&program.text(&place.root, worked.is_home, worked.is_done));
     }
 
-    if !plan.missing.is_empty() {
-        let names: Vec<_> =
-            plan.missing.iter().map(|name| format!("`{}`", printable(name))).collect();
+    let unread = worked.unread();
 
+    for (name, why) in &unread {
+        let why = printable(why);
+
+        let _ = if plan.missing.contains(name) {
+            writeln!(text, "Missing the value of `{name}`: {why}.")
+        } else {
+            writeln!(
+                text,
+                "The value of `{name}` was used here before, so what could show it is covered: {why}."
+            )
+        };
+    }
+
+    let names = plan.missing.iter().filter(|name| !unread.contains_key(name.as_str()));
+    let names: Vec<_> = names.map(|name| format!("`{}`", printable(name))).collect();
+
+    if !names.is_empty() {
         let _ = writeln!(
             text,
-            "Missing the value of {}. An environment variable with the same name has to have it.",
+            "Missing the value of {}. An environment variable with the same name has to have it, or `keela secret \
+             add` says where it is in a password manager.",
             names.join(", ")
         );
     }

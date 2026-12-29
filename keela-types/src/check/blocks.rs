@@ -2,8 +2,7 @@
 
 use keela_syntax::tree::{self, Block, Expression, ExpressionKind, Field, Label, Name, Piece};
 use keela_syntax::{Code, Span};
-use keela_target::PERMISSIONS;
-use keela_target::{OptionField, OptionType};
+use keela_target::{OptionField, OptionType, PERMISSIONS, is_secret_name};
 
 use super::Checker;
 use super::bodies::unwrapped;
@@ -411,7 +410,7 @@ impl<'p> Checker<'p> {
             return Type::Invalid;
         };
 
-        if !is_variable(name) {
+        if !is_secret_name(name) {
             // What stands there could be the secret itself, so the message does not repeat it.
             self.report(
                 Code::Unsuited,
@@ -482,17 +481,6 @@ pub fn optional(value: &tree::Expression) -> Option<&tree::Expression> {
         (ExpressionKind::Name(name), [inner]) if name == "optional" => Some(inner),
         _ => None,
     }
-}
-
-/// Whether an environment can have a variable of this name.
-fn is_variable(name: &str) -> bool {
-    const LONGEST: usize = 100;
-
-    name.len() <= LONGEST
-        && name.starts_with(|first: char| first.is_ascii_uppercase() || first == '_')
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
 impl Known {

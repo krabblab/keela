@@ -354,7 +354,8 @@ pub setup home {
 
 ## Secrets
 
-`secret("NAME")` stands for a value that only the machine knows that applies the setup. Keela never has it, so the
+`secret("NAME")` stands for a value that only the machine knows that applies the setup, from an environment variable or
+[a password manager](../commands.md#a-password-manager). Keela never has it, so the
 source, what is built from it, and what people share hold the name alone. It is a `Secret`, which only the
 `environment` and the `headers` of an `mcp`, and the `token` of a `channel`, take. A text with one in it is a `Secret` too, and every `String` can stand
 where one is expected.

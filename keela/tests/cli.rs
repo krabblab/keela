@@ -15,6 +15,10 @@ mod installs;
 #[path = "cli/programs.rs"]
 mod programs;
 
+#[cfg(unix)]
+#[path = "cli/secrets.rs"]
+mod secrets;
+
 fn keela(arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_keela")).args(arguments).output().unwrap()
 }
