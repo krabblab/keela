@@ -129,8 +129,9 @@ pub setup shop {
 | `agent` | `.opencode/agents/NAME.md` | `~/.config/opencode/agents/NAME.md` |
 | `skill` | `.opencode/skills/NAME/` | `~/.config/opencode/skills/NAME/` |
 
-On Windows, `~` is `%USERPROFILE%`. If you moved the folder with a variable such as `XDG_CONFIG_HOME`, `--home` does not find it: a plugin
-never sees that variable. In `opencode.json`, Keela only changes its own entries, and everything else stays as it is.
+On Windows, `~` is `%USERPROFILE%`. If you moved the folder with a variable such as `XDG_CONFIG_HOME`,
+say where it is with [`keela folder add`](../commands.md#a-folder-somewhere-else), as in
+`keela folder add .config/opencode PATH`. In `opencode.json`, Keela only changes its own entries, and everything else stays as it is.
 
 The instructions have a file of their own, because a new `AGENTS.md` would make OpenCode stop reading a `CLAUDE.md` beside it, and because
 other agents read it, too.

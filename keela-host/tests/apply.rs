@@ -65,6 +65,7 @@ impl Folder {
 
         let request = PlanRequest {
             root: &root,
+            is_home: false,
             source: "/team.keela",
             section: "team",
             wanted: &targets.iter().map(wanted).collect::<Vec<_>>(),
@@ -633,4 +634,37 @@ fn a_lock_that_is_no_file_never_holds_up_a_change() {
         assert!(matches!(error, ApplyError::Locked { .. }), "{error}");
         assert_eq!(folder.read("jobs.json"), None);
     }
+}
+
+#[test]
+fn an_interrupted_change_comes_back_where_a_folder_really_is() {
+    let mut folder = Folder::new("restores-named");
+
+    let real_folder = folder.folder.join("dots");
+
+    fs::create_dir(&real_folder).unwrap();
+
+    let real_folder = keela_host::real(&real_folder).unwrap();
+    let place = |to: &std::path::Path| Some(to.to_str().unwrap().to_owned());
+
+    folder.ownership.place("pen/deep", place(&real_folder)).unwrap();
+
+    fs::write(real_folder.join("a.md"), "New.").unwrap();
+    interrupt(&folder, NO_RECORD, &json!([kept("pen/deep/a.md", Some("Old."), Some("New."))]));
+
+    // Without the folder, nobody can say what became of it, so the copy stays.
+    let away = folder.folder.join("away");
+
+    fs::rename(&real_folder, &away).unwrap();
+
+    let why = folder.recover().unwrap_err().to_string();
+
+    assert!(why.contains("Put that folder back first"), "{why}");
+    assert!(folder.ownership.is_interrupted());
+
+    fs::rename(&away, &real_folder).unwrap();
+
+    assert!(matches!(folder.recover().unwrap(), Some(Recovered::Restored(_))));
+    assert_eq!(fs::read_to_string(real_folder.join("a.md")).unwrap(), "Old.");
+    assert!(!folder.path("pen").exists());
 }

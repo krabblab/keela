@@ -41,7 +41,8 @@ Nobody should find out after an apply what a setup did. `keela plan` shows every
   vault of whoever applies it, and send it to a server of their own. Keela starts the tool and links none of their libraries, so that they
   alone decide who may unlock a vault. The plan shows which entry gets it. Without a value, it
   says which one is missing, and an entry with it counts as a change.
-- **Keela follows no link** in a place where it writes. The plan names the link, and stops there.
+- **Keela follows no link** in a place where it writes. The plan names the link, and stops there. A person can note for their home where
+  a folder really is. That is in Keela's own record and not in the link, so whoever changes the link does not change where Keela writes.
 
 ## A Saved Plan
 
@@ -68,7 +69,6 @@ random key in the user's folder. So whoever gets the plan cannot try short secre
 
 ## What Would Reopen This
 
-- Many people keep the folders of their agents behind links.
 - A plugin moves its files so that a new one is where a folder was, or differs only in large and small letters. Today the target
   has to be taken out of the setup first.
 - Secrets have to come from a password manager or from the system's own store.

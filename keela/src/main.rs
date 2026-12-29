@@ -5,6 +5,7 @@ mod check;
 mod explain;
 mod export;
 mod fmt;
+mod folder;
 mod generate;
 mod import;
 mod install;
@@ -323,8 +324,44 @@ Examples:
         command: SecretCommand,
     },
 
+    /// Say that a folder of an agent is somewhere else.
+    ///
+    /// Keela writes through no link, because a link can come from somebody else. This says for your home, on this
+    /// computer, where a folder such as `.claude` really is, as in a repository with your settings.
+    Folder {
+        #[command(subcommand)]
+        command: FolderCommand,
+    },
+
     /// Show the installed version.
     Version,
+}
+
+#[derive(Subcommand)]
+enum FolderCommand {
+    /// Name the real folder. Keela only notes it, and moves nothing.
+    #[command(after_help = "\
+Examples:
+  keela folder add .claude ~/dotfiles/claude")]
+    Add {
+        /// Its usual path in your home, such as `.claude`.
+        #[arg(value_name = "FOLDER")]
+        folder: String,
+
+        /// The folder that its agent really uses.
+        #[arg(value_name = "PATH")]
+        path: PathBuf,
+    },
+
+    /// Show the folders that are somewhere else.
+    List,
+
+    /// Take a folder in its usual place again. Everything stays where it is.
+    Remove {
+        /// Its usual path in your home.
+        #[arg(value_name = "FOLDER")]
+        folder: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -593,6 +630,12 @@ fn main() -> ExitCode {
             }
 
             ImportCommand::Fetch { file } => import::fetch(&file),
+        },
+
+        Command::Folder { command } => match command {
+            FolderCommand::Add { folder, path } => folder::add(&folder, &path),
+            FolderCommand::List => folder::list(),
+            FolderCommand::Remove { folder } => folder::remove(&folder),
         },
 
         Command::Secret { command } => match command {

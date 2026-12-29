@@ -128,6 +128,7 @@ impl<'d> Trial<'d> {
 
         let request = Request {
             root: &self.root,
+            is_home: false,
             source: "/conformance.keela",
             section: "conformance",
             wanted: if outputs.is_empty() { &[] } else { &wanted },

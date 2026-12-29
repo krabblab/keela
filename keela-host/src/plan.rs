@@ -7,15 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind, Read};
 use std::path::Path;
 
-use cap_std::ambient_authority;
-use cap_std::fs::Dir;
-
 use keela_target::{
     Ability, Command, Format, Hiding, Lock, Output, Part as TextPart, Value, is_inside, is_name,
     is_variable, record_in,
 };
 
 use crate::drift::{self, Beyond, Diff, Drift};
+use crate::elsewhere::{Root, Seen, check};
 use crate::exposed::{self, Exposed};
 use crate::ownership::{Able, Locks, Made, Owned, Ownership, Part, Unended};
 use crate::shared::{self, Edited};
@@ -44,6 +42,8 @@ pub struct Wanted {
 /// A setup that is about to go into a folder.
 pub struct Request<'a> {
     pub root: &'a Path,
+    /// Whether that is the home of a person, and not a project.
+    pub is_home: bool,
     /// The file of the setup.
     pub source: &'a str,
     /// The name between the marks of a section.
@@ -182,7 +182,8 @@ pub fn plan(
     };
 
     let mut planner = Planner {
-        folder: Dir::open_ambient_dir(request.root, ambient_authority())?,
+        folder: Root::open(request.root, ownership.elsewhere())?
+            .of_home(request.is_home.then(|| request.root.to_owned())),
         source: request.source,
         section: request.section,
         is_only: request.only.is_some(),
@@ -243,7 +244,23 @@ pub fn plan(
     let gone: Vec<_> =
         paths.iter().filter(|(_, sides)| sides.wanted.is_empty()).map(|(path, _)| *path).collect();
 
+    let elsewhere = ownership.elsewhere();
+    let root = crate::permissions::real(request.root)?;
+    let mut seen = Seen::default();
+
+    for owned in &others {
+        seen.note(&root, elsewhere, owned.part.path());
+    }
+
     for (path, Sides { mine, wanted }) in paths {
+        let is_right = match seen.note(&root, elsewhere, path) {
+            None => check(&root, elsewhere, path),
+
+            Some(same) => Err(format!(
+                "it is the same file as {same}, because one of their folders is somewhere else"
+            )),
+        };
+
         let is_moved = |old: &&&str| !wanted.is_empty() && is_one_place(old, path);
 
         let compared = match gone.iter().find(is_moved) {
@@ -253,7 +270,9 @@ pub fn plan(
                 wanted[0].0
             )]),
 
-            None => planner.compare(path, &mine, &wanted, &others),
+            None => is_right
+                .map_err(|why| vec![why])
+                .and_then(|()| planner.compare(path, &mine, &wanted, &others)),
         };
 
         if let Err(whys) = compared {
@@ -280,7 +299,7 @@ pub fn plan(
 
     let mut plan = planner.plan;
 
-    plan.exposed = exposed::exposed(request.root, request.source, &plan);
+    plan.exposed = exposed::exposed(request.root, ownership.elsewhere(), request.source, &plan);
 
     if plan.conflicts.is_empty() && !Ownership::is_possible(&plan.owned, &plan.made, &plan.able) {
         plan.conflicts.push(Note {
@@ -293,10 +312,8 @@ pub fn plan(
 }
 
 /// Whether there is a file, or a link in its place. It looks through no link, and into no file.
-fn is_there(folder: &Dir, path: &str) -> bool {
-    let mut folders = path.match_indices('/').map(|(end, _)| &path[..end]);
-
-    folders.all(|at| folder.symlink_metadata(at).is_ok_and(|found| found.is_dir()))
+fn is_there(folder: &Root, path: &str) -> bool {
+    folder.above(path).all(|at| folder.symlink_metadata(at).is_ok_and(|found| found.is_dir()))
         && match folder.symlink_metadata(path) {
             Ok(found) => !found.is_dir(),
             // Nobody can say so, and a warning too much is better than one that is missing.
@@ -314,7 +331,7 @@ struct Sides<'a> {
 }
 
 struct Planner<'a> {
-    folder: Dir,
+    folder: Root,
     source: &'a str,
     section: &'a str,
     /// Whether the other targets of the setup are left alone.
@@ -1842,34 +1859,31 @@ fn clean<'k>(
 }
 
 /// Reads a file that is in the folder itself, and not somewhere a link leads.
-pub(crate) fn read_in(folder: &Dir, path: &str) -> Result<Option<(String, bool)>, String> {
+pub(crate) fn read_in(folder: &Root, path: &str) -> Result<Option<(String, bool)>, String> {
     let failed = |error: io::Error| format!("it cannot be read: {error}");
-    let ends = path.match_indices('/').map(|(end, _)| end).chain([path.len()]);
 
-    for end in ends {
-        let here = &path[..end];
-
+    for here in folder.above(path).chain([path]) {
         let found = match folder.symlink_metadata(here) {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             found => found.map_err(failed)?,
         };
 
         if found.is_symlink() {
-            return Err(format!(
-                "{here} is a link, and Keela writes through none. Put the real thing there"
-            ));
+            let around = folder.way_around(here);
+
+            return Err(format!("{here} is a link, and Keela writes through none{around}"));
         }
 
-        if end < path.len() && !found.is_dir() {
+        if here != path && !found.is_dir() {
             return Err(format!("{here} is a file, and has to be a folder"));
         }
 
-        if end == path.len() && !found.is_file() {
+        if here == path && !found.is_file() {
             return Err("it is no file. Move it away".to_owned());
         }
     }
 
-    let file = folder.open(path).map_err(failed)?;
+    let file = folder.open_file(path).map_err(failed)?;
     let is_executable = is_executable(&file.metadata().map_err(failed)?);
     let mut bytes = Vec::new();
 

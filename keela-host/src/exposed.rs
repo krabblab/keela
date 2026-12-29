@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::apply::gets_secret;
+use crate::elsewhere::{Folders, nearest, real_path};
 use crate::git::{self, GitError};
 use crate::plan::Plan;
 use crate::process::Limits;
@@ -72,7 +73,7 @@ pub enum Exposure {
 }
 
 /// Looks at each file in which a setup has a secret, whether something changes there or not.
-pub(crate) fn exposed(root: &Path, source: &str, plan: &Plan) -> Vec<Exposed> {
+pub(crate) fn exposed(root: &Path, elsewhere: &Folders, source: &str, plan: &Plan) -> Vec<Exposed> {
     let has_secret = plan.owned.iter().filter(|owned| owned.source == source);
     let has_secret = has_secret.filter(|owned| !owned.secrets.is_empty());
 
@@ -82,7 +83,7 @@ pub(crate) fn exposed(root: &Path, source: &str, plan: &Plan) -> Vec<Exposed> {
         return Vec::new();
     }
 
-    let mut found = in_git(root, &paths);
+    let mut found = in_git(root, elsewhere, &paths);
 
     // One that Keela made is closed again with its next change.
     let is_closed_soon = |path: &str| {
@@ -90,7 +91,9 @@ pub(crate) fn exposed(root: &Path, source: &str, plan: &Plan) -> Vec<Exposed> {
             && gets_secret(plan, path)
     };
 
-    let open = paths.iter().filter(|path| !is_closed_soon(path) && is_open(root, path));
+    let open = paths
+        .iter()
+        .filter(|path| !is_closed_soon(path) && is_open(&real_path(root, elsewhere, path)));
 
     found.extend(open.map(|path| Exposed {
         path: (*path).to_owned(),
@@ -103,19 +106,20 @@ pub(crate) fn exposed(root: &Path, source: &str, plan: &Plan) -> Vec<Exposed> {
 }
 
 /// Asks each repository about its own files. One can be inside of another, and that one knows nothing about them.
-fn in_git(root: &Path, paths: &BTreeSet<&str>) -> Vec<Exposed> {
+fn in_git(root: &Path, elsewhere: &Folders, paths: &BTreeSet<&str>) -> Vec<Exposed> {
     let mut repositories: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
 
     for path in paths {
-        if let Some(folder) = repository_of(root, path) {
+        if let Some(folder) = repository_of(root, elsewhere, path) {
             repositories.entry(folder).or_default().push(path);
         }
     }
 
     let until = Instant::now() + PATIENCE;
 
-    let found =
-        repositories.into_iter().flat_map(|(folder, paths)| in_one(root, folder, &paths, until));
+    let found = repositories.into_iter().flat_map(|(folder, paths)| {
+        in_one(&real_path(root, elsewhere, folder), folder, &paths, until)
+    });
 
     found.collect()
 }
@@ -125,16 +129,21 @@ fn is_repository(folder: &Path) -> bool {
 }
 
 /// The folder below `root` with the nearest repository above a file. It is empty when that one is `root`, or around it.
-fn repository_of<'p>(root: &Path, path: &'p str) -> Option<&'p str> {
-    let folders = path.rmatch_indices('/').map(|(end, _)| &path[..end]);
-    let inside = folders.into_iter().find(|folder| is_repository(&root.join(folder)));
+/// For a folder that is somewhere else, it is that folder when the repository is around it.
+fn repository_of<'p>(root: &Path, elsewhere: &Folders, path: &'p str) -> Option<&'p str> {
+    let (top, real) = match nearest(elsewhere, path) {
+        Some((usual, real, _)) => (&path[..usual.len()], real),
+        None => ("", root),
+    };
 
-    inside.or_else(|| root.ancestors().any(is_repository).then_some(""))
+    let folders = path.rmatch_indices('/').map(|(end, _)| &path[..end]);
+    let mut below = folders.take_while(|folder| folder.len() > top.len());
+    let inside = below.find(|folder| is_repository(&real_path(root, elsewhere, folder)));
+
+    inside.or_else(|| real.ancestors().any(is_repository).then_some(top))
 }
 
-fn in_one(root: &Path, folder: &str, paths: &[&str], until: Instant) -> Vec<Exposed> {
-    let from = root.join(folder);
-
+fn in_one(from: &Path, folder: &str, paths: &[&str], until: Instant) -> Vec<Exposed> {
     let all = paths.iter().map(|path| Exposed {
         path: (*path).to_owned(),
         to: Exposure::Unsure,
@@ -144,7 +153,7 @@ fn in_one(root: &Path, folder: &str, paths: &[&str], until: Instant) -> Vec<Expo
     let all: Vec<_> = all.collect();
     let names: Vec<_> = all.iter().map(Exposed::name).collect();
 
-    let together = exposures(&from, &names, until);
+    let together = exposures(from, &names, until);
 
     let of = |one: &Exposed| {
         let answer = match &together {
@@ -154,7 +163,7 @@ fn in_one(root: &Path, folder: &str, paths: &[&str], until: Instant) -> Vec<Expo
 
             // Git says nothing about any file when it cannot say something about one.
             Err(_) => {
-                exposures(&from, &[one.name()], until).map(|found| found.get(one.name()).copied())
+                exposures(from, &[one.name()], until).map(|found| found.get(one.name()).copied())
             }
         };
 
@@ -247,21 +256,17 @@ fn plain(folder: &Path) -> PathBuf {
 
 /// Whether others on this computer can read a file. They need a way through each folder above it, too.
 #[cfg(unix)]
-fn is_open(root: &Path, path: &str) -> bool {
+fn is_open(path: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
 
     use crate::trust::is_shared;
 
-    let Ok(file) = root.join(path).symlink_metadata() else { return false };
+    let Ok(file) = path.symlink_metadata() else { return false };
 
-    let Ok(root) = root.canonicalize() else { return false };
+    let Ok(path) = path.canonicalize() else { return false };
 
-    let folders: Vec<_> = root
-        .join(path)
-        .ancestors()
-        .skip(1)
-        .filter_map(|folder| folder.symlink_metadata().ok())
-        .collect();
+    let folders: Vec<_> =
+        path.ancestors().skip(1).filter_map(|folder| folder.symlink_metadata().ok()).collect();
 
     let (mode, group) = (file.mode(), file.gid());
 
@@ -278,6 +283,6 @@ fn is_open(root: &Path, path: &str) -> bool {
 
 /// Files have no such rights there.
 #[cfg(not(unix))]
-fn is_open(_root: &Path, _path: &str) -> bool {
+fn is_open(_path: &Path) -> bool {
     false
 }

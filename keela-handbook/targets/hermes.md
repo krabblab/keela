@@ -99,7 +99,8 @@ hermes gateway restart
 | `channel`, and the values of all secrets | `~/.hermes/.env` |
 | `schedule` | A job in `~/.hermes/cron/jobs.json` |
 
-On Windows, and with `HERMES_HOME` or a profile, Hermes has its folder elsewhere, and Keela does not find it: a plugin never sees that. In
+On Windows, and with `HERMES_HOME` or a profile, Hermes has its folder elsewhere. Then say where it is with [`keela folder add`](../commands.md#a-folder-somewhere-else),
+as in `keela folder add .hermes PATH`. In
 each of these files but those of a skill, Keela only changes its own part.
 
 - **`SOUL.md` says who the agent is.** Hermes writes one when it first runs. Without that file, only your instructions would be in it, and they take the

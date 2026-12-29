@@ -133,7 +133,8 @@ pub setup shop {
 | `mcp` | `.mcp.json` | `~/.claude.json` |
 
 On Windows, `~` is `%USERPROFILE%`. In the settings and the files with servers, Keela only changes its own entries. If you moved the
-folder with `CLAUDE_CONFIG_DIR`, `--home` does not find it: a plugin never sees that variable.
+folder with `CLAUDE_CONFIG_DIR`, say where it is with [`keela folder add`](../commands.md#a-folder-somewhere-else), as in
+`keela folder add .claude PATH`. Servers do not reach Claude Code then: it has its `.claude.json` in that folder, and Keela writes the one in your home.
 
 - **Instructions get a file of their own** instead of a part of `CLAUDE.md`. Claude Code reads both in the same way, and a new `CLAUDE.md`
   would make it stop reading the `AGENTS.md` of a project.

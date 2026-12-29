@@ -21,9 +21,10 @@ use serde::Serialize;
 use crate::agree;
 use crate::explain::Explained;
 use crate::export;
+use crate::folder::Moved;
 use crate::import;
 use crate::install::Step;
-use crate::plan::{self, Worked};
+use crate::plan::{self, Placed, Worked};
 use crate::secret::Stored;
 use crate::snippet;
 use crate::take::{Act, Program};
@@ -73,6 +74,8 @@ pub struct Report {
     pub imported: Option<Vec<Imported>>,
     /// Where secrets are.
     pub secrets: Option<Vec<Stored>>,
+    /// Which folders of the home are somewhere else.
+    pub folders: Option<Vec<Moved>>,
     /// The files that were changed, or would be.
     pub changed: Vec<PathBuf>,
     pub unformatted: bool,
@@ -216,11 +219,16 @@ struct Json<'a> {
     imported: Option<&'a [Imported]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     secrets: Option<&'a [Stored]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folders: Option<&'a [Moved]>,
 }
 
 #[derive(Serialize)]
 struct JsonPlan<'a> {
     root: String,
+    /// Those below `root` that are somewhere else.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    folders: Vec<Moved>,
     /// Whether the changes were made.
     done: bool,
     /// Whether what is there is not what the setup says.
@@ -480,7 +488,7 @@ impl<'a> JsonChange<'a> {
 }
 
 impl<'a> JsonProgram<'a> {
-    fn new(program: &'a Program, root: &Path) -> Self {
+    fn new(program: &'a Program, place: &Placed) -> Self {
         let why = match &program.act {
             Act::Leave(why) | Act::Stop(why) => Some(&**why),
             _ => None,
@@ -502,7 +510,7 @@ impl<'a> JsonProgram<'a> {
             different: &program.different,
             others: &program.others,
             edits: edits.collect(),
-            runs: program.runs(root),
+            runs: program.runs(place),
         }
     }
 }
@@ -583,6 +591,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
 
         Self {
             root: place.root.display().to_string(),
+            folders: worked.folders().map(Moved::from).collect(),
             done: *is_done,
             differs: worked.differs(),
             imports: imports.collect(),
@@ -597,11 +606,7 @@ impl<'a> From<&'a Worked> for JsonPlan<'a> {
             conflicts: notes(&planned.conflicts),
             missing: planned.missing.iter().map(String::as_str).collect(),
             unread: unread.collect(),
-            programs: worked
-                .programs
-                .iter()
-                .map(|one| JsonProgram::new(one, &place.root))
-                .collect(),
+            programs: worked.programs.iter().map(|one| JsonProgram::new(one, place)).collect(),
             installs: worked.installs.iter().filter_map(JsonStep::new).collect(),
             file: file.as_ref().map(|file| file.display().to_string()),
         }
@@ -762,6 +767,7 @@ impl Report {
             replaced: None,
             imported: None,
             secrets: None,
+            folders: None,
             changed: Vec::new(),
             unformatted: false,
             differs: false,
@@ -871,6 +877,10 @@ impl Report {
 
         for Stored { name, address } in self.secrets.iter().flatten() {
             let _ = writeln!(text, "{BOLD}{name}{BOLD:#}  {}", printable(address));
+        }
+
+        for Moved { folder, path } in self.folders.iter().flatten() {
+            let _ = writeln!(text, "{BOLD}{}{BOLD:#}  {}", printable(folder), printable(path));
         }
 
         if let Some(Exported { left, review, is_seen, .. }) = &self.exported {
@@ -1018,6 +1028,7 @@ impl Report {
             replaced: self.replaced.as_ref().map(JsonTarget::from),
             imported: self.imported.as_deref(),
             secrets: self.secrets.as_deref(),
+            folders: self.folders.as_deref(),
         };
 
         serde_json::to_string(&json).expect("a report has only text and numbers")

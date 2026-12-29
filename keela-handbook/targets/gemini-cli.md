@@ -128,8 +128,8 @@ pub setup shop {
 | `agent` | `.gemini/agents/NAME.md` | `~/.gemini/agents/NAME.md` |
 | `skill` | `.gemini/skills/NAME/` | `~/.gemini/skills/NAME/` |
 
-On Windows, `~` is `%USERPROFILE%`. If you moved the folder with the variable `GEMINI_CLI_HOME`, `--home` does not find it: a plugin never
-sees that variable. In the settings and in `GEMINI.md`, Keela only changes its own part, and everything else stays as it is.
+On Windows, `~` is `%USERPROFILE%`. If you moved the folder with the variable `GEMINI_CLI_HOME`, say where it is with [`keela folder add`](../commands.md#a-folder-somewhere-else),
+as in `keela folder add .gemini PATH/.gemini`. In the settings and in `GEMINI.md`, Keela only changes its own part, and everything else stays as it is.
 
 **Gemini CLI ignores most of a project until you trust its folder.** It asks when you start it there. Without a yes, it reads nothing
 of what a setup writes there. The option `--skip-trust` of Gemini CLI starts it anyway, but without the settings. `keela plan`
