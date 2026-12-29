@@ -7,6 +7,7 @@ mod answers;
 mod commands;
 mod describe;
 mod draft;
+pub mod env;
 pub mod frontmatter;
 mod install;
 pub mod json;
@@ -28,6 +29,7 @@ pub mod toml;
 pub mod values;
 mod variables;
 mod verify;
+pub mod yaml;
 
 pub use abilities::{Ability, AbilityKind, abilities};
 pub use describe::{Description, Feature, OptionField, OptionType};

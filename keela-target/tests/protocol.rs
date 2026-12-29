@@ -199,6 +199,12 @@ fn an_answer_stays_in_its_places_and_says_each_thing_once() {
             "more than once",
         ),
         (json!([file(".paper/SETTIN~1.JSO")]), "is in no place"),
+        (json!([entry(".paper/a", "env", &["A", "B"], on())]), "no variable with one value"),
+        (json!([entry(".paper/a", "env", &["a-b"], on())]), "no variable with one value"),
+        (
+            json!([entry(".paper/a", "env", &["A"], json!({ "list": [] }))]),
+            "no variable with one value",
+        ),
         (json!([entry(".paper/a", "json", &[], on())]), "a key that cannot be used"),
         (json!([entry(".paper/a", "json", &["b", ""], on())]), "a key that cannot be used"),
         (json!([entry(".paper/a", "json", &["b\u{1}c"], on())]), "a key that cannot be used"),

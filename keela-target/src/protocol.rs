@@ -250,6 +250,9 @@ pub enum Output {
 pub enum Format {
     Json,
     Toml,
+    Yaml,
+    /// Lines such as `NAME=value`, as in a `.env`. A key is one name, and each value is a text or a number.
+    Env,
 }
 
 impl Output {

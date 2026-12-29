@@ -571,7 +571,11 @@ fn an_edit_that_says_what_the_setup_has_by_now_is_no_drift() {
 fn no_secret_is_in_a_difference() {
     let folder = Folder::new("drift-secrets");
 
-    let paths = [(".desk/settings.json", "json"), (".desk/settings.toml", "toml")];
+    let paths = [
+        (".desk/settings.json", "json"),
+        (".desk/settings.toml", "toml"),
+        (".desk/settings.yaml", "yaml"),
+    ];
 
     let server = |path: &str, format: &str| {
         let value = json!({ "map": [
@@ -596,7 +600,7 @@ fn no_secret_is_in_a_difference() {
 
     let setup = [Wanted {
         abilities: vec![ability],
-        ..wanted(json!([outputs[0], outputs[1], file("Hello.\n")]))
+        ..wanted(json!([outputs[0], outputs[1], outputs[2], file("Hello.\n")]))
     }];
 
     folder.apply(folder.plan(&setup));
@@ -615,6 +619,8 @@ fn no_secret_is_in_a_difference() {
 
         let text = if path.ends_with("toml") {
             text + "\n[mcp.more]\nPIN = 1234\n"
+        } else if path.ends_with("yaml") {
+            text + "  more:\n    PIN: 1234\n"
         } else {
             text.replacen("\"command\"", "\"more\": { \"PIN\": 1234 },\n    \"command\"", 1)
         };
@@ -627,7 +633,7 @@ fn no_secret_is_in_a_difference() {
     for wanted in [&setup[..], &[]] {
         let plan = folder.plan(wanted);
 
-        assert_eq!(plan.drift.len(), 3);
+        assert_eq!(plan.drift.len(), 4);
 
         for drift in &plan.drift {
             let shown = format!("{drift:?}");
@@ -650,6 +656,38 @@ fn no_secret_is_in_a_difference() {
 }
 
 #[test]
+fn a_variable_with_a_secret_is_changed_alone_and_never_shown() {
+    let folder = Folder::new("drift-variables");
+    let mine = "# Mine.\nexport MY_KEY='abc' # Old.\n";
+
+    let entry = |key: &str, value: Value| json!({ "entry": { "path": ".env", "format": "env", "key": [key], "value": value } });
+
+    let setup = [wanted(json!([
+        entry("TOKEN", json!({ "secret": [{ "secret": "TOKEN" }] })),
+        entry("PEOPLE", json!({ "text": "1,2" }))
+    ]))];
+
+    folder.write(".env", mine);
+    folder.apply(folder.plan(&setup));
+
+    let text = folder.read(".env").unwrap();
+
+    assert_eq!(text, format!("{mine}TOKEN=\"value of TOKEN\"\nPEOPLE=1,2\n"));
+
+    folder.write(".env", &text.replace("value of TOKEN", "pasted-by-hand").replace("1,2", "3"));
+
+    let plan = folder.plan(&setup);
+
+    assert_eq!(plan.drift.len(), 2);
+    assert!(!format!("{:?}", plan.drift).contains("pasted"), "{:?}", plan.drift);
+
+    folder.write(".env", &text);
+    folder.apply(folder.plan(&[]));
+
+    assert_eq!(folder.read(".env").as_deref(), Some(mine));
+}
+
+#[test]
 fn a_place_that_got_a_secret_is_never_shown() {
     let secret = || json!({ "secret": [{ "secret": "PIN" }] });
     let text = |text: &str| json!({ "text": text });
@@ -667,7 +705,7 @@ fn a_place_that_got_a_secret_is_never_shown() {
         [wanted(json!([entry]))]
     };
 
-    for (path, format) in [("a.json", "json"), ("a.toml", "toml")] {
+    for (path, format) in [("a.json", "json"), ("a.toml", "toml"), ("a.yaml", "yaml")] {
         let folder = Folder::new("drift-places");
 
         folder.apply(folder.plan(&setup(path, format, secret(), secret())));
