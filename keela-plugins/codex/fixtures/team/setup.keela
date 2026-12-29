@@ -10,7 +10,7 @@
 // - .codex/rules/git.rules: it has rules for commands, and those run outside of the sandbox when a rule allows them. A setup has nothing like it
 // - .agents/skills/release-notes/SKILL.md, `license`: a setup has nothing for this field of a skill
 
-const release_notes = skill "release-notes" {
+skill release_notes {
   description = "Writes the notes for a release"
   instructions = "Read the log since the last tag."
   files = { "scripts/changes.sh" = """

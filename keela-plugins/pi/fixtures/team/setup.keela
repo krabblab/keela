@@ -10,7 +10,7 @@
 // - .pi/settings.json, `images.autoResize`: a setup has nothing for this setting
 // - .pi/skills/release-notes/SKILL.md, `license`: a setup has nothing for this field of a skill
 
-const release_notes = skill "release-notes" {
+skill release_notes {
   description = "Writes the notes for a release"
   instructions = "Read `git log` since the last tag, and run `scripts/list.sh`."
   files = { "scripts/list.sh" = """

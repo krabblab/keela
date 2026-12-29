@@ -96,6 +96,19 @@ fn a_setup_that_works_has_no_mistakes() {
 }
 
 #[test]
+fn the_word_of_a_skill_becomes_a_name_that_every_agent_takes() {
+    for (word, name) in [
+        ("release_notes", "release-notes"),
+        ("releaseNotes", "releasenotes"),
+        ("release__notes_", "release-notes"),
+        ("releases", "releases"),
+    ] {
+        assert_eq!(keela_target::name_for("skill", word), name);
+        assert_eq!(keela_target::name_for("agent", word), word);
+    }
+}
+
+#[test]
 fn a_name_has_to_work_as_a_file_everywhere() {
     for name in ["", "a b", "-a", "a/b", "nul", "COM1", "lpt9", "\u{e9}", &"a".repeat(65)] {
         assert_eq!(messages(&[block("agent", name, &[])]).len(), 1, "{name:?}");
@@ -109,6 +122,7 @@ fn a_name_has_to_work_as_a_file_everywhere() {
 #[test]
 fn two_blocks_share_a_name_only_when_they_are_the_same() {
     let plain = block("agent", "a", &[("model", text("m"))]);
+
     let other = block("agent", "A", &[("model", text("n"))]);
     let skill = block("skill", "a", &[("description", text("d")), ("instructions", text("i"))]);
 

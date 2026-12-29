@@ -104,6 +104,23 @@ fn every_name_comes_back() {
     assert_same(&blocks(names.map(|name| agent(name, "b")).into()));
 }
 
+/// A word in the source becomes another name for a skill, so only a name in quotes can say some of these.
+#[test]
+fn every_name_of_a_skill_comes_back() {
+    for name in ["a-b", "a_b", "A-b", "aB", "a--b", "a-", "read", "2nd"] {
+        let skill = json!({ "kind": "skill", "name": name, "fields": [
+            { "name": "description", "value": { "text": "d" } },
+            { "name": "instructions", "value": { "text": "i" } },
+        ] });
+
+        let all = blocks(json!([skill]));
+
+        assert_same(&all);
+
+        assert_eq!(read_back(&all).1[0].name, name);
+    }
+}
+
 #[test]
 fn a_block_that_many_share_is_there_once() {
     let hook = json!({ "block": { "kind": "hook", "name": "tidy", "fields": [

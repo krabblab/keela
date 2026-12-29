@@ -15,11 +15,11 @@ $ keela build setup.keela
   claude_code/.claude/agents/reviewer.md
   claude_code/.claude/rules/shop.md
   claude_code/.claude/settings.json  (shared)
-  claude_code/.claude/skills/release_notes/SKILL.md
-  claude_code/.claude/skills/release_notes/scripts/changes.sh
+  claude_code/.claude/skills/release-notes/SKILL.md
+  claude_code/.claude/skills/release-notes/scripts/changes.sh
   claude_code/.mcp.json  (shared)
-  codex/.agents/skills/release_notes/SKILL.md
-  codex/.agents/skills/release_notes/scripts/changes.sh
+  codex/.agents/skills/release-notes/SKILL.md
+  codex/.agents/skills/release-notes/scripts/changes.sh
   codex/.codex/agents/reviewer.toml
   codex/.codex/config.toml  (shared)
   codex/AGENTS.md  (shared)
@@ -63,15 +63,15 @@ Run `make test` before you say that something works. Prices are always in cents.
   }
 }
 
-# build/claude_code/.claude/skills/release_notes/SKILL.md
+# build/claude_code/.claude/skills/release-notes/SKILL.md
 ---
-name: release_notes
+name: release-notes
 description: Writes the notes for a release
 ---
 
 Run `scripts/changes.sh`, and write one line for each change that people notice.
 
-# build/claude_code/.claude/skills/release_notes/scripts/changes.sh
+# build/claude_code/.claude/skills/release-notes/scripts/changes.sh
 #!/bin/sh
 git log --oneline "$1"..
 
@@ -98,15 +98,15 @@ git log --oneline "$1"..
   }
 }
 
-# build/codex/.agents/skills/release_notes/SKILL.md
+# build/codex/.agents/skills/release-notes/SKILL.md
 ---
-name: release_notes
+name: release-notes
 description: Writes the notes for a release
 ---
 
 Run `scripts/changes.sh`, and write one line for each change that people notice.
 
-# build/codex/.agents/skills/release_notes/scripts/changes.sh
+# build/codex/.agents/skills/release-notes/scripts/changes.sh
 #!/bin/sh
 git log --oneline "$1"..
 
@@ -179,14 +179,14 @@ $ keela plan setup.keela
 `krabb` leaves out `hooks` of the setup `shop`.
 `krabb` leaves out `description` of the agent `reviewer`.
 In /home/ada/shop
-  + add     .agents/skills/release_notes/SKILL.md  for codex
-  + add     .agents/skills/release_notes/scripts/changes.sh  for codex
+  + add     .agents/skills/release-notes/SKILL.md  for codex
+  + add     .agents/skills/release-notes/scripts/changes.sh  for codex
   + add     .claude/agents/reviewer.md  for claude_code
   + add     .claude/rules/shop.md  for claude_code
   + add     .claude/settings.json, one item of `hooks.PostToolUse`  for claude_code
   + add     .claude/settings.json, `permissions.defaultMode`  for claude_code
-  + add     .claude/skills/release_notes/SKILL.md  for claude_code
-  + add     .claude/skills/release_notes/scripts/changes.sh  for claude_code
+  + add     .claude/skills/release-notes/SKILL.md  for claude_code
+  + add     .claude/skills/release-notes/scripts/changes.sh  for claude_code
   + add     .codex/agents/reviewer.toml  for codex
   + add     .codex/config.toml, one item of `hooks.PostToolUse`  for codex
   + add     .codex/config.toml, `approval_policy`  for codex
@@ -201,13 +201,13 @@ In /home/ada/shop
   + add     Krabbfile, `plugins`  for krabb
 What it can do then
   + add     hook tidy: runs `make format` on `after_tool`, for `edit`  for claude_code
-  + add     skill release_notes: brings `scripts/changes.sh`  for claude_code
+  + add     skill release-notes: brings `scripts/changes.sh`  for claude_code
   + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for claude_code
   + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for claude_code
   + add     option agent reviewer max_turns: 30  for claude_code
   + add     option setup shop permission_mode: `plan`  for claude_code
   + add     hook tidy: runs `make format` on `after_tool`, for `edit`  for codex
-  + add     skill release_notes: brings `scripts/changes.sh`  for codex
+  + add     skill release-notes: brings `scripts/changes.sh`  for codex
   + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for codex
   + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for codex
   + add     option agent reviewer model_reasoning_effort: `high`  for codex
@@ -236,14 +236,14 @@ $ keela apply setup.keela --yes --allow
 `krabb` leaves out `hooks` of the setup `shop`.
 `krabb` leaves out `description` of the agent `reviewer`.
 In /home/ada/shop
-  + add     .agents/skills/release_notes/SKILL.md  for codex
-  + add     .agents/skills/release_notes/scripts/changes.sh  for codex
+  + add     .agents/skills/release-notes/SKILL.md  for codex
+  + add     .agents/skills/release-notes/scripts/changes.sh  for codex
   + add     .claude/agents/reviewer.md  for claude_code
   + add     .claude/rules/shop.md  for claude_code
   + add     .claude/settings.json, one item of `hooks.PostToolUse`  for claude_code
   + add     .claude/settings.json, `permissions.defaultMode`  for claude_code
-  + add     .claude/skills/release_notes/SKILL.md  for claude_code
-  + add     .claude/skills/release_notes/scripts/changes.sh  for claude_code
+  + add     .claude/skills/release-notes/SKILL.md  for claude_code
+  + add     .claude/skills/release-notes/scripts/changes.sh  for claude_code
   + add     .codex/agents/reviewer.toml  for codex
   + add     .codex/config.toml, one item of `hooks.PostToolUse`  for codex
   + add     .codex/config.toml, `approval_policy`  for codex
@@ -258,13 +258,13 @@ In /home/ada/shop
   + add     Krabbfile, `plugins`  for krabb
 What it can do then
   + add     hook tidy: runs `make format` on `after_tool`, for `edit`  for claude_code
-  + add     skill release_notes: brings `scripts/changes.sh`  for claude_code
+  + add     skill release-notes: brings `scripts/changes.sh`  for claude_code
   + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for claude_code
   + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for claude_code
   + add     option agent reviewer max_turns: 30  for claude_code
   + add     option setup shop permission_mode: `plan`  for claude_code
   + add     hook tidy: runs `make format` on `after_tool`, for `edit`  for codex
-  + add     skill release_notes: brings `scripts/changes.sh`  for codex
+  + add     skill release-notes: brings `scripts/changes.sh`  for codex
   + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for codex
   + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for codex
   + add     option agent reviewer model_reasoning_effort: `high`  for codex
@@ -287,13 +287,13 @@ A command can take a whole file, also what others wrote into Krabbfile.
 Done: 20 added, 0 changed, 0 removed.
 
 # Files After The Apply
-.agents/skills/release_notes/SKILL.md
-.agents/skills/release_notes/scripts/changes.sh  (can run)
+.agents/skills/release-notes/SKILL.md
+.agents/skills/release-notes/scripts/changes.sh  (can run)
 .claude/agents/reviewer.md
 .claude/rules/shop.md
 .claude/settings.json
-.claude/skills/release_notes/SKILL.md
-.claude/skills/release_notes/scripts/changes.sh  (can run)
+.claude/skills/release-notes/SKILL.md
+.claude/skills/release-notes/scripts/changes.sh  (can run)
 .codex/agents/reviewer.toml
 .codex/config.toml
 .mcp.json
@@ -378,14 +378,14 @@ Done: 0 added, 3 changed, 0 removed.
 
 $ keela remove setup.keela --yes
 In /home/ada/shop
-  - remove  .agents/skills/release_notes/SKILL.md  for codex
-  - remove  .agents/skills/release_notes/scripts/changes.sh  for codex
+  - remove  .agents/skills/release-notes/SKILL.md  for codex
+  - remove  .agents/skills/release-notes/scripts/changes.sh  for codex
   - remove  .claude/agents/reviewer.md  for claude_code
   - remove  .claude/rules/shop.md  for claude_code
   - remove  .claude/settings.json, `permissions.defaultMode`  for claude_code
   - remove  .claude/settings.json, one item of `hooks.PostToolUse`  for claude_code
-  - remove  .claude/skills/release_notes/SKILL.md  for claude_code
-  - remove  .claude/skills/release_notes/scripts/changes.sh  for claude_code
+  - remove  .claude/skills/release-notes/SKILL.md  for claude_code
+  - remove  .claude/skills/release-notes/scripts/changes.sh  for claude_code
   - remove  .codex/agents/reviewer.toml  for codex
   - remove  .codex/config.toml, `approval_policy`  for codex
   - remove  .codex/config.toml, `sandbox_mode`  for codex
@@ -400,13 +400,13 @@ In /home/ada/shop
   - remove  Krabbfile, `plugins`  for krabb
 What it can do then
   - remove  hook tidy: runs `make format` on `after_tool`, for `edit`  for claude_code
-  - remove  skill release_notes: brings `scripts/changes.sh`  for claude_code
+  - remove  skill release-notes: brings `scripts/changes.sh`  for claude_code
   - remove  server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for claude_code
   - remove  server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for claude_code
   - remove  option agent reviewer max_turns: 30  for claude_code
   - remove  option setup shop permission_mode: `plan`  for claude_code
   - remove  hook tidy: runs `make format` on `after_tool`, for `edit`  for codex
-  - remove  skill release_notes: brings `scripts/changes.sh`  for codex
+  - remove  skill release-notes: brings `scripts/changes.sh`  for codex
   - remove  server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for codex
   - remove  server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for codex
   - remove  option agent reviewer model_reasoning_effort: `high`  for codex

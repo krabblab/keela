@@ -16,7 +16,7 @@
 // - .opencode/skills/release-notes/SKILL.md, `license`: a setup has nothing for this field of a skill
 // - .opencode/agents/planner.md, `temperature`: a setup has nothing for this field of an agent
 
-const release_notes = skill "release-notes" {
+skill release_notes {
   description = "Writes the notes for a release"
   instructions = "Read the log since the last tag."
   files = { "scripts/changes.sh" = """
