@@ -58,6 +58,7 @@ impl Folder {
             .args(arguments)
             .current_dir(&self.0)
             .env_remove("CLICOLOR_FORCE")
+            .env_remove("CLICOLOR")
             .env_remove("NO_COLOR");
 
         // The cache of whoever runs the tests stays as it is.
