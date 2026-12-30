@@ -50,7 +50,7 @@ anstyle = "1"
 cap-std = "4"
 cap-fs-ext = "4"
 # Every program can be built for every system, and Wasmtime brings only the processor of this one.
-cranelift-codegen = { version = "0.135", default-features = false, features = ["arm64", "x86"] }
+cranelift-codegen = { version = "0.136", default-features = false, features = ["arm64", "x86"] }
 clap = { version = "4", features = ["derive", "wrap_help"] }
 # Unpacks what a vendor publishes for its program, with `tar` and `zip`.
 flate2 = "1"
