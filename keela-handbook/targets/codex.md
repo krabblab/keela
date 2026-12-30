@@ -5,12 +5,13 @@ setup names it as `codex`.
 
 ## Get The Plugin
 
-No release has it yet, so build it from this repository and install the file:
+It comes with Keela:
 
 ```bash
-cargo build --release --package keela-plugin-codex
-keela target add target/release/keela-plugin-codex
+keela target add codex
 ```
+
+Keela shows its checksum, and asks whether you trust it. [Target Plugins](../plugins.md#install-a-plugin) says more.
 
 ## Install Codex
 

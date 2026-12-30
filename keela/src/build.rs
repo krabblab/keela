@@ -4,14 +4,14 @@ use std::path::{Path, PathBuf};
 use std::{env, process};
 
 use keela_compiler::is_program;
-use keela_host::{ExecutableError, SYSTEMS, System, pack, printable, real, runtime_of, unpack};
+use keela_host::{ExecutableError, SYSTEMS, System, pack, printable, runtime_of, unpack};
 use keela_syntax::Code;
 use keela_target::Scope;
 use keela_types::Project;
 
 use crate::generate::Request;
 use crate::report::{Built, Report};
-use crate::{agree, check, generate, run};
+use crate::{agree, check, generate, run, shipped};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -178,11 +178,8 @@ fn runtime(system: &System) -> Result<Vec<u8>, String> {
         format!("keela-runtime-{}{suffix}", system.name)
     };
 
-    // A link to Keela is often in another folder than Keela itself.
-    let path = env::current_exe()
-        .and_then(|keela| real(&keela))
-        .map_err(|error| format!("cannot find where Keela is installed: {error}"))?
-        .with_file_name(name);
+    let path = shipped::beside(&name)
+        .map_err(|error| format!("cannot find where Keela is installed: {error}"))?;
 
     let shown = path.display();
 

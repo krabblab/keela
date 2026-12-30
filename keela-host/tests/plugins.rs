@@ -82,7 +82,8 @@ fn a_broken_plugin_ends_with_a_reason() {
         ("nonsense", "its answer cannot be read: expected value at line 1 column 1"),
         (
             "old",
-            "it speaks version 0, and this Keela speaks version 3 of the protocol. Update the plugin",
+            "it speaks version 0, and this Keela speaks version 3 of the protocol. Update the plugin. \
+             `keela target list` shows which ones come with Keela",
         ),
     ] {
         assert_eq!(broken(how).describe().unwrap_err().to_string(), wanted, "{how}");

@@ -10,6 +10,13 @@ Today a plugin can be installed, tried, and used to check a setup, to [build its
 ## Install A Plugin
 
 ```bash
+keela target add codex
+```
+
+This is one of the plugins that come with Keela, by the name that a setup uses. `keela target list` shows the others. A name never
+means a file, so for any other plugin you give a path:
+
+```bash
 keela target add ./keela-paper
 ```
 
@@ -20,6 +27,11 @@ a copy, asks it to describe itself, and knows its target, so a setup can name it
 - **Get the checksum from its author** and add `--sha256 HEX`, so that nothing else is installed by mistake.
 - **It stays the same.** Keela compares the copy with its checksum each time before it runs, and refuses one that was changed. Another
   version is only there once you install it, and Keela asks before one takes the place of another that still works.
+- **An update of Keela brings new plugins, and changes none that you installed.** `keela target list` says which ones have another
+  version by then, and `keela target add NAME` takes it. The folder `keela-plugins` beside Keela is replaced as a whole, so keep a plugin of
+  your own somewhere else.
+- **A Keela that you built comes with none.** Build the plugin, too, as in `cargo build --release --package keela-plugin-codex`, and install the
+  file `target/release/keela-plugin-codex`.
 - **It names the programs whose commands it can [show you](#what-is-left-to-a-person).** Keela lists them once it is installed, in
   `keela target list`, and before another version that names more takes its place. Remove it when one surprises you.
 - **It names the commands that Keela can [run itself](#a-program-that-takes-a-file).** Keela lists every one in the same places, and before another version, each that is new.

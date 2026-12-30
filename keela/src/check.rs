@@ -8,6 +8,7 @@ use keela_types::{Checked, Problem, Project, checked};
 
 use crate::import::Local;
 use crate::report::{Mistake, Report, count};
+use crate::shipped;
 
 /// Checks a program with every file it uses, and works out its constants.
 ///
@@ -110,8 +111,9 @@ fn named<'p>(name: &str, project: &'p Project) -> Result<&'p Description, String
 
     targets.iter().find(|target| target.name == name).ok_or_else(|| {
         format!(
-            "no plugin for the target `{name}` is installed. Install one with `keela target add \
-             PROGRAM`. `keela target list` shows what is there"
+            "no plugin for the target `{name}` is installed. Install one with {}. `keela target \
+             list` shows what is there",
+            shipped::command_for(name)
         )
     })
 }

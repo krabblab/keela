@@ -13,6 +13,7 @@ mod plan;
 mod report;
 mod run;
 mod secret;
+mod shipped;
 mod snippet;
 mod take;
 mod target;
@@ -467,16 +468,19 @@ Examples:
 enum TargetCommand {
     /// Install a plugin, or another version of it.
     ///
+    /// Keela comes with plugins for some agents, which `keela target list` names.
+    ///
     /// A plugin runs with your rights, and Keela does not lock it in, so install only one that you
     /// trust. Keela keeps a copy, and refuses it once that is not the same any more.
     #[command(after_help = "\
 Examples:
-  keela target add ./keela-plugin-krabb                Show its checksum, and ask
-  keela target add ./keela-plugin-krabb --sha256 HEX   Take only the file with this checksum
-  keela target add ./keela-plugin-krabb --allow        Agree without a question, as in a script")]
+  keela target add codex                        Show the checksum of the one that comes with Keela, and ask
+  keela target add ./keela-paper                Take the plugin from a file
+  keela target add ./keela-paper --sha256 HEX   Take only the file with this checksum
+  keela target add codex --allow                Agree without a question, as in a script")]
     Add {
-        /// One file that can run by itself.
-        #[arg(value_name = "PROGRAM")]
+        /// The name of a target whose plugin comes with Keela, or the path of one file that can run by itself.
+        #[arg(value_name = "PLUGIN")]
         program: PathBuf,
 
         /// The checksum that its author gives for it.
@@ -488,7 +492,7 @@ Examples:
         allow: bool,
     },
 
-    /// Show the plugins that are installed.
+    /// Show the plugins that are installed, and which others come with Keela.
     List,
 
     /// Remove a plugin. What it wrote for a setup stays.

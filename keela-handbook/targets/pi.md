@@ -8,12 +8,13 @@ have. Read [Without Permissions](#without-permissions) before you give a setup t
 
 ## Get The Plugin
 
-No release has it yet, so build it from this repository and install the file:
+It comes with Keela:
 
 ```bash
-cargo build --release --package keela-plugin-pi
-keela target add target/release/keela-plugin-pi
+keela target add pi
 ```
+
+Keela shows its checksum, and asks whether you trust it. [Target Plugins](../plugins.md#install-a-plugin) says more.
 
 ## Install Pi, Too
 

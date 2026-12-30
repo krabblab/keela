@@ -1623,7 +1623,11 @@ pub agent guest {
 
     assert_eq!(code, 1);
     assert!(result.contains("there is no target `desk`"), "{result}");
-    assert!(result.contains("which `keela target add PROGRAM` installs"), "{result}");
+
+    assert!(
+        result.contains("If it comes with Keela, `keela target add desk` installs it"),
+        "{result}"
+    );
 
     // Nobody can agree here, so nothing of it runs.
     let (code, _, said) = folder.run(&["target", "add", "desk.sh"]);
@@ -1683,6 +1687,148 @@ pub agent guest {
 
     assert_eq!(code, 0);
     assert!(result.starts_with("No plugin is installed."), "{result}");
+}
+
+/// The plugins of a release are in a folder beside Keela, and only their names say what they are for.
+#[cfg(unix)]
+#[test]
+fn a_plugin_that_comes_with_keela_is_installed_by_name() {
+    let phone =
+        &DESK.replace(r#""name":"desk","title":"Desk""#, r#""name":"cell_phone","title":"Phone""#);
+
+    let setup = "pub agent a { targets = [desk], instructions = \"b\" }\n";
+
+    let folder = Folder::new(
+        "shipped",
+        &[
+            ("bin/keela-plugins/keela-plugin-desk", DESK),
+            ("bin/keela-plugins/keela-plugin-cell-phone", phone),
+            ("bin/keela-plugins/README.md", "Not a plugin."),
+            ("main.keela", setup),
+        ],
+    );
+
+    fs::copy(env!("CARGO_BIN_EXE_keela"), folder.0.join("bin/keela")).unwrap();
+
+    // Most people call Keela through a link.
+    std::os::unix::fs::symlink("bin/keela", folder.0.join("link")).unwrap();
+
+    let run = |arguments: &[&str]| {
+        let mut command = Command::new(folder.0.join("link"));
+        let same = folder.command(arguments);
+
+        command.args(arguments).current_dir(&folder.0);
+
+        for (name, value) in same.get_envs() {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
+
+        let output = command.output().unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+
+        (output.status.code().unwrap(), text(output.stdout), text(output.stderr))
+    };
+
+    let (code, result, _) = run(&["target", "list"]);
+
+    assert_eq!(code, 0);
+
+    assert_eq!(
+        result,
+        "No plugin is installed.\nKeela comes with plugins for cell_phone, desk. Install one with \
+         `keela target add cell_phone`.\n"
+    );
+
+    // What names a target without a plugin says what to do about it.
+    let (_, _, said) = run(&["check", "--target", "desk"]);
+
+    assert!(said.contains("Install one with `keela target add desk`."), "{said}");
+
+    let (_, _, said) = run(&["check", "--target", "tablet"]);
+
+    assert!(said.contains("Install one with `keela target add PROGRAM`."), "{said}");
+
+    let (code, _, said) = run(&["target", "add", "tablet", "--allow"]);
+
+    assert_eq!(code, 3);
+
+    assert!(
+        said.contains("no plugin for `tablet` comes with Keela. It has `cell_phone`, `desk`"),
+        "{said}"
+    );
+
+    // A setup of a stranger can bring a program of that name, and nobody should take it for one of Keela.
+    fs::write(folder.0.join("tablet"), DESK).unwrap();
+
+    let (code, _, said) = run(&["target", "add", "tablet", "--allow"]);
+
+    assert_eq!(code, 3);
+    assert!(said.contains("For a plugin in a file, give its path, such as `./tablet`"), "{said}");
+
+    // Its name is no reason to trust it, and the question shows the whole path.
+    let (code, _, said) = run(&["target", "add", "desk"]);
+
+    assert_eq!(code, 3);
+
+    assert!(
+        said.contains("/bin/keela-plugins/keela-plugin-desk would run with your rights"),
+        "{said}"
+    );
+
+    let (code, result, said) = run(&["target", "add", "desk", "--allow"]);
+
+    assert_eq!(code, 0, "{said}");
+    assert!(result.starts_with("desk  Desk 1.2\n"), "{result}");
+    assert_eq!(run(&["target", "add", "keela-plugin-cell-phone", "--allow"]).0, 0);
+    assert_eq!(run(&["check"]).0, 0);
+
+    let (_, result, _) = run(&["target", "list", "--json"]);
+
+    assert!(result.contains(r#""available":[],"updates":[]"#), "{result}");
+
+    // An update of Keela brings new files, and what somebody trusted stays until they take the new one.
+    let newer = DESK.replace(r#""version":"1.2""#, r#""version":"1.3""#);
+
+    fs::write(folder.0.join("bin/keela-plugins/keela-plugin-desk"), newer).unwrap();
+
+    let (_, result, _) = run(&["target", "list"]);
+
+    assert!(result.contains("Desk 1.2"), "{result}");
+
+    assert!(
+        result.ends_with(
+            "Keela now comes with another version for desk. Take it with `keela target add desk`.\n"
+        ),
+        "{result}"
+    );
+
+    let (_, result, _) = run(&["target", "add", "desk", "--allow"]);
+
+    assert!(result.contains("instead of Desk 1.2"), "{result}");
+    assert!(!run(&["target", "list"]).1.contains("another version"));
+
+    // A Keela that is somewhere else by now still knows which ones came with it.
+    let moved = folder.0.join("bin/keela-plugins/keela-plugin-desk");
+
+    fs::write(&moved, DESK).unwrap();
+    fs::rename(folder.0.join("bin"), folder.0.join("programs")).unwrap();
+    fs::remove_file(folder.0.join("link")).unwrap();
+    std::os::unix::fs::symlink("programs/keela", folder.0.join("link")).unwrap();
+
+    let (_, result, _) = run(&["target", "list"]);
+
+    assert!(result.contains("another version for desk."), "{result}");
+
+    // One from elsewhere is a choice, and Keela offers nothing in its place.
+    let own = DESK.replace(r#""version":"1.2""#, r#""version":"9""#);
+
+    fs::write(folder.0.join("own.sh"), own).unwrap();
+
+    assert_eq!(run(&["target", "add", "own.sh", "--allow"]).0, 0);
+    assert!(!run(&["target", "list"]).1.contains("another version"));
 }
 
 #[cfg(unix)]

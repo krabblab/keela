@@ -87,7 +87,7 @@ jobs:
             -r "$RUNNER_TEMP/zig.txt"
           echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
 
-      - name: Build Keela and Its Runtime
+      - name: Build Keela, Its Runtime, and Its Plugins
         shell: bash
 
         env:
@@ -103,10 +103,25 @@ jobs:
           "${build[@]}" --release -p keela
           "${build[@]}" --profile runtime -p keela-host --bin keela-runtime
 
+          # Windows would keep a carriage return in each name.
+          python=$(command -v python || command -v python3)
+          plugins=$("$python" -B keela-scripts/release.py plugins | tr -d '\r')
+          packages=()
+
+          for plugin in $plugins; do
+            packages+=(-p "$plugin")
+          done
+
+          "${build[@]}" --profile runtime "${packages[@]}"
+
           mkdir binaries
-          cp target/"$TARGET"/release/keela{,.exe} binaries/ 2>/dev/null || true
-          cp target/"$TARGET"/runtime/keela-runtime{,.exe} binaries/ 2>/dev/null || true
-          test "$(find binaries -type f | wc -l)" -eq 2
+          suffix=''
+          [[ "$TARGET" != *windows* ]] || suffix=.exe
+          cp "target/$TARGET/release/keela$suffix" binaries/
+
+          for program in keela-runtime $plugins; do
+            cp "target/$TARGET/runtime/$program$suffix" binaries/
+          done
 
       - name: Check the Glibc Floor
         if: matrix.os == 'linux'

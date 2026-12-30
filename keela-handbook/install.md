@@ -8,7 +8,7 @@
 curl -fsSL https://github.com/krabblab/keela/releases/latest/download/install.sh | sh
 ```
 
-It puts `keela` and its runtime into `~/.local/bin`, and says what to do when your shell does not look
+It puts `keela`, its runtime, and a folder with its [plugins](plugins.md#install-a-plugin) into `~/.local/bin`, and says what to do when your shell does not look
 there. Linux needs glibc 2.28 or newer, as in Debian 10 and RHEL 8.
 
 ## Windows
@@ -19,6 +19,18 @@ irm https://github.com/krabblab/keela/releases/latest/download/install.ps1 | iex
 
 It puts them into `%LOCALAPPDATA%\Programs\Keela\bin`, and adds that folder to your `PATH`. The programs have no
 signature of a publisher yet, so Windows can ask before it runs them, and Smart App Control blocks them.
+
+## Add Your Agents
+
+Keela comes with a plugin for each agent that it sets up, and uses none before you trust it:
+
+```bash
+keela target list
+keela target add codex
+```
+
+[What Each Target Has](targets/features.md) compares them. After an update of Keela, `keela target list` says which of yours have
+another version.
 
 ## Choices
 
@@ -62,5 +74,6 @@ above, and put it beside `keela` under the same name.
 
 ## Remove Keela
 
-Delete `keela` and every `keela-runtime` from the folder they are in. What Keela keeps
-besides is only a cache, and [Commands](commands.md#cache) says where it is.
+Delete `keela`, every `keela-runtime`, and the folder `keela-plugins` from the folder they are in. Besides,
+Keela keeps a [cache](commands.md#cache), and in the folder above [your plugins](plugins.md#install-a-plugin) what it knows of
+each setup. Take your setups away with `keela remove` first, because afterwards nothing knows what they wrote.

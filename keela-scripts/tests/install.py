@@ -32,7 +32,7 @@ class Install(unittest.TestCase):
 
         binaries.mkdir()
 
-        for name in ('keela', 'keela-runtime'):
+        for name in ('keela', 'keela-runtime', *release.PLUGINS):
             (binaries / name).write_text(f'#!/bin/sh\necho "keela {VERSION}"\n', encoding='utf-8')
 
         # This machine is one of these.
@@ -55,15 +55,28 @@ class Install(unittest.TestCase):
         self.assertIn(reason, result.stderr)
 
     def test_the_latest_release_is_installed_and_can_replace_itself(self):
-        for _ in range(2):
+        plugins = self.bin / 'keela-plugins'
+
+        for is_update in (False, True):
+            # A plugin that a new version has no more goes away with the old one.
+            if is_update:
+                (plugins / 'keela-older').write_text('old', encoding='utf-8')
+
             result = self.install(SHELL='/bin/zsh')
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(f'Installed Keela {VERSION} in {self.bin}.', result.stdout)
             self.assertIn('Add this line to ~/.zshrc', result.stdout)
+            self.assertEqual('keela target list' in result.stdout, is_update)
 
         self.assertEqual(
-            sorted(file.name for file in self.bin.iterdir()), ['keela', 'keela-runtime'])
+            sorted(file.name for file in self.bin.iterdir()),
+            ['keela', 'keela-plugins', 'keela-runtime'])
+
+        self.assertEqual(
+            sorted(file.name for file in plugins.iterdir()), sorted(release.PLUGINS))
+
+        self.assertTrue(all(os.access(file, os.X_OK) for file in plugins.iterdir()))
 
         answer = subprocess.run(
             [str(self.bin / 'keela')], stdout=subprocess.PIPE, text=True, check=True)
@@ -108,14 +121,88 @@ class Install(unittest.TestCase):
 
         self.assert_refused(self.install(), 'Cannot write to')
         self.assertEqual((self.bin / 'keela').stat().st_ino, before)
-        self.assertEqual(len(list(self.bin.iterdir())), 2)
+        self.assertEqual(len(list(self.bin.iterdir())), 3)
 
-    def test_a_runtime_without_keela_belongs_to_somebody_else(self):
+    def test_an_update_that_ends_in_the_middle_leaves_the_old_plugins(self):
+        self.assertEqual(self.install().returncode, 0)
+
+        plugins = self.bin / 'keela-plugins'
+
+        # Only what was there before has it.
+        (plugins / 'keela-older').write_text('old', encoding='utf-8')
+
+        with (self.bin / 'keela-runtime').open('a', encoding='utf-8') as runtime:
+            runtime.write('# old\n')
+
+        tools = self.folder / 'tools'
+
+        tools.mkdir()
+
+        # Somebody who is in a hurry stops it again, while it puts everything back.
+        (tools / 'rm').write_text(
+            '#!/bin/sh\n/bin/rm "$@"\n'
+            'case "$*" in *bin/keela-plugins) kill -TERM "$PPID" ;; esac\n',
+            encoding='utf-8')
+
+        (tools / 'rm').chmod(0o755)
+
+        moves = {'plugins': '*/keela-plugins', 'runtime': '*/keela-runtime', 'keela': '*/keela'}
+        ends = {'fails': 'exit 1', 'is stopped': 'kill -TERM "$PPID"; exit 1'}
+
+        def interrupt(target, end):
+            (tools / 'mv').write_text(
+                '#!/bin/sh\nfor last; do :; done\n'
+                f'case "$*:$last" in *.new\\ *:{target}) {end} ;; esac\n'
+                'exec /bin/mv "$@"\n', encoding='utf-8')
+
+            (tools / 'mv').chmod(0o755)
+
+            result = self.install(PATH=f'{tools}{os.pathsep}{os.environ["PATH"]}')
+
+            self.assertIn(result.returncode, (2, 130), result.stdout)
+
+            self.assertEqual(
+                sorted(file.name for file in self.bin.iterdir()),
+                ['keela', 'keela-plugins', 'keela-runtime'])
+
+        for what, target in moves.items():
+            for how, end in ends.items():
+                with self.subTest(what=what, how=how):
+                    interrupt(target, end)
+
+                    self.assertTrue((plugins / 'keela-older').is_file())
+                    self.assertIn('# old', (self.bin / 'keela-runtime').read_text(encoding='utf-8'))
+
+        # A full disk ends the copy of the old one in the middle.
+        (tools / 'cp').write_text(
+            '#!/bin/sh\nfor last; do :; done\n'
+            'case "$last" in *.old) printf half > "$last"; exit 1 ;; esac\n'
+            'exec /bin/cp "$@"\n', encoding='utf-8')
+
+        (tools / 'cp').chmod(0o755)
+        interrupt('nothing', 'exit 1')
+
+        self.assertIn('# old', (self.bin / 'keela-runtime').read_text(encoding='utf-8'))
+
+        (tools / 'cp').unlink()
+
+        # The new Keela is there already, so the rest of it stays, too.
+        interrupt('*/keela', '/bin/mv "$@"; kill -TERM "$PPID"; exit 0')
+
+        self.assertFalse((plugins / 'keela-older').exists())
+        self.assertNotIn('# old', (self.bin / 'keela-runtime').read_text(encoding='utf-8'))
+
+    def test_parts_without_keela_belong_to_somebody_else(self):
         self.bin.mkdir(parents=True)
-        (self.bin / 'keela-runtime').write_text('mine', encoding='utf-8')
 
-        self.assert_refused(self.install(), 'has no Keela beside it')
-        self.assertEqual((self.bin / 'keela-runtime').read_text(encoding='utf-8'), 'mine')
+        for name in ('keela-runtime', 'keela-plugins'):
+            with self.subTest(name=name):
+                (self.bin / name).write_text('mine', encoding='utf-8')
+
+                self.assert_refused(self.install(), 'has no Keela beside it')
+                self.assertEqual((self.bin / name).read_text(encoding='utf-8'), 'mine')
+
+                (self.bin / name).unlink()
 
     def test_a_folder_that_moves_with_the_shell_is_refused(self):
         self.assert_refused(self.install(KEELA_PREFIX='here'), 'has to be a full path')

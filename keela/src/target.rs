@@ -2,12 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
-use keela_host::{Candidate, Fixtures, Plugin, Targets, examine, is_checksum};
+use keela_host::{Candidate, Fixtures, Installed, Plugin, Targets, examine, is_checksum, real};
 
 use keela_target::Description;
 
-use crate::agree;
 use crate::report::{Report, count};
+use crate::{agree, shipped};
 
 /// A checksum as somebody writes it.
 pub fn checksum(text: &str) -> Result<String, String> {
@@ -37,6 +37,7 @@ fn install(
     is_trusted: bool,
     report: &mut Report,
 ) -> Result<(), String> {
+    let program = &shipped::program_for(program)?;
     let candidate = Candidate::read(program).map_err(|error| error.to_string())?;
 
     if let Some(wanted) = sha256
@@ -50,7 +51,7 @@ fn install(
     }
 
     if !is_trusted {
-        agree::trust(program, &candidate.sha256)?;
+        agree::trust(&real(program).unwrap_or_else(|_| program.to_owned()), &candidate.sha256)?;
     }
 
     // Somebody who trusts a program does not expect that it takes the place of another one.
@@ -92,19 +93,47 @@ pub fn list() -> Report {
                 report.stop(changed.to_string());
             }
 
-            if installed.is_empty() {
-                report.summary =
-                    "No plugin is installed. Install one with `keela target add PROGRAM`."
-                        .to_owned();
-            }
+            let (available, updates) = shipped::compare(&installed);
 
+            report.summary = offer(&installed, &available, &updates);
             report.targets = Some(installed);
+            report.available = Some(available);
+            report.updates = Some(updates);
         }
 
         Err(error) => report.stop(error.to_string()),
     }
 
     report
+}
+
+/// Says what somebody could install, and how.
+fn offer(installed: &[Installed], available: &[String], updates: &[String]) -> String {
+    let mut lines = Vec::new();
+
+    if installed.is_empty() {
+        lines.push("No plugin is installed.".to_owned());
+    }
+
+    if !updates.is_empty() {
+        lines.push(format!(
+            "Keela now comes with another version for {}. Take it with `keela target add {}`.",
+            updates.join(", "),
+            updates[0]
+        ));
+    }
+
+    if !available.is_empty() {
+        lines.push(format!(
+            "Keela comes with plugins for {}. Install one with `keela target add {}`.",
+            available.join(", "),
+            available[0]
+        ));
+    } else if installed.is_empty() {
+        lines.push("Install one with `keela target add PROGRAM`.".to_owned());
+    }
+
+    lines.join("\n")
 }
 
 pub fn remove(name: &str) -> Report {
