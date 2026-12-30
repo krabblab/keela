@@ -116,6 +116,9 @@ A plan's colors carry meaning, so they stay apart from the brand color:
 - Middle is readable on dark and on light grounds, so nothing asks a terminal for its theme. It is
   bold there, and always comes with a sign of its own, because its contrast on white is below that for
   small text.
+- A terminal gets that exact color only when `COLORTERM` says that it knows all colors, or on Windows.
+  Every other one gets the nearest of the 256 standard colors, number 30 (`#008787`), because an older
+  terminal may misread the exact one.
 - Other text keeps the color of the terminal. Never set it to white, black, or a gray.
 - The banner is the name in the letters of ANSI Shadow. It stands above the help of `keela` alone,
   and only in a terminal with at least 40 columns.

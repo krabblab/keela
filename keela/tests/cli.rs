@@ -58,6 +58,7 @@ impl Folder {
             .args(arguments)
             .current_dir(&self.0)
             .env_remove("CLICOLOR_FORCE")
+            .env_remove("CLICOLOR")
             .env_remove("NO_COLOR");
 
         // The cache of whoever runs the tests stays as it is.
@@ -161,6 +162,36 @@ fn only_a_terminal_that_wants_colors_gets_them() {
     }
 
     assert!(!folder.run(&["check"]).1.contains('\u{1b}'));
+}
+
+/// An older terminal reads the numbers of a color it does not know as something else.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_exact_brand_color_needs_a_terminal_that_knows_it() {
+    let folder = Folder::new("shades", &[]);
+
+    let help = |says: Option<&str>| {
+        let mut command = folder.command(&["--help"]);
+
+        command.env_remove("COLORTERM").env_remove("CI").env("TERM", "xterm-256color");
+        command.envs(says.map(|says| ("COLORTERM", says)));
+
+        colored_in_terminal(command, "")
+    };
+
+    for says in ["truecolor", "24bit"] {
+        let shown = help(Some(says));
+
+        assert!(shown.contains("\u{1b}[38;2;44;145;134m▌ Usage\u{1b}[0m"), "{shown:?}");
+        assert!(!shown.contains("38;5;"), "{shown:?}");
+    }
+
+    for says in [None, Some(""), Some("yes")] {
+        let shown = help(says);
+
+        assert!(shown.contains("\u{1b}[38;5;30m▌ Usage\u{1b}[0m"), "{shown:?}");
+        assert!(!shown.contains("38;2;"), "{shown:?}");
+    }
 }
 
 /// A banner in pieces says nothing, and nobody wants one in a file.
