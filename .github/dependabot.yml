@@ -9,6 +9,15 @@ updates:
 
     open-pull-requests-limit: 10
 
+    # Wasmtime 48 gets fixes for two years, and other versions for two months. Its code generator
+    # belongs to it, so both move by hand to the next version that a multiple of twelve has.
+    ignore:
+      - dependency-name: wasmtime
+        update-types: ["version-update:semver-major"]
+
+      - dependency-name: cranelift-codegen
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
   - package-ecosystem: github-actions
     directory: "/"
 
