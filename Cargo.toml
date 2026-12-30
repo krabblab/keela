@@ -73,7 +73,7 @@ serde_json = "1"
 sha2 = "0.11"
 toml_edit = "0.25"
 # Hears that somebody ends the program, so that no command stays behind.
-signal-hook = "0.3"
+signal-hook = "0.4"
 tar = { version = "0.4", default-features = false }
 target-lexicon = "0.13"
 thiserror = "2"
