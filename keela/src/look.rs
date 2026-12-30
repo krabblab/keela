@@ -1,10 +1,40 @@
 //! How Keela looks in a terminal: titles, trees, marks, and the space between groups. DESIGN.md has the
 //! rules, and COPYWRITING.md the words.
 
-use anstyle::{Color, RgbColor, Style};
+use std::{env, fmt};
+
+use anstyle::{Ansi256Color, Color, RgbColor, Style};
 
 /// The brand color that can be read on dark and on light ground, so nothing has to know which one is there.
-pub const ACCENT: Style = Style::new().fg_color(Some(Color::Rgb(RgbColor(44, 145, 134)))).bold();
+pub const ACCENT: Accent = Accent;
+
+/// Looks at the terminal whenever it is written. One that knows only 256 colors, such as the Terminal of
+/// macOS before version 26, may read the numbers of any other color as something else.
+pub struct Accent;
+
+impl fmt::Display for Accent {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let says = env::var("COLORTERM").unwrap_or_default();
+
+        // Every console of Windows that shows colors knows all of them, and none says so.
+        fmt::Display::fmt(&accent(cfg!(windows) || knows_every_color(&says)), formatter)
+    }
+}
+
+fn knows_every_color(says: &str) -> bool {
+    matches!(says, "truecolor" | "24bit")
+}
+
+fn accent(has_every_color: bool) -> Style {
+    let color = if has_every_color {
+        Color::Rgb(RgbColor(44, 145, 134))
+    } else {
+        // `#008787` is the nearest of the 256.
+        Color::Ansi256(Ansi256Color(30))
+    };
+
+    Style::new().fg_color(Some(color)).bold()
+}
 
 pub const BOLD: Style = Style::new().bold();
 pub const DIM: Style = Style::new().dimmed();
