@@ -1,29 +1,37 @@
 $ keela check setup.keela
-`krabb` leaves out `instructions` of the setup `shop`.
-`krabb` leaves out `skills` of the setup `shop`.
-`krabb` leaves out `mcp` of the setup `shop`.
-`krabb` leaves out `hooks` of the setup `shop`.
-`krabb` leaves out `description` of the agent `reviewer`.
+▌ Left Out
+└─ krabb
+   ├─ `instructions` of the setup `shop`
+   ├─ `skills` of the setup `shop`
+   ├─ `mcp` of the setup `shop`
+   ├─ `hooks` of the setup `shop`
+   └─ `description` of the agent `reviewer`
+
 No mistakes in 1 file.
 
 $ keela build setup.keela
-`krabb` leaves out `instructions` of the setup `shop`.
-`krabb` leaves out `skills` of the setup `shop`.
-`krabb` leaves out `mcp` of the setup `shop`.
-`krabb` leaves out `hooks` of the setup `shop`.
-`krabb` leaves out `description` of the agent `reviewer`.
-  claude_code/.claude/agents/reviewer.md
-  claude_code/.claude/rules/shop.md
-  claude_code/.claude/settings.json  (shared)
-  claude_code/.claude/skills/release-notes/SKILL.md
-  claude_code/.claude/skills/release-notes/scripts/changes.sh
-  claude_code/.mcp.json  (shared)
-  codex/.agents/skills/release-notes/SKILL.md
-  codex/.agents/skills/release-notes/scripts/changes.sh
-  codex/.codex/agents/reviewer.toml
-  codex/.codex/config.toml  (shared)
-  codex/AGENTS.md  (shared)
-  krabb/Krabbfile  (shared)
+▌ Left Out
+└─ krabb
+   ├─ `instructions` of the setup `shop`
+   ├─ `skills` of the setup `shop`
+   ├─ `mcp` of the setup `shop`
+   ├─ `hooks` of the setup `shop`
+   └─ `description` of the agent `reviewer`
+
+▌ Files
+├─ claude_code/.claude/agents/reviewer.md
+├─ claude_code/.claude/rules/shop.md
+├─ claude_code/.claude/settings.json, shared
+├─ claude_code/.claude/skills/release-notes/SKILL.md
+├─ claude_code/.claude/skills/release-notes/scripts/changes.sh
+├─ claude_code/.mcp.json, shared
+├─ codex/.agents/skills/release-notes/SKILL.md
+├─ codex/.agents/skills/release-notes/scripts/changes.sh
+├─ codex/.codex/agents/reviewer.toml
+├─ codex/.codex/config.toml, shared
+├─ codex/AGENTS.md, shared
+└─ krabb/Krabbfile, shared
+
 Built 12 files into build. No agent reads them there.
 Copy what is in build/claude_code into the folder of a project for Claude Code.
 Copy what is in build/codex into the folder of a project for Codex.
@@ -173,118 +181,193 @@ shell = false
 shell = false
 
 $ keela plan setup.keela
-`krabb` leaves out `instructions` of the setup `shop`.
-`krabb` leaves out `skills` of the setup `shop`.
-`krabb` leaves out `mcp` of the setup `shop`.
-`krabb` leaves out `hooks` of the setup `shop`.
-`krabb` leaves out `description` of the agent `reviewer`.
-In /home/ada/shop
-  + add     .agents/skills/release-notes/SKILL.md  for codex
-  + add     .agents/skills/release-notes/scripts/changes.sh  for codex
-  + add     .claude/agents/reviewer.md  for claude_code
-  + add     .claude/rules/shop.md  for claude_code
-  + add     .claude/settings.json, one item of `hooks.PostToolUse`  for claude_code
-  + add     .claude/settings.json, `permissions.defaultMode`  for claude_code
-  + add     .claude/skills/release-notes/SKILL.md  for claude_code
-  + add     .claude/skills/release-notes/scripts/changes.sh  for claude_code
-  + add     .codex/agents/reviewer.toml  for codex
-  + add     .codex/config.toml, one item of `hooks.PostToolUse`  for codex
-  + add     .codex/config.toml, `approval_policy`  for codex
-  + add     .codex/config.toml, `sandbox_mode`  for codex
-  + add     .codex/config.toml, `mcp_servers.tickets`  for codex
-  + add     .codex/config.toml, `mcp_servers.docs`  for codex
-  + add     .mcp.json, `mcpServers.tickets`  for claude_code
-  + add     .mcp.json, `mcpServers.docs`  for claude_code
-  + add     AGENTS.md, section `setup`  for codex
-  + add     Krabbfile, `version`  for krabb
-  + add     Krabbfile, `config`  for krabb
-  + add     Krabbfile, `plugins`  for krabb
-What it can do then
-  + add     hook tidy: runs `make format` on `after_tool`, for `edit`  for claude_code
-  + add     skill release-notes: brings `scripts/changes.sh`  for claude_code
-  + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for claude_code
-  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for claude_code
-  + add     option agent reviewer max_turns: 30  for claude_code
-  + add     option setup shop permission_mode: `plan`  for claude_code
-  + add     hook tidy: runs `make format` on `after_tool`, for `edit`  for codex
-  + add     skill release-notes: brings `scripts/changes.sh`  for codex
-  + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for codex
-  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for codex
-  + add     option agent reviewer model_reasoning_effort: `high`  for codex
-  + add     option setup shop approval_policy: `on-request`  for codex
-  + add     option setup shop sandbox_mode: `workspace-write`  for codex
-  + add     option agent reviewer provider: `openai`  for krabb
-  + add     option setup shop preset: `standard`  for krabb
+▌ Left Out
+└─ krabb
+   ├─ `instructions` of the setup `shop`
+   ├─ `skills` of the setup `shop`
+   ├─ `mcp` of the setup `shop`
+   ├─ `hooks` of the setup `shop`
+   └─ `description` of the agent `reviewer`
+
+▌ Claude Code
+├─ + add .claude/agents/reviewer.md
+├─ + add .claude/rules/shop.md
+├─ .claude/settings.json
+│  ├─ + add one item of `hooks.PostToolUse`
+│  └─ + add `permissions.defaultMode`
+
+├─ + add .claude/skills/release-notes/SKILL.md
+├─ + add .claude/skills/release-notes/scripts/changes.sh
+└─ .mcp.json
+   ├─ + add `mcpServers.tickets`
+   └─ + add `mcpServers.docs`
+
+▌ Codex
+├─ + add .agents/skills/release-notes/SKILL.md
+├─ + add .agents/skills/release-notes/scripts/changes.sh
+├─ + add .codex/agents/reviewer.toml
+├─ .codex/config.toml
+│  ├─ + add one item of `hooks.PostToolUse`
+│  ├─ + add `approval_policy`
+│  ├─ + add `sandbox_mode`
+│  ├─ + add `mcp_servers.tickets`
+│  └─ + add `mcp_servers.docs`
+
+└─ + add AGENTS.md, section `setup`
+
+▌ Krabb
+└─ Krabbfile
+   ├─ + add `version`
+   ├─ + add `config`
+   └─ + add `plugins`
+
+▌ What Can Run Then
+├─ + add hook `tidy` for Claude Code
+│  └─ Runs `make format` on `after_tool`, for `edit`
+
+├─ + add skill `release-notes` for Claude Code
+│  └─ Brings `scripts/changes.sh`
+
+├─ + add server `docs` for Claude Code
+│  └─ Connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`
+
+├─ + add server `tickets` for Claude Code
+│  └─ Runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
+
+├─ + add option `agent reviewer max_turns` for Claude Code: 30
+├─ + add option `setup shop permission_mode` for Claude Code: `plan`
+├─ + add hook `tidy` for Codex
+│  └─ Runs `make format` on `after_tool`, for `edit`
+
+├─ + add skill `release-notes` for Codex
+│  └─ Brings `scripts/changes.sh`
+
+├─ + add server `docs` for Codex
+│  └─ Connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`
+
+├─ + add server `tickets` for Codex
+│  └─ Runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
+
+├─ + add option `agent reviewer model_reasoning_effort` for Codex: `high`
+├─ + add option `setup shop approval_policy` for Codex: `on-request`
+├─ + add option `setup shop sandbox_mode` for Codex: `workspace-write`
+├─ + add option `agent reviewer provider` for Krabb: `openai`
+└─ + add option `setup shop preset` for Krabb: `standard`
+
 Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
-Once this is applied, these are left to you for krabb, in /home/ada/shop. Keela runs none of them.
+
+▌ Left To You For Krabb
+├─ krabb validate --path Krabbfile
+│  ├─ When: First
+│  └─ Why: Krabb says what it would refuse, and changes nothing
+
+├─ krabb import --path Krabbfile
+│  ├─ When: Once that is fine
+│  └─ Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
+
+└─ krabb service restart
+   ├─ When: After the import
+   └─ Why: A Krabb that runs goes on with what it had
+
+Once this is applied, run them in /home/ada/shop, because Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
-  krabb validate --path Krabbfile
-      When: First
-      Why: Krabb says what it would refuse, and changes nothing
-  krabb import --path Krabbfile
-      When: Once that is fine
-      Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
-  krabb service restart
-      When: After the import
-      Why: A Krabb that runs goes on with what it had
-20 to add, 0 to change, 0 to remove. Nothing is changed yet.
+
+20 to add, 0 to change, 0 to remove in /home/ada/shop.
+Nothing is changed yet, so do it with `keela apply setup.keela`.
 
 $ keela apply setup.keela --yes --allow
-`krabb` leaves out `instructions` of the setup `shop`.
-`krabb` leaves out `skills` of the setup `shop`.
-`krabb` leaves out `mcp` of the setup `shop`.
-`krabb` leaves out `hooks` of the setup `shop`.
-`krabb` leaves out `description` of the agent `reviewer`.
-In /home/ada/shop
-  + add     .agents/skills/release-notes/SKILL.md  for codex
-  + add     .agents/skills/release-notes/scripts/changes.sh  for codex
-  + add     .claude/agents/reviewer.md  for claude_code
-  + add     .claude/rules/shop.md  for claude_code
-  + add     .claude/settings.json, one item of `hooks.PostToolUse`  for claude_code
-  + add     .claude/settings.json, `permissions.defaultMode`  for claude_code
-  + add     .claude/skills/release-notes/SKILL.md  for claude_code
-  + add     .claude/skills/release-notes/scripts/changes.sh  for claude_code
-  + add     .codex/agents/reviewer.toml  for codex
-  + add     .codex/config.toml, one item of `hooks.PostToolUse`  for codex
-  + add     .codex/config.toml, `approval_policy`  for codex
-  + add     .codex/config.toml, `sandbox_mode`  for codex
-  + add     .codex/config.toml, `mcp_servers.tickets`  for codex
-  + add     .codex/config.toml, `mcp_servers.docs`  for codex
-  + add     .mcp.json, `mcpServers.tickets`  for claude_code
-  + add     .mcp.json, `mcpServers.docs`  for claude_code
-  + add     AGENTS.md, section `setup`  for codex
-  + add     Krabbfile, `version`  for krabb
-  + add     Krabbfile, `config`  for krabb
-  + add     Krabbfile, `plugins`  for krabb
-What it can do then
-  + add     hook tidy: runs `make format` on `after_tool`, for `edit`  for claude_code
-  + add     skill release-notes: brings `scripts/changes.sh`  for claude_code
-  + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for claude_code
-  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for claude_code
-  + add     option agent reviewer max_turns: 30  for claude_code
-  + add     option setup shop permission_mode: `plan`  for claude_code
-  + add     hook tidy: runs `make format` on `after_tool`, for `edit`  for codex
-  + add     skill release-notes: brings `scripts/changes.sh`  for codex
-  + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for codex
-  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for codex
-  + add     option agent reviewer model_reasoning_effort: `high`  for codex
-  + add     option setup shop approval_policy: `on-request`  for codex
-  + add     option setup shop sandbox_mode: `workspace-write`  for codex
-  + add     option agent reviewer provider: `openai`  for krabb
-  + add     option setup shop preset: `standard`  for krabb
+▌ Left Out
+└─ krabb
+   ├─ `instructions` of the setup `shop`
+   ├─ `skills` of the setup `shop`
+   ├─ `mcp` of the setup `shop`
+   ├─ `hooks` of the setup `shop`
+   └─ `description` of the agent `reviewer`
+
+▌ Claude Code
+├─ + add .claude/agents/reviewer.md
+├─ + add .claude/rules/shop.md
+├─ .claude/settings.json
+│  ├─ + add one item of `hooks.PostToolUse`
+│  └─ + add `permissions.defaultMode`
+
+├─ + add .claude/skills/release-notes/SKILL.md
+├─ + add .claude/skills/release-notes/scripts/changes.sh
+└─ .mcp.json
+   ├─ + add `mcpServers.tickets`
+   └─ + add `mcpServers.docs`
+
+▌ Codex
+├─ + add .agents/skills/release-notes/SKILL.md
+├─ + add .agents/skills/release-notes/scripts/changes.sh
+├─ + add .codex/agents/reviewer.toml
+├─ .codex/config.toml
+│  ├─ + add one item of `hooks.PostToolUse`
+│  ├─ + add `approval_policy`
+│  ├─ + add `sandbox_mode`
+│  ├─ + add `mcp_servers.tickets`
+│  └─ + add `mcp_servers.docs`
+
+└─ + add AGENTS.md, section `setup`
+
+▌ Krabb
+└─ Krabbfile
+   ├─ + add `version`
+   ├─ + add `config`
+   └─ + add `plugins`
+
+▌ What Can Run Then
+├─ + add hook `tidy` for Claude Code
+│  └─ Runs `make format` on `after_tool`, for `edit`
+
+├─ + add skill `release-notes` for Claude Code
+│  └─ Brings `scripts/changes.sh`
+
+├─ + add server `docs` for Claude Code
+│  └─ Connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`
+
+├─ + add server `tickets` for Claude Code
+│  └─ Runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
+
+├─ + add option `agent reviewer max_turns` for Claude Code: 30
+├─ + add option `setup shop permission_mode` for Claude Code: `plan`
+├─ + add hook `tidy` for Codex
+│  └─ Runs `make format` on `after_tool`, for `edit`
+
+├─ + add skill `release-notes` for Codex
+│  └─ Brings `scripts/changes.sh`
+
+├─ + add server `docs` for Codex
+│  └─ Connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`
+
+├─ + add server `tickets` for Codex
+│  └─ Runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
+
+├─ + add option `agent reviewer model_reasoning_effort` for Codex: `high`
+├─ + add option `setup shop approval_policy` for Codex: `on-request`
+├─ + add option `setup shop sandbox_mode` for Codex: `workspace-write`
+├─ + add option `agent reviewer provider` for Krabb: `openai`
+└─ + add option `setup shop preset` for Krabb: `standard`
+
 Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
-These are left to you for krabb, in /home/ada/shop. Keela runs none of them.
+
+▌ Left To You For Krabb
+├─ krabb validate --path Krabbfile
+│  ├─ When: First
+│  └─ Why: Krabb says what it would refuse, and changes nothing
+
+├─ krabb import --path Krabbfile
+│  ├─ When: Once that is fine
+│  └─ Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
+
+└─ krabb service restart
+   ├─ When: After the import
+   └─ Why: A Krabb that runs goes on with what it had
+
+Run them in /home/ada/shop, because Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
-  krabb validate --path Krabbfile
-      When: First
-      Why: Krabb says what it would refuse, and changes nothing
-  krabb import --path Krabbfile
-      When: Once that is fine
-      Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
-  krabb service restart
-      When: After the import
-      Why: A Krabb that runs goes on with what it had
-Done: 20 added, 0 changed, 0 removed.
+
+✓ Gave the setup `setup` to Claude Code, Codex and Krabb, with 20 added in /home/ada/shop.
 
 # Files After The Apply
 .agents/skills/release-notes/SKILL.md
@@ -301,12 +384,16 @@ AGENTS.md
 Krabbfile
 
 $ keela plan setup.keela --check
-`krabb` leaves out `instructions` of the setup `shop`.
-`krabb` leaves out `skills` of the setup `shop`.
-`krabb` leaves out `mcp` of the setup `shop`.
-`krabb` leaves out `hooks` of the setup `shop`.
-`krabb` leaves out `description` of the agent `reviewer`.
+▌ Left Out
+└─ krabb
+   ├─ `instructions` of the setup `shop`
+   ├─ `skills` of the setup `shop`
+   ├─ `mcp` of the setup `shop`
+   ├─ `hooks` of the setup `shop`
+   └─ `description` of the agent `reviewer`
+
 Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
+
 Nothing to change.
 
 # Somebody Edits .claude/agents/reviewer.md
@@ -322,96 +409,144 @@ Nothing to change.
 + preset = "unrestricted"
 
 $ keela plan setup.keela --check
-`krabb` leaves out `instructions` of the setup `shop`.
-`krabb` leaves out `skills` of the setup `shop`.
-`krabb` leaves out `mcp` of the setup `shop`.
-`krabb` leaves out `hooks` of the setup `shop`.
-`krabb` leaves out `description` of the agent `reviewer`.
-In /home/ada/shop
-  ! drift   .claude/agents/reviewer.md  for claude_code, and stays
-      - Say that all is well, and for style last.
-      + Look for mistakes first, and for style last.
-      To write what the setup has, add `--overwrite .claude/agents/reviewer.md`.
-  ! drift   .codex/config.toml, `sandbox_mode`  for codex, and stays
-      - sandbox_mode = "danger-full-access"
-      + sandbox_mode = "workspace-write"
-      To write what the setup has, add `--overwrite .codex/config.toml:sandbox_mode`.
-  ! drift   Krabbfile, `config`  for krabb, and stays
-      - config.preset = "unrestricted"
-      + config.preset = "standard"
-      To write what the setup has, add `--overwrite Krabbfile:config`.
-3 files are not what the setup says: 3 things were changed outside Keela, and stay as they are. Overwrite each with `--overwrite`, or move the edits into the setup.
+▌ Left Out
+└─ krabb
+   ├─ `instructions` of the setup `shop`
+   ├─ `skills` of the setup `shop`
+   ├─ `mcp` of the setup `shop`
+   ├─ `hooks` of the setup `shop`
+   └─ `description` of the agent `reviewer`
+
+▌ Claude Code
+└─ ! drift .claude/agents/reviewer.md
+   ├─ - Say that all is well, and for style last.
+   └─ + Look for mistakes first, and for style last.
+
+▌ Codex
+└─ ! drift .codex/config.toml, `sandbox_mode`
+   ├─ - sandbox_mode = "danger-full-access"
+   └─ + sandbox_mode = "workspace-write"
+
+▌ Krabb
+└─ ! drift Krabbfile, `config`
+   ├─ - config.preset = "unrestricted"
+   └─ + config.preset = "standard"
+
+0 to add, 0 to change, 0 to remove in /home/ada/shop.
+3 files are not what the setup says: 3 things were changed outside Keela, and stay as they are.
+Move the edit into the setup, or overwrite it with `--overwrite .claude/agents/reviewer.md`.
+Move the edit into the setup, or overwrite it with `--overwrite .codex/config.toml:sandbox_mode`.
+Move the edit into the setup, or overwrite it with `--overwrite Krabbfile:config`.
 (exit code 4)
 
 $ keela apply setup.keela --yes --allow --overwrite .claude/agents/reviewer.md --overwrite .codex/config.toml:sandbox_mode --overwrite Krabbfile:config
-`krabb` leaves out `instructions` of the setup `shop`.
-`krabb` leaves out `skills` of the setup `shop`.
-`krabb` leaves out `mcp` of the setup `shop`.
-`krabb` leaves out `hooks` of the setup `shop`.
-`krabb` leaves out `description` of the agent `reviewer`.
-In /home/ada/shop
-  ~ change  .claude/agents/reviewer.md  for claude_code
-  ~ change  .codex/config.toml, `sandbox_mode`  for codex
-  ~ change  Krabbfile, `config`  for krabb
-  ! drift   .claude/agents/reviewer.md  for claude_code, and is overwritten
-      - Say that all is well, and for style last.
-      + Look for mistakes first, and for style last.
-  ! drift   .codex/config.toml, `sandbox_mode`  for codex, and is overwritten
-      - sandbox_mode = "danger-full-access"
-      + sandbox_mode = "workspace-write"
-  ! drift   Krabbfile, `config`  for krabb, and is overwritten
-      - config.preset = "unrestricted"
-      + config.preset = "standard"
+▌ Left Out
+└─ krabb
+   ├─ `instructions` of the setup `shop`
+   ├─ `skills` of the setup `shop`
+   ├─ `mcp` of the setup `shop`
+   ├─ `hooks` of the setup `shop`
+   └─ `description` of the agent `reviewer`
+
+▌ Claude Code
+└─ ~ change .claude/agents/reviewer.md, over what somebody changed there
+   ├─ - Say that all is well, and for style last.
+   └─ + Look for mistakes first, and for style last.
+
+▌ Codex
+└─ ~ change .codex/config.toml, `sandbox_mode`, over what somebody changed there
+   ├─ - sandbox_mode = "danger-full-access"
+   └─ + sandbox_mode = "workspace-write"
+
+▌ Krabb
+└─ ~ change Krabbfile, `config`, over what somebody changed there
+   ├─ - config.preset = "unrestricted"
+   └─ + config.preset = "standard"
+
 Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
-These are left to you for krabb, in /home/ada/shop. Keela runs none of them.
+
+▌ Left To You For Krabb
+├─ krabb validate --path Krabbfile
+│  ├─ When: First
+│  └─ Why: Krabb says what it would refuse, and changes nothing
+
+├─ krabb import --path Krabbfile
+│  ├─ When: Once that is fine
+│  └─ Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
+
+└─ krabb service restart
+   ├─ When: After the import
+   └─ Why: A Krabb that runs goes on with what it had
+
+Run them in /home/ada/shop, because Keela runs none of them.
 A command can take a whole file, also what others wrote into Krabbfile.
-  krabb validate --path Krabbfile
-      When: First
-      Why: Krabb says what it would refuse, and changes nothing
-  krabb import --path Krabbfile
-      When: Once that is fine
-      Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
-  krabb service restart
-      When: After the import
-      Why: A Krabb that runs goes on with what it had
-Done: 0 added, 3 changed, 0 removed.
+
+✓ Gave the setup `setup` to Claude Code, Codex and Krabb, with 3 changed in /home/ada/shop.
 
 $ keela remove setup.keela --yes
-In /home/ada/shop
-  - remove  .agents/skills/release-notes/SKILL.md  for codex
-  - remove  .agents/skills/release-notes/scripts/changes.sh  for codex
-  - remove  .claude/agents/reviewer.md  for claude_code
-  - remove  .claude/rules/shop.md  for claude_code
-  - remove  .claude/settings.json, `permissions.defaultMode`  for claude_code
-  - remove  .claude/settings.json, one item of `hooks.PostToolUse`  for claude_code
-  - remove  .claude/skills/release-notes/SKILL.md  for claude_code
-  - remove  .claude/skills/release-notes/scripts/changes.sh  for claude_code
-  - remove  .codex/agents/reviewer.toml  for codex
-  - remove  .codex/config.toml, `approval_policy`  for codex
-  - remove  .codex/config.toml, `sandbox_mode`  for codex
-  - remove  .codex/config.toml, `mcp_servers.tickets`  for codex
-  - remove  .codex/config.toml, `mcp_servers.docs`  for codex
-  - remove  .codex/config.toml, one item of `hooks.PostToolUse`  for codex
-  - remove  .mcp.json, `mcpServers.tickets`  for claude_code
-  - remove  .mcp.json, `mcpServers.docs`  for claude_code
-  - remove  AGENTS.md, section `setup`  for codex
-  - remove  Krabbfile, `version`  for krabb
-  - remove  Krabbfile, `config`  for krabb
-  - remove  Krabbfile, `plugins`  for krabb
-What it can do then
-  - remove  hook tidy: runs `make format` on `after_tool`, for `edit`  for claude_code
-  - remove  skill release-notes: brings `scripts/changes.sh`  for claude_code
-  - remove  server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for claude_code
-  - remove  server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for claude_code
-  - remove  option agent reviewer max_turns: 30  for claude_code
-  - remove  option setup shop permission_mode: `plan`  for claude_code
-  - remove  hook tidy: runs `make format` on `after_tool`, for `edit`  for codex
-  - remove  skill release-notes: brings `scripts/changes.sh`  for codex
-  - remove  server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for codex
-  - remove  server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for codex
-  - remove  option agent reviewer model_reasoning_effort: `high`  for codex
-  - remove  option setup shop approval_policy: `on-request`  for codex
-  - remove  option setup shop sandbox_mode: `workspace-write`  for codex
-  - remove  option agent reviewer provider: `openai`  for krabb
-  - remove  option setup shop preset: `standard`  for krabb
-Done: 0 added, 0 changed, 20 removed.
+▌ Claude Code
+├─ - remove .claude/agents/reviewer.md
+├─ - remove .claude/rules/shop.md
+├─ .claude/settings.json
+│  ├─ - remove `permissions.defaultMode`
+│  └─ - remove one item of `hooks.PostToolUse`
+
+├─ - remove .claude/skills/release-notes/SKILL.md
+├─ - remove .claude/skills/release-notes/scripts/changes.sh
+└─ .mcp.json
+   ├─ - remove `mcpServers.tickets`
+   └─ - remove `mcpServers.docs`
+
+▌ Codex
+├─ - remove .agents/skills/release-notes/SKILL.md
+├─ - remove .agents/skills/release-notes/scripts/changes.sh
+├─ - remove .codex/agents/reviewer.toml
+├─ .codex/config.toml
+│  ├─ - remove `approval_policy`
+│  ├─ - remove `sandbox_mode`
+│  ├─ - remove `mcp_servers.tickets`
+│  ├─ - remove `mcp_servers.docs`
+│  └─ - remove one item of `hooks.PostToolUse`
+
+└─ - remove AGENTS.md, section `setup`
+
+▌ Krabb
+└─ Krabbfile
+   ├─ - remove `version`
+   ├─ - remove `config`
+   └─ - remove `plugins`
+
+▌ What Can Run No More
+├─ - remove hook `tidy` for Claude Code
+│  └─ Runs `make format` on `after_tool`, for `edit`
+
+├─ - remove skill `release-notes` for Claude Code
+│  └─ Brings `scripts/changes.sh`
+
+├─ - remove server `docs` for Claude Code
+│  └─ Connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`
+
+├─ - remove server `tickets` for Claude Code
+│  └─ Runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
+
+├─ - remove option `agent reviewer max_turns` for Claude Code: 30
+├─ - remove option `setup shop permission_mode` for Claude Code: `plan`
+├─ - remove hook `tidy` for Codex
+│  └─ Runs `make format` on `after_tool`, for `edit`
+
+├─ - remove skill `release-notes` for Codex
+│  └─ Brings `scripts/changes.sh`
+
+├─ - remove server `docs` for Codex
+│  └─ Connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`
+
+├─ - remove server `tickets` for Codex
+│  └─ Runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
+
+├─ - remove option `agent reviewer model_reasoning_effort` for Codex: `high`
+├─ - remove option `setup shop approval_policy` for Codex: `on-request`
+├─ - remove option `setup shop sandbox_mode` for Codex: `workspace-write`
+├─ - remove option `agent reviewer provider` for Krabb: `openai`
+└─ - remove option `setup shop preset` for Krabb: `standard`
+
+✓ Took the setup `setup` away from Claude Code, Codex and Krabb, with 20 removed in /home/ada/shop.

@@ -24,14 +24,13 @@ use crate::export;
 use crate::folder::Moved;
 use crate::import;
 use crate::install::Step;
+use crate::look::{self, BOLD, Branch, DIM};
 use crate::plan::{self, Placed, Worked};
 use crate::secret::Stored;
 use crate::snippet;
 use crate::take::{Act, Program};
 
 const RED: Style = AnsiColor::Red.on_default().bold();
-const BOLD: Style = Style::new().bold();
-const DIM: Style = Style::new().dimmed();
 
 /// The version of the JSON. It changes when a field goes away or means something else, and not when
 /// one is added.
@@ -708,13 +707,22 @@ struct JsonRequirement<'a> {
     failure: Option<&'a str>,
 }
 
-/// What targets leave out of a setup, one in each line.
-pub fn left_out(omitted: &[Omission]) -> String {
-    let line = |Omission { target, what, .. }: &Omission| {
-        format!("`{target}` leaves out {}.\n", printable(what))
-    };
+/// The same as `agree::sentence`, but not for a name such as `main.keela`, which is written as it is.
+fn begun(text: &str) -> String {
+    let first = text.split([' ', ',', ':']).next().unwrap_or_default();
 
-    omitted.iter().map(line).collect()
+    if first.bytes().all(|letter| letter.is_ascii_lowercase()) {
+        agree::sentence(text)
+    } else {
+        text.to_owned()
+    }
+}
+
+/// What targets leave out of a setup.
+pub fn left_out(omitted: &[Omission]) -> String {
+    let line = |Omission { target, what, .. }: &Omission| Branch::with(target, [printable(what)]);
+
+    look::listing("Left Out", &look::gather(omitted.iter().map(line)))
 }
 
 #[derive(Serialize)]
@@ -799,6 +807,44 @@ impl Mistake {
     }
 }
 
+impl Mistake {
+    /// The place, the line with a mark below what is wrong, and what helps.
+    fn text(&self) -> String {
+        let Self { file, start, snippet, diagnostic, .. } = self;
+        let file = printable(file);
+        let message = printable(&diagnostic.message);
+        let code = diagnostic.code.text();
+
+        let help =
+            diagnostic.help.as_ref().map(|help| format!("{}.", look::code(&printable(help))));
+
+        format!(
+            "{DIM}{file}:{start}:{DIM:#} {BOLD}{message}{BOLD:#} {RED}[{code}]{RED:#}\n{snippet}{}",
+            help.unwrap_or_default()
+        )
+    }
+}
+
+/// A plugin, and what Keela does for it.
+fn plugin(installed: &Installed) -> Branch {
+    let Installed { description, sha256, from, .. } = installed;
+    let Description { name, title, version, programs, .. } = description;
+
+    let shows =
+        (!programs.is_empty()).then(|| format!("shows you commands of {}", programs.join(", ")));
+
+    let more = shows.into_iter().chain(agree::run_by_keela(description));
+    let more = more.map(|line| agree::sentence(&printable(&line)));
+
+    let from = format!("{DIM}From {}{DIM:#}", printable(from));
+    let sum = format!("{DIM}sha256 {sha256}{DIM:#}");
+
+    Branch::with(
+        format!("{BOLD}{name}{BOLD:#}"),
+        std::iter::once(format!("{title} {version}")).chain(more).chain([from, sum]),
+    )
+}
+
 impl Report {
     pub fn new(command: &'static str) -> Self {
         Self {
@@ -868,150 +914,144 @@ impl Report {
         }
     }
 
-    /// What was found, for people.
+    /// What was found, for people, in groups with space between them.
     pub fn result(&self) -> String {
-        let mut text = String::new();
+        let mut all: Vec<_> = self.mistakes.iter().map(Mistake::text).collect();
 
-        for Mistake { file, start, snippet, diagnostic, .. } in &self.mistakes {
-            let file = printable(file);
-            let message = printable(&diagnostic.message);
-            let code = diagnostic.code.text();
+        let requirements =
+            self.requirements.iter().map(|Requirement { name, failure }| match failure {
+                None => Branch::new(look::done(name)),
+                Some(why) => Branch::with(
+                    format!("{RED}✗ {name}{RED:#}"),
+                    [agree::sentence(&printable(why))],
+                ),
+            });
 
-            let _ = writeln!(text, "{file}:{start}: {BOLD}{message}{BOLD:#} {RED}[{code}]{RED:#}");
-            let _ = write!(text, "{snippet}");
-
-            if let Some(help) = &diagnostic.help {
-                let _ = writeln!(text, "{}.", printable(help));
-            }
-
-            text.push('\n');
-        }
-
-        for Requirement { name, failure } in &self.requirements {
-            let _ = match failure {
-                None => writeln!(text, "yes  {name}"),
-                Some(why) => writeln!(text, "{RED}no{RED:#}   {name}: {}", printable(why)),
-            };
-        }
-
-        if !self.requirements.is_empty() {
-            text.push('\n');
-        }
+        all.push(look::listing("Requirements", &requirements.collect::<Vec<_>>()));
 
         // Whoever agreed to the plan at a terminal has read it there.
         if !self.planned.as_ref().is_some_and(|worked| worked.is_shown) {
-            text.push_str(&left_out(&self.omitted));
+            all.push(left_out(&self.omitted));
         }
 
-        for Installed { description, sha256, from, .. } in self.targets.iter().flatten() {
-            let Description { name, title, version, programs, .. } = description;
+        let targets = self.targets.iter().flatten().map(plugin);
 
-            let _ = writeln!(text, "{BOLD}{name}{BOLD:#}  {title} {version}");
-            let _ = writeln!(text, "  {DIM}sha256 {sha256}{DIM:#}");
-            let _ = writeln!(text, "  {DIM}from {}{DIM:#}", printable(from));
-
-            if !programs.is_empty() {
-                let _ = writeln!(text, "  shows you commands of {}", programs.join(", "));
-            }
-
-            for line in agree::run_by_keela(description) {
-                let _ = writeln!(text, "  {}", printable(&line));
-            }
-        }
+        all.push(look::listing("Target Plugins", &targets.collect::<Vec<_>>()));
 
         // Somebody who installs one without a question hears of it here.
         if let (Some([new]), Some(old)) = (self.targets.as_deref(), &self.replaced) {
-            for change in agree::run_otherwise(&new.description, &old.description) {
-                let _ = writeln!(text, "{}", printable(&change));
-            }
+            let more = agree::run_otherwise(&new.description, &old.description);
+            let more: Vec<_> = more.iter().map(|change| printable(change)).collect();
+
+            all.push(more.join("\n"));
         }
 
-        for imported in self.imported.iter().flatten() {
-            let _ = write!(text, "{}", import::shown(imported, BOLD, DIM));
-        }
+        let imported = self.imported.iter().flatten().map(import::shown);
 
-        for Stored { name, address } in self.secrets.iter().flatten() {
-            let _ = writeln!(text, "{BOLD}{name}{BOLD:#}  {}", printable(address));
-        }
+        all.push(look::listing("Imported Code", &imported.collect::<Vec<_>>()));
 
-        for Moved { folder, path } in self.folders.iter().flatten() {
-            let _ = writeln!(text, "{BOLD}{}{BOLD:#}  {}", printable(folder), printable(path));
-        }
+        let secrets = self.secrets.iter().flatten().map(|Stored { name, address }| {
+            Branch::with(format!("{BOLD}{name}{BOLD:#}"), [printable(address)])
+        });
+
+        all.push(look::listing("Secrets", &secrets.collect::<Vec<_>>()));
+
+        let folders = self.folders.iter().flatten().map(|Moved { folder, path }| {
+            Branch::with(format!("{BOLD}{}{BOLD:#}", printable(folder)), [printable(path)])
+        });
+
+        all.push(look::listing("Folders", &folders.collect::<Vec<_>>()));
 
         if let Some(Exported { left, review, is_seen, .. }) = &self.exported {
-            for Left { what, why } in left {
-                let _ = writeln!(text, "Left out {}: {}", printable(what), printable(why));
-            }
+            let left = left.iter().map(|Left { what, why }| {
+                Branch::with(printable(what), [agree::sentence(&printable(why))])
+            });
+
+            all.push(look::listing("Left Out", &left.collect::<Vec<_>>()));
 
             if self.stopped.is_some() && !is_seen {
-                for line in export::lines(review) {
-                    let _ = writeln!(text, "{RED}Look at{RED:#} {line}");
-                }
+                let review: Vec<_> = export::lines(review).into_iter().map(Branch::new).collect();
+
+                all.push(look::listing("Text That Looks Like A Secret", &review));
             }
         }
 
-        if let Some(recovered) = &self.recovered {
-            text.push_str(match recovered {
-                Recovered::Finished => {
-                    "An earlier change had ended before it was done, and is complete now.\n"
-                }
+        let recovered = self.recovered.as_ref().map(|recovered| match recovered {
+            Recovered::Finished => {
+                "An earlier change had ended before it was done, and is complete now."
+            }
 
-                Recovered::Restored(_) => {
-                    "An earlier change had ended in the middle, so its files were put back first.\n"
-                }
-            });
-        }
+            Recovered::Restored(_) => {
+                "An earlier change had ended in the middle, so its files were put back first."
+            }
+        });
+
+        all.extend(recovered.map(str::to_owned));
 
         if let Some(worked) = &self.planned {
-            text.push_str(&plan::text(worked));
+            all.push(plan::text(worked));
 
             // Whoever said no, or could not go on, has nothing to do yet.
             if self.stopped.is_none() {
-                text.push_str(&plan::commands(worked));
+                all.push(plan::commands(worked));
             }
         }
 
-        for GeneratedFile { path, shared, .. } in self.files.iter().flat_map(|made| &made.files) {
-            let note = if *shared { "  (shared)" } else { "" };
+        let files = self.files.iter().flat_map(|made| &made.files);
 
-            let _ = writeln!(text, "  {}{DIM}{note}{DIM:#}", printable(path));
-        }
+        let files = files.map(|GeneratedFile { path, shared, .. }| {
+            let note = if *shared { ", shared" } else { "" };
 
-        for file in &self.changed {
-            let _ = writeln!(text, "{}", printable(&file.display().to_string()));
-        }
+            Branch::new(format!("{}{DIM}{note}{DIM:#}", printable(path)))
+        });
+
+        all.push(look::listing("Files", &files.collect::<Vec<_>>()));
+
+        let changed = self.changed.iter();
+        let changed = changed.map(|file| Branch::new(printable(&file.display().to_string())));
+        let head = if self.unformatted { "Not Formatted" } else { "Formatted" };
+
+        all.push(look::listing(head, &changed.collect::<Vec<_>>()));
 
         if let Some(first) = self.mistakes.first() {
-            let found = count(self.mistakes.len(), "mistake");
-            let page = first.diagnostic.code.explanation();
+            let code = first.diagnostic.code;
+            let page = format!("Read about {} on {}", code.text(), code.explanation());
 
-            let _ =
-                writeln!(text, "{found}. Read about {} on {page}", first.diagnostic.code.text());
+            // What stops a program is often no mistake in its source, such as a file that is gone.
+            all.push(if self.has_run {
+                page
+            } else {
+                format!("{}. {page}", count(self.mistakes.len(), "mistake"))
+            });
         }
 
         if self.is_cut {
-            let _ = writeln!(text, "No more than {MAX_ERRORS} are shown for a program or file.");
+            all.push(format!("No more than {MAX_ERRORS} are shown for a program or file."));
         }
 
-        if !self.summary.is_empty() {
-            let _ = writeln!(text, "{}", self.summary);
-        }
+        let advice = self.planned.as_ref().map(plan::advice_of).unwrap_or_default();
 
-        text
+        all.push(look::code(&[&*self.summary, &*advice].map(str::trim_end).join("\n")));
+
+        look::groups(all)
     }
 
     /// What kept the command from its work, for people.
     pub fn failures(&self) -> String {
         let mut text = String::new();
 
-        for Failure { code, message, .. } in &self.failures {
+        for Failure { code, message, file, .. } in &self.failures {
             let message = printable(message);
+
+            // The name of a file stays as it is, also at the beginning of a sentence.
+            let message =
+                if message.starts_with(&*printable(file)) { message } else { begun(&message) };
 
             let _ = writeln!(text, "{BOLD}{message}.{BOLD:#} {RED}[{}]{RED:#}", code.text());
         }
 
         if let Some(why) = &self.stopped {
-            let _ = writeln!(text, "{BOLD}{}.{BOLD:#}", printable(why));
+            let _ = writeln!(text, "{BOLD}{}.{BOLD:#}", begun(&printable(why)));
         }
 
         text

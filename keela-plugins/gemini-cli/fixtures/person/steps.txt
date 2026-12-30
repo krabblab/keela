@@ -1,7 +1,14 @@
 $ keela export gemini_cli --output setup.keela --reviewed --home
-Left out .gemini/settings.json, `mcpServers.calendar`, `cwd`: a setup cannot say in which folder a server starts
-Left out .gemini/settings.json, `security.auth`: it says how people sign in or where their keys are, and a setup has nothing for it
-Left out .gemini/policies/mine.toml, `rule`, number 6: it has `argsPattern`, which a setup has nothing for
+▌ Left Out
+├─ .gemini/settings.json, `mcpServers.calendar`, `cwd`
+│  └─ A setup cannot say in which folder a server starts
+
+├─ .gemini/settings.json, `security.auth`
+│  └─ It says how people sign in or where their keys are, and a setup has nothing for it
+
+└─ .gemini/policies/mine.toml, `rule`, number 6
+   └─ It has `argsPattern`, which a setup has nothing for
+
 Exported 3 parts of the setup of Gemini CLI into setup.keela.
 It is not all of it. The file says what is missing, too.
 It has no value of an `environment` or of `headers`. Whoever uses it needs one for `CALENDAR_KEY`.
@@ -11,12 +18,14 @@ $ keela check setup.keela
 No mistakes in 1 file.
 
 $ keela build setup.keela --home
-  gemini_cli/.gemini/GEMINI.md  (shared)
-  gemini_cli/.gemini/agents/clerk.md
-  gemini_cli/.gemini/agents/quiet.md
-  gemini_cli/.gemini/policies/keela.toml  (shared)
-  gemini_cli/.gemini/settings.json  (shared)
-  gemini_cli/.gemini/skills/notes/SKILL.md
+▌ Files
+├─ gemini_cli/.gemini/GEMINI.md, shared
+├─ gemini_cli/.gemini/agents/clerk.md
+├─ gemini_cli/.gemini/agents/quiet.md
+├─ gemini_cli/.gemini/policies/keela.toml, shared
+├─ gemini_cli/.gemini/settings.json, shared
+└─ gemini_cli/.gemini/skills/notes/SKILL.md
+
 Built 6 files into build. No agent reads them there.
 Copy what is in build/gemini_cli into your home folder for Gemini CLI.
 A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
@@ -121,70 +130,87 @@ description: Finds a note
 Look in `~/notes`.
 
 $ keela plan setup.keela --home
-In /home/ada
-  + add     .gemini/GEMINI.md, section `setup`  for gemini_cli
-  + add     .gemini/agents/clerk.md  for gemini_cli
-  + add     .gemini/agents/quiet.md  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/settings.json, `general.defaultApprovalMode`  for gemini_cli
-  + add     .gemini/settings.json, `context.includeDirectories`  for gemini_cli
-  + add     .gemini/settings.json, `privacy.usageStatisticsEnabled`  for gemini_cli
-  + add     .gemini/settings.json, `mcpServers.calendar`  for gemini_cli, gets `CALENDAR_KEY`
-  + add     .gemini/skills/notes/SKILL.md  for gemini_cli
-What it can do then
-  + add     server calendar: runs `calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}`  for gemini_cli
-  + add     permission agent quiet, tools: nothing  for gemini_cli
-  + add     permission setup personal, allow run: `git diff`, `git log`  for gemini_cli
-  + add     permission setup personal, confirm run: `git push`  for gemini_cli
-  + add     permission setup personal, deny run: `rm`  for gemini_cli
-  + add     option agent clerk other_tools: `mcp_calendar_*`  for gemini_cli
-  + add     option mcp calendar exclude_tools: `delete`  for gemini_cli
-  + add     option mcp calendar trust: true  for gemini_cli
-  + add     option setup personal allow_tools: `web_fetch`, `mcp_calendar_*`  for gemini_cli
-  + add     option setup personal approval_mode: `auto_edit`  for gemini_cli
-  + add     option setup personal deny_tools: `google_web_search`  for gemini_cli
-  + add     option setup personal include_directories: `~/notes`  for gemini_cli
-  + add     option setup personal usage_statistics: `off`  for gemini_cli
-15 to add, 0 to change, 0 to remove. Nothing is changed yet.
+▌ Gemini CLI
+├─ + add .gemini/GEMINI.md, section `setup`
+├─ + add .gemini/agents/clerk.md
+├─ + add .gemini/agents/quiet.md
+├─ .gemini/policies/keela.toml
+│  ├─ + add one item of `rule`
+│  ├─ + add one item of `rule`
+│  ├─ + add one item of `rule`
+│  ├─ + add one item of `rule`
+│  ├─ + add one item of `rule`
+│  ├─ + add one item of `rule`
+│  └─ + add one item of `rule`
+
+├─ .gemini/settings.json
+│  ├─ + add `general.defaultApprovalMode`
+│  ├─ + add `context.includeDirectories`
+│  ├─ + add `privacy.usageStatisticsEnabled`
+│  └─ + add `mcpServers.calendar`, gets `CALENDAR_KEY`
+
+└─ + add .gemini/skills/notes/SKILL.md
+
+▌ What Can Run Then
+├─ + add server `calendar` for Gemini CLI
+│  └─ Runs `calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}`
+
+├─ + add permission `agent quiet, tools` for Gemini CLI: nothing
+├─ + add permission `setup personal, allow run` for Gemini CLI: `git diff`, `git log`
+├─ + add permission `setup personal, confirm run` for Gemini CLI: `git push`
+├─ + add permission `setup personal, deny run` for Gemini CLI: `rm`
+├─ + add option `agent clerk other_tools` for Gemini CLI: `mcp_calendar_*`
+├─ + add option `mcp calendar exclude_tools` for Gemini CLI: `delete`
+├─ + add option `mcp calendar trust` for Gemini CLI: true
+├─ + add option `setup personal allow_tools` for Gemini CLI: `web_fetch`, `mcp_calendar_*`
+├─ + add option `setup personal approval_mode` for Gemini CLI: `auto_edit`
+├─ + add option `setup personal deny_tools` for Gemini CLI: `google_web_search`
+├─ + add option `setup personal include_directories` for Gemini CLI: `~/notes`
+└─ + add option `setup personal usage_statistics` for Gemini CLI: `off`
+
+15 to add, 0 to change, 0 to remove in /home/ada.
+Nothing is changed yet, so do it with `keela apply setup.keela --home`.
 
 $ keela apply setup.keela --yes --allow --home
-In /home/ada
-  + add     .gemini/GEMINI.md, section `setup`  for gemini_cli
-  + add     .gemini/agents/clerk.md  for gemini_cli
-  + add     .gemini/agents/quiet.md  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  + add     .gemini/settings.json, `general.defaultApprovalMode`  for gemini_cli
-  + add     .gemini/settings.json, `context.includeDirectories`  for gemini_cli
-  + add     .gemini/settings.json, `privacy.usageStatisticsEnabled`  for gemini_cli
-  + add     .gemini/settings.json, `mcpServers.calendar`  for gemini_cli, gets `CALENDAR_KEY`
-  + add     .gemini/skills/notes/SKILL.md  for gemini_cli
-What it can do then
-  + add     server calendar: runs `calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}`  for gemini_cli
-  + add     permission agent quiet, tools: nothing  for gemini_cli
-  + add     permission setup personal, allow run: `git diff`, `git log`  for gemini_cli
-  + add     permission setup personal, confirm run: `git push`  for gemini_cli
-  + add     permission setup personal, deny run: `rm`  for gemini_cli
-  + add     option agent clerk other_tools: `mcp_calendar_*`  for gemini_cli
-  + add     option mcp calendar exclude_tools: `delete`  for gemini_cli
-  + add     option mcp calendar trust: true  for gemini_cli
-  + add     option setup personal allow_tools: `web_fetch`, `mcp_calendar_*`  for gemini_cli
-  + add     option setup personal approval_mode: `auto_edit`  for gemini_cli
-  + add     option setup personal deny_tools: `google_web_search`  for gemini_cli
-  + add     option setup personal include_directories: `~/notes`  for gemini_cli
-  + add     option setup personal usage_statistics: `off`  for gemini_cli
-Done: 15 added, 0 changed, 0 removed.
+▌ Gemini CLI
+├─ + add .gemini/GEMINI.md, section `setup`
+├─ + add .gemini/agents/clerk.md
+├─ + add .gemini/agents/quiet.md
+├─ .gemini/policies/keela.toml
+│  ├─ + add one item of `rule`
+│  ├─ + add one item of `rule`
+│  ├─ + add one item of `rule`
+│  ├─ + add one item of `rule`
+│  ├─ + add one item of `rule`
+│  ├─ + add one item of `rule`
+│  └─ + add one item of `rule`
+
+├─ .gemini/settings.json
+│  ├─ + add `general.defaultApprovalMode`
+│  ├─ + add `context.includeDirectories`
+│  ├─ + add `privacy.usageStatisticsEnabled`
+│  └─ + add `mcpServers.calendar`, gets `CALENDAR_KEY`
+
+└─ + add .gemini/skills/notes/SKILL.md
+
+▌ What Can Run Then
+├─ + add server `calendar` for Gemini CLI
+│  └─ Runs `calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}`
+
+├─ + add permission `agent quiet, tools` for Gemini CLI: nothing
+├─ + add permission `setup personal, allow run` for Gemini CLI: `git diff`, `git log`
+├─ + add permission `setup personal, confirm run` for Gemini CLI: `git push`
+├─ + add permission `setup personal, deny run` for Gemini CLI: `rm`
+├─ + add option `agent clerk other_tools` for Gemini CLI: `mcp_calendar_*`
+├─ + add option `mcp calendar exclude_tools` for Gemini CLI: `delete`
+├─ + add option `mcp calendar trust` for Gemini CLI: true
+├─ + add option `setup personal allow_tools` for Gemini CLI: `web_fetch`, `mcp_calendar_*`
+├─ + add option `setup personal approval_mode` for Gemini CLI: `auto_edit`
+├─ + add option `setup personal deny_tools` for Gemini CLI: `google_web_search`
+├─ + add option `setup personal include_directories` for Gemini CLI: `~/notes`
+└─ + add option `setup personal usage_statistics` for Gemini CLI: `off`
+
+✓ Gave the setup `setup` to Gemini CLI, with 15 added in /home/ada.
 
 # Files After The Apply
 .gemini/GEMINI.md
@@ -202,51 +228,61 @@ Nothing to change.
 + Move whatever you like.
 
 $ keela plan setup.keela --check --home
-In /home/ada
-  ! drift   .gemini/agents/clerk.md  for gemini_cli, and stays
-      - Move whatever you like.
-      + Move nothing without a question.
-      To write what the setup has, add `--overwrite .gemini/agents/clerk.md`.
-.gemini/agents/clerk.md is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
+▌ Gemini CLI
+└─ ! drift .gemini/agents/clerk.md
+   ├─ - Move whatever you like.
+   └─ + Move nothing without a question.
+
+0 to add, 0 to change, 0 to remove in /home/ada.
+.gemini/agents/clerk.md is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
+Move the edit into the setup, or overwrite it with `--overwrite .gemini/agents/clerk.md`.
 (exit code 4)
 
 $ keela apply setup.keela --yes --allow --overwrite .gemini/agents/clerk.md --home
-In /home/ada
-  ~ change  .gemini/agents/clerk.md  for gemini_cli
-  ! drift   .gemini/agents/clerk.md  for gemini_cli, and is overwritten
-      - Move whatever you like.
-      + Move nothing without a question.
-Done: 0 added, 1 changed, 0 removed.
+▌ Gemini CLI
+└─ ~ change .gemini/agents/clerk.md, over what somebody changed there
+   ├─ - Move whatever you like.
+   └─ + Move nothing without a question.
+
+✓ Gave the setup `setup` to Gemini CLI, with 1 changed in /home/ada.
 
 $ keela remove setup.keela --yes --home
-In /home/ada
-  - remove  .gemini/GEMINI.md, section `setup`  for gemini_cli
-  - remove  .gemini/agents/clerk.md  for gemini_cli
-  - remove  .gemini/agents/quiet.md  for gemini_cli
-  - remove  .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  - remove  .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  - remove  .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  - remove  .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  - remove  .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  - remove  .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  - remove  .gemini/policies/keela.toml, one item of `rule`  for gemini_cli
-  - remove  .gemini/settings.json, `general.defaultApprovalMode`  for gemini_cli
-  - remove  .gemini/settings.json, `context.includeDirectories`  for gemini_cli
-  - remove  .gemini/settings.json, `privacy.usageStatisticsEnabled`  for gemini_cli
-  - remove  .gemini/settings.json, `mcpServers.calendar`  for gemini_cli
-  - remove  .gemini/skills/notes/SKILL.md  for gemini_cli
-What it can do then
-  - remove  server calendar: runs `calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}`  for gemini_cli
-  - remove  permission agent quiet, tools: nothing  for gemini_cli
-  - remove  permission setup personal, allow run: `git diff`, `git log`  for gemini_cli
-  - remove  permission setup personal, confirm run: `git push`  for gemini_cli
-  - remove  permission setup personal, deny run: `rm`  for gemini_cli
-  - remove  option agent clerk other_tools: `mcp_calendar_*`  for gemini_cli
-  - remove  option mcp calendar exclude_tools: `delete`  for gemini_cli
-  - remove  option mcp calendar trust: true  for gemini_cli
-  - remove  option setup personal allow_tools: `web_fetch`, `mcp_calendar_*`  for gemini_cli
-  - remove  option setup personal approval_mode: `auto_edit`  for gemini_cli
-  - remove  option setup personal deny_tools: `google_web_search`  for gemini_cli
-  - remove  option setup personal include_directories: `~/notes`  for gemini_cli
-  - remove  option setup personal usage_statistics: `off`  for gemini_cli
-Done: 0 added, 0 changed, 15 removed.
+▌ Gemini CLI
+├─ - remove .gemini/GEMINI.md, section `setup`
+├─ - remove .gemini/agents/clerk.md
+├─ - remove .gemini/agents/quiet.md
+├─ .gemini/policies/keela.toml
+│  ├─ - remove one item of `rule`
+│  ├─ - remove one item of `rule`
+│  ├─ - remove one item of `rule`
+│  ├─ - remove one item of `rule`
+│  ├─ - remove one item of `rule`
+│  ├─ - remove one item of `rule`
+│  └─ - remove one item of `rule`
+
+├─ .gemini/settings.json
+│  ├─ - remove `general.defaultApprovalMode`
+│  ├─ - remove `context.includeDirectories`
+│  ├─ - remove `privacy.usageStatisticsEnabled`
+│  └─ - remove `mcpServers.calendar`
+
+└─ - remove .gemini/skills/notes/SKILL.md
+
+▌ What Can Run No More
+├─ - remove server `calendar` for Gemini CLI
+│  └─ Runs `calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}`
+
+├─ - remove permission `agent quiet, tools` for Gemini CLI: nothing
+├─ - remove permission `setup personal, allow run` for Gemini CLI: `git diff`, `git log`
+├─ - remove permission `setup personal, confirm run` for Gemini CLI: `git push`
+├─ - remove permission `setup personal, deny run` for Gemini CLI: `rm`
+├─ - remove option `agent clerk other_tools` for Gemini CLI: `mcp_calendar_*`
+├─ - remove option `mcp calendar exclude_tools` for Gemini CLI: `delete`
+├─ - remove option `mcp calendar trust` for Gemini CLI: true
+├─ - remove option `setup personal allow_tools` for Gemini CLI: `web_fetch`, `mcp_calendar_*`
+├─ - remove option `setup personal approval_mode` for Gemini CLI: `auto_edit`
+├─ - remove option `setup personal deny_tools` for Gemini CLI: `google_web_search`
+├─ - remove option `setup personal include_directories` for Gemini CLI: `~/notes`
+└─ - remove option `setup personal usage_statistics` for Gemini CLI: `off`
+
+✓ Took the setup `setup` away from Gemini CLI, with 15 removed in /home/ada.

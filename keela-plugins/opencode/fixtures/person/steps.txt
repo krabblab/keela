@@ -1,6 +1,11 @@
 $ keela export opencode --output setup.keela --reviewed --home
-Left out .config/opencode/opencode.json, `update`: a setup can only turn it off, and does so when it has a `version`
-Left out .config/opencode/opencode.json, `mcp.servers.calendar`, `cwd`: a setup cannot say in which folder a server starts
+▌ Left Out
+├─ .config/opencode/opencode.json, `update`
+│  └─ A setup can only turn it off, and does so when it has a `version`
+
+└─ .config/opencode/opencode.json, `mcp.servers.calendar`, `cwd`
+   └─ A setup cannot say in which folder a server starts
+
 Exported 2 parts of the setup of OpenCode into setup.keela.
 It is not all of it. The file says what is missing, too.
 It has no value of an `environment` or of `headers`. Whoever uses it needs one for `CALENDAR_KEY`, `CALENDAR_ZONE`.
@@ -10,10 +15,12 @@ $ keela check setup.keela
 No mistakes in 1 file.
 
 $ keela build setup.keela --home
-  opencode/.config/opencode/agents/clerk.md
-  opencode/.config/opencode/instructions/personal.md
-  opencode/.config/opencode/opencode.json  (shared)
-  opencode/.config/opencode/skills/notes/SKILL.md
+▌ Files
+├─ opencode/.config/opencode/agents/clerk.md
+├─ opencode/.config/opencode/instructions/personal.md
+├─ opencode/.config/opencode/opencode.json, shared
+└─ opencode/.config/opencode/skills/notes/SKILL.md
+
 Built 4 files into build. No agent reads them there.
 Copy what is in build/opencode into your home folder for OpenCode.
 A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
@@ -103,46 +110,59 @@ disable-model-invocation: true
 Look in `~/notes`.
 
 $ keela plan setup.keela --home
-In /home/ada
-  + add     .config/opencode/agents/clerk.md  for opencode
-  + add     .config/opencode/instructions/personal.md  for opencode
-  + add     .config/opencode/opencode.json, one item of `instructions`  for opencode
-  + add     .config/opencode/opencode.json, `permissions`  for opencode
-  + add     .config/opencode/opencode.json, `model`  for opencode
-  + add     .config/opencode/opencode.json, `automations`  for opencode
-  + add     .config/opencode/opencode.json, `mcp.servers.calendar`  for opencode, gets `CALENDAR_KEY` and `CALENDAR_ZONE`
-  + add     .config/opencode/skills/notes/SKILL.md  for opencode
-What it can do then
-  + add     server calendar: runs `calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}` and `CALENDAR_ZONE` is `${CALENDAR_ZONE}`  for opencode
-  + add     permission setup personal, allow read: `~/notes`  for opencode
-  + add     permission setup personal, deny connect: `example.com`  for opencode
-  + add     option agent clerk hidden: true  for opencode
-  + add     option mcp calendar disabled: true  for opencode
-  + add     option setup personal automations: false  for opencode
-  + add     option setup personal rules: `ask external_directory *`  for opencode
-  + add     option skill notes disable_model_invocation: true  for opencode
-8 to add, 0 to change, 0 to remove. Nothing is changed yet.
+▌ OpenCode
+├─ + add .config/opencode/agents/clerk.md
+├─ + add .config/opencode/instructions/personal.md
+├─ .config/opencode/opencode.json
+│  ├─ + add one item of `instructions`
+│  ├─ + add `permissions`
+│  ├─ + add `model`
+│  ├─ + add `automations`
+│  └─ + add `mcp.servers.calendar`, gets `CALENDAR_KEY` and `CALENDAR_ZONE`
+
+└─ + add .config/opencode/skills/notes/SKILL.md
+
+▌ What Can Run Then
+├─ + add server `calendar` for OpenCode
+│  └─ Runs `calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}` and `CALENDAR_ZONE` is `${CALENDAR_ZONE}`
+
+├─ + add permission `setup personal, allow read` for OpenCode: `~/notes`
+├─ + add permission `setup personal, deny connect` for OpenCode: `example.com`
+├─ + add option `agent clerk hidden` for OpenCode: true
+├─ + add option `mcp calendar disabled` for OpenCode: true
+├─ + add option `setup personal automations` for OpenCode: false
+├─ + add option `setup personal rules` for OpenCode: `ask external_directory *`
+└─ + add option `skill notes disable_model_invocation` for OpenCode: true
+
+8 to add, 0 to change, 0 to remove in /home/ada.
+Nothing is changed yet, so do it with `keela apply setup.keela --home`.
 
 $ keela apply setup.keela --yes --allow --home
-In /home/ada
-  + add     .config/opencode/agents/clerk.md  for opencode
-  + add     .config/opencode/instructions/personal.md  for opencode
-  + add     .config/opencode/opencode.json, one item of `instructions`  for opencode
-  + add     .config/opencode/opencode.json, `permissions`  for opencode
-  + add     .config/opencode/opencode.json, `model`  for opencode
-  + add     .config/opencode/opencode.json, `automations`  for opencode
-  + add     .config/opencode/opencode.json, `mcp.servers.calendar`  for opencode, gets `CALENDAR_KEY` and `CALENDAR_ZONE`
-  + add     .config/opencode/skills/notes/SKILL.md  for opencode
-What it can do then
-  + add     server calendar: runs `calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}` and `CALENDAR_ZONE` is `${CALENDAR_ZONE}`  for opencode
-  + add     permission setup personal, allow read: `~/notes`  for opencode
-  + add     permission setup personal, deny connect: `example.com`  for opencode
-  + add     option agent clerk hidden: true  for opencode
-  + add     option mcp calendar disabled: true  for opencode
-  + add     option setup personal automations: false  for opencode
-  + add     option setup personal rules: `ask external_directory *`  for opencode
-  + add     option skill notes disable_model_invocation: true  for opencode
-Done: 8 added, 0 changed, 0 removed.
+▌ OpenCode
+├─ + add .config/opencode/agents/clerk.md
+├─ + add .config/opencode/instructions/personal.md
+├─ .config/opencode/opencode.json
+│  ├─ + add one item of `instructions`
+│  ├─ + add `permissions`
+│  ├─ + add `model`
+│  ├─ + add `automations`
+│  └─ + add `mcp.servers.calendar`, gets `CALENDAR_KEY` and `CALENDAR_ZONE`
+
+└─ + add .config/opencode/skills/notes/SKILL.md
+
+▌ What Can Run Then
+├─ + add server `calendar` for OpenCode
+│  └─ Runs `calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}` and `CALENDAR_ZONE` is `${CALENDAR_ZONE}`
+
+├─ + add permission `setup personal, allow read` for OpenCode: `~/notes`
+├─ + add permission `setup personal, deny connect` for OpenCode: `example.com`
+├─ + add option `agent clerk hidden` for OpenCode: true
+├─ + add option `mcp calendar disabled` for OpenCode: true
+├─ + add option `setup personal automations` for OpenCode: false
+├─ + add option `setup personal rules` for OpenCode: `ask external_directory *`
+└─ + add option `skill notes disable_model_invocation` for OpenCode: true
+
+✓ Gave the setup `setup` to OpenCode, with 8 added in /home/ada.
 
 # Files After The Apply
 .config/opencode/agents/clerk.md
@@ -158,39 +178,47 @@ Nothing to change.
 + Move whatever you like.
 
 $ keela plan setup.keela --check --home
-In /home/ada
-  ! drift   .config/opencode/agents/clerk.md  for opencode, and stays
-      - Move whatever you like.
-      + Move nothing without a question.
-      To write what the setup has, add `--overwrite .config/opencode/agents/clerk.md`.
-.config/opencode/agents/clerk.md is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
+▌ OpenCode
+└─ ! drift .config/opencode/agents/clerk.md
+   ├─ - Move whatever you like.
+   └─ + Move nothing without a question.
+
+0 to add, 0 to change, 0 to remove in /home/ada.
+.config/opencode/agents/clerk.md is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
+Move the edit into the setup, or overwrite it with `--overwrite .config/opencode/agents/clerk.md`.
 (exit code 4)
 
 $ keela apply setup.keela --yes --allow --overwrite .config/opencode/agents/clerk.md --home
-In /home/ada
-  ~ change  .config/opencode/agents/clerk.md  for opencode
-  ! drift   .config/opencode/agents/clerk.md  for opencode, and is overwritten
-      - Move whatever you like.
-      + Move nothing without a question.
-Done: 0 added, 1 changed, 0 removed.
+▌ OpenCode
+└─ ~ change .config/opencode/agents/clerk.md, over what somebody changed there
+   ├─ - Move whatever you like.
+   └─ + Move nothing without a question.
+
+✓ Gave the setup `setup` to OpenCode, with 1 changed in /home/ada.
 
 $ keela remove setup.keela --yes --home
-In /home/ada
-  - remove  .config/opencode/agents/clerk.md  for opencode
-  - remove  .config/opencode/instructions/personal.md  for opencode
-  - remove  .config/opencode/opencode.json, `permissions`  for opencode
-  - remove  .config/opencode/opencode.json, `model`  for opencode
-  - remove  .config/opencode/opencode.json, `automations`  for opencode
-  - remove  .config/opencode/opencode.json, `mcp.servers.calendar`  for opencode
-  - remove  .config/opencode/opencode.json, one item of `instructions`  for opencode
-  - remove  .config/opencode/skills/notes/SKILL.md  for opencode
-What it can do then
-  - remove  server calendar: runs `calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}` and `CALENDAR_ZONE` is `${CALENDAR_ZONE}`  for opencode
-  - remove  permission setup personal, allow read: `~/notes`  for opencode
-  - remove  permission setup personal, deny connect: `example.com`  for opencode
-  - remove  option agent clerk hidden: true  for opencode
-  - remove  option mcp calendar disabled: true  for opencode
-  - remove  option setup personal automations: false  for opencode
-  - remove  option setup personal rules: `ask external_directory *`  for opencode
-  - remove  option skill notes disable_model_invocation: true  for opencode
-Done: 0 added, 0 changed, 8 removed.
+▌ OpenCode
+├─ - remove .config/opencode/agents/clerk.md
+├─ - remove .config/opencode/instructions/personal.md
+├─ .config/opencode/opencode.json
+│  ├─ - remove `permissions`
+│  ├─ - remove `model`
+│  ├─ - remove `automations`
+│  ├─ - remove `mcp.servers.calendar`
+│  └─ - remove one item of `instructions`
+
+└─ - remove .config/opencode/skills/notes/SKILL.md
+
+▌ What Can Run No More
+├─ - remove server `calendar` for OpenCode
+│  └─ Runs `calendar-server`, where `CALENDAR_KEY` is `${CALENDAR_KEY}` and `CALENDAR_ZONE` is `${CALENDAR_ZONE}`
+
+├─ - remove permission `setup personal, allow read` for OpenCode: `~/notes`
+├─ - remove permission `setup personal, deny connect` for OpenCode: `example.com`
+├─ - remove option `agent clerk hidden` for OpenCode: true
+├─ - remove option `mcp calendar disabled` for OpenCode: true
+├─ - remove option `setup personal automations` for OpenCode: false
+├─ - remove option `setup personal rules` for OpenCode: `ask external_directory *`
+└─ - remove option `skill notes disable_model_invocation` for OpenCode: true
+
+✓ Took the setup `setup` away from OpenCode, with 8 removed in /home/ada.

@@ -1,18 +1,47 @@
 $ keela export opencode --output setup.keela --reviewed
-Left out opencode.json, `provider`: it says where the work goes, and can have a key
-Left out opencode.json, `mcp.old`: it is in the form of OpenCode 1. Move it to `mcp.servers` first
-Left out .opencode/opencode.jsonc, `formatter`: it can run a program, and a setup only has those of servers
-Left out .opencode/opencode.jsonc, `policies`: it has a say in what can run or what people are asked, and a setup has nothing for it
-Left out .opencode/opencode.jsonc, `instructions`, `docs/*.md`: it is a file or an address somewhere else. Put its text into the `instructions` of the setup
-Left out .opencode/instructions/lost.md: no configuration names it, so OpenCode does not read it
-Left out .opencode/opencode.jsonc, `mcp.servers.docs`, `oauth`: it says how OpenCode signs in there, and can have a secret or run a command
-Left out .opencode/skills/flat.md: a skill of a setup has a folder of its own
-Left out .opencode/skills/release-notes/SKILL.md, `name`: in Keela, a skill has the name of its folder
-Left out .opencode/agents/old.md: its `tools` is in the form of OpenCode 1. Write it as `permissions`
-Left out .opencode/commands/release.md: a setup has nothing for a command. Make a skill of it first
-Left out .opencode/plugins/notify.js: it is a program that OpenCode loads, and a setup cannot hold it. Share it on its own
-Left out .opencode/skills/release-notes/SKILL.md, `license`: a setup has nothing for this field of a skill
-Left out .opencode/agents/planner.md, `temperature`: a setup has nothing for this field of an agent
+▌ Left Out
+├─ opencode.json, `provider`
+│  └─ It says where the work goes, and can have a key
+
+├─ opencode.json, `mcp.old`
+│  └─ It is in the form of OpenCode 1. Move it to `mcp.servers` first
+
+├─ .opencode/opencode.jsonc, `formatter`
+│  └─ It can run a program, and a setup only has those of servers
+
+├─ .opencode/opencode.jsonc, `policies`
+│  └─ It has a say in what can run or what people are asked, and a setup has nothing for it
+
+├─ .opencode/opencode.jsonc, `instructions`, `docs/*.md`
+│  └─ It is a file or an address somewhere else. Put its text into the `instructions` of the setup
+
+├─ .opencode/instructions/lost.md
+│  └─ No configuration names it, so OpenCode does not read it
+
+├─ .opencode/opencode.jsonc, `mcp.servers.docs`, `oauth`
+│  └─ It says how OpenCode signs in there, and can have a secret or run a command
+
+├─ .opencode/skills/flat.md
+│  └─ A skill of a setup has a folder of its own
+
+├─ .opencode/skills/release-notes/SKILL.md, `name`
+│  └─ In Keela, a skill has the name of its folder
+
+├─ .opencode/agents/old.md
+│  └─ Its `tools` is in the form of OpenCode 1. Write it as `permissions`
+
+├─ .opencode/commands/release.md
+│  └─ A setup has nothing for a command. Make a skill of it first
+
+├─ .opencode/plugins/notify.js
+│  └─ It is a program that OpenCode loads, and a setup cannot hold it. Share it on its own
+
+├─ .opencode/skills/release-notes/SKILL.md, `license`
+│  └─ A setup has nothing for this field of a skill
+
+└─ .opencode/agents/planner.md, `temperature`
+   └─ A setup has nothing for this field of an agent
+
 Exported 5 parts of the setup of OpenCode into setup.keela.
 It is not all of it. The file says what is missing, too.
 It has no value of an `environment` or of `headers`. Whoever uses it needs one for `DOCS_TOKEN`, `TICKETS_TOKEN`.
@@ -22,14 +51,16 @@ $ keela check setup.keela
 No mistakes in 1 file.
 
 $ keela build setup.keela
-  opencode/.opencode/agents/planner.md
-  opencode/.opencode/agents/reviewer.md
-  opencode/.opencode/agents/writer.md
-  opencode/.opencode/instructions/project.md
-  opencode/.opencode/instructions/style.md
-  opencode/.opencode/opencode.json  (shared)
-  opencode/.opencode/skills/release-notes/SKILL.md
-  opencode/.opencode/skills/release-notes/scripts/changes.sh
+▌ Files
+├─ opencode/.opencode/agents/planner.md
+├─ opencode/.opencode/agents/reviewer.md
+├─ opencode/.opencode/agents/writer.md
+├─ opencode/.opencode/instructions/project.md
+├─ opencode/.opencode/instructions/style.md
+├─ opencode/.opencode/opencode.json, shared
+├─ opencode/.opencode/skills/release-notes/SKILL.md
+└─ opencode/.opencode/skills/release-notes/scripts/changes.sh
+
 Built 8 files into build. No agent reads them there.
 Copy what is in build/opencode into the folder of a project for OpenCode.
 A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
@@ -234,84 +265,105 @@ Read the log since the last tag.
 git log --oneline
 
 $ keela plan setup.keela
-In /home/ada/shop
-  + add     .opencode/agents/planner.md  for opencode
-  + add     .opencode/agents/reviewer.md  for opencode
-  + add     .opencode/agents/writer.md  for opencode
-  + add     .opencode/instructions/project.md  for opencode
-  + add     .opencode/instructions/style.md  for opencode
-  + add     .opencode/opencode.json, one item of `instructions`  for opencode
-  + add     .opencode/opencode.json, one item of `instructions`  for opencode
-  + add     .opencode/opencode.json, `permissions`  for opencode
-  + add     .opencode/opencode.json, `model`  for opencode
-  + add     .opencode/opencode.json, `default_agent`  for opencode
-  + add     .opencode/opencode.json, `share`  for opencode
-  + add     .opencode/opencode.json, `snapshots`  for opencode
-  + add     .opencode/opencode.json, `mcp.servers.docs`  for opencode
-  + add     .opencode/opencode.json, `mcp.servers.tickets`  for opencode
-  + add     .opencode/skills/release-notes/SKILL.md  for opencode
-  + add     .opencode/skills/release-notes/scripts/changes.sh  for opencode
-What it can do then
-  + add     skill release-notes: brings `scripts/changes.sh`  for opencode
-  + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for opencode
-  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for opencode
-  + add     permission agent reviewer, tools: `read`, `search`  for opencode
-  + add     permission setup project, allow read: `.`  for opencode
-  + add     permission setup project, allow run: `git diff`  for opencode
-  + add     permission setup project, confirm run: `git push`  for opencode
-  + add     permission setup project, deny read: `.env`  for opencode
-  + add     option agent planner color: `#ff8800`  for opencode
-  + add     option agent planner mode: `primary`  for opencode
-  + add     option agent reviewer steps: 30  for opencode
-  + add     option agent writer mode: `all`  for opencode
-  + add     option agent writer rules: `ask edit *`, `allow edit docs/*`  for opencode
-  + add     option mcp docs codemode: false  for opencode
-  + add     option setup project default_agent: `planner`  for opencode
-  + add     option setup project otherwise: `ask`  for opencode
-  + add     option setup project rules: `allow glob *`  for opencode
-  + add     option setup project share: `disabled`  for opencode
-  + add     option setup project snapshots: true  for opencode
-16 to add, 0 to change, 0 to remove. Nothing is changed yet.
+▌ OpenCode
+├─ + add .opencode/agents/planner.md
+├─ + add .opencode/agents/reviewer.md
+├─ + add .opencode/agents/writer.md
+├─ + add .opencode/instructions/project.md
+├─ + add .opencode/instructions/style.md
+├─ .opencode/opencode.json
+│  ├─ + add one item of `instructions`
+│  ├─ + add one item of `instructions`
+│  ├─ + add `permissions`
+│  ├─ + add `model`
+│  ├─ + add `default_agent`
+│  ├─ + add `share`
+│  ├─ + add `snapshots`
+│  ├─ + add `mcp.servers.docs`
+│  └─ + add `mcp.servers.tickets`
+
+├─ + add .opencode/skills/release-notes/SKILL.md
+└─ + add .opencode/skills/release-notes/scripts/changes.sh
+
+▌ What Can Run Then
+├─ + add skill `release-notes` for OpenCode
+│  └─ Brings `scripts/changes.sh`
+
+├─ + add server `docs` for OpenCode
+│  └─ Connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`
+
+├─ + add server `tickets` for OpenCode
+│  └─ Runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
+
+├─ + add permission `agent reviewer, tools` for OpenCode: `read`, `search`
+├─ + add permission `setup project, allow read` for OpenCode: `.`
+├─ + add permission `setup project, allow run` for OpenCode: `git diff`
+├─ + add permission `setup project, confirm run` for OpenCode: `git push`
+├─ + add permission `setup project, deny read` for OpenCode: `.env`
+├─ + add option `agent planner color` for OpenCode: `#ff8800`
+├─ + add option `agent planner mode` for OpenCode: `primary`
+├─ + add option `agent reviewer steps` for OpenCode: 30
+├─ + add option `agent writer mode` for OpenCode: `all`
+├─ + add option `agent writer rules` for OpenCode: `ask edit *`, `allow edit docs/*`
+├─ + add option `mcp docs codemode` for OpenCode: false
+├─ + add option `setup project default_agent` for OpenCode: `planner`
+├─ + add option `setup project otherwise` for OpenCode: `ask`
+├─ + add option `setup project rules` for OpenCode: `allow glob *`
+├─ + add option `setup project share` for OpenCode: `disabled`
+└─ + add option `setup project snapshots` for OpenCode: true
+
+16 to add, 0 to change, 0 to remove in /home/ada/shop.
+Nothing is changed yet, so do it with `keela apply setup.keela`.
 
 $ keela apply setup.keela --yes --allow
-In /home/ada/shop
-  + add     .opencode/agents/planner.md  for opencode
-  + add     .opencode/agents/reviewer.md  for opencode
-  + add     .opencode/agents/writer.md  for opencode
-  + add     .opencode/instructions/project.md  for opencode
-  + add     .opencode/instructions/style.md  for opencode
-  + add     .opencode/opencode.json, one item of `instructions`  for opencode
-  + add     .opencode/opencode.json, one item of `instructions`  for opencode
-  + add     .opencode/opencode.json, `permissions`  for opencode
-  + add     .opencode/opencode.json, `model`  for opencode
-  + add     .opencode/opencode.json, `default_agent`  for opencode
-  + add     .opencode/opencode.json, `share`  for opencode
-  + add     .opencode/opencode.json, `snapshots`  for opencode
-  + add     .opencode/opencode.json, `mcp.servers.docs`  for opencode
-  + add     .opencode/opencode.json, `mcp.servers.tickets`  for opencode
-  + add     .opencode/skills/release-notes/SKILL.md  for opencode
-  + add     .opencode/skills/release-notes/scripts/changes.sh  for opencode
-What it can do then
-  + add     skill release-notes: brings `scripts/changes.sh`  for opencode
-  + add     server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for opencode
-  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for opencode
-  + add     permission agent reviewer, tools: `read`, `search`  for opencode
-  + add     permission setup project, allow read: `.`  for opencode
-  + add     permission setup project, allow run: `git diff`  for opencode
-  + add     permission setup project, confirm run: `git push`  for opencode
-  + add     permission setup project, deny read: `.env`  for opencode
-  + add     option agent planner color: `#ff8800`  for opencode
-  + add     option agent planner mode: `primary`  for opencode
-  + add     option agent reviewer steps: 30  for opencode
-  + add     option agent writer mode: `all`  for opencode
-  + add     option agent writer rules: `ask edit *`, `allow edit docs/*`  for opencode
-  + add     option mcp docs codemode: false  for opencode
-  + add     option setup project default_agent: `planner`  for opencode
-  + add     option setup project otherwise: `ask`  for opencode
-  + add     option setup project rules: `allow glob *`  for opencode
-  + add     option setup project share: `disabled`  for opencode
-  + add     option setup project snapshots: true  for opencode
-Done: 16 added, 0 changed, 0 removed.
+▌ OpenCode
+├─ + add .opencode/agents/planner.md
+├─ + add .opencode/agents/reviewer.md
+├─ + add .opencode/agents/writer.md
+├─ + add .opencode/instructions/project.md
+├─ + add .opencode/instructions/style.md
+├─ .opencode/opencode.json
+│  ├─ + add one item of `instructions`
+│  ├─ + add one item of `instructions`
+│  ├─ + add `permissions`
+│  ├─ + add `model`
+│  ├─ + add `default_agent`
+│  ├─ + add `share`
+│  ├─ + add `snapshots`
+│  ├─ + add `mcp.servers.docs`
+│  └─ + add `mcp.servers.tickets`
+
+├─ + add .opencode/skills/release-notes/SKILL.md
+└─ + add .opencode/skills/release-notes/scripts/changes.sh
+
+▌ What Can Run Then
+├─ + add skill `release-notes` for OpenCode
+│  └─ Brings `scripts/changes.sh`
+
+├─ + add server `docs` for OpenCode
+│  └─ Connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`
+
+├─ + add server `tickets` for OpenCode
+│  └─ Runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
+
+├─ + add permission `agent reviewer, tools` for OpenCode: `read`, `search`
+├─ + add permission `setup project, allow read` for OpenCode: `.`
+├─ + add permission `setup project, allow run` for OpenCode: `git diff`
+├─ + add permission `setup project, confirm run` for OpenCode: `git push`
+├─ + add permission `setup project, deny read` for OpenCode: `.env`
+├─ + add option `agent planner color` for OpenCode: `#ff8800`
+├─ + add option `agent planner mode` for OpenCode: `primary`
+├─ + add option `agent reviewer steps` for OpenCode: 30
+├─ + add option `agent writer mode` for OpenCode: `all`
+├─ + add option `agent writer rules` for OpenCode: `ask edit *`, `allow edit docs/*`
+├─ + add option `mcp docs codemode` for OpenCode: false
+├─ + add option `setup project default_agent` for OpenCode: `planner`
+├─ + add option `setup project otherwise` for OpenCode: `ask`
+├─ + add option `setup project rules` for OpenCode: `allow glob *`
+├─ + add option `setup project share` for OpenCode: `disabled`
+└─ + add option `setup project snapshots` for OpenCode: true
+
+✓ Gave the setup `setup` to OpenCode, with 16 added in /home/ada/shop.
 
 # Files After The Apply
 .opencode/agents/planner.md
@@ -331,58 +383,70 @@ Nothing to change.
 + "share": "manual"
 
 $ keela plan setup.keela --check
-In /home/ada/shop
-  ! drift   .opencode/opencode.json, `share`  for opencode, and stays
-      - share = "manual"
-      + share = "disabled"
-      To write what the setup has, add `--overwrite .opencode/opencode.json:share`.
-.opencode/opencode.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
+▌ OpenCode
+└─ ! drift .opencode/opencode.json, `share`
+   ├─ - share = "manual"
+   └─ + share = "disabled"
+
+0 to add, 0 to change, 0 to remove in /home/ada/shop.
+.opencode/opencode.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
+Move the edit into the setup, or overwrite it with `--overwrite .opencode/opencode.json:share`.
 (exit code 4)
 
 $ keela apply setup.keela --yes --allow --overwrite .opencode/opencode.json:share
-In /home/ada/shop
-  ~ change  .opencode/opencode.json, `share`  for opencode
-  ! drift   .opencode/opencode.json, `share`  for opencode, and is overwritten
-      - share = "manual"
-      + share = "disabled"
-Done: 0 added, 1 changed, 0 removed.
+▌ OpenCode
+└─ ~ change .opencode/opencode.json, `share`, over what somebody changed there
+   ├─ - share = "manual"
+   └─ + share = "disabled"
+
+✓ Gave the setup `setup` to OpenCode, with 1 changed in /home/ada/shop.
 
 $ keela remove setup.keela --yes
-In /home/ada/shop
-  - remove  .opencode/agents/planner.md  for opencode
-  - remove  .opencode/agents/reviewer.md  for opencode
-  - remove  .opencode/agents/writer.md  for opencode
-  - remove  .opencode/instructions/project.md  for opencode
-  - remove  .opencode/instructions/style.md  for opencode
-  - remove  .opencode/opencode.json, `permissions`  for opencode
-  - remove  .opencode/opencode.json, `model`  for opencode
-  - remove  .opencode/opencode.json, `default_agent`  for opencode
-  - remove  .opencode/opencode.json, `share`  for opencode
-  - remove  .opencode/opencode.json, `snapshots`  for opencode
-  - remove  .opencode/opencode.json, `mcp.servers.docs`  for opencode
-  - remove  .opencode/opencode.json, `mcp.servers.tickets`  for opencode
-  - remove  .opencode/opencode.json, one item of `instructions`  for opencode
-  - remove  .opencode/opencode.json, one item of `instructions`  for opencode
-  - remove  .opencode/skills/release-notes/SKILL.md  for opencode
-  - remove  .opencode/skills/release-notes/scripts/changes.sh  for opencode
-What it can do then
-  - remove  skill release-notes: brings `scripts/changes.sh`  for opencode
-  - remove  server docs: connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for opencode
-  - remove  server tickets: runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for opencode
-  - remove  permission agent reviewer, tools: `read`, `search`  for opencode
-  - remove  permission setup project, allow read: `.`  for opencode
-  - remove  permission setup project, allow run: `git diff`  for opencode
-  - remove  permission setup project, confirm run: `git push`  for opencode
-  - remove  permission setup project, deny read: `.env`  for opencode
-  - remove  option agent planner color: `#ff8800`  for opencode
-  - remove  option agent planner mode: `primary`  for opencode
-  - remove  option agent reviewer steps: 30  for opencode
-  - remove  option agent writer mode: `all`  for opencode
-  - remove  option agent writer rules: `ask edit *`, `allow edit docs/*`  for opencode
-  - remove  option mcp docs codemode: false  for opencode
-  - remove  option setup project default_agent: `planner`  for opencode
-  - remove  option setup project otherwise: `ask`  for opencode
-  - remove  option setup project rules: `allow glob *`  for opencode
-  - remove  option setup project share: `disabled`  for opencode
-  - remove  option setup project snapshots: true  for opencode
-Done: 0 added, 0 changed, 16 removed.
+▌ OpenCode
+├─ - remove .opencode/agents/planner.md
+├─ - remove .opencode/agents/reviewer.md
+├─ - remove .opencode/agents/writer.md
+├─ - remove .opencode/instructions/project.md
+├─ - remove .opencode/instructions/style.md
+├─ .opencode/opencode.json
+│  ├─ - remove `permissions`
+│  ├─ - remove `model`
+│  ├─ - remove `default_agent`
+│  ├─ - remove `share`
+│  ├─ - remove `snapshots`
+│  ├─ - remove `mcp.servers.docs`
+│  ├─ - remove `mcp.servers.tickets`
+│  ├─ - remove one item of `instructions`
+│  └─ - remove one item of `instructions`
+
+├─ - remove .opencode/skills/release-notes/SKILL.md
+└─ - remove .opencode/skills/release-notes/scripts/changes.sh
+
+▌ What Can Run No More
+├─ - remove skill `release-notes` for OpenCode
+│  └─ Brings `scripts/changes.sh`
+
+├─ - remove server `docs` for OpenCode
+│  └─ Connects to `https://docs.example.com/mcp`, where `Authorization` is `Bearer ${DOCS_TOKEN}`
+
+├─ - remove server `tickets` for OpenCode
+│  └─ Runs `npx -y @example/tickets`, where `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
+
+├─ - remove permission `agent reviewer, tools` for OpenCode: `read`, `search`
+├─ - remove permission `setup project, allow read` for OpenCode: `.`
+├─ - remove permission `setup project, allow run` for OpenCode: `git diff`
+├─ - remove permission `setup project, confirm run` for OpenCode: `git push`
+├─ - remove permission `setup project, deny read` for OpenCode: `.env`
+├─ - remove option `agent planner color` for OpenCode: `#ff8800`
+├─ - remove option `agent planner mode` for OpenCode: `primary`
+├─ - remove option `agent reviewer steps` for OpenCode: 30
+├─ - remove option `agent writer mode` for OpenCode: `all`
+├─ - remove option `agent writer rules` for OpenCode: `ask edit *`, `allow edit docs/*`
+├─ - remove option `mcp docs codemode` for OpenCode: false
+├─ - remove option `setup project default_agent` for OpenCode: `planner`
+├─ - remove option `setup project otherwise` for OpenCode: `ask`
+├─ - remove option `setup project rules` for OpenCode: `allow glob *`
+├─ - remove option `setup project share` for OpenCode: `disabled`
+└─ - remove option `setup project snapshots` for OpenCode: true
+
+✓ Took the setup `setup` away from OpenCode, with 16 removed in /home/ada/shop.

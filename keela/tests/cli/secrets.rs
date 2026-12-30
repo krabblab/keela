@@ -125,7 +125,9 @@ fn a_secret_comes_from_a_password_manager_and_stays_nowhere_else() {
     assert_eq!((code, said.as_str()), (0, ""), "{added}");
 
     assert!(
-        added.starts_with(&format!("TICKETS_TOKEN  {PLACE}\nIt has a value there. ")),
+        added.starts_with(&format!(
+            "▌ Secrets\n└─ TICKETS_TOKEN\n   └─ {PLACE}\n\nIt has a value there. "
+        )),
         "{added}"
     );
 
@@ -161,7 +163,10 @@ fn a_secret_comes_from_a_password_manager_and_stays_nowhere_else() {
     assert_eq!(place.run_with(&["plan", "--check"], &[("TICKETS_TOKEN", "")]).0, 0);
     assert_eq!(place.calls().len(), 1);
 
-    assert_eq!(place.run(&["secret", "list"]).1, format!("TICKETS_TOKEN  {PLACE}\n"));
+    assert_eq!(
+        place.run(&["secret", "list"]).1,
+        format!("▌ Secrets\n└─ TICKETS_TOKEN\n   └─ {PLACE}\n")
+    );
 
     let (code, removed, _) = place.run(&["secret", "remove", "TICKETS_TOKEN"]);
 
@@ -225,7 +230,7 @@ fn a_vault_that_gives_nothing_says_why_and_changes_nothing() {
         let (code, applied, said) = place.run(&["apply", "--yes", "--allow"]);
 
         assert_eq!(code, 3);
-        assert!(said.contains("a secret has no value here, so nothing was changed"), "{said}");
+        assert!(said.contains("A secret has no value here, so nothing was changed"), "{said}");
         assert!(!place.0.0.join(".paper").exists());
         assert!(!format!("{planned}{json}{applied}{said}").contains("hunter2"));
     }
@@ -288,7 +293,7 @@ fn each_tool_is_called_as_its_maker_says() {
     let (code, _, said) = place.run(&["secret", "add", "A", "pass://work"]);
 
     assert_eq!(code, 3);
-    assert!(said.contains("pass has a folder there, and no secret"), "{said}");
+    assert!(said.contains("Pass has a folder there, and no secret"), "{said}");
 
     // For pass, an empty variable is none, and then its store is in the home.
     let home = place.0.0.join("home");
@@ -302,7 +307,7 @@ fn each_tool_is_called_as_its_maker_says() {
     );
 
     assert_eq!(code, 3);
-    assert!(said.contains("pass has a folder there, and no secret"), "{said}");
+    assert!(said.contains("Pass has a folder there, and no secret"), "{said}");
 }
 
 #[test]
@@ -381,16 +386,16 @@ fn what_is_no_place_starts_nothing() {
     }
 
     for (name, address, why) in [
-        ("lower", PLACE, "this is no name of a secret"),
-        ("1A", PLACE, "this is no name of a secret"),
-        ("A", "hunter2", "this is no place in a password manager that Keela knows"),
+        ("lower", PLACE, "This is no name of a secret"),
+        ("1A", PLACE, "This is no name of a secret"),
+        ("A", "hunter2", "This is no place in a password manager that Keela knows"),
         ("A", "op://Work", "1Password has no such place"),
         ("A", "op://Work//token", "1Password has no such place"),
         ("A", "op://Work/\u{1b}[2J/token", "1Password has no such place"),
         ("A", "bitwarden://Tickets", "Bitwarden has no such place"),
-        ("A", "pass://", "pass has no such place"),
-        ("A", "pass://-c", "pass has no such place"),
-        ("A", "pass://../other", "pass has no such place"),
+        ("A", "pass://", "Pass has no such place"),
+        ("A", "pass://-c", "Pass has no such place"),
+        ("A", "pass://../other", "Pass has no such place"),
     ] {
         let (code, _, said) = place.run(&["secret", "add", name, address]);
 

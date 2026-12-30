@@ -10,6 +10,7 @@ use keela_target::Scope;
 use keela_types::Project;
 
 use crate::generate::Request;
+use crate::look::{self, Branch};
 use crate::report::{Built, Report};
 use crate::{agree, check, generate, run, shipped};
 
@@ -156,8 +157,11 @@ fn summary(Built { file, system, bytes, allows }: &Built, runs_commands: bool) -
     let mut lines = vec![format!("Built {} for {system}, {whole}.{tenth} MB.", printable(file))];
 
     if !allows.is_empty() {
-        lines.push("It does not ask whoever runs it, and may".to_owned());
-        lines.extend(allows.iter().map(|allowed| format!("  {allowed}")));
+        let list: Vec<_> =
+            allows.iter().map(|allowed| Branch::new(agree::sentence(allowed))).collect();
+
+        lines.push(String::new());
+        lines.push(look::listing("What It May Do Without Asking", &list));
     }
 
     if runs_commands {

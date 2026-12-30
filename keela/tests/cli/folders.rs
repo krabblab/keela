@@ -45,13 +45,13 @@ fn a_setup_goes_where_a_folder_really_is() {
     let (code, added, said) = folder.run(&["folder", "add", "~/.paper/", "dots/desk"]);
 
     assert_eq!((code, said.as_str()), (0, ""), "{added}");
-    assert!(added.starts_with(&format!(".paper  {desk}\n")), "{added}");
-    assert_eq!(folder.run(&["folder", "list"]).1, format!(".paper  {desk}\n"));
+    assert!(added.starts_with(&format!("▌ Folders\n└─ .paper\n   └─ {desk}\n")), "{added}");
+    assert_eq!(folder.run(&["folder", "list"]).1, format!("▌ Folders\n└─ .paper\n   └─ {desk}\n"));
 
     let (code, planned, _) = folder.run(&["plan", "--home", "--output", "home.plan"]);
 
     assert_eq!(code, 0, "{planned}");
-    assert!(planned.contains(&format!("\n  where .paper is {desk}\n")), "{planned}");
+    assert!(planned.contains(&format!("─ .paper is {desk}\n")), "{planned}");
 
     let (_, json, _) = folder.run(&["plan", "--home", "--json"]);
     let json: serde_json::Value = serde_json::from_str(&json).unwrap();
@@ -65,7 +65,7 @@ fn a_setup_goes_where_a_folder_really_is() {
     let (code, _, said) = folder.run(&["apply", "--plan", "home.plan", "--allow"]);
 
     assert_eq!(code, 3);
-    assert!(said.contains("a folder is somewhere else since the plan was made"), "{said}");
+    assert!(said.contains("A folder is somewhere else since the plan was made"), "{said}");
     assert!(!home(&folder).join(".paper").exists());
 
     assert_eq!(folder.run(&["folder", "add", ".paper", "dots/desk"]).0, 0);
@@ -96,7 +96,7 @@ fn a_setup_goes_where_a_folder_really_is() {
 
     // The place stays known when no setup is there any more.
 
-    assert_eq!(folder.run(&["folder", "list"]).1, format!(".paper  {desk}\n"));
+    assert_eq!(folder.run(&["folder", "list"]).1, format!("▌ Folders\n└─ .paper\n   └─ {desk}\n"));
 
     let (code, removed, _) = folder.run(&["folder", "remove", ".paper"]);
 
@@ -115,7 +115,7 @@ fn only_a_folder_that_a_target_uses_can_be_somewhere_else() {
         ("../other", "dots/desk", "is no folder in your home"),
         ("/etc", "dots/desk", "is no folder in your home"),
         (".", "dots/desk", "is no folder in your home"),
-        (".pap", "dots/desk", "no installed target has a folder .pap in your home"),
+        (".pap", "dots/desk", "No installed target has a folder .pap in your home"),
         (".paper", "dots/none", "is no folder that is there"),
         (".paper", "dots/desk/mine.md", "is no folder that is there"),
         (".paper", ".cache/.paper", "is its usual place already"),

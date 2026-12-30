@@ -1,23 +1,62 @@
 $ keela export claude_code --output setup.keela --reviewed
-Left out .mcp.json, `old`: it is of the type `sse`, and a setup only has `http` for a server elsewhere
-Left out .claude/rules/api.md: it is only for some files, and the instructions of a setup are for all
-Left out .claude/rules/web/pages.md: only rules directly in this folder are read, with a plain name that ends in `.md`
-Left out .claude/settings.local.json, `permissions`: it is only for this person on this computer
-Left out .claude/settings.json, `extraKnownMarketplaces.pinned`: a setup only has the address of a marketplace, and this one has more
-Left out .claude/settings.json, `permissions.disableBypassPermissionsMode`: it has a say in what can run or what people are asked, and a setup has nothing for it
-Left out .claude/settings.json, `sandbox.excludedCommands`: it has a say in what can run or what people are asked, and a setup has nothing for it
-Left out .claude/settings.json, `hooks`, PostToolUse, number 2: a setup only has hooks that run a command
-Left out .claude/settings.json, `hooks`, PreCompact: a setup has no event like this
-Left out .claude/agents/notes.md: it has no `name`, so it is no agent
-Left out .claude/agents/planner.md, `mcpServers`, `tickets`: its `tools` do not have `mcp__tickets__*`, and a setup would give it all tools of the server
-Left out .claude/agents/reviewer.md, `mcpServers`: a setup has no server that only one agent sees. Move it to the others
-Left out .claude/commands/release.md: it is a command, the older form of a skill. Make a skill of it first
-Left out .claude/hooks/format.sh: a setup can run a script in a hook, and cannot hold it. Share it on its own
-Left out AGENTS.md: other agents read it too, so it stays a file of its own
-Left out .claude/settings.json, `statusLine.padding`: a setup has nothing for this setting
-Left out .claude/settings.json, `companyAnnouncements`: a setup has nothing for this setting
-Left out .claude/skills/release-notes/SKILL.md, `metadata`: a setup has nothing for this field of a skill
-Left out .claude/agents/helper.md, `future`: a setup has nothing for this field of an agent
+▌ Left Out
+├─ .mcp.json, `old`
+│  └─ It is of the type `sse`, and a setup only has `http` for a server elsewhere
+
+├─ .claude/rules/api.md
+│  └─ It is only for some files, and the instructions of a setup are for all
+
+├─ .claude/rules/web/pages.md
+│  └─ Only rules directly in this folder are read, with a plain name that ends in `.md`
+
+├─ .claude/settings.local.json, `permissions`
+│  └─ It is only for this person on this computer
+
+├─ .claude/settings.json, `extraKnownMarketplaces.pinned`
+│  └─ A setup only has the address of a marketplace, and this one has more
+
+├─ .claude/settings.json, `permissions.disableBypassPermissionsMode`
+│  └─ It has a say in what can run or what people are asked, and a setup has nothing for it
+
+├─ .claude/settings.json, `sandbox.excludedCommands`
+│  └─ It has a say in what can run or what people are asked, and a setup has nothing for it
+
+├─ .claude/settings.json, `hooks`, PostToolUse, number 2
+│  └─ A setup only has hooks that run a command
+
+├─ .claude/settings.json, `hooks`, PreCompact
+│  └─ A setup has no event like this
+
+├─ .claude/agents/notes.md
+│  └─ It has no `name`, so it is no agent
+
+├─ .claude/agents/planner.md, `mcpServers`, `tickets`
+│  └─ Its `tools` do not have `mcp__tickets__*`, and a setup would give it all tools of the server
+
+├─ .claude/agents/reviewer.md, `mcpServers`
+│  └─ A setup has no server that only one agent sees. Move it to the others
+
+├─ .claude/commands/release.md
+│  └─ It is a command, the older form of a skill. Make a skill of it first
+
+├─ .claude/hooks/format.sh
+│  └─ A setup can run a script in a hook, and cannot hold it. Share it on its own
+
+├─ AGENTS.md
+│  └─ Other agents read it too, so it stays a file of its own
+
+├─ .claude/settings.json, `statusLine.padding`
+│  └─ A setup has nothing for this setting
+
+├─ .claude/settings.json, `companyAnnouncements`
+│  └─ A setup has nothing for this setting
+
+├─ .claude/skills/release-notes/SKILL.md, `metadata`
+│  └─ A setup has nothing for this field of a skill
+
+└─ .claude/agents/helper.md, `future`
+   └─ A setup has nothing for this field of an agent
+
 Exported 6 parts of the setup of Claude Code into setup.keela.
 It is not all of it. The file says what is missing, too.
 It has no value of an `environment` or of `headers`. Whoever uses it needs one for `DOCS_TOKEN`, `SHOP_KEY`, `SHOP_STAGE`, `TICKETS_AREA`, `TICKETS_TOKEN`.
@@ -27,18 +66,20 @@ $ keela check setup.keela
 No mistakes in 1 file.
 
 $ keela build setup.keela
-  claude_code/.claude/agents/guide.md
-  claude_code/.claude/agents/helper.md
-  claude_code/.claude/agents/planner.md
-  claude_code/.claude/agents/reviewer.md
-  claude_code/.claude/rules/project.md
-  claude_code/.claude/rules/wording.md
-  claude_code/.claude/settings.json  (shared)
-  claude_code/.claude/settings.local.json  (shared)
-  claude_code/.claude/skills/release-notes/SKILL.md
-  claude_code/.claude/skills/release-notes/example.md
-  claude_code/.claude/skills/release-notes/scripts/changes.sh
-  claude_code/.mcp.json  (shared)
+▌ Files
+├─ claude_code/.claude/agents/guide.md
+├─ claude_code/.claude/agents/helper.md
+├─ claude_code/.claude/agents/planner.md
+├─ claude_code/.claude/agents/reviewer.md
+├─ claude_code/.claude/rules/project.md
+├─ claude_code/.claude/rules/wording.md
+├─ claude_code/.claude/settings.json, shared
+├─ claude_code/.claude/settings.local.json, shared
+├─ claude_code/.claude/skills/release-notes/SKILL.md
+├─ claude_code/.claude/skills/release-notes/example.md
+├─ claude_code/.claude/skills/release-notes/scripts/changes.sh
+└─ claude_code/.mcp.json, shared
+
 Built 12 files into build. No agent reads them there.
 Copy what is in build/claude_code into the folder of a project for Claude Code.
 A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
@@ -260,178 +301,221 @@ git log --oneline "$1"..
 }
 
 $ keela plan setup.keela
-In /home/ada/shop
-  + add     .claude/agents/guide.md  for claude_code
-  + add     .claude/agents/helper.md  for claude_code
-  + add     .claude/agents/planner.md  for claude_code
-  + add     .claude/agents/reviewer.md  for claude_code
-  + add     .claude/rules/project.md  for claude_code
-  + add     .claude/rules/wording.md  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.ask`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.deny`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.deny`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.deny`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.additionalDirectories`  for claude_code
-  + add     .claude/settings.json, one item of `hooks.PostToolUse`  for claude_code
-  + add     .claude/settings.json, one item of `hooks.PreToolUse`  for claude_code
-  + add     .claude/settings.json, one item of `hooks.SessionStart`  for claude_code
-  + add     .claude/settings.json, `model`  for claude_code
-  + add     .claude/settings.json, `permissions.defaultMode`  for claude_code
-  + add     .claude/settings.json, `sandbox.enabled`  for claude_code
-  + add     .claude/settings.json, `attribution.commit`  for claude_code
-  + add     .claude/settings.json, `attribution.pr`  for claude_code
-  + add     .claude/settings.json, `statusLine`  for claude_code
-  + add     .claude/settings.json, `enabledPlugins.formatter@acme`  for claude_code
-  + add     .claude/settings.json, `enabledPlugins.noise@acme`  for claude_code
-  + add     .claude/settings.json, `extraKnownMarketplaces.acme`  for claude_code
-  + add     .claude/settings.local.json, `env.SHOP_KEY`  for claude_code, gets `SHOP_KEY`
-  + add     .claude/settings.local.json, `env.SHOP_STAGE`  for claude_code, gets `SHOP_STAGE`
-  + add     .claude/skills/release-notes/SKILL.md  for claude_code
-  + add     .claude/skills/release-notes/example.md  for claude_code
-  + add     .claude/skills/release-notes/scripts/changes.sh  for claude_code
-  + add     .mcp.json, `mcpServers.docs`  for claude_code
-  + add     .mcp.json, `mcpServers.tickets`  for claude_code
-What it can do then
-  + add     hook after_tool_1: runs `"$CLAUDE_PROJECT_DIR"/.claude/hooks/format.sh` on `after_tool`, for `edit`  for claude_code
-  + add     hook before_tool_1: runs `./check-command.sh` on `before_tool`, for `run`  for claude_code
-  + add     hook reviewer_before_tool_1: runs `./only-reads.sh` on `before_tool`, for `run`  for claude_code
-  + add     hook start_1: runs `cat NEWS.md` on `start`  for claude_code
-  + add     skill release-notes: brings `example.md`, `scripts/changes.sh`  for claude_code
-  + add     server docs: connects to `https://mcp.example.com/docs`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for claude_code
-  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_AREA` is `${TICKETS_AREA}` and `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for claude_code
-  + add     permission agent guide, tools: `read`, `search`  for claude_code
-  + add     permission agent helper, tools: `read`  for claude_code
-  + add     permission agent planner, tools: `read`  for claude_code
-  + add     permission agent reviewer, tools: `read`, `search`, `run`  for claude_code
-  + add     permission setup project, allow connect: `docs.example.com`  for claude_code
-  + add     permission setup project, allow read: `.`  for claude_code
-  + add     permission setup project, allow run: `make test`, `git diff`  for claude_code
-  + add     permission setup project, allow write: `web/**`  for claude_code
-  + add     permission setup project, confirm run: `git push`  for claude_code
-  + add     permission setup project, deny read: `.env`  for claude_code
-  + add     permission setup project, deny run: `rm -rf`  for claude_code
-  + add     option agent helper other_tools: `Grep`  for claude_code
-  + add     option agent planner permission_mode: `default`  for claude_code
-  + add     option agent reviewer color: `purple`  for claude_code
-  + add     option agent reviewer disallowed_tools: `Write`  for claude_code
-  + add     option agent reviewer max_turns: 30  for claude_code
-  + add     option agent reviewer memory: `project`  for claude_code
-  + add     option agent reviewer other_tools: `mcp__tickets__*`  for claude_code
-  + add     option agent reviewer permission_mode: `plan`  for claude_code
-  + add     option agent reviewer preload_skills: `release-notes`  for claude_code
-  + add     option hook after_tool_1 status_message: `Formatting`  for claude_code
-  + add     option hook before_tool_1 condition: `Bash(git *)`  for claude_code
-  + add     option hook start_1 matcher: `startup|resume`  for claude_code
-  + add     option setup project additional_directories: `../design`  for claude_code
-  + add     option setup project allow_rules: `Bash(npm run build)`, `mcp__tickets__search`  for claude_code
-  + add     option setup project commit_attribution: ``  for claude_code
-  + add     option setup project deny_rules: `Read(/secrets/**)`  for claude_code
-  + add     option setup project environment: `SHOP_KEY` is `${SHOP_KEY}`, `SHOP_STAGE` is `${SHOP_STAGE}`  for claude_code
-  + add     option setup project marketplaces: `acme=acme/plugins`  for claude_code
-  + add     option setup project permission_mode: `acceptEdits`  for claude_code
-  + add     option setup project plugins: `formatter@acme`, `noise@acme=off`  for claude_code
-  + add     option setup project pull_request_attribution: ``  for claude_code
-  + add     option setup project sandbox: true  for claude_code
-  + add     option setup project status_line: `git branch --show-current`  for claude_code
-  + add     option skill release-notes allowed_tools: `Bash(git log *)`, `Read`  for claude_code
-  + add     option skill release-notes argument_hint: `[version] [format]`  for claude_code
-  + add     option skill release-notes disable_model_invocation: true  for claude_code
-  + add     option skill release-notes shell: `bash`  for claude_code
-37 to add, 0 to change, 0 to remove. Nothing is changed yet.
+▌ Claude Code
+├─ + add .claude/agents/guide.md
+├─ + add .claude/agents/helper.md
+├─ + add .claude/agents/planner.md
+├─ + add .claude/agents/reviewer.md
+├─ + add .claude/rules/project.md
+├─ + add .claude/rules/wording.md
+├─ .claude/settings.json
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.ask`
+│  ├─ + add one item of `permissions.deny`
+│  ├─ + add one item of `permissions.deny`
+│  ├─ + add one item of `permissions.deny`
+│  ├─ + add one item of `permissions.additionalDirectories`
+│  ├─ + add one item of `hooks.PostToolUse`
+│  ├─ + add one item of `hooks.PreToolUse`
+│  ├─ + add one item of `hooks.SessionStart`
+│  ├─ + add `model`
+│  ├─ + add `permissions.defaultMode`
+│  ├─ + add `sandbox.enabled`
+│  ├─ + add `attribution.commit`
+│  ├─ + add `attribution.pr`
+│  ├─ + add `statusLine`
+│  ├─ + add `enabledPlugins.formatter@acme`
+│  ├─ + add `enabledPlugins.noise@acme`
+│  └─ + add `extraKnownMarketplaces.acme`
+
+├─ .claude/settings.local.json
+│  ├─ + add `env.SHOP_KEY`, gets `SHOP_KEY`
+│  └─ + add `env.SHOP_STAGE`, gets `SHOP_STAGE`
+
+├─ + add .claude/skills/release-notes/SKILL.md
+├─ + add .claude/skills/release-notes/example.md
+├─ + add .claude/skills/release-notes/scripts/changes.sh
+└─ .mcp.json
+   ├─ + add `mcpServers.docs`
+   └─ + add `mcpServers.tickets`
+
+▌ What Can Run Then
+├─ + add hook `after_tool_1` for Claude Code
+│  └─ Runs `"$CLAUDE_PROJECT_DIR"/.claude/hooks/format.sh` on `after_tool`, for `edit`
+
+├─ + add hook `before_tool_1` for Claude Code
+│  └─ Runs `./check-command.sh` on `before_tool`, for `run`
+
+├─ + add hook `reviewer_before_tool_1` for Claude Code
+│  └─ Runs `./only-reads.sh` on `before_tool`, for `run`
+
+├─ + add hook `start_1` for Claude Code
+│  └─ Runs `cat NEWS.md` on `start`
+
+├─ + add skill `release-notes` for Claude Code
+│  └─ Brings `example.md`, `scripts/changes.sh`
+
+├─ + add server `docs` for Claude Code
+│  └─ Connects to `https://mcp.example.com/docs`, where `Authorization` is `Bearer ${DOCS_TOKEN}`
+
+├─ + add server `tickets` for Claude Code
+│  └─ Runs `npx -y @example/tickets`, where `TICKETS_AREA` is `${TICKETS_AREA}` and `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
+
+├─ + add permission `agent guide, tools` for Claude Code: `read`, `search`
+├─ + add permission `agent helper, tools` for Claude Code: `read`
+├─ + add permission `agent planner, tools` for Claude Code: `read`
+├─ + add permission `agent reviewer, tools` for Claude Code: `read`, `search`, `run`
+├─ + add permission `setup project, allow connect` for Claude Code: `docs.example.com`
+├─ + add permission `setup project, allow read` for Claude Code: `.`
+├─ + add permission `setup project, allow run` for Claude Code: `make test`, `git diff`
+├─ + add permission `setup project, allow write` for Claude Code: `web/**`
+├─ + add permission `setup project, confirm run` for Claude Code: `git push`
+├─ + add permission `setup project, deny read` for Claude Code: `.env`
+├─ + add permission `setup project, deny run` for Claude Code: `rm -rf`
+├─ + add option `agent helper other_tools` for Claude Code: `Grep`
+├─ + add option `agent planner permission_mode` for Claude Code: `default`
+├─ + add option `agent reviewer color` for Claude Code: `purple`
+├─ + add option `agent reviewer disallowed_tools` for Claude Code: `Write`
+├─ + add option `agent reviewer max_turns` for Claude Code: 30
+├─ + add option `agent reviewer memory` for Claude Code: `project`
+├─ + add option `agent reviewer other_tools` for Claude Code: `mcp__tickets__*`
+├─ + add option `agent reviewer permission_mode` for Claude Code: `plan`
+├─ + add option `agent reviewer preload_skills` for Claude Code: `release-notes`
+├─ + add option `hook after_tool_1 status_message` for Claude Code: `Formatting`
+├─ + add option `hook before_tool_1 condition` for Claude Code: `Bash(git *)`
+├─ + add option `hook start_1 matcher` for Claude Code: `startup|resume`
+├─ + add option `setup project additional_directories` for Claude Code: `../design`
+├─ + add option `setup project allow_rules` for Claude Code: `Bash(npm run build)`, `mcp__tickets__search`
+├─ + add option `setup project commit_attribution` for Claude Code: ``
+├─ + add option `setup project deny_rules` for Claude Code: `Read(/secrets/**)`
+├─ + add option `setup project environment` for Claude Code: `SHOP_KEY` is `${SHOP_KEY}`, `SHOP_STAGE` is `${SHOP_STAGE}`
+├─ + add option `setup project marketplaces` for Claude Code: `acme=acme/plugins`
+├─ + add option `setup project permission_mode` for Claude Code: `acceptEdits`
+├─ + add option `setup project plugins` for Claude Code: `formatter@acme`, `noise@acme=off`
+├─ + add option `setup project pull_request_attribution` for Claude Code: ``
+├─ + add option `setup project sandbox` for Claude Code: true
+├─ + add option `setup project status_line` for Claude Code: `git branch --show-current`
+├─ + add option `skill release-notes allowed_tools` for Claude Code: `Bash(git log *)`, `Read`
+├─ + add option `skill release-notes argument_hint` for Claude Code: `[version] [format]`
+├─ + add option `skill release-notes disable_model_invocation` for Claude Code: true
+└─ + add option `skill release-notes shell` for Claude Code: `bash`
+
+37 to add, 0 to change, 0 to remove in /home/ada/shop.
+Nothing is changed yet, so do it with `keela apply setup.keela`.
 
 $ keela apply setup.keela --yes --allow
-In /home/ada/shop
-  + add     .claude/agents/guide.md  for claude_code
-  + add     .claude/agents/helper.md  for claude_code
-  + add     .claude/agents/planner.md  for claude_code
-  + add     .claude/agents/reviewer.md  for claude_code
-  + add     .claude/rules/project.md  for claude_code
-  + add     .claude/rules/wording.md  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.allow`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.ask`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.deny`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.deny`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.deny`  for claude_code
-  + add     .claude/settings.json, one item of `permissions.additionalDirectories`  for claude_code
-  + add     .claude/settings.json, one item of `hooks.PostToolUse`  for claude_code
-  + add     .claude/settings.json, one item of `hooks.PreToolUse`  for claude_code
-  + add     .claude/settings.json, one item of `hooks.SessionStart`  for claude_code
-  + add     .claude/settings.json, `model`  for claude_code
-  + add     .claude/settings.json, `permissions.defaultMode`  for claude_code
-  + add     .claude/settings.json, `sandbox.enabled`  for claude_code
-  + add     .claude/settings.json, `attribution.commit`  for claude_code
-  + add     .claude/settings.json, `attribution.pr`  for claude_code
-  + add     .claude/settings.json, `statusLine`  for claude_code
-  + add     .claude/settings.json, `enabledPlugins.formatter@acme`  for claude_code
-  + add     .claude/settings.json, `enabledPlugins.noise@acme`  for claude_code
-  + add     .claude/settings.json, `extraKnownMarketplaces.acme`  for claude_code
-  + add     .claude/settings.local.json, `env.SHOP_KEY`  for claude_code, gets `SHOP_KEY`
-  + add     .claude/settings.local.json, `env.SHOP_STAGE`  for claude_code, gets `SHOP_STAGE`
-  + add     .claude/skills/release-notes/SKILL.md  for claude_code
-  + add     .claude/skills/release-notes/example.md  for claude_code
-  + add     .claude/skills/release-notes/scripts/changes.sh  for claude_code
-  + add     .mcp.json, `mcpServers.docs`  for claude_code
-  + add     .mcp.json, `mcpServers.tickets`  for claude_code
-What it can do then
-  + add     hook after_tool_1: runs `"$CLAUDE_PROJECT_DIR"/.claude/hooks/format.sh` on `after_tool`, for `edit`  for claude_code
-  + add     hook before_tool_1: runs `./check-command.sh` on `before_tool`, for `run`  for claude_code
-  + add     hook reviewer_before_tool_1: runs `./only-reads.sh` on `before_tool`, for `run`  for claude_code
-  + add     hook start_1: runs `cat NEWS.md` on `start`  for claude_code
-  + add     skill release-notes: brings `example.md`, `scripts/changes.sh`  for claude_code
-  + add     server docs: connects to `https://mcp.example.com/docs`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for claude_code
-  + add     server tickets: runs `npx -y @example/tickets`, where `TICKETS_AREA` is `${TICKETS_AREA}` and `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for claude_code
-  + add     permission agent guide, tools: `read`, `search`  for claude_code
-  + add     permission agent helper, tools: `read`  for claude_code
-  + add     permission agent planner, tools: `read`  for claude_code
-  + add     permission agent reviewer, tools: `read`, `search`, `run`  for claude_code
-  + add     permission setup project, allow connect: `docs.example.com`  for claude_code
-  + add     permission setup project, allow read: `.`  for claude_code
-  + add     permission setup project, allow run: `make test`, `git diff`  for claude_code
-  + add     permission setup project, allow write: `web/**`  for claude_code
-  + add     permission setup project, confirm run: `git push`  for claude_code
-  + add     permission setup project, deny read: `.env`  for claude_code
-  + add     permission setup project, deny run: `rm -rf`  for claude_code
-  + add     option agent helper other_tools: `Grep`  for claude_code
-  + add     option agent planner permission_mode: `default`  for claude_code
-  + add     option agent reviewer color: `purple`  for claude_code
-  + add     option agent reviewer disallowed_tools: `Write`  for claude_code
-  + add     option agent reviewer max_turns: 30  for claude_code
-  + add     option agent reviewer memory: `project`  for claude_code
-  + add     option agent reviewer other_tools: `mcp__tickets__*`  for claude_code
-  + add     option agent reviewer permission_mode: `plan`  for claude_code
-  + add     option agent reviewer preload_skills: `release-notes`  for claude_code
-  + add     option hook after_tool_1 status_message: `Formatting`  for claude_code
-  + add     option hook before_tool_1 condition: `Bash(git *)`  for claude_code
-  + add     option hook start_1 matcher: `startup|resume`  for claude_code
-  + add     option setup project additional_directories: `../design`  for claude_code
-  + add     option setup project allow_rules: `Bash(npm run build)`, `mcp__tickets__search`  for claude_code
-  + add     option setup project commit_attribution: ``  for claude_code
-  + add     option setup project deny_rules: `Read(/secrets/**)`  for claude_code
-  + add     option setup project environment: `SHOP_KEY` is `${SHOP_KEY}`, `SHOP_STAGE` is `${SHOP_STAGE}`  for claude_code
-  + add     option setup project marketplaces: `acme=acme/plugins`  for claude_code
-  + add     option setup project permission_mode: `acceptEdits`  for claude_code
-  + add     option setup project plugins: `formatter@acme`, `noise@acme=off`  for claude_code
-  + add     option setup project pull_request_attribution: ``  for claude_code
-  + add     option setup project sandbox: true  for claude_code
-  + add     option setup project status_line: `git branch --show-current`  for claude_code
-  + add     option skill release-notes allowed_tools: `Bash(git log *)`, `Read`  for claude_code
-  + add     option skill release-notes argument_hint: `[version] [format]`  for claude_code
-  + add     option skill release-notes disable_model_invocation: true  for claude_code
-  + add     option skill release-notes shell: `bash`  for claude_code
-Done: 37 added, 0 changed, 0 removed.
+▌ Claude Code
+├─ + add .claude/agents/guide.md
+├─ + add .claude/agents/helper.md
+├─ + add .claude/agents/planner.md
+├─ + add .claude/agents/reviewer.md
+├─ + add .claude/rules/project.md
+├─ + add .claude/rules/wording.md
+├─ .claude/settings.json
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `permissions.ask`
+│  ├─ + add one item of `permissions.deny`
+│  ├─ + add one item of `permissions.deny`
+│  ├─ + add one item of `permissions.deny`
+│  ├─ + add one item of `permissions.additionalDirectories`
+│  ├─ + add one item of `hooks.PostToolUse`
+│  ├─ + add one item of `hooks.PreToolUse`
+│  ├─ + add one item of `hooks.SessionStart`
+│  ├─ + add `model`
+│  ├─ + add `permissions.defaultMode`
+│  ├─ + add `sandbox.enabled`
+│  ├─ + add `attribution.commit`
+│  ├─ + add `attribution.pr`
+│  ├─ + add `statusLine`
+│  ├─ + add `enabledPlugins.formatter@acme`
+│  ├─ + add `enabledPlugins.noise@acme`
+│  └─ + add `extraKnownMarketplaces.acme`
+
+├─ .claude/settings.local.json
+│  ├─ + add `env.SHOP_KEY`, gets `SHOP_KEY`
+│  └─ + add `env.SHOP_STAGE`, gets `SHOP_STAGE`
+
+├─ + add .claude/skills/release-notes/SKILL.md
+├─ + add .claude/skills/release-notes/example.md
+├─ + add .claude/skills/release-notes/scripts/changes.sh
+└─ .mcp.json
+   ├─ + add `mcpServers.docs`
+   └─ + add `mcpServers.tickets`
+
+▌ What Can Run Then
+├─ + add hook `after_tool_1` for Claude Code
+│  └─ Runs `"$CLAUDE_PROJECT_DIR"/.claude/hooks/format.sh` on `after_tool`, for `edit`
+
+├─ + add hook `before_tool_1` for Claude Code
+│  └─ Runs `./check-command.sh` on `before_tool`, for `run`
+
+├─ + add hook `reviewer_before_tool_1` for Claude Code
+│  └─ Runs `./only-reads.sh` on `before_tool`, for `run`
+
+├─ + add hook `start_1` for Claude Code
+│  └─ Runs `cat NEWS.md` on `start`
+
+├─ + add skill `release-notes` for Claude Code
+│  └─ Brings `example.md`, `scripts/changes.sh`
+
+├─ + add server `docs` for Claude Code
+│  └─ Connects to `https://mcp.example.com/docs`, where `Authorization` is `Bearer ${DOCS_TOKEN}`
+
+├─ + add server `tickets` for Claude Code
+│  └─ Runs `npx -y @example/tickets`, where `TICKETS_AREA` is `${TICKETS_AREA}` and `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
+
+├─ + add permission `agent guide, tools` for Claude Code: `read`, `search`
+├─ + add permission `agent helper, tools` for Claude Code: `read`
+├─ + add permission `agent planner, tools` for Claude Code: `read`
+├─ + add permission `agent reviewer, tools` for Claude Code: `read`, `search`, `run`
+├─ + add permission `setup project, allow connect` for Claude Code: `docs.example.com`
+├─ + add permission `setup project, allow read` for Claude Code: `.`
+├─ + add permission `setup project, allow run` for Claude Code: `make test`, `git diff`
+├─ + add permission `setup project, allow write` for Claude Code: `web/**`
+├─ + add permission `setup project, confirm run` for Claude Code: `git push`
+├─ + add permission `setup project, deny read` for Claude Code: `.env`
+├─ + add permission `setup project, deny run` for Claude Code: `rm -rf`
+├─ + add option `agent helper other_tools` for Claude Code: `Grep`
+├─ + add option `agent planner permission_mode` for Claude Code: `default`
+├─ + add option `agent reviewer color` for Claude Code: `purple`
+├─ + add option `agent reviewer disallowed_tools` for Claude Code: `Write`
+├─ + add option `agent reviewer max_turns` for Claude Code: 30
+├─ + add option `agent reviewer memory` for Claude Code: `project`
+├─ + add option `agent reviewer other_tools` for Claude Code: `mcp__tickets__*`
+├─ + add option `agent reviewer permission_mode` for Claude Code: `plan`
+├─ + add option `agent reviewer preload_skills` for Claude Code: `release-notes`
+├─ + add option `hook after_tool_1 status_message` for Claude Code: `Formatting`
+├─ + add option `hook before_tool_1 condition` for Claude Code: `Bash(git *)`
+├─ + add option `hook start_1 matcher` for Claude Code: `startup|resume`
+├─ + add option `setup project additional_directories` for Claude Code: `../design`
+├─ + add option `setup project allow_rules` for Claude Code: `Bash(npm run build)`, `mcp__tickets__search`
+├─ + add option `setup project commit_attribution` for Claude Code: ``
+├─ + add option `setup project deny_rules` for Claude Code: `Read(/secrets/**)`
+├─ + add option `setup project environment` for Claude Code: `SHOP_KEY` is `${SHOP_KEY}`, `SHOP_STAGE` is `${SHOP_STAGE}`
+├─ + add option `setup project marketplaces` for Claude Code: `acme=acme/plugins`
+├─ + add option `setup project permission_mode` for Claude Code: `acceptEdits`
+├─ + add option `setup project plugins` for Claude Code: `formatter@acme`, `noise@acme=off`
+├─ + add option `setup project pull_request_attribution` for Claude Code: ``
+├─ + add option `setup project sandbox` for Claude Code: true
+├─ + add option `setup project status_line` for Claude Code: `git branch --show-current`
+├─ + add option `skill release-notes allowed_tools` for Claude Code: `Bash(git log *)`, `Read`
+├─ + add option `skill release-notes argument_hint` for Claude Code: `[version] [format]`
+├─ + add option `skill release-notes disable_model_invocation` for Claude Code: true
+└─ + add option `skill release-notes shell` for Claude Code: `bash`
+
+✓ Gave the setup `setup` to Claude Code, with 37 added in /home/ada/shop.
 
 # Files After The Apply
 .claude/agents/guide.md
@@ -455,105 +539,128 @@ Nothing to change.
 + "defaultMode": "plan"
 
 $ keela plan setup.keela --check
-In /home/ada/shop
-  ! drift   .claude/settings.json, `permissions.defaultMode`  for claude_code, and stays
-      - defaultMode = "plan"
-      + defaultMode = "acceptEdits"
-      To write what the setup has, add `--overwrite .claude/settings.json:permissions.defaultMode`.
-.claude/settings.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
+▌ Claude Code
+└─ ! drift .claude/settings.json, `permissions.defaultMode`
+   ├─ - defaultMode = "plan"
+   └─ + defaultMode = "acceptEdits"
+
+0 to add, 0 to change, 0 to remove in /home/ada/shop.
+.claude/settings.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
+Move the edit into the setup, or overwrite it with `--overwrite .claude/settings.json:permissions.defaultMode`.
 (exit code 4)
 
 $ keela apply setup.keela --yes --allow --overwrite .claude/settings.json:permissions.defaultMode
-In /home/ada/shop
-  ~ change  .claude/settings.json, `permissions.defaultMode`  for claude_code
-  ! drift   .claude/settings.json, `permissions.defaultMode`  for claude_code, and is overwritten
-      - defaultMode = "plan"
-      + defaultMode = "acceptEdits"
-Done: 0 added, 1 changed, 0 removed.
+▌ Claude Code
+└─ ~ change .claude/settings.json, `permissions.defaultMode`, over what somebody changed there
+   ├─ - defaultMode = "plan"
+   └─ + defaultMode = "acceptEdits"
+
+✓ Gave the setup `setup` to Claude Code, with 1 changed in /home/ada/shop.
 
 $ keela remove setup.keela --yes
-In /home/ada/shop
-  - remove  .claude/agents/guide.md  for claude_code
-  - remove  .claude/agents/helper.md  for claude_code
-  - remove  .claude/agents/planner.md  for claude_code
-  - remove  .claude/agents/reviewer.md  for claude_code
-  - remove  .claude/rules/project.md  for claude_code
-  - remove  .claude/rules/wording.md  for claude_code
-  - remove  .claude/settings.json, `model`  for claude_code
-  - remove  .claude/settings.json, `permissions.defaultMode`  for claude_code
-  - remove  .claude/settings.json, `sandbox.enabled`  for claude_code
-  - remove  .claude/settings.json, `attribution.commit`  for claude_code
-  - remove  .claude/settings.json, `attribution.pr`  for claude_code
-  - remove  .claude/settings.json, `statusLine`  for claude_code
-  - remove  .claude/settings.json, `enabledPlugins.formatter@acme`  for claude_code
-  - remove  .claude/settings.json, `enabledPlugins.noise@acme`  for claude_code
-  - remove  .claude/settings.json, `extraKnownMarketplaces.acme`  for claude_code
-  - remove  .claude/settings.json, one item of `permissions.allow`  for claude_code
-  - remove  .claude/settings.json, one item of `permissions.allow`  for claude_code
-  - remove  .claude/settings.json, one item of `permissions.allow`  for claude_code
-  - remove  .claude/settings.json, one item of `permissions.allow`  for claude_code
-  - remove  .claude/settings.json, one item of `permissions.allow`  for claude_code
-  - remove  .claude/settings.json, one item of `permissions.allow`  for claude_code
-  - remove  .claude/settings.json, one item of `permissions.allow`  for claude_code
-  - remove  .claude/settings.json, one item of `permissions.ask`  for claude_code
-  - remove  .claude/settings.json, one item of `permissions.deny`  for claude_code
-  - remove  .claude/settings.json, one item of `permissions.deny`  for claude_code
-  - remove  .claude/settings.json, one item of `permissions.deny`  for claude_code
-  - remove  .claude/settings.json, one item of `permissions.additionalDirectories`  for claude_code
-  - remove  .claude/settings.json, one item of `hooks.PostToolUse`  for claude_code
-  - remove  .claude/settings.json, one item of `hooks.PreToolUse`  for claude_code
-  - remove  .claude/settings.json, one item of `hooks.SessionStart`  for claude_code
-  - remove  .claude/settings.local.json, `env.SHOP_KEY`  for claude_code
-  - remove  .claude/settings.local.json, `env.SHOP_STAGE`  for claude_code
-  - remove  .claude/skills/release-notes/SKILL.md  for claude_code
-  - remove  .claude/skills/release-notes/example.md  for claude_code
-  - remove  .claude/skills/release-notes/scripts/changes.sh  for claude_code
-  - remove  .mcp.json, `mcpServers.docs`  for claude_code
-  - remove  .mcp.json, `mcpServers.tickets`  for claude_code
-What it can do then
-  - remove  hook after_tool_1: runs `"$CLAUDE_PROJECT_DIR"/.claude/hooks/format.sh` on `after_tool`, for `edit`  for claude_code
-  - remove  hook before_tool_1: runs `./check-command.sh` on `before_tool`, for `run`  for claude_code
-  - remove  hook reviewer_before_tool_1: runs `./only-reads.sh` on `before_tool`, for `run`  for claude_code
-  - remove  hook start_1: runs `cat NEWS.md` on `start`  for claude_code
-  - remove  skill release-notes: brings `example.md`, `scripts/changes.sh`  for claude_code
-  - remove  server docs: connects to `https://mcp.example.com/docs`, where `Authorization` is `Bearer ${DOCS_TOKEN}`  for claude_code
-  - remove  server tickets: runs `npx -y @example/tickets`, where `TICKETS_AREA` is `${TICKETS_AREA}` and `TICKETS_TOKEN` is `${TICKETS_TOKEN}`  for claude_code
-  - remove  permission agent guide, tools: `read`, `search`  for claude_code
-  - remove  permission agent helper, tools: `read`  for claude_code
-  - remove  permission agent planner, tools: `read`  for claude_code
-  - remove  permission agent reviewer, tools: `read`, `search`, `run`  for claude_code
-  - remove  permission setup project, allow connect: `docs.example.com`  for claude_code
-  - remove  permission setup project, allow read: `.`  for claude_code
-  - remove  permission setup project, allow run: `make test`, `git diff`  for claude_code
-  - remove  permission setup project, allow write: `web/**`  for claude_code
-  - remove  permission setup project, confirm run: `git push`  for claude_code
-  - remove  permission setup project, deny read: `.env`  for claude_code
-  - remove  permission setup project, deny run: `rm -rf`  for claude_code
-  - remove  option agent helper other_tools: `Grep`  for claude_code
-  - remove  option agent planner permission_mode: `default`  for claude_code
-  - remove  option agent reviewer color: `purple`  for claude_code
-  - remove  option agent reviewer disallowed_tools: `Write`  for claude_code
-  - remove  option agent reviewer max_turns: 30  for claude_code
-  - remove  option agent reviewer memory: `project`  for claude_code
-  - remove  option agent reviewer other_tools: `mcp__tickets__*`  for claude_code
-  - remove  option agent reviewer permission_mode: `plan`  for claude_code
-  - remove  option agent reviewer preload_skills: `release-notes`  for claude_code
-  - remove  option hook after_tool_1 status_message: `Formatting`  for claude_code
-  - remove  option hook before_tool_1 condition: `Bash(git *)`  for claude_code
-  - remove  option hook start_1 matcher: `startup|resume`  for claude_code
-  - remove  option setup project additional_directories: `../design`  for claude_code
-  - remove  option setup project allow_rules: `Bash(npm run build)`, `mcp__tickets__search`  for claude_code
-  - remove  option setup project commit_attribution: ``  for claude_code
-  - remove  option setup project deny_rules: `Read(/secrets/**)`  for claude_code
-  - remove  option setup project environment: `SHOP_KEY` is `${SHOP_KEY}`, `SHOP_STAGE` is `${SHOP_STAGE}`  for claude_code
-  - remove  option setup project marketplaces: `acme=acme/plugins`  for claude_code
-  - remove  option setup project permission_mode: `acceptEdits`  for claude_code
-  - remove  option setup project plugins: `formatter@acme`, `noise@acme=off`  for claude_code
-  - remove  option setup project pull_request_attribution: ``  for claude_code
-  - remove  option setup project sandbox: true  for claude_code
-  - remove  option setup project status_line: `git branch --show-current`  for claude_code
-  - remove  option skill release-notes allowed_tools: `Bash(git log *)`, `Read`  for claude_code
-  - remove  option skill release-notes argument_hint: `[version] [format]`  for claude_code
-  - remove  option skill release-notes disable_model_invocation: true  for claude_code
-  - remove  option skill release-notes shell: `bash`  for claude_code
-Done: 0 added, 0 changed, 37 removed.
+▌ Claude Code
+├─ - remove .claude/agents/guide.md
+├─ - remove .claude/agents/helper.md
+├─ - remove .claude/agents/planner.md
+├─ - remove .claude/agents/reviewer.md
+├─ - remove .claude/rules/project.md
+├─ - remove .claude/rules/wording.md
+├─ .claude/settings.json
+│  ├─ - remove `model`
+│  ├─ - remove `permissions.defaultMode`
+│  ├─ - remove `sandbox.enabled`
+│  ├─ - remove `attribution.commit`
+│  ├─ - remove `attribution.pr`
+│  ├─ - remove `statusLine`
+│  ├─ - remove `enabledPlugins.formatter@acme`
+│  ├─ - remove `enabledPlugins.noise@acme`
+│  ├─ - remove `extraKnownMarketplaces.acme`
+│  ├─ - remove one item of `permissions.allow`
+│  ├─ - remove one item of `permissions.allow`
+│  ├─ - remove one item of `permissions.allow`
+│  ├─ - remove one item of `permissions.allow`
+│  ├─ - remove one item of `permissions.allow`
+│  ├─ - remove one item of `permissions.allow`
+│  ├─ - remove one item of `permissions.allow`
+│  ├─ - remove one item of `permissions.ask`
+│  ├─ - remove one item of `permissions.deny`
+│  ├─ - remove one item of `permissions.deny`
+│  ├─ - remove one item of `permissions.deny`
+│  ├─ - remove one item of `permissions.additionalDirectories`
+│  ├─ - remove one item of `hooks.PostToolUse`
+│  ├─ - remove one item of `hooks.PreToolUse`
+│  └─ - remove one item of `hooks.SessionStart`
+
+├─ .claude/settings.local.json
+│  ├─ - remove `env.SHOP_KEY`
+│  └─ - remove `env.SHOP_STAGE`
+
+├─ - remove .claude/skills/release-notes/SKILL.md
+├─ - remove .claude/skills/release-notes/example.md
+├─ - remove .claude/skills/release-notes/scripts/changes.sh
+└─ .mcp.json
+   ├─ - remove `mcpServers.docs`
+   └─ - remove `mcpServers.tickets`
+
+▌ What Can Run No More
+├─ - remove hook `after_tool_1` for Claude Code
+│  └─ Runs `"$CLAUDE_PROJECT_DIR"/.claude/hooks/format.sh` on `after_tool`, for `edit`
+
+├─ - remove hook `before_tool_1` for Claude Code
+│  └─ Runs `./check-command.sh` on `before_tool`, for `run`
+
+├─ - remove hook `reviewer_before_tool_1` for Claude Code
+│  └─ Runs `./only-reads.sh` on `before_tool`, for `run`
+
+├─ - remove hook `start_1` for Claude Code
+│  └─ Runs `cat NEWS.md` on `start`
+
+├─ - remove skill `release-notes` for Claude Code
+│  └─ Brings `example.md`, `scripts/changes.sh`
+
+├─ - remove server `docs` for Claude Code
+│  └─ Connects to `https://mcp.example.com/docs`, where `Authorization` is `Bearer ${DOCS_TOKEN}`
+
+├─ - remove server `tickets` for Claude Code
+│  └─ Runs `npx -y @example/tickets`, where `TICKETS_AREA` is `${TICKETS_AREA}` and `TICKETS_TOKEN` is `${TICKETS_TOKEN}`
+
+├─ - remove permission `agent guide, tools` for Claude Code: `read`, `search`
+├─ - remove permission `agent helper, tools` for Claude Code: `read`
+├─ - remove permission `agent planner, tools` for Claude Code: `read`
+├─ - remove permission `agent reviewer, tools` for Claude Code: `read`, `search`, `run`
+├─ - remove permission `setup project, allow connect` for Claude Code: `docs.example.com`
+├─ - remove permission `setup project, allow read` for Claude Code: `.`
+├─ - remove permission `setup project, allow run` for Claude Code: `make test`, `git diff`
+├─ - remove permission `setup project, allow write` for Claude Code: `web/**`
+├─ - remove permission `setup project, confirm run` for Claude Code: `git push`
+├─ - remove permission `setup project, deny read` for Claude Code: `.env`
+├─ - remove permission `setup project, deny run` for Claude Code: `rm -rf`
+├─ - remove option `agent helper other_tools` for Claude Code: `Grep`
+├─ - remove option `agent planner permission_mode` for Claude Code: `default`
+├─ - remove option `agent reviewer color` for Claude Code: `purple`
+├─ - remove option `agent reviewer disallowed_tools` for Claude Code: `Write`
+├─ - remove option `agent reviewer max_turns` for Claude Code: 30
+├─ - remove option `agent reviewer memory` for Claude Code: `project`
+├─ - remove option `agent reviewer other_tools` for Claude Code: `mcp__tickets__*`
+├─ - remove option `agent reviewer permission_mode` for Claude Code: `plan`
+├─ - remove option `agent reviewer preload_skills` for Claude Code: `release-notes`
+├─ - remove option `hook after_tool_1 status_message` for Claude Code: `Formatting`
+├─ - remove option `hook before_tool_1 condition` for Claude Code: `Bash(git *)`
+├─ - remove option `hook start_1 matcher` for Claude Code: `startup|resume`
+├─ - remove option `setup project additional_directories` for Claude Code: `../design`
+├─ - remove option `setup project allow_rules` for Claude Code: `Bash(npm run build)`, `mcp__tickets__search`
+├─ - remove option `setup project commit_attribution` for Claude Code: ``
+├─ - remove option `setup project deny_rules` for Claude Code: `Read(/secrets/**)`
+├─ - remove option `setup project environment` for Claude Code: `SHOP_KEY` is `${SHOP_KEY}`, `SHOP_STAGE` is `${SHOP_STAGE}`
+├─ - remove option `setup project marketplaces` for Claude Code: `acme=acme/plugins`
+├─ - remove option `setup project permission_mode` for Claude Code: `acceptEdits`
+├─ - remove option `setup project plugins` for Claude Code: `formatter@acme`, `noise@acme=off`
+├─ - remove option `setup project pull_request_attribution` for Claude Code: ``
+├─ - remove option `setup project sandbox` for Claude Code: true
+├─ - remove option `setup project status_line` for Claude Code: `git branch --show-current`
+├─ - remove option `skill release-notes allowed_tools` for Claude Code: `Bash(git log *)`, `Read`
+├─ - remove option `skill release-notes argument_hint` for Claude Code: `[version] [format]`
+├─ - remove option `skill release-notes disable_model_invocation` for Claude Code: true
+└─ - remove option `skill release-notes shell` for Claude Code: `bash`
+
+✓ Took the setup `setup` away from Claude Code, with 37 removed in /home/ada/shop.

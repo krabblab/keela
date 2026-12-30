@@ -1,7 +1,6 @@
 //! The programs that a setup wants with `version`: what a plan says about them, and how they come and go.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::io::{self, IsTerminal, Write as _};
 use std::path::Path;
 
@@ -13,7 +12,8 @@ use keela_host::{
 use keela_target::{Description, compare};
 use serde::{Deserialize, Serialize};
 
-use crate::plan::{DIM, Placed, WARN, Wish, mark, strange_folders};
+use crate::look::{Branch, DIM};
+use crate::plan::{Placed, WARN, Wish, mark, strange_folders};
 use crate::report::count;
 use crate::take;
 
@@ -193,6 +193,19 @@ pub fn check_that_none_runs(place: &Placed, steps: &[Step]) -> Result<(), String
 }
 
 impl Step {
+    /// The target of a program that comes or is there, with what people call it.
+    pub fn title_mut(&mut self) -> Option<(&str, &mut String)> {
+        match self {
+            Self::Install(one) => Some((&one.target, &mut one.title)),
+
+            Self::Join { target, title, .. } | Self::Behind { target, title, .. } => {
+                Some((target, title))
+            }
+
+            Self::Remove { .. } | Self::Leave(_) => None,
+        }
+    }
+
     pub fn is_change(&self) -> bool {
         matches!(self, Self::Install(_) | Self::Remove { .. })
     }
@@ -284,97 +297,97 @@ impl Step {
     }
 
     /// The same for people, with everything that they have to know before they agree.
-    pub fn text(&self) -> String {
+    pub fn branch(&self) -> Option<Branch> {
         // It can be another one tomorrow, and only whoever installed it knows how.
         if let Self::Join { title, found, .. } = self
             && !found.is_ours
         {
-            return format!(
-                "  {} at {} has the version that this setup wants. Keela did not install it, so it stays as it is.\n",
-                printable(title),
-                printable(&found.path.display().to_string())
-            );
+            return Some(Branch::with(
+                format!("{} at {}", printable(title), printable(&found.path.display().to_string())),
+                ["It has the version that this setup wants. Keela did not install it, so it stays as it is".to_owned()],
+            ));
         }
 
         if let Self::Behind { title, found, wanted, command, .. } = self {
             let title = printable(title);
             let at = printable(&found.path.display().to_string());
-            let begin = format!("  {WARN}Warning{WARN:#}: {title}");
+            let begin = format!("{WARN}Warning{WARN:#}: {title}");
             let itself = format!("{title} changes its version itself, so Keela leaves it");
 
-            return match &found.version {
+            let text = match &found.version {
                 None => format!(
                     "{begin} is at {at}, and does not say its version. This setup wants {wanted}. {itself}. Find out what is \
-                     wrong with it.\n"
+                     wrong with it"
                 ),
 
                 // Most programs refuse to go back, because what they wrote is newer.
                 Some(here) if compare(here, wanted).is_gt() => format!(
                     "{begin} {here} is at {at}, and this setup wants {wanted}, which is older. {itself}. Write the version that \
-                     is here.\n"
+                     is here"
                 ),
 
                 Some(here) => format!(
                     "{begin} {here} is at {at}, and this setup wants {wanted}. {itself}. Run `{command}`, or write the version \
-                     that is here.\n"
+                     that is here"
                 ),
             };
+
+            return Some(Branch::new(text));
         }
 
-        let Some(line) = self.line() else { return String::new() };
-
+        let line = self.line()?;
         let (mark, style) = mark(self.action());
-        let mut text = format!("  {style}{mark}{style:#} {line}\n");
 
-        match self {
-            Self::Install(installing) => write_more(&mut text, installing),
+        let more = match self {
+            Self::Install(installing) => more(installing),
 
             Self::Remove { returning, unsure, program, .. } => {
                 let shown = |path: &Path| printable(&path.display().to_string());
 
-                if let Some(why) = unsure {
-                    let _ = writeln!(
-                        text,
-                        "      Keela cannot see whether {} runs: {}. Stop it first if it does.",
+                let unsure = unsure.as_ref().map(|why| {
+                    format!(
+                        "Keela cannot see whether {} runs: {}. Stop it first if it does",
                         printable(&program.title),
                         printable(why)
-                    );
-                }
+                    )
+                });
 
-                for (path, _) in &returning.back {
-                    let _ = writeln!(text, "      {} comes back, as it was before.", shown(path));
-                }
+                let back = returning
+                    .back
+                    .iter()
+                    .map(|(path, _)| format!("{} comes back, as it was before", shown(path)));
 
-                for path in &returning.left {
-                    let _ = writeln!(
-                        text,
-                        "      An older one of yours stays at {}, because its name is taken.",
+                let left = returning.left.iter().map(|path| {
+                    format!(
+                        "An older one of yours stays at {}, because its name is taken",
                         shown(path)
-                    );
-                }
+                    )
+                });
+
+                unsure.into_iter().chain(back).chain(left).collect()
             }
 
-            Self::Join { .. } | Self::Behind { .. } | Self::Leave(_) => {}
-        }
+            Self::Join { .. } | Self::Behind { .. } | Self::Leave(_) => Vec::new(),
+        };
 
-        text
+        Some(Branch::with(format!("{style}{mark}{style:#} {line}"), more))
     }
 }
 
-fn write_more(text: &mut String, installing: &Installing) {
+/// What there is to know about a program before it comes.
+fn more(installing: &Installing) -> Vec<String> {
     let Installing { target, title, commands, host, node, before, moved, others, .. } = installing;
     let commands: Vec<_> = commands.iter().map(|command| format!("`{command}`")).collect();
 
-    let _ = writeln!(
-        text,
-        "      {DIM}From {host}, with the SHA-256 that its release names. You call it with {}.{DIM:#}",
+    let mut all = vec![format!(
+        "{DIM}From {host}, with the SHA-256 that its release names. You call it with {}{DIM:#}",
         commands.join(" and ")
-    );
+    )];
 
     if let Some(node) = node {
         let node = printable(&node.display().to_string());
 
-        let _ = writeln!(text, "      {DIM}It runs with Node.js, which is {node} here.{DIM:#}");
+        all.push(format!("{DIM}It runs with Node.js, which is {node} here{DIM:#}"));
     }
 
     let mut warnings = Vec::new();
@@ -411,13 +424,17 @@ fn write_more(text: &mut String, installing: &Installing) {
         warnings.push(format!("{title} changes for {}, too.", others.join(" and ")));
     }
 
-    for warning in warnings {
-        let _ = writeln!(text, "      {WARN}Warning{WARN:#}: {warning}");
-    }
+    all.extend(
+        warnings
+            .iter()
+            .map(|warning| format!("{WARN}Warning{WARN:#}: {}", warning.trim_end_matches('.'))),
+    );
 
     if installing.takes_over() {
-        let _ = writeln!(text, "      {DIM}A script needs `--replace {target}` for that.{DIM:#}");
+        all.push(format!("{DIM}A script needs `--replace {target}` for that{DIM:#}"));
     }
+
+    all
 }
 
 /// What somebody has to do so that a program can be called by its name.

@@ -14,6 +14,7 @@ The character is precise and calm: few colors, plain shapes on a grid, and room 
 - [Type](#type)
 - [Shape](#shape)
 - [Plans And Status](#plans-and-status)
+- [Terminal](#terminal)
 - [Assets](#assets)
 - [Don't](#dont)
 - [Known Gaps](#known-gaps)
@@ -94,6 +95,31 @@ A plan's colors carry meaning, so they stay apart from the brand color:
   so color alone never tells them apart.
 - In a terminal, use its own green, yellow, and red, and write every line so it reads without
   color.
+
+## Terminal
+
+[COPYWRITING.md](COPYWRITING.md#terminal-text) says how the text is laid out. The code is in
+`keela/src/look.rs`, and every command takes its titles and trees from there. The questions are in
+`keela/src/agree.rs`.
+
+| What | Look |
+| --- | --- |
+| Titles, with their `▌` | Bold Middle, `#2C9186` |
+| The banner, `✓`, `›`, and commands in a next step | Bold Middle |
+| The lines of a tree, checksums, places in a source, and `[y/N]` | Dim |
+| Names of things in a list, and what is wrong | Bold |
+| `+ add`, `~ change`, `- remove` | The terminal's own green, yellow, and red |
+| `! drift` | The terminal's own magenta |
+| The code of a mistake, the mark below it, and `✗` | The terminal's own red |
+| `Warning` | The terminal's own yellow |
+
+- Middle is readable on dark and on light grounds, so nothing asks a terminal for its theme. It is
+  bold there, and always comes with a sign of its own, because its contrast on white is below that for
+  small text.
+- Other text keeps the color of the terminal. Never set it to white, black, or a gray.
+- The banner is the name in the letters of ANSI Shadow. It stands above the help of `keela` alone,
+  and only in a terminal with at least 40 columns.
+- Colors go away in a pipe, with `NO_COLOR`, and with `TERM=dumb`. Titles, trees, and marks stay.
 
 ## Assets
 

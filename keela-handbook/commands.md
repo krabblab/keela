@@ -52,10 +52,12 @@ A program that uses files, commands, or other hosts lists them in its [`allow`](
 for the first time, `keela run` shows the list and asks:
 
 ```text
-main.keela wants to
-  read `notes`
-  write and remove `reports`
+▌ What main.keela May Do
+├─ Read `notes`
+└─ Write and remove `reports`
+
 Allow this? [y/N]
+›
 ```
 
 A yes is kept for this file, in this folder, with this list, and for the places its paths lead to. When one
@@ -77,8 +79,9 @@ the program does not run unless `--allow` is there. With `--json`, `stopped` say
 ```text
 $ keela build tasks/clean.keela
 Built clean for linux-x86_64, 4.6 MB.
-It does not ask whoever runs it, and may
-  write and remove `cache`
+
+▌ What It May Do Without Asking
+└─ Write and remove `cache`
 ```
 
 The list in `allow` is a part of the executable, which can do nothing beyond it. Only the commands it runs
@@ -110,8 +113,10 @@ them, commit them, or copy them yourself:
 
 ```text
 $ keela build team.keela
-  paper/.paper/reviewer.md
-  paper/.paper/settings.json  (shared)
+▌ Files
+├─ paper/.paper/reviewer.md
+└─ paper/.paper/settings.json, shared
+
 Built 2 files into build. No agent reads them there.
 Copy what is in build/paper into the folder of a project for Paper.
 A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
@@ -148,7 +153,10 @@ Every command uses the same ones:
 
 ```text
 $ keela export paper
-Left out .paper/stamp.txt: only the agents are read
+▌ Left Out
+└─ .paper/stamp.txt
+   └─ Only the agents are read
+
 Exported 1 part of the setup of Paper into paper.keela.
 It is not all of it. The file says what is missing, too.
 It has no value of an `environment` or of `headers`. Whoever uses it needs one for `TICKETS_TOKEN`.
@@ -174,12 +182,15 @@ link when it writes, because a link can come from somebody else and can change. 
 
 ```text
 $ keela folder add .claude ~/dotfiles/claude
-.claude  /home/ada/dotfiles/claude
+▌ Folders
+└─ .claude
+   └─ /home/ada/dotfiles/claude
+
 Keela reads and writes there when a setup with `--home` has something in .claude.
 ```
 
 - **It is for your home, on this computer.** A linked folder in a project is refused as before. A setup says nothing about it.
-- **The plan shows the real folder** below the place that it is for, as in `where .claude is /home/ada/dotfiles/claude`.
+- **The plan shows the real folder** in a group of its own, as in `.claude is /home/ada/dotfiles/claude`.
 - **It also helps with a variable** such as `CODEX_HOME`, by which an agent has its folder somewhere else. When one is set and leads away from
   where Keela writes, `keela plan --home` warns you, with the command that you need.
 - **Keela only notes it.** It makes no link, and moves nothing. When the link leads somewhere else one day, or the folder
@@ -195,7 +206,10 @@ A secret does not have to be in an environment variable. Say once where it is:
 
 ```text
 $ keela secret add TICKETS_TOKEN op://Work/Tickets/token
-TICKETS_TOKEN  op://Work/Tickets/token
+▌ Secrets
+└─ TICKETS_TOKEN
+   └─ op://Work/Tickets/token
+
 It has a value there. Every setup that names `TICKETS_TOKEN` gets it from there now, unless an environment variable with that name has one.
 ```
 
@@ -226,10 +240,13 @@ A project can use files of [another repository](language/modules.md#another-repo
 $ keela import add https://github.com/ada/setup --revision v1.2 --name ada
 Asking https://github.com/ada/setup
 Fetching https://github.com/ada/setup at 3f2a91c04d5be86f7a10c2d3e4f5061728394a5b
-ada  https://github.com/ada/setup
-  revision 3f2a91c04d5be86f7a10c2d3e4f5061728394a5b  (refs/tags/v1.2 now)
-  sha256   6c84e9645f98f77ee913833f2e6856d6a2641ae7aa0ad2ecdb128929d1a387dd
-  has team/reviewer.keela, team/style.keela
+▌ Imported Code
+└─ ada
+   ├─ Comes from https://github.com/ada/setup
+   ├─ Is at 3f2a91c04d5be86f7a10c2d3e4f5061728394a5b, refs/tags/v1.2 now
+   ├─ Has team/reviewer.keela, team/style.keela
+   └─ sha256 6c84e9645f98f77ee913833f2e6856d6a2641ae7aa0ad2ecdb128929d1a387dd
+
 It is in main.keela now. Use something from it as in `use ada.team.reviewer.NAME`. Share keela.lock with your source.
 ```
 
@@ -281,16 +298,23 @@ file that somebody sent you.
 
 ```text
 $ keela plan team.keela
-In /home/ada/shop
-  + add     .paper/reviewer.md  for paper
-  ~ change  .paper/settings.json, `servers.tickets`  for paper, gets `TICKETS_TOKEN`
-What it can do then
-  ~ change  server tickets: runs `tickets serve`  for paper, before: runs `tickets`
-1 to add, 1 to change, 0 to remove. Nothing is changed yet.
+▌ Paper
+├─ + add .paper/reviewer.md
+└─ ~ change .paper/settings.json, `servers.tickets`, gets `TICKETS_TOKEN`
+
+▌ What Can Run Then
+└─ ~ change server `tickets` for Paper
+   ├─ Runs `tickets serve`
+   └─ Before: runs `tickets`
+
+1 to add, 1 to change, 0 to remove in /home/ada/shop.
+Nothing is changed yet, so do it with `keela apply team.keela`.
 ```
 
 - **It changes nothing,** and asks no agent and no model. Only the plugins of the targets run.
-- **Read the second list first.** It has every hook, MCP server, permission, option of a target, and skill with files that the setup adds or changes.
+- **Each agent has a tree of its own.** When several parts of one file change, they stand below that file. The file itself has no mark then, because
+  it can have more than what Keela puts there.
+- **Read `What Can Run Then` first.** It has every hook, MCP server, permission, option of a target, and skill with files that the setup adds or changes.
   A command in it can do everything that you can.
 - **What you wrote stays.** Everything of yours in the way is named at once, and then there is nothing to apply until you settle it. What is
   not in the way is left alone. When something else in the same file was changed outside Keela, the plan says how much, and shows it once
@@ -324,11 +348,13 @@ Some agents take a file only with a command of their own, or read it only when t
 yours to run, in which folder, and why:
 
 ```text
-These are left to you for paper, in /home/ada/shop. Keela runs none of them.
+▌ Left To You For Paper
+└─ paper restart
+   ├─ When: After the change
+   └─ Why: Paper reads its servers only when it starts
+
+Run them in /home/ada/shop, because Keela runs none of them.
 A command can take a whole file, also what others wrote into .paper/settings.json.
-  paper restart
-      When: After the change
-      Why: Paper reads its servers only when it starts
 ```
 
 - **They show when something changes for the target.** `keela plan --commands` shows them at any time, for instance when you did not get to it.
@@ -356,10 +382,13 @@ pub setup machine {
 
 ```text
 $ keela plan --home machine.keela
-Programs, for all of your projects
-  + install Paper 1.4.0 as /home/ada/.local/bin/paper
-      From releases.paper.example, with the SHA-256 that its release names. You call it with `paper`.
-1 program to install. No file to change. Nothing is changed yet.
+▌ Programs, For All Of Your Projects
+└─ + install Paper 1.4.0 as /home/ada/.local/bin/paper
+   └─ From releases.paper.example, with the SHA-256 that its release names. You call it with `paper`
+
+1 program to install.
+No file to change.
+Nothing is changed yet, so do it with `keela apply machine.keela --home`.
 ```
 
 | You Write | It Means |
@@ -392,17 +421,19 @@ Some programs keep their settings themselves, and take a file only through a com
 Keela does that, too. The plan shows everything that will happen, and one yes is for all of it:
 
 ```text
-What Krabb 0.2.0 does then, with its settings in /home/ada/.krabb
-  The program is /home/ada/.local/bin/krabb
-  It is set up already, and not by Keela. This takes over: Krabbfile takes the place of all its settings
-  Another value for `channels.telegram.owner` and `model`
-  Not in the file, so Krabb decides what becomes of `name` and `update`
-  Keela keeps a copy of its settings first
-  It starts again, which ends what it does at that moment
-  This is your own Krabb, so the change holds outside of /home/ada/shop as well
-  Keela runs: /home/ada/.local/bin/krabb backup create --json
-  Keela runs: /home/ada/.local/bin/krabb import --path /home/ada/shop/Krabbfile --yes --force --json
-  Keela runs: /home/ada/.local/bin/krabb service restart
+▌ What Krabb Does Then
+├─ It is 0.2.0
+├─ Its settings are in /home/ada/.krabb
+├─ The program is /home/ada/.local/bin/krabb
+├─ It is set up already, and not by Keela. This takes over: Krabbfile takes the place of all its settings
+├─ Another value for `channels.telegram.owner` and `model`
+├─ Not in the file, so Krabb decides what becomes of `name` and `update`
+├─ Keela keeps a copy of its settings first
+├─ It starts again, which ends what it does at that moment
+├─ This is your own Krabb, so the change holds outside of /home/ada/shop as well
+├─ Keela runs: /home/ada/.local/bin/krabb backup create --json
+├─ Keela runs: /home/ada/.local/bin/krabb import --path /home/ada/shop/Krabbfile --yes --force --json
+└─ Keela runs: /home/ada/.local/bin/krabb service restart
 ```
 
 - **A plan runs only what looks:** the commands that say how the program is, what it has, and whether it would take the file. `keela target add` showed you each.
@@ -440,16 +471,19 @@ the edit as `drift`, and leaves it alone:
 
 ```text
 $ keela plan team.keela
-In /home/ada/shop
-  ! drift   .paper/reviewer.md  for paper, and stays
-      - Be brief.
-      + Be kind.
-      To write what the setup has, add `--overwrite .paper/reviewer.md`.
-  ! drift   .paper/settings.json, `servers.tickets`  for paper, and stays
-      - tickets.environment.TOKEN = [not shown]
-      + tickets.environment.TOKEN = "${TICKETS_TOKEN}"
-      To write what the setup has, add `--overwrite .paper/settings.json:servers.tickets`.
-2 files are not what the setup says: 2 things were changed outside Keela, and stay as they are. Overwrite each with `--overwrite`, or move the edits into the setup.
+▌ Paper
+├─ ! drift .paper/reviewer.md
+│  ├─ - Be brief.
+│  └─ + Be kind.
+
+└─ ! drift .paper/settings.json, `servers.tickets`
+   ├─ - tickets.environment.TOKEN = [not shown]
+   └─ + tickets.environment.TOKEN = "${TICKETS_TOKEN}"
+
+0 to add, 0 to change, 0 to remove in /home/ada/shop.
+2 files are not what the setup says: 2 things were changed outside Keela, and stay as they are.
+Move the edit into the setup, or overwrite it with `--overwrite .paper/reviewer.md`.
+Move the edit into the setup, or overwrite it with `--overwrite .paper/settings.json:servers.tickets`.
 ```
 
 - **`-` is what is there, and `+` what the setup has.** To keep an edit for good, move it into the setup. Then it is no drift any more.
@@ -474,7 +508,7 @@ In /home/ada/shop
   be seen shows as its number, such as `\u{1b}`, and a row of more than 8 blanks says how many they are.
 - **An item of a list has no name.** When one is not there as Keela wrote it, and the list has another that Keela does not know,
   that can be the same one with an edit. Then Keela adds nothing, so a hook does not run twice. With `--overwrite`, it adds its own beside it.
-- **What you deleted comes back.** The plan shows it as something to add, `because somebody deleted it`, and the last line says how much of
+- **What you deleted comes back.** The plan shows it as something to add, `because somebody deleted it`, and the end says how much of
   that there is.
 
 ### In A Script
@@ -492,8 +526,20 @@ An edited item of a list counts once when the setup has it no more, because it h
 
 ## An Apply
 
-`keela apply` shows the same as `keela plan`, and asks. When something new can run or be reached then, it shows that alone and asks
-once more.
+`keela apply` shows the same as `keela plan`, and asks. When something new can run or be reached then, it asks once more:
+
+```text
+Make these changes? [y/N]
+› y
+
+Let hook `format` and server `tickets` run or connect with your rights? [y/N]
+› y
+
+✓ Gave the setup `team` to Paper, with 3 added.
+```
+
+- **The second question is short,** because the list is right above it. Where the plan left out a part of a long command, all of it shows again.
+- **A no is the end.** Nothing is changed, and the plan does not show a second time.
 
 - **It does all of it or nothing.** When a file cannot be written, Keela puts the others back. After a power cut, the next
   `keela apply` or `keela remove` does that first.
@@ -512,8 +558,11 @@ or use `--home`. `keela plan` warns when Git would take it.
 
 ## Output
 
+What belongs together is a group with a title, and what there is more than one of is a tree. `✓` is for what is done. The end says where you are, and
+what you can do next. [COPYWRITING.md](../COPYWRITING.md#terminal-text) has the rules, and [DESIGN.md](../DESIGN.md#terminal) the colors.
+
 The result goes to standard output, and what kept a command from its work to standard error. Colors
-follow the terminal. `NO_COLOR=1` turns them off, and `CLICOLOR_FORCE=1` keeps them in a pipe. No
+follow the terminal, also those of mistakes. `NO_COLOR=1` turns them off, and `CLICOLOR_FORCE=1` keeps them in a pipe. No
 meaning is only in a color.
 
 What a program prints goes to standard output as it is, and what Keela says about its end to

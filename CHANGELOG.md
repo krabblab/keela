@@ -33,11 +33,12 @@ Semantic Versioning.
 - Install a plugin with `keela target add`. Keela keeps the exact file that you trusted, and `keela check --target` compares a setup with it.
 - Build the files of a setup with `keela build`, into a folder that no agent reads. Secrets stay names, and Keela tells you where their values belong.
 - Write the setup that you have as Keela source with `keela export`. Keys of servers become names, and Keela asks when other text looks like a secret.
+- See at a glance what happens: a tree for each agent, a color for each kind of change, and one next step at the end. `NO_COLOR` and pipes get the same text without colors.
 - See what a setup would change with `keela plan`: every file and entry, what could run then, and which of it gets a secret. It changes nothing.
 - Keep the value of a secret covered in what somebody changed, also after the setup dropped that secret.
 - Get a warning when a secret goes into a file that Git has or does not ignore, or that others on your computer can read, with what to do about it.
 - See everything of yours in the way with one `keela plan`, with advice for each entry: remove what the setup has already, or bring over what it lacks.
-- Find out in a script whether anything is not as a setup says, with `keela plan --check` or the field `differs`. The last line of `keela plan` and `keela apply` says so, too, also when somebody deleted something.
+- Find out in a script whether anything is not as a setup says, with `keela plan --check` or the field `differs`. The end of `keela plan` and `keela apply` says so, too, also when somebody deleted something.
 - See which commands are left to you after a plan and an apply, each with its reason. `keela plan --commands` shows them again. `keela target add` says which programs a plugin can name for that.
 - Set up Krabb itself, and not only its file: `keela apply` has it import the `Krabbfile` and start again, once you agreed to the plan. It keeps a copy first, says when something did not arrive, runs no program that came with a project, takes over a Krabb that somebody else set up only with your word, and leaves one that would lose something to you. `--files-only` writes only the file.
 - Install the program of a target with its settings: `version = "1.4.0"` or `"latest"` in its block, and `keela apply --home`. The plan names the version and its source, Keela checks the SHA-256 before anything changes, warns before it touches a program of somebody else, and `keela remove` takes away only what Keela installed. A script needs `--install`. It works for Claude Code, which stops updating itself then, for Codex, and for Krabb, which gets its file in the same apply and goes to other versions with `krabb update`.

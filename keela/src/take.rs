@@ -1,10 +1,7 @@
 //! Shows what a program does with the file of a setup, and has it take that once somebody agreed.
 
 use std::collections::BTreeSet;
-use std::fmt::Write;
 use std::path::{Path, PathBuf};
-
-use anstyle::Style;
 
 use keela_host::{
     Copied, Installed, Installing, Installs, Taken, TakenNote, Taker, Targets, is_still, printable,
@@ -15,13 +12,12 @@ use keela_target::{Ability, Description, Does, Setting, Stands, Takes};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::look::{self, Branch, DIM};
 use crate::plan::Placed;
 use crate::report::count;
 
 /// How many names of settings one line has. The plan as JSON has all of them.
 const MOST_NAMES: usize = 5;
-
-const DIM: Style = Style::new().dimmed();
 
 /// What Keela does with a program.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -592,75 +588,64 @@ impl Program {
 
     /// The same for a plan that people read.
     pub fn text(&self, place: &Placed, is_home: bool, is_done: bool) -> String {
-        let mut text = String::new();
+        let mut all = Vec::new();
         let title = printable(&self.title);
 
         if let Act::Leave(why) = &self.act {
-            let _ = writeln!(
-                text,
-                "{title} does not get {} from Keela: {}.",
-                self.file,
-                printable(why)
-            );
+            all.push(format!("{title} does not get {} from Keela: {}.", self.file, printable(why)));
         }
 
         let lines = self.lines(place, is_home);
 
-        let head = match (&self.stands, &self.coming) {
-            (Some(stands), _) => Some(format!(
-                "{} does then, with its settings in {}",
-                printable(&stands.version),
-                printable(&stands.home)
-            )),
+        let begins = match (&self.stands, &self.coming) {
+            (Some(stands), _) => Some(vec![
+                format!("It is {}", printable(&stands.version)),
+                format!("Its settings are in {}", printable(&stands.home)),
+            ]),
 
             (None, Some(coming)) => {
-                Some(format!("{} does then, once it is installed", coming.version))
+                Some(vec![format!("It is {}, once that is installed", coming.version)])
             }
 
             (None, None) => None,
         };
 
-        if let (Some(head), false) = (head, lines.is_empty() || is_done) {
-            let _ = writeln!(text, "What {title} {head}");
+        if let (Some(begins), false) = (begins, lines.is_empty() || is_done) {
+            let program = self
+                .path()
+                .map(|path| format!("The program is {}", printable(&path.display().to_string())));
 
-            if let Some(program) = self.path() {
-                let _ = writeln!(
-                    text,
-                    "  The program is {}",
-                    printable(&program.display().to_string())
-                );
-            }
+            let runs = self
+                .runs(place)
+                .into_iter()
+                .map(|line| format!("{DIM}Keela runs: {}{DIM:#}", printable(&line)));
 
-            for line in lines {
-                let _ = writeln!(text, "  {}", printable(&line));
-            }
+            let lines = lines.iter().map(|line| printable(line));
+            let all_lines = begins.into_iter().chain(program).chain(lines).chain(runs);
+            let tree: Vec<_> = all_lines.map(Branch::new).collect();
 
-            for line in self.runs(place) {
-                let _ = writeln!(text, "  {DIM}Keela runs: {}{DIM:#}", printable(&line));
-            }
+            all.push(look::listing(&format!("What {title} Does Then"), &tree));
         }
 
         for Edit { setting, name, is_overwritten } in &self.edits {
             let setting = printable(setting);
 
             if self.is_left() {
-                let _ = writeln!(text, "Somebody changed `{setting}` in {title}, and it stays.");
+                all.push(format!("Somebody changed `{setting}` in {title}, and it stays."));
             } else if *is_overwritten {
-                let _ = writeln!(
-                    text,
+                all.push(format!(
                     "Somebody changed `{setting}` in {title}, and it is overwritten."
-                );
+                ));
             } else {
-                let _ = writeln!(
-                    text,
+                all.push(format!(
                     "Somebody changed `{setting}` in {title}, and it stays. Until then, {title} takes nothing from \
                      this setup. To write what the setup has, add `--overwrite {}`.",
                     shells::word(name)
-                );
+                ));
             }
         }
 
-        text
+        look::groups(all)
     }
 
     /// Looks for the first time at a program that was just installed. What it had already, nobody has seen, so it only

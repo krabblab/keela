@@ -3,6 +3,7 @@
 use keela_types::{BlockField, Kind, PERMISSIONS, WORDS, Words, fields_of, permission_fields};
 use serde::Serialize;
 
+use crate::look::{self, BOLD, Branch};
 use crate::report::Report;
 
 /// Something with a name, and what it is for.
@@ -90,24 +91,35 @@ pub fn run(name: Option<&str>) -> Report {
         None => (None, Kind::ALL.map(|kind| plain(kind.word(), about(kind))).to_vec()),
     };
 
-    let width = inside.iter().map(|entry| entry.name.len()).max().unwrap_or_default();
-    let mut lines = Vec::new();
+    let branches: Vec<_> = inside
+        .iter()
+        .map(|entry| {
+            let takes = entry.takes.as_ref().map(|takes| {
+                let needed = if entry.needed { ", required" } else { "" };
 
-    if let Some(topic) = &topic {
-        lines.push(format!("{}: {}", topic.name, described(topic)));
+                format!("Takes `{takes}`{needed}")
+            });
 
-        if !inside.is_empty() {
-            lines.push(String::new());
+            let lines = std::iter::once(entry.note.to_owned()).chain(takes);
+
+            Branch::with(format!("{BOLD}{}{BOLD:#}", entry.name), lines)
+        })
+        .collect();
+
+    report.summary = match &topic {
+        Some(topic) => {
+            let head = look::title(&topic.name);
+            let head = format!("{head}{}", described(topic));
+
+            look::groups([head, look::tree(&branches)])
         }
-    }
 
-    for entry in &inside {
-        let space = " ".repeat(width - entry.name.len());
+        None => look::groups([
+            look::listing("Kinds Of Blocks", &branches),
+            "See the fields of one with `keela explain NAME`.".to_owned(),
+        ]),
+    };
 
-        lines.push(format!("  {}{space}  {}", entry.name, described(entry)));
-    }
-
-    report.summary = lines.join("\n");
     report.explained = Some(Explained { topic, inside });
     report
 }

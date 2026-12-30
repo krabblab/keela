@@ -21,7 +21,7 @@ Nobody should find out after an apply what a setup did. `keela plan` shows every
   mark goes once no old part stays. So nothing new runs later without the question, and a plan without a change asks nothing.
 - **A plan does not promise what an edit can break.** When something goes away or is different while an edit stays, it says that the edit
   can still do what it did.
-- **An edit that stays is no failure, and is said last.** `keela apply` did what it was asked, so it ends with 0. Its last line and `differs` say
+- **An edit that stays is no failure, and is said last.** `keela apply` did what it was asked, so it ends with 0. Its end and `differs` say
   that a file is not what the setup says. `keela plan --check` has an exit code of its own for that, so a script does not take it for a mistake
   in the source or for a plan that cannot be applied.
 - **Nothing new goes into an edit that the setup no longer has.** That would change it without its name, so it is a conflict.

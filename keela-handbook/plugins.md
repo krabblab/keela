@@ -396,11 +396,13 @@ once the outputs are there, in this order. Leave it out when there is nothing. *
 What it can run itself stands in [`takes`](#a-program-that-takes-a-file):
 
 ```text
-These are left to you for paper, in /home/ada/shop. Keela runs none of them.
+▌ Left To You For Paper
+└─ paper restart
+   ├─ When: After the change
+   └─ Why: Paper reads its servers only when it starts
+
+Run them in /home/ada/shop, because Keela runs none of them.
 A command can take a whole file, also what others wrote into .paper/settings.json.
-  paper restart
-      When: After the change
-      Why: Paper reads its servers only when it starts
 ```
 
 They show after `keela plan` and `keela apply` when something changes for the target, and always with `keela plan --commands`. As

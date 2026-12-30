@@ -179,17 +179,23 @@ fn a_program_comes_with_its_settings_and_goes_with_them() {
     let (code, plan, errors) = place.run(&["plan", "--home"]);
 
     assert_eq!(code, 0, "{errors}");
-    assert!(plan.contains(&format!("  + install Loom 1.4.0 as {at}\n")), "{plan}");
+    assert!(plan.contains(&format!("└─ + install Loom 1.4.0 as {at}\n")), "{plan}");
     assert!(plan.contains("From loom.example, with the SHA-256"), "{plan}");
-    assert!(plan.contains("You call it with `loom` and `loomd`."), "{plan}");
-    assert!(plan.contains("1 program to install. 1 to add"), "{plan}");
+    assert!(plan.contains("You call it with `loom` and `loomd`\n"), "{plan}");
+    assert!(plan.contains("1 program to install.\n1 to add"), "{plan}");
     assert_eq!(place.run(&["plan", "--home", "--check"]).0, 4);
     assert!(!place.at("loom").exists(), "a plan only looks");
 
     let (code, said, errors) = place.apply(&[]);
 
     assert_eq!(code, 0, "{errors}");
-    assert!(said.contains("1 program installed. Done: 1 added"), "{said}");
+
+    assert!(
+        said.contains("✓ Gave the setup `main` to Loom, with 1 added in ")
+            && said.contains(".\n1 program installed.\n"),
+        "{said}"
+    );
+
     assert!(!said.contains("is not in `PATH`"), "{said}");
     assert_eq!(place.says(), "loom 1.4.0 (made up)");
     assert!(place.at("loomd").exists());
@@ -214,7 +220,13 @@ fn a_program_comes_with_its_settings_and_goes_with_them() {
 
     assert_eq!(code, 0, "{errors}");
     assert!(said.contains("remove Loom 1.4.0, which Keela installed"), "{said}");
-    assert!(said.contains("1 program removed. Done: 0 added, 0 changed, 1 removed."), "{said}");
+
+    assert!(
+        said.contains("✓ Took the setup `main` away from Loom, with 1 removed in ")
+            && said.contains(".\n1 program removed.\n"),
+        "{said}"
+    );
+
     assert!(!place.at("loom").exists() && !place.at("loomd").exists());
     assert_eq!(place.kept(), [""; 0]);
 }
@@ -309,7 +321,7 @@ fn nothing_changes_when_a_program_does_not_arrive_as_it_should() {
     fails("`loom.example` has no version 1.4.0");
 
     fs::remove_dir_all(place.path("hosts")).unwrap();
-    fails("cannot install Loom: nobody answers");
+    fails("Cannot install Loom: nobody answers");
 }
 
 #[test]
@@ -390,7 +402,7 @@ fn a_program_of_somebody_else_moves_only_with_a_word_about_it() {
     let (code, said, _) = place.run(&["remove", "--home", "--yes"]);
 
     assert_eq!(code, 0);
-    assert!(said.contains(&format!("{at} comes back, as it was before.")), "{said}");
+    assert!(said.contains(&format!("{at} comes back, as it was before\n")), "{said}");
     assert_eq!(place.says(), "loom 1.3.0");
     assert_eq!(place.kept(), [""; 0]);
 }
@@ -405,7 +417,7 @@ fn a_program_elsewhere_stays_and_the_first_one_counts() {
 
     let (_, plan, _) = place.run(&["plan", "--home"]);
 
-    assert!(plan.contains("Keela did not install it, so it stays as it is."), "{plan}");
+    assert!(plan.contains("Keela did not install it, so it stays as it is"), "{plan}");
 
     assert_eq!(place.apply(&[]).0, 0);
     assert!(!place.at("loom").exists());
@@ -459,8 +471,8 @@ fn a_program_has_a_question_of_its_own() {
 
     let no = asked("y\nn\n");
 
-    assert!(no.contains("Loom 1.4.0, from loom.example\nInstall 1 program? [y/N]"), "{no}");
-    assert!(no.contains("nothing was changed, because you did not agree to install"), "{no}");
+    assert!(no.contains("─ Loom 1.4.0, from loom.example\n\nThey run with your rights.\n\nInstall 1 program? [y/N]"), "{no}");
+    assert!(no.contains("Nothing was changed, because you did not agree to install"), "{no}");
     assert!(!place.at("loom").exists());
 
     let yes = asked("y\ny\n");
@@ -504,7 +516,7 @@ fn an_update_that_was_stopped_loses_no_program_of_somebody_else() {
     let (code, said, errors) = place.run(&["remove", "--home", "--yes"]);
 
     assert_eq!(code, 0, "{errors}");
-    assert!(said.contains("comes back, as it was before."), "{said}");
+    assert!(said.contains("comes back, as it was before"), "{said}");
     assert_eq!(place.says(), "loom 1.3.0");
     assert_eq!(place.kept(), [""; 0]);
 }
@@ -605,7 +617,7 @@ fn a_changed_plan_brings_no_version_that_the_setup_does_not_name() {
     let (code, _, errors) = place.run(&["apply", "--plan", "one.plan", "--install"]);
 
     assert_ne!(code, 0);
-    assert!(errors.contains("a program to install or to remove is different"), "{errors}");
+    assert!(errors.contains("A program to install or to remove is different"), "{errors}");
     assert!(!place.at("loom").exists());
 }
 
@@ -677,8 +689,8 @@ fn a_program_takes_its_file_right_after_it_came() {
     assert_eq!(code, 0, "{errors}");
 
     for line in [
-        "What Till 1.4.0 does then, once it is installed\n",
-        "  It takes till.txt, unless it finds settings from before\n",
+        "▌ What Till Does Then\n├─ It is 1.4.0, once that is installed\n",
+        "─ It takes till.txt, unless it finds settings from before\n",
         " take ",
     ] {
         assert!(plan.contains(line), "{line}: {plan}");
@@ -732,7 +744,7 @@ fn a_file_that_the_new_program_refuses_is_not_written() {
     let (code, _, errors) = place.apply(&["--allow"]);
 
     assert_ne!(code, 0);
-    assert!(errors.contains("the programs are installed, but Till refuses till.txt"), "{errors}");
+    assert!(errors.contains("The programs are installed, but Till refuses till.txt"), "{errors}");
     assert!(!place.path(".cache/till.txt").exists());
 }
 
@@ -749,7 +761,7 @@ fn a_program_that_updates_itself_is_only_installed_where_none_is() {
     assert_eq!(code, 4, "somebody has to do something");
     assert!(plan.contains("Till 1.4.0 is at "), "{plan}");
     assert!(plan.contains("and this setup wants 1.5.0."), "{plan}");
-    assert!(plan.contains("Run `till renew 1.5.0`, or write the version that is here."), "{plan}");
+    assert!(plan.contains("Run `till renew 1.5.0`, or write the version that is here"), "{plan}");
     assert!(plan.ends_with("Nothing that Keela can change.\n"), "{plan}");
 
     let (code, _, errors) = place.apply(&["--allow"]);
@@ -983,7 +995,7 @@ fn with_node(name: &str, version: &str) -> Place {
     let (code, said, errors) = place.run(&["target", "add", plugin.to_str().unwrap(), "--allow"]);
 
     assert_eq!(code, 0, "{said}{errors}");
-    assert!(said.contains("lets Keela run `node --version`"), "{said}");
+    assert!(said.contains("Lets Keela run `node --version`"), "{said}");
 
     place
 }

@@ -1,11 +1,26 @@
 $ keela export pi --output setup.keela --reviewed
-Left out .pi/settings.json, `packages`: it names programs that Pi loads, and a setup has nothing for them
-Left out .pi/mcp.json, `mcpServers.company`: it changes a server that each person has for themselves, and a setup has nothing for that
-Left out .pi/mcp.json, `mcpServers.stock`, `cwd`: a setup cannot say in which folder a server starts
-Left out .pi/APPEND_SYSTEM.md: it takes the place of what Pi tells its model by itself, or adds to it, and a setup only has instructions. Move the text to `AGENTS.md`, and export again
-Left out .pi/prompts/review.md: a setup has nothing for a command. Make a skill of it first
-Left out .pi/settings.json, `images.autoResize`: a setup has nothing for this setting
-Left out .pi/skills/release-notes/SKILL.md, `license`: a setup has nothing for this field of a skill
+▌ Left Out
+├─ .pi/settings.json, `packages`
+│  └─ It names programs that Pi loads, and a setup has nothing for them
+
+├─ .pi/mcp.json, `mcpServers.company`
+│  └─ It changes a server that each person has for themselves, and a setup has nothing for that
+
+├─ .pi/mcp.json, `mcpServers.stock`, `cwd`
+│  └─ A setup cannot say in which folder a server starts
+
+├─ .pi/APPEND_SYSTEM.md
+│  └─ It takes the place of what Pi tells its model by itself, or adds to it, and a setup only has instructions. Move the text to `AGENTS.md`, and export again
+
+├─ .pi/prompts/review.md
+│  └─ A setup has nothing for a command. Make a skill of it first
+
+├─ .pi/settings.json, `images.autoResize`
+│  └─ A setup has nothing for this setting
+
+└─ .pi/skills/release-notes/SKILL.md, `license`
+   └─ A setup has nothing for this field of a skill
+
 Exported 1 part of the setup of Pi into setup.keela.
 It is not all of it. The file says what is missing, too.
 It has no value of an `environment` or of `headers`. Whoever uses it needs one for `STOCK_KEY`, `STOCK_PRICE`, `STOCK_STAGE`, `TICKETS_KEY`.
@@ -15,11 +30,13 @@ $ keela check setup.keela
 No mistakes in 1 file.
 
 $ keela build setup.keela
-  pi/.pi/mcp.json  (shared)
-  pi/.pi/settings.json  (shared)
-  pi/.pi/skills/release-notes/SKILL.md
-  pi/.pi/skills/release-notes/scripts/list.sh
-  pi/AGENTS.md  (shared)
+▌ Files
+├─ pi/.pi/mcp.json, shared
+├─ pi/.pi/settings.json, shared
+├─ pi/.pi/skills/release-notes/SKILL.md
+├─ pi/.pi/skills/release-notes/scripts/list.sh
+└─ pi/AGENTS.md, shared
+
 Built 5 files into build. No agent reads them there.
 Copy what is in build/pi into the folder of a project for Pi.
 A shared file has only what the setup adds. If you have one, add it there instead of copying over it.
@@ -87,62 +104,87 @@ git log --oneline
 Run `make check` before each commit.
 
 $ keela plan setup.keela
-In /home/ada/shop
-  + add     .pi/mcp.json, `mcpServers.stock`  for pi
-  + add     .pi/mcp.json, `mcpServers.tickets`  for pi
-  + add     .pi/settings.json, `defaultProvider`  for pi
-  + add     .pi/settings.json, `defaultModel`  for pi
-  + add     .pi/settings.json, `defaultTools`  for pi
-  + add     .pi/settings.json, `defaultThinkingLevel`  for pi
-  + add     .pi/settings.json, `enabledModels`  for pi
-  + add     .pi/settings.json, `images.blockImages`  for pi
-  + add     .pi/settings.json, `sessionDir`  for pi
-  + add     .pi/skills/release-notes/SKILL.md  for pi
-  + add     .pi/skills/release-notes/scripts/list.sh  for pi
-  + add     AGENTS.md, section `setup`  for pi
-What it can do then
-  + add     skill release-notes: brings `scripts/list.sh`  for pi
-  + add     server stock: runs `npx -y @example/stock@1.4.0`, where `STOCK_KEY` is `${STOCK_KEY}` and `STOCK_PRICE` is `${STOCK_PRICE}` and `STOCK_STAGE` is `${STOCK_STAGE}`  for pi
-  + add     server tickets: connects to `https://tickets.example.com/mcp`, where `Authorization` is `Bearer ${TICKETS_KEY}`  for pi
-  + add     option mcp tickets description: `The tickets of the shop`  for pi
-  + add     option mcp tickets direct_tools: `search`  for pi
-  + add     option mcp tickets exposure: `deferred`  for pi
-  + add     option mcp tickets hidden_tools: `delete_*`  for pi
-  + add     option setup project block_images: `on`  for pi
-  + add     option setup project enabled_models: `anthropic/*`  for pi
-  + add     option setup project session_folder: `sessions`  for pi
-  + add     option setup project thinking_level: `high`  for pi
-  + add     option setup project tools: `-bash`  for pi
-12 to add, 0 to change, 0 to remove. Nothing is changed yet.
+▌ Pi
+├─ .pi/mcp.json
+│  ├─ + add `mcpServers.stock`
+│  └─ + add `mcpServers.tickets`
+
+├─ .pi/settings.json
+│  ├─ + add `defaultProvider`
+│  ├─ + add `defaultModel`
+│  ├─ + add `defaultTools`
+│  ├─ + add `defaultThinkingLevel`
+│  ├─ + add `enabledModels`
+│  ├─ + add `images.blockImages`
+│  └─ + add `sessionDir`
+
+├─ + add .pi/skills/release-notes/SKILL.md
+├─ + add .pi/skills/release-notes/scripts/list.sh
+└─ + add AGENTS.md, section `setup`
+
+▌ What Can Run Then
+├─ + add skill `release-notes` for Pi
+│  └─ Brings `scripts/list.sh`
+
+├─ + add server `stock` for Pi
+│  └─ Runs `npx -y @example/stock@1.4.0`, where `STOCK_KEY` is `${STOCK_KEY}` and `STOCK_PRICE` is `${STOCK_PRICE}` and `STOCK_STAGE` is `${STOCK_STAGE}`
+
+├─ + add server `tickets` for Pi
+│  └─ Connects to `https://tickets.example.com/mcp`, where `Authorization` is `Bearer ${TICKETS_KEY}`
+
+├─ + add option `mcp tickets description` for Pi: `The tickets of the shop`
+├─ + add option `mcp tickets direct_tools` for Pi: `search`
+├─ + add option `mcp tickets exposure` for Pi: `deferred`
+├─ + add option `mcp tickets hidden_tools` for Pi: `delete_*`
+├─ + add option `setup project block_images` for Pi: `on`
+├─ + add option `setup project enabled_models` for Pi: `anthropic/*`
+├─ + add option `setup project session_folder` for Pi: `sessions`
+├─ + add option `setup project thinking_level` for Pi: `high`
+└─ + add option `setup project tools` for Pi: `-bash`
+
+12 to add, 0 to change, 0 to remove in /home/ada/shop.
+Nothing is changed yet, so do it with `keela apply setup.keela`.
 
 $ keela apply setup.keela --yes --allow
-In /home/ada/shop
-  + add     .pi/mcp.json, `mcpServers.stock`  for pi
-  + add     .pi/mcp.json, `mcpServers.tickets`  for pi
-  + add     .pi/settings.json, `defaultProvider`  for pi
-  + add     .pi/settings.json, `defaultModel`  for pi
-  + add     .pi/settings.json, `defaultTools`  for pi
-  + add     .pi/settings.json, `defaultThinkingLevel`  for pi
-  + add     .pi/settings.json, `enabledModels`  for pi
-  + add     .pi/settings.json, `images.blockImages`  for pi
-  + add     .pi/settings.json, `sessionDir`  for pi
-  + add     .pi/skills/release-notes/SKILL.md  for pi
-  + add     .pi/skills/release-notes/scripts/list.sh  for pi
-  + add     AGENTS.md, section `setup`  for pi
-What it can do then
-  + add     skill release-notes: brings `scripts/list.sh`  for pi
-  + add     server stock: runs `npx -y @example/stock@1.4.0`, where `STOCK_KEY` is `${STOCK_KEY}` and `STOCK_PRICE` is `${STOCK_PRICE}` and `STOCK_STAGE` is `${STOCK_STAGE}`  for pi
-  + add     server tickets: connects to `https://tickets.example.com/mcp`, where `Authorization` is `Bearer ${TICKETS_KEY}`  for pi
-  + add     option mcp tickets description: `The tickets of the shop`  for pi
-  + add     option mcp tickets direct_tools: `search`  for pi
-  + add     option mcp tickets exposure: `deferred`  for pi
-  + add     option mcp tickets hidden_tools: `delete_*`  for pi
-  + add     option setup project block_images: `on`  for pi
-  + add     option setup project enabled_models: `anthropic/*`  for pi
-  + add     option setup project session_folder: `sessions`  for pi
-  + add     option setup project thinking_level: `high`  for pi
-  + add     option setup project tools: `-bash`  for pi
-Done: 12 added, 0 changed, 0 removed.
+▌ Pi
+├─ .pi/mcp.json
+│  ├─ + add `mcpServers.stock`
+│  └─ + add `mcpServers.tickets`
+
+├─ .pi/settings.json
+│  ├─ + add `defaultProvider`
+│  ├─ + add `defaultModel`
+│  ├─ + add `defaultTools`
+│  ├─ + add `defaultThinkingLevel`
+│  ├─ + add `enabledModels`
+│  ├─ + add `images.blockImages`
+│  └─ + add `sessionDir`
+
+├─ + add .pi/skills/release-notes/SKILL.md
+├─ + add .pi/skills/release-notes/scripts/list.sh
+└─ + add AGENTS.md, section `setup`
+
+▌ What Can Run Then
+├─ + add skill `release-notes` for Pi
+│  └─ Brings `scripts/list.sh`
+
+├─ + add server `stock` for Pi
+│  └─ Runs `npx -y @example/stock@1.4.0`, where `STOCK_KEY` is `${STOCK_KEY}` and `STOCK_PRICE` is `${STOCK_PRICE}` and `STOCK_STAGE` is `${STOCK_STAGE}`
+
+├─ + add server `tickets` for Pi
+│  └─ Connects to `https://tickets.example.com/mcp`, where `Authorization` is `Bearer ${TICKETS_KEY}`
+
+├─ + add option `mcp tickets description` for Pi: `The tickets of the shop`
+├─ + add option `mcp tickets direct_tools` for Pi: `search`
+├─ + add option `mcp tickets exposure` for Pi: `deferred`
+├─ + add option `mcp tickets hidden_tools` for Pi: `delete_*`
+├─ + add option `setup project block_images` for Pi: `on`
+├─ + add option `setup project enabled_models` for Pi: `anthropic/*`
+├─ + add option `setup project session_folder` for Pi: `sessions`
+├─ + add option `setup project thinking_level` for Pi: `high`
+└─ + add option `setup project tools` for Pi: `-bash`
+
+✓ Gave the setup `setup` to Pi, with 12 added in /home/ada/shop.
 
 # Files After The Apply
 .pi/mcp.json
@@ -159,47 +201,61 @@ Nothing to change.
 + "defaultThinkingLevel": "low"
 
 $ keela plan setup.keela --check
-In /home/ada/shop
-  ! drift   .pi/settings.json, `defaultThinkingLevel`  for pi, and stays
-      - defaultThinkingLevel = "low"
-      + defaultThinkingLevel = "high"
-      To write what the setup has, add `--overwrite .pi/settings.json:defaultThinkingLevel`.
-.pi/settings.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is. Overwrite it with `--overwrite`, or move the edit into the setup.
+▌ Pi
+└─ ! drift .pi/settings.json, `defaultThinkingLevel`
+   ├─ - defaultThinkingLevel = "low"
+   └─ + defaultThinkingLevel = "high"
+
+0 to add, 0 to change, 0 to remove in /home/ada/shop.
+.pi/settings.json is not what the setup says: 1 thing was changed outside Keela, and stays as it is.
+Move the edit into the setup, or overwrite it with `--overwrite .pi/settings.json:defaultThinkingLevel`.
 (exit code 4)
 
 $ keela apply setup.keela --yes --allow --overwrite .pi/settings.json:defaultThinkingLevel
-In /home/ada/shop
-  ~ change  .pi/settings.json, `defaultThinkingLevel`  for pi
-  ! drift   .pi/settings.json, `defaultThinkingLevel`  for pi, and is overwritten
-      - defaultThinkingLevel = "low"
-      + defaultThinkingLevel = "high"
-Done: 0 added, 1 changed, 0 removed.
+▌ Pi
+└─ ~ change .pi/settings.json, `defaultThinkingLevel`, over what somebody changed there
+   ├─ - defaultThinkingLevel = "low"
+   └─ + defaultThinkingLevel = "high"
+
+✓ Gave the setup `setup` to Pi, with 1 changed in /home/ada/shop.
 
 $ keela remove setup.keela --yes
-In /home/ada/shop
-  - remove  .pi/mcp.json, `mcpServers.stock`  for pi
-  - remove  .pi/mcp.json, `mcpServers.tickets`  for pi
-  - remove  .pi/settings.json, `defaultProvider`  for pi
-  - remove  .pi/settings.json, `defaultModel`  for pi
-  - remove  .pi/settings.json, `defaultTools`  for pi
-  - remove  .pi/settings.json, `defaultThinkingLevel`  for pi
-  - remove  .pi/settings.json, `enabledModels`  for pi
-  - remove  .pi/settings.json, `images.blockImages`  for pi
-  - remove  .pi/settings.json, `sessionDir`  for pi
-  - remove  .pi/skills/release-notes/SKILL.md  for pi
-  - remove  .pi/skills/release-notes/scripts/list.sh  for pi
-  - remove  AGENTS.md, section `setup`  for pi
-What it can do then
-  - remove  skill release-notes: brings `scripts/list.sh`  for pi
-  - remove  server stock: runs `npx -y @example/stock@1.4.0`, where `STOCK_KEY` is `${STOCK_KEY}` and `STOCK_PRICE` is `${STOCK_PRICE}` and `STOCK_STAGE` is `${STOCK_STAGE}`  for pi
-  - remove  server tickets: connects to `https://tickets.example.com/mcp`, where `Authorization` is `Bearer ${TICKETS_KEY}`  for pi
-  - remove  option mcp tickets description: `The tickets of the shop`  for pi
-  - remove  option mcp tickets direct_tools: `search`  for pi
-  - remove  option mcp tickets exposure: `deferred`  for pi
-  - remove  option mcp tickets hidden_tools: `delete_*`  for pi
-  - remove  option setup project block_images: `on`  for pi
-  - remove  option setup project enabled_models: `anthropic/*`  for pi
-  - remove  option setup project session_folder: `sessions`  for pi
-  - remove  option setup project thinking_level: `high`  for pi
-  - remove  option setup project tools: `-bash`  for pi
-Done: 0 added, 0 changed, 12 removed.
+▌ Pi
+├─ .pi/mcp.json
+│  ├─ - remove `mcpServers.stock`
+│  └─ - remove `mcpServers.tickets`
+
+├─ .pi/settings.json
+│  ├─ - remove `defaultProvider`
+│  ├─ - remove `defaultModel`
+│  ├─ - remove `defaultTools`
+│  ├─ - remove `defaultThinkingLevel`
+│  ├─ - remove `enabledModels`
+│  ├─ - remove `images.blockImages`
+│  └─ - remove `sessionDir`
+
+├─ - remove .pi/skills/release-notes/SKILL.md
+├─ - remove .pi/skills/release-notes/scripts/list.sh
+└─ - remove AGENTS.md, section `setup`
+
+▌ What Can Run No More
+├─ - remove skill `release-notes` for Pi
+│  └─ Brings `scripts/list.sh`
+
+├─ - remove server `stock` for Pi
+│  └─ Runs `npx -y @example/stock@1.4.0`, where `STOCK_KEY` is `${STOCK_KEY}` and `STOCK_PRICE` is `${STOCK_PRICE}` and `STOCK_STAGE` is `${STOCK_STAGE}`
+
+├─ - remove server `tickets` for Pi
+│  └─ Connects to `https://tickets.example.com/mcp`, where `Authorization` is `Bearer ${TICKETS_KEY}`
+
+├─ - remove option `mcp tickets description` for Pi: `The tickets of the shop`
+├─ - remove option `mcp tickets direct_tools` for Pi: `search`
+├─ - remove option `mcp tickets exposure` for Pi: `deferred`
+├─ - remove option `mcp tickets hidden_tools` for Pi: `delete_*`
+├─ - remove option `setup project block_images` for Pi: `on`
+├─ - remove option `setup project enabled_models` for Pi: `anthropic/*`
+├─ - remove option `setup project session_folder` for Pi: `sessions`
+├─ - remove option `setup project thinking_level` for Pi: `high`
+└─ - remove option `setup project tools` for Pi: `-bash`
+
+✓ Took the setup `setup` away from Pi, with 12 removed in /home/ada/shop.

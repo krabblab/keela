@@ -80,7 +80,9 @@ plan first. Keela sets agents up and never tells them what to do.
 ## Documentation
 
 - [Roadmap](ROADMAP.md): the product and language contracts, and what each release delivers
-- [Design](DESIGN.md): the logo, colors, type, and brand rules
+- [Product](PRODUCT.md): what Keela stands for
+- [Copywriting](COPYWRITING.md): how Keela speaks, in the terminal and in docs
+- [Design](DESIGN.md): the logo, colors, type, brand rules, and the terminal
 - [Language](keela-handbook/language/README.md): the specification, with an example of every rule
 - [Handbook](keela-handbook/README.md): how Keela is built, and the decisions behind it
 - [Contributing](CONTRIBUTING.md): how changes are made
