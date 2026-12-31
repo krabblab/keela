@@ -32,6 +32,18 @@ pub(crate) struct Gap<'b> {
 pub(crate) fn gap_in<'b>(block: &'b Block, target: &Description) -> Option<Gap<'b>> {
     let kind = block.kind.as_str();
 
+    // One that would be empty there is still a block, and not every plugin takes it. A setup is never empty,
+    // because it can bring the program.
+    let is_known = kind == "setup"
+        || block.field(&target.name).is_some()
+        || target.features.iter().any(|feature| feature.of == kind);
+
+    if !is_known {
+        let field = block.fields.iter().find(|field| field.name != "targets")?;
+
+        return Some(Gap { field, why: "which it has nothing like".to_owned() });
+    }
+
     for field in block.fields.iter().filter(|field| is_needed(kind, &field.name)) {
         let name = &field.name;
 
@@ -42,7 +54,7 @@ pub(crate) fn gap_in<'b>(block: &'b Block, target: &Description) -> Option<Gap<'
         if let (Some(known), Value::Text(word)) = (&feature.words, &field.value)
             && !known.contains(word)
         {
-            return Some(Gap { field, why: format!("which needs `{word}` in `{name}`") });
+            return Some(Gap { field, why: format!("which needs `{}` in `{name}`", said(word)) });
         }
     }
 
@@ -76,6 +88,19 @@ pub(crate) fn gap_in<'b>(block: &'b Block, target: &Description) -> Option<Gap<'
 
         _ => None,
     }
+}
+
+/// A word of a setup as it can stand in a line of Keela, where it can neither end its quotes nor fill the screen.
+pub(crate) fn said(word: &str) -> String {
+    const MOST: usize = 60;
+
+    let word = word.replace('`', "'");
+
+    if word.chars().count() <= MOST {
+        return word;
+    }
+
+    word.chars().take(MOST).chain("...".chars()).collect()
 }
 
 /// Whether a block means nothing without this field.

@@ -109,12 +109,12 @@ pub fn setup_of(
 
 /// Finds where everything stands that a target has nothing for.
 fn left_out(file: &Path, project: &Project, setup: &Setup, omitted: Vec<Omission>) -> Vec<LeftOut> {
-    let placed = omitted.into_iter().filter_map(|Omission { place, target, what }| {
-        let (at, span) = setup.place(place)?;
+    let placed = omitted.into_iter().map(|Omission { place, target, what }| {
+        // Without a place it still has to be named, so the file as a whole stands for it.
+        let (at, from) = setup.place(place).map_or((0, 0), |(at, span)| (at, span.start));
         let (path, source) = file_of(file, project, at);
-        let start = source.position(span.start);
 
-        Some(LeftOut { target, what, file: path.display().to_string(), start })
+        LeftOut { target, what, file: path.display().to_string(), start: source.position(from) }
     });
 
     placed.collect()
@@ -185,6 +185,7 @@ pub fn add(report: &mut Report, file: &Path, project: &Project, problems: Vec<Pr
     }
 
     report.is_complete = project.is_read() && report.mistakes.len() < MAX_ERRORS;
+
     report.is_cut = report.mistakes.len() >= MAX_ERRORS;
 
     if !project.is_read() {

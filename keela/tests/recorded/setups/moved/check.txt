@@ -48,7 +48,7 @@ Without it more would be possible there, so Keela never leaves it out. Remove it
    ├─ `claude_code.other_tools` of the agent `reviewer`, which is a limit at setup.keela:182:5
    ├─ `claude_code.disallowed_tools` of the agent `reviewer`, which is a limit at setup.keela:183:5
    ├─ `claude_code.permission_mode` of the agent `reviewer`, which is a limit at setup.keela:184:5
-   └─ `hooks` of the agent `reviewer` at setup.keela:180:3
+   └─ `hooks` of the agent `reviewer` (one can stop a tool) at setup.keela:180:3
 
 7 mistakes. Read about K604 on https://github.com/krabblab/keela/blob/main/keela-handbook/errors.md#k604
 (exit code 1)
@@ -96,7 +96,7 @@ Without it more would be possible there, so Keela never leaves it out. Remove it
    ├─ `instructions` of the setup `project` at setup.keela:90:3
    ├─ `skills` of the setup `project` at setup.keela:99:3
    ├─ `mcp` of the setup `project` at setup.keela:100:3
-   ├─ `hooks` of the setup `project` at setup.keela:101:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:101:3
    ├─ `allow.read` of the setup `project` at setup.keela:103:5
    ├─ `allow.write` of the setup `project` at setup.keela:104:5
    ├─ `allow.run` of the setup `project` at setup.keela:105:5
@@ -112,7 +112,7 @@ Without it more would be possible there, so Keela never leaves it out. Remove it
    ├─ `claude_code.permission_mode` of the agent `reviewer`, which is a limit at setup.keela:184:5
    ├─ `description` of the agent `reviewer` at setup.keela:169:3
    ├─ `mcp` of the agent `reviewer` at setup.keela:179:3
-   └─ `hooks` of the agent `reviewer` at setup.keela:180:3
+   └─ `hooks` of the agent `reviewer` (one can stop a tool) at setup.keela:180:3
 
 7 mistakes. Read about K604 on https://github.com/krabblab/keela/blob/main/keela-handbook/errors.md#k604
 (exit code 1)

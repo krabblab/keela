@@ -4,7 +4,7 @@ $ keela check setup.keela
    ├─ `instructions` of the setup `project` at setup.keela:91:3
    ├─ `skills` of the setup `project` at setup.keela:100:3
    ├─ `mcp` of the setup `project` at setup.keela:101:3
-   ├─ `hooks` of the setup `project` at setup.keela:102:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
    ├─ `description` of the agent `guide` at setup.keela:71:3
    └─ `description` of the agent `reviewer` at setup.keela:77:3
 
@@ -16,7 +16,7 @@ $ keela build setup.keela
    ├─ `instructions` of the setup `project` at setup.keela:91:3
    ├─ `skills` of the setup `project` at setup.keela:100:3
    ├─ `mcp` of the setup `project` at setup.keela:101:3
-   ├─ `hooks` of the setup `project` at setup.keela:102:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
    ├─ `description` of the agent `guide` at setup.keela:71:3
    └─ `description` of the agent `reviewer` at setup.keela:77:3
 
@@ -170,7 +170,7 @@ $ keela plan setup.keela
    ├─ `instructions` of the setup `project` at setup.keela:91:3
    ├─ `skills` of the setup `project` at setup.keela:100:3
    ├─ `mcp` of the setup `project` at setup.keela:101:3
-   ├─ `hooks` of the setup `project` at setup.keela:102:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
    ├─ `description` of the agent `guide` at setup.keela:71:3
    └─ `description` of the agent `reviewer` at setup.keela:77:3
 
@@ -254,7 +254,7 @@ $ keela apply setup.keela --yes --allow
    ├─ `instructions` of the setup `project` at setup.keela:91:3
    ├─ `skills` of the setup `project` at setup.keela:100:3
    ├─ `mcp` of the setup `project` at setup.keela:101:3
-   ├─ `hooks` of the setup `project` at setup.keela:102:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
    ├─ `description` of the agent `guide` at setup.keela:71:3
    └─ `description` of the agent `reviewer` at setup.keela:77:3
 
@@ -348,7 +348,7 @@ $ keela plan setup.keela --check
    ├─ `instructions` of the setup `project` at setup.keela:91:3
    ├─ `skills` of the setup `project` at setup.keela:100:3
    ├─ `mcp` of the setup `project` at setup.keela:101:3
-   ├─ `hooks` of the setup `project` at setup.keela:102:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
    ├─ `description` of the agent `guide` at setup.keela:71:3
    └─ `description` of the agent `reviewer` at setup.keela:77:3
 
@@ -370,7 +370,7 @@ $ keela plan setup.keela --check
    ├─ `instructions` of the setup `project` at setup.keela:91:3
    ├─ `skills` of the setup `project` at setup.keela:100:3
    ├─ `mcp` of the setup `project` at setup.keela:101:3
-   ├─ `hooks` of the setup `project` at setup.keela:102:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
    ├─ `description` of the agent `guide` at setup.keela:71:3
    └─ `description` of the agent `reviewer` at setup.keela:77:3
 
@@ -396,7 +396,7 @@ $ keela apply setup.keela --yes --allow --overwrite .codex/config.toml:sandbox_m
    ├─ `instructions` of the setup `project` at setup.keela:91:3
    ├─ `skills` of the setup `project` at setup.keela:100:3
    ├─ `mcp` of the setup `project` at setup.keela:101:3
-   ├─ `hooks` of the setup `project` at setup.keela:102:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
    ├─ `description` of the agent `guide` at setup.keela:71:3
    └─ `description` of the agent `reviewer` at setup.keela:77:3
 

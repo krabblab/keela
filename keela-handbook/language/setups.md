@@ -531,6 +531,11 @@ Here the phone has no hooks, and no tool that edits. So `keela check` says:
 A block that would do nothing without the missing part stays away as a whole, such as a hook on an event that the target does
 not have, or a schedule whose answer would reach nobody.
 
+**Look for hooks that guard something.** Many agents have no hooks, so one on `before_tool`, which can stop a tool, is left out like the
+others. Its line then says so, for you to decide whether the agent still belongs there.
+
+A field that a target has only for a home or only for a project is no gap. `keela plan` stops and says where it works.
+
 **A limit is never left out.** Without `tools`, `confirm`, or `deny`, an agent could do more than its setup says. The same is true
 for who can write to a `channel`, and for `memory = false`. So these are mistakes until somebody decides:
 

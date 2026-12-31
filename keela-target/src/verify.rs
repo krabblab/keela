@@ -6,7 +6,7 @@ use crate::describe::{Description, OptionType};
 use crate::install::OPTION;
 use crate::names::{LONGEST_NAME, Together, is_inside, is_name, is_variable};
 use crate::protocol::Scope;
-use crate::reduce::{Gap, gap_in};
+use crate::reduce::{Gap, gap_in, said};
 use crate::setup::{Block, Field, Part, Place, Value};
 
 /// A mistake in a setup.
@@ -546,7 +546,9 @@ impl<'b> Verifier<'b> {
     /// Looks for what a target has nothing for.
     fn compare(&mut self, block: &'b Block, target: &'b Description) {
         if let Some(Gap { field, why }) = gap_in(block, target) {
-            let what = format!("the {} `{}`, {why}", block.kind, block.name);
+            let guards = if is_guard(block) { " (it can stop a tool)" } else { "" };
+
+            let what = format!("the {} `{}`, {why}{guards}", block.kind, block.name);
 
             self.miss(field.place, target, what);
 
@@ -638,7 +640,10 @@ impl<'b> Verifier<'b> {
             if is_limit(of, field) {
                 self.miss_limit(block, field, target, &named);
             } else {
-                self.miss(field.place, target, part_of(block, &format!("`{named}`")));
+                let guards = block.listed(&field.name).any(is_guard);
+                let guards = if guards { " (one can stop a tool)" } else { "" };
+
+                self.miss(field.place, target, part_of(block, &format!("`{named}`")) + guards);
             }
 
             return false;
@@ -657,7 +662,13 @@ impl<'b> Verifier<'b> {
         let is_known = |word: &str| known.iter().any(|known| known == word);
 
         for word in words.iter().filter(|word| !is_known(word)) {
-            self.miss(field.place, target, part_of(block, &format!("`{word}` in `{named}`")));
+            if is_ban(of) {
+                self.miss_limit(block, field, target, &named);
+            } else {
+                let part = format!("`{}` in `{named}`", said(word));
+
+                self.miss(field.place, target, part_of(block, &part));
+            }
         }
 
         true
@@ -712,8 +723,19 @@ fn is_limit(of: &str, field: &Field) -> bool {
         (_, "tools") | ("channel", "people" | "groups") => true,
         ("channel", "mention") => !is_off,
         ("setup", "memory") => is_off,
-        _ => of.ends_with(".deny") || of.ends_with(".confirm"),
+        _ => is_ban(of),
     }
+}
+
+/// Whether each word of it takes something away, and not only the field as a whole.
+fn is_ban(of: &str) -> bool {
+    of.ends_with(".deny") || of.ends_with(".confirm")
+}
+
+/// Whether it is a hook that is asked before a tool runs, which can say no.
+fn is_guard(block: &Block) -> bool {
+    block.kind == "hook"
+        && block.field("on").and_then(|field| field.value.as_text()) == Some("before_tool")
 }
 
 /// Whether it can be the ID of one person or one group. Some targets take a `*` for everybody, split a text at its

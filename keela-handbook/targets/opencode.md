@@ -210,7 +210,8 @@ every configuration. So a limit of your own, in `~/.config/opencode/`, does not 
 
 [What Each Target Has](features.md) compares the targets, field by field.
 
-`keela check` reports what OpenCode has nothing for: `hooks`, `tools` of a whole setup, and permissions of a single agent. For an agent,
+`keela check` reports what OpenCode has nothing for: `hooks`, `tools` of a whole setup, and permissions of a single agent. It leaves out
+`hooks` and `allow`. `tools`, `confirm`, and `deny` are limits, so take them out yourself. For an agent,
 use the option `rules`. OpenCode runs something at an event only from a plugin of its own, which is a program.
 
 Some rules only show when the files are made. `keela check` does not know them, and only `keela plan` refuses what breaks one: a model needs

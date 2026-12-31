@@ -154,7 +154,7 @@ For a plain text, there is no such rule: Keela writes `$$` for `$`, and Pi reads
 
 ## Without Permissions
 
-`keela check` reports `allow`, `confirm`, and `deny` for Pi, because it has nothing for them. Its [documentation](https://docs.earendil.com/pi/latest/security)
+`keela check` leaves out `allow` for Pi, and refuses `confirm` and `deny`, because it has nothing for them. Its [documentation](https://docs.earendil.com/pi/latest/security)
 says the same: what keeps Pi away from something is only what it cannot reach. What a setup can do instead:
 
 - **Give it fewer tools.** At home, `tools = ["read", "grep", "find", "ls"]` lets it read, and not change or run anything. In a project, take some

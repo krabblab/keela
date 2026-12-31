@@ -3,6 +3,7 @@
 use keela_target::{
     Block, Description, Limits, Verified, only_for, targets_of, verify, verify_for,
 };
+
 use serde_json::{Value, from_value, json};
 
 fn targets() -> Vec<Description> {
@@ -280,6 +281,7 @@ fn a_block_that_would_not_work_is_left_out_as_a_whole() {
         match (feature.of.as_str(), feature.field.as_str()) {
             ("hook", "on") => feature.words = Some(vec!["after_tool".to_owned()]),
             ("hook", "tools") => feature.words = Some(vec!["edit".to_owned()]),
+
             _ => {}
         }
     }
@@ -312,6 +314,7 @@ fn a_block_that_would_not_work_is_left_out_as_a_whole() {
         ),
     ] {
         let setup: Block = from_value(block("setup", "home", &parts)).unwrap();
+
         let found = verify_for(std::slice::from_ref(&setup), &less, &[]);
         let told: Vec<_> = left_out(&found).into_iter().map(|(_, what)| what).collect();
 
@@ -644,4 +647,69 @@ fn a_limit_that_another_target_does_not_read_is_named() {
     // Somebody who wrote a limit for both has thought of it.
 
     assert_eq!(lost(1, &[("desk", &red), ("phone", &[("silent", yes)])]), [""; 0]);
+}
+
+/// An agent that stands alone has no field that could name it.
+#[test]
+fn a_block_of_an_unknown_kind_stays_away_as_a_whole() {
+    let mut desk = targets().remove(0);
+
+    desk.features.retain(|feature| !feature.of.starts_with("agent"));
+
+    let agent = from_value(block("agent", "a", &[("description", text("b"))])).unwrap();
+    let blocks = [agent];
+    let found = verify_for(&blocks, &desk, &[]);
+    let what: Vec<_> = found.omitted.iter().map(|one| one.what.as_str()).collect();
+
+    assert_eq!(found.mistakes, []);
+    assert_eq!(what, ["the agent `a`, which it has nothing like"]);
+    assert_eq!(only_for(&blocks, &desk), []);
+}
+
+/// A shorter list of what an agent must not do lets it do more.
+#[test]
+fn a_ban_never_loses_a_single_word() {
+    let mut desk = targets().remove(0);
+
+    desk.features.retain(|feature| feature.of != "agent.deny");
+
+    desk.features.push(
+        from_value(json!({ "of": "agent.deny", "field": "read", "words": ["keys"] })).unwrap(),
+    );
+
+    let deny = |word: &str| {
+        let deny = inside(block("deny", "", &[("read", texts(&["keys", word]))]));
+        let agent = block("agent", "a", &[("deny", deny)]);
+
+        verify_for(&[from_value(agent).unwrap()], &desk, &[])
+    };
+
+    assert_eq!(deny("keys").mistakes, []);
+
+    let found = deny(".env");
+
+    assert_eq!(found.omitted, []);
+    assert_eq!(found.mistakes.len(), 1);
+    assert_eq!(found.mistakes[0].message, "Desk cannot hold this agent to `deny.read`");
+}
+
+/// Whoever switches has to hear that nothing says no any more.
+#[test]
+fn a_hook_that_can_stop_a_tool_says_so() {
+    let mut desk = targets().remove(0);
+
+    desk.features.retain(|feature| feature.field != "hooks" && feature.of != "hook");
+
+    let lost = |on: &str| {
+        let hook = block("hook", "guard", &[("on", text(on)), ("run", text("check"))]);
+        let agent = block("agent", "a", &[("description", text("b")), ("hooks", list(&[hook]))]);
+        let found = verify_for(&[from_value(agent).unwrap()], &desk, &[]);
+
+        assert_eq!(found.mistakes, []);
+
+        found.omitted.into_iter().map(|one| one.what).collect::<Vec<_>>()
+    };
+
+    assert_eq!(lost("finish"), ["`hooks` of the agent `a`"]);
+    assert_eq!(lost("before_tool"), ["`hooks` of the agent `a` (one can stop a tool)"]);
 }
