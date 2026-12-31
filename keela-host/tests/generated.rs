@@ -2,15 +2,20 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use keela_host::{Generated, GeneratedError, RECORD, Rendered, render};
 use keela_target::{Description, Output};
 use serde_json::{Value, from_value, json};
 
-struct Folder(PathBuf);
+/// Every build of a user waits for the same lock, and on a slow disk so many tests at once wait too long for it.
+static TURN: Mutex<()> = Mutex::new(());
+
+struct Folder(PathBuf, #[expect(dead_code, reason = "it is only held")] MutexGuard<'static, ()>);
 
 impl Folder {
     fn new(name: &str) -> Self {
+        let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
         let folder = format!("keela-generated-{name}-{}", std::process::id());
         let folder = std::env::temp_dir().join(folder);
 
@@ -18,7 +23,7 @@ impl Folder {
 
         fs::create_dir_all(&folder).unwrap();
 
-        Self(folder)
+        Self(folder, turn)
     }
 
     fn put(&self, files: &[(&str, &str)]) -> Result<(), GeneratedError> {

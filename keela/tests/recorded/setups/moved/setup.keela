@@ -68,13 +68,13 @@ hook news {
 }
 
 agent guide {
-  description = optional("Explains how the shop works. Use it for questions such as: where are the prices?")
+  description = "Explains how the shop works. Use it for questions such as: where are the prices?"
   instructions = "Answer with the files that you read."
   krabb { provider = "openai" }
 }
 
 agent reviewer {
-  description = optional("Reviews a change: use it before every commit")
+  description = "Reviews a change: use it before every commit"
   instructions = """
     Look for mistakes first, and for style last.
 
@@ -88,7 +88,7 @@ agent reviewer {
 
 pub setup project {
   targets = [codex, krabb]
-  instructions = optional("""
+  instructions = """
     # Shop
 
     The API is in `api/`, and the pages are in `web/`.
@@ -96,10 +96,10 @@ pub setup project {
     - Run `make test` before you say that something works.
     - Prices are always in cents.
     - Write every text for people in plain words.
-    """)
-  skills = optional([release_notes])
-  mcp = optional([docs, tickets])
-  hooks = optional([format, check_command, news])
+    """
+  skills = [release_notes]
+  mcp = [docs, tickets]
+  hooks = [format, check_command, news]
   agents = [guide, reviewer]
 
   codex {

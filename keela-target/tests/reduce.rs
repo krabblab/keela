@@ -90,13 +90,3 @@ fn a_list_that_loses_everything_stays_a_limit() {
 
     assert_eq!(reduced(&[none]), read(&[empty]));
 }
-
-#[test]
-fn a_plugin_does_not_hear_what_was_optional() {
-    let field = json!({ "name": "tools", "value": texts(&["read"]), "is_optional": true });
-
-    assert_eq!(
-        reduced(&[json!({ "kind": "agent", "name": "a", "fields": [field] })]),
-        read(&[block("agent", "a", &json!({ "tools": texts(&["read"]) }))])
-    );
-}

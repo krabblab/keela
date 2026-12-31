@@ -1,4 +1,4 @@
-// One setup for the whole team, whatever agent somebody works with. What an agent has nothing for is optional.
+// One setup for the whole team, whatever agent somebody works with. What an agent has nothing for is left out there.
 
 skill release_notes {
   description = "Writes the notes for a release"
@@ -24,7 +24,7 @@ hook tidy {
 }
 
 agent reviewer {
-  description = optional("Reviews a change before it is merged")
+  description = "Reviews a change before it is merged"
   instructions = "Look for mistakes first, and for style last."
 
   claude_code { max_turns = 30 }
@@ -34,10 +34,10 @@ agent reviewer {
 
 pub setup shop {
   targets = [claude_code, codex, krabb]
-  instructions = optional("Run `make test` before you say that something works. Prices are always in cents.")
-  skills = optional([release_notes])
-  mcp = optional([tickets, docs])
-  hooks = optional([tidy])
+  instructions = "Run `make test` before you say that something works. Prices are always in cents."
+  skills = [release_notes]
+  mcp = [tickets, docs]
+  hooks = [tidy]
   agents = [reviewer]
 
   claude_code { permission_mode = "plan" }

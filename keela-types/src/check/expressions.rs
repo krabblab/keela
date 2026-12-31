@@ -234,18 +234,12 @@ impl Checker<'_> {
                 Type::Invalid
             }
 
-            None if name == "secret" || name == "optional" => {
-                let example = if name == "secret" {
-                    "secret(\"API_TOKEN\")"
-                } else {
-                    "hooks = optional([...])"
-                };
-
+            None if name == "secret" => {
                 self.report(
                     Code::NotAValue,
                     span,
-                    format!("`{name}` is no value without what stands in its parentheses"),
-                    format!("Write it as in `{example}`"),
+                    "`secret` is no value without what stands in its parentheses",
+                    "Write it as in `secret(\"API_TOKEN\")`",
                 );
 
                 Type::Invalid

@@ -1,6 +1,9 @@
 //! What is wrong with a setup, and what a target leaves out of it.
 
-use keela_target::{Block, Description, Limits, Verified, targets_of, verify, verify_for};
+use keela_target::{
+    Block, Description, Limits, Verified, only_for, targets_of, verify, verify_for,
+};
+
 use serde_json::{Value, from_value, json};
 
 fn targets() -> Vec<Description> {
@@ -18,13 +21,8 @@ fn text(text: &str) -> Value {
     json!({ "text": text })
 }
 
-/// A block with fields, of which those that begin with `?` are optional.
 fn block(kind: &str, name: &str, fields: &[(&str, Value)]) -> Value {
-    let fields = fields.iter().map(|(name, value)| {
-        let plain = name.trim_start_matches('?');
-
-        json!({ "name": plain, "value": value, "is_optional": plain != *name })
-    });
+    let fields = fields.iter().map(|(name, value)| json!({ "name": name, "value": value }));
 
     json!({ "kind": kind, "name": name, "fields": fields.collect::<Vec<_>>() })
 }
@@ -51,7 +49,7 @@ fn messages(blocks: &[Value]) -> Vec<String> {
 fn hook(fields: &[(&str, Value)]) -> Value {
     let mut all = vec![("on", text("finish")), ("run", text("true"))];
 
-    all.retain(|(name, _)| !fields.iter().any(|(given, _)| given.trim_start_matches('?') == *name));
+    all.retain(|(name, _)| !fields.iter().any(|(given, _)| given == name));
     all.extend(fields.iter().cloned());
 
     block("hook", "h", &all)
@@ -246,49 +244,100 @@ fn an_option_takes_only_what_its_target_knows() {
     assert_eq!(found[0].help, "Write \"red\", \"green\" or \"blue\"");
 }
 
-#[test]
-fn what_a_target_lacks_is_a_mistake_or_an_omission() {
-    let agent = |tools: &str, hooks: &str| {
-        block(
-            "agent",
-            "a",
-            &[
-                ("targets", texts(&["desk", "phone"])),
-                (tools, texts(&["read", "edit"])),
-                (hooks, list(&[hook(&[])])),
-            ],
-        )
-    };
+fn left_out(found: &Verified) -> Vec<(&str, &str)> {
+    found.omitted.iter().map(|omission| (&*omission.target, &*omission.what)).collect()
+}
 
-    assert_eq!(
-        messages(&[agent("tools", "hooks")]),
-        [
-            "Phone has nothing like `edit` in `tools` for this agent",
-            "Phone has nothing like `hooks` for this agent",
-        ]
+#[test]
+fn what_a_target_lacks_is_left_out_and_named() {
+    let agent = block(
+        "agent",
+        "a",
+        &[
+            ("targets", texts(&["desk", "phone"])),
+            ("tools", texts(&["read", "edit"])),
+            ("hooks", list(&[hook(&[])])),
+        ],
     );
 
-    let found = verified(&[agent("?tools", "?hooks")]);
-
-    let omitted: Vec<_> =
-        found.omitted.iter().map(|omission| (&*omission.target, &*omission.what)).collect();
+    let found = verified(&[agent]);
 
     assert_eq!(found.mistakes, []);
 
     assert_eq!(
-        omitted,
+        left_out(&found),
         [("phone", "`edit` in `tools` of the agent `a`"), ("phone", "`hooks` of the agent `a`")]
     );
+}
+
+/// Half of one would do nothing, or something else than it says.
+#[test]
+fn a_block_that_would_not_work_is_left_out_as_a_whole() {
+    let mut less = targets().remove(0);
+
+    less.features.retain(|feature| feature.of != "mcp" || feature.field != "url");
+
+    for feature in &mut less.features {
+        match (feature.of.as_str(), feature.field.as_str()) {
+            ("hook", "on") => feature.words = Some(vec!["after_tool".to_owned()]),
+            ("hook", "tools") => feature.words = Some(vec!["edit".to_owned()]),
+
+            _ => {}
+        }
+    }
+
+    let one = |field, block| (field, list(&[block]));
+    let chat = channel("chat", &[("platform", text("pigeon"))]);
+    let after = |tools| hook(&[("on", text("after_tool")), ("tools", texts(tools))]);
+
+    for (parts, what) in [
+        (vec![one("hooks", hook(&[]))], vec!["the hook `h`, which needs `finish` in `on`"]),
+        (vec![one("hooks", after(&["edit", "read"]))], vec!["`read` in `tools` of the hook `h`"]),
+        (
+            vec![one("hooks", after(&["read"]))],
+            vec!["the hook `h`, which has no tool left to run for"],
+        ),
+        (
+            vec![one("mcp", block("mcp", "m", &[("url", text("https://a.example"))]))],
+            vec!["the mcp `m`, which needs `url`"],
+        ),
+        // Nobody would hear what comes of the schedule.
+        (
+            vec![
+                one("channels", chat.clone()),
+                one("schedules", schedule(&[one("channels", chat), ("to", text("1"))])),
+            ],
+            vec![
+                "the channel `chat`, which needs `pigeon` in `platform`",
+                "the schedule `s`, whose channel `chat` is not there",
+            ],
+        ),
+    ] {
+        let setup: Block = from_value(block("setup", "home", &parts)).unwrap();
+
+        let found = verify_for(std::slice::from_ref(&setup), &less, &[]);
+        let told: Vec<_> = left_out(&found).into_iter().map(|(_, what)| what).collect();
+
+        assert_eq!(found.mistakes, []);
+        assert_eq!(told, what);
+
+        let is_whole = what[0].starts_with('`');
+
+        // What the plugin gets is what the person heard.
+        for field in &only_for(&[setup], &less)[0].fields {
+            assert_eq!(field.value == keela_target::Value::List(Vec::new()), !is_whole, "{told:?}");
+        }
+    }
 }
 
 /// More would be possible without one of them, and nobody would see it.
 #[test]
 fn a_limit_is_never_left_out() {
     let on_phone = ("targets", texts(&["phone"]));
-    let deny = inside(block("deny", "", &[("?read", texts(&[".env"]))]));
+    let deny = inside(block("deny", "", &[("read", texts(&[".env"]))]));
 
     let found = verified(&[
-        block("setup", "mine", &[on_phone.clone(), ("?tools", texts(&["read"]))]),
+        block("setup", "mine", &[on_phone.clone(), ("tools", texts(&["read"]))]),
         block("agent", "a", &[on_phone, ("deny", deny)]),
     ]);
 
@@ -317,7 +366,7 @@ fn what_is_inside_goes_to_the_same_targets() {
 fn channel(name: &str, fields: &[(&str, Value)]) -> Value {
     let mut all = vec![("platform", text("telegram")), ("people", texts(&["1"]))];
 
-    all.retain(|(name, _)| !fields.iter().any(|(given, _)| given.trim_start_matches('?') == *name));
+    all.retain(|(name, _)| !fields.iter().any(|(given, _)| given == name));
     all.extend(fields.iter().cloned());
 
     block("channel", name, &all)
@@ -388,7 +437,7 @@ fn what_holds_a_channel_back_is_never_left_out() {
 
     let left_out = |name: &str, value: Value| {
         let home = match name {
-            "memory" => block("setup", "home", &[("?memory", value)]),
+            "memory" => block("setup", "home", &[("memory", value)]),
 
             name => {
                 let one = block("channel", "c", &[("platform", text("telegram")), (name, value)]);
@@ -403,10 +452,10 @@ fn what_holds_a_channel_back_is_never_left_out() {
     };
 
     for (name, value, may_go) in [
-        ("?people", texts(&["1"]), false),
-        ("?groups", texts(&["1"]), false),
-        ("?mention", json!({ "bool": true }), false),
-        ("?mention", json!({ "bool": false }), true),
+        ("people", texts(&["1"]), false),
+        ("groups", texts(&["1"]), false),
+        ("mention", json!({ "bool": true }), false),
+        ("mention", json!({ "bool": false }), true),
         ("memory", json!({ "bool": false }), false),
         ("memory", json!({ "bool": true }), true),
     ] {
@@ -484,15 +533,17 @@ fn a_schedule_answers_only_where_the_setup_is() {
 fn a_target_says_which_chats_it_has() {
     let chat = channel("c", &[("platform", text("pigeon"))]);
 
-    assert_eq!(
-        home("desk", &[chat], &[]),
-        ["Desk has nothing like `pigeon` in `platform` for this channel"]
-    );
+    let told = |target: &str, chat: Value| {
+        let fields = [("targets", texts(&[target])), ("channels", list(&[chat]))];
+        let found = verified(&[block("setup", "home", &fields)]);
 
-    assert_eq!(
-        home("phone", &[channel("c", &[])], &[]),
-        ["Phone has nothing like `channels` for this setup"]
-    );
+        assert_eq!(found.mistakes, []);
+
+        found.omitted[0].what.clone()
+    };
+
+    assert_eq!(told("desk", chat), "the channel `c`, which needs `pigeon` in `platform`");
+    assert_eq!(told("phone", channel("c", &[])), "`channels` of the setup `home`");
 }
 
 /// Without a channel, the answer stays with the target, so nobody hears more than before.
@@ -504,7 +555,7 @@ fn a_target_that_answers_nowhere_can_still_have_the_schedule() {
         feature.of != "schedule" || !matches!(feature.field.as_str(), "channels" | "to")
     });
 
-    let one = schedule(&[("?channels", list(&[channel("family", &[])])), ("?to", text("1"))]);
+    let one = schedule(&[("channels", list(&[channel("family", &[])])), ("to", text("1"))]);
 
     let home = block(
         "setup",
@@ -596,4 +647,139 @@ fn a_limit_that_another_target_does_not_read_is_named() {
     // Somebody who wrote a limit for both has thought of it.
 
     assert_eq!(lost(1, &[("desk", &red), ("phone", &[("silent", yes)])]), [""; 0]);
+}
+
+/// A guard that loses one of its tools does not watch that one any more.
+#[test]
+fn a_guard_that_loses_a_tool_says_that_it_is_one() {
+    let mut less = targets().remove(0);
+
+    for feature in &mut less.features {
+        if (feature.of.as_str(), feature.field.as_str()) == ("hook", "tools") {
+            feature.words = Some(vec!["edit".to_owned()]);
+        }
+    }
+
+    let lost = |on| {
+        let guard = hook(&[("on", text(on)), ("tools", texts(&["edit", "read"]))]);
+        let agent = from_value(block("agent", "a", &[("hooks", list(&[guard]))])).unwrap();
+        let found = verify_for(&[agent], &less, &[]);
+
+        assert_eq!(found.mistakes, []);
+
+        found.omitted.into_iter().map(|one| one.what).collect::<Vec<_>>()
+    };
+
+    assert_eq!(lost("before_tool"), ["`read` in `tools` of the hook `h` (it can stop a tool)"]);
+    assert_eq!(lost("after_tool"), ["`read` in `tools` of the hook `h`"]);
+}
+
+/// Nobody could see that it is gone, because it has nothing to point at but itself.
+#[test]
+fn a_block_without_fields_is_named_as_well() {
+    let mut desk = targets().remove(0);
+
+    desk.features.retain(|feature| !feature.of.starts_with("agent"));
+
+    let agent = from_value(block("agent", "a", &[("targets", texts(&["desk"]))])).unwrap();
+    let found = verify_for(std::slice::from_ref(&agent), &desk, &[]);
+
+    assert!(
+        found
+            .omitted
+            .iter()
+            .any(|one| one.what == "the agent `a`, because it takes no block of this kind")
+    );
+
+    assert_eq!(only_for(&[agent], &desk), []);
+}
+
+/// An agent that stands alone has no field that could name it.
+#[test]
+fn a_block_of_an_unknown_kind_stays_away_as_a_whole() {
+    let mut desk = targets().remove(0);
+
+    desk.features.retain(|feature| !feature.of.starts_with("agent"));
+
+    let agent = from_value(block("agent", "a", &[("description", text("b"))])).unwrap();
+    let blocks = [agent];
+    let found = verify_for(&blocks, &desk, &[]);
+    let what: Vec<_> = found.omitted.iter().map(|one| one.what.as_str()).collect();
+
+    assert_eq!(found.mistakes, []);
+    assert_eq!(what, ["the agent `a`, because it takes no block of this kind"]);
+    assert_eq!(only_for(&blocks, &desk), []);
+}
+
+/// A shorter list of what an agent must not do lets it do more.
+#[test]
+fn a_ban_never_loses_a_single_word() {
+    let mut desk = targets().remove(0);
+
+    desk.features.retain(|feature| feature.of != "agent.deny");
+
+    desk.features.push(
+        from_value(json!({ "of": "agent.deny", "field": "read", "words": ["keys"] })).unwrap(),
+    );
+
+    let deny = |word: &str| {
+        let deny = inside(block("deny", "", &[("read", texts(&["keys", word]))]));
+        let agent = block("agent", "a", &[("deny", deny)]);
+
+        verify_for(&[from_value(agent).unwrap()], &desk, &[])
+    };
+
+    assert_eq!(deny("keys").mistakes, []);
+
+    let found = deny(".env");
+
+    assert_eq!(found.omitted, []);
+    assert_eq!(found.mistakes.len(), 1);
+    assert_eq!(found.mistakes[0].message, "Desk cannot hold this agent to `deny.read`");
+}
+
+/// A word of a setup stands between quotes in a line of Keela.
+#[test]
+fn a_word_can_neither_end_its_quotes_nor_fill_the_screen() {
+    let mut less = targets().remove(0);
+
+    for feature in &mut less.features {
+        if (feature.of.as_str(), feature.field.as_str()) == ("agent", "tools") {
+            feature.words = Some(vec!["read".to_owned()]);
+        }
+    }
+
+    let lost = |word: &str| {
+        let agent = from_value(block("agent", "a", &[("tools", texts(&["read", word]))])).unwrap();
+        let found = verify_for(&[agent], &less, &[]);
+
+        found.omitted.into_iter().map(|one| one.what).collect::<Vec<_>>()
+    };
+
+    assert_eq!(lost("a`b"), ["`a'b` in `tools` of the agent `a`"]);
+
+    let long = format!("`{}...` in `tools` of the agent `a`", "x".repeat(60));
+
+    assert_eq!(lost(&"x".repeat(61)), [long]);
+}
+
+/// Whoever switches has to hear that nothing says no any more.
+#[test]
+fn a_hook_that_can_stop_a_tool_says_so() {
+    let mut desk = targets().remove(0);
+
+    desk.features.retain(|feature| feature.field != "hooks" && feature.of != "hook");
+
+    let lost = |on: &str| {
+        let hook = block("hook", "guard", &[("on", text(on)), ("run", text("check"))]);
+        let agent = block("agent", "a", &[("description", text("b")), ("hooks", list(&[hook]))]);
+        let found = verify_for(&[from_value(agent).unwrap()], &desk, &[]);
+
+        assert_eq!(found.mistakes, []);
+
+        found.omitted.into_iter().map(|one| one.what).collect::<Vec<_>>()
+    };
+
+    assert_eq!(lost("finish"), ["`hooks` of the agent `a`"]);
+    assert_eq!(lost("before_tool"), ["`hooks` of the agent `a` (one can stop a tool)"]);
 }

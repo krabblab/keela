@@ -1,24 +1,24 @@
 $ keela check setup.keela
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `project`
-   ├─ `skills` of the setup `project`
-   ├─ `mcp` of the setup `project`
-   ├─ `hooks` of the setup `project`
-   ├─ `description` of the agent `guide`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `project` at setup.keela:91:3
+   ├─ `skills` of the setup `project` at setup.keela:100:3
+   ├─ `mcp` of the setup `project` at setup.keela:101:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
+   ├─ `description` of the agent `guide` at setup.keela:71:3
+   └─ `description` of the agent `reviewer` at setup.keela:77:3
 
 No mistakes in 1 file.
 
 $ keela build setup.keela
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `project`
-   ├─ `skills` of the setup `project`
-   ├─ `mcp` of the setup `project`
-   ├─ `hooks` of the setup `project`
-   ├─ `description` of the agent `guide`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `project` at setup.keela:91:3
+   ├─ `skills` of the setup `project` at setup.keela:100:3
+   ├─ `mcp` of the setup `project` at setup.keela:101:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
+   ├─ `description` of the agent `guide` at setup.keela:71:3
+   └─ `description` of the agent `reviewer` at setup.keela:77:3
 
 ▌ Files
 ├─ codex/.agents/skills/release-notes/SKILL.md
@@ -167,12 +167,12 @@ shell = false
 $ keela plan setup.keela
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `project`
-   ├─ `skills` of the setup `project`
-   ├─ `mcp` of the setup `project`
-   ├─ `hooks` of the setup `project`
-   ├─ `description` of the agent `guide`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `project` at setup.keela:91:3
+   ├─ `skills` of the setup `project` at setup.keela:100:3
+   ├─ `mcp` of the setup `project` at setup.keela:101:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
+   ├─ `description` of the agent `guide` at setup.keela:71:3
+   └─ `description` of the agent `reviewer` at setup.keela:77:3
 
 ▌ Codex
 ├─ + add .agents/skills/release-notes/SKILL.md
@@ -251,12 +251,12 @@ Nothing is changed yet, so do it with `keela apply setup.keela`.
 $ keela apply setup.keela --yes --allow
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `project`
-   ├─ `skills` of the setup `project`
-   ├─ `mcp` of the setup `project`
-   ├─ `hooks` of the setup `project`
-   ├─ `description` of the agent `guide`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `project` at setup.keela:91:3
+   ├─ `skills` of the setup `project` at setup.keela:100:3
+   ├─ `mcp` of the setup `project` at setup.keela:101:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
+   ├─ `description` of the agent `guide` at setup.keela:71:3
+   └─ `description` of the agent `reviewer` at setup.keela:77:3
 
 ▌ Codex
 ├─ + add .agents/skills/release-notes/SKILL.md
@@ -345,12 +345,12 @@ Krabbfile
 $ keela plan setup.keela --check
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `project`
-   ├─ `skills` of the setup `project`
-   ├─ `mcp` of the setup `project`
-   ├─ `hooks` of the setup `project`
-   ├─ `description` of the agent `guide`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `project` at setup.keela:91:3
+   ├─ `skills` of the setup `project` at setup.keela:100:3
+   ├─ `mcp` of the setup `project` at setup.keela:101:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
+   ├─ `description` of the agent `guide` at setup.keela:71:3
+   └─ `description` of the agent `reviewer` at setup.keela:77:3
 
 Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 
@@ -367,12 +367,12 @@ Nothing to change.
 $ keela plan setup.keela --check
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `project`
-   ├─ `skills` of the setup `project`
-   ├─ `mcp` of the setup `project`
-   ├─ `hooks` of the setup `project`
-   ├─ `description` of the agent `guide`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `project` at setup.keela:91:3
+   ├─ `skills` of the setup `project` at setup.keela:100:3
+   ├─ `mcp` of the setup `project` at setup.keela:101:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
+   ├─ `description` of the agent `guide` at setup.keela:71:3
+   └─ `description` of the agent `reviewer` at setup.keela:77:3
 
 ▌ Codex
 └─ ! drift .codex/config.toml, `sandbox_mode`
@@ -393,12 +393,12 @@ Move the edit into the setup, or overwrite it with `--overwrite Krabbfile:config
 $ keela apply setup.keela --yes --allow --overwrite .codex/config.toml:sandbox_mode --overwrite Krabbfile:config
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `project`
-   ├─ `skills` of the setup `project`
-   ├─ `mcp` of the setup `project`
-   ├─ `hooks` of the setup `project`
-   ├─ `description` of the agent `guide`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `project` at setup.keela:91:3
+   ├─ `skills` of the setup `project` at setup.keela:100:3
+   ├─ `mcp` of the setup `project` at setup.keela:101:3
+   ├─ `hooks` of the setup `project` (one can stop a tool) at setup.keela:102:3
+   ├─ `description` of the agent `guide` at setup.keela:71:3
+   └─ `description` of the agent `reviewer` at setup.keela:77:3
 
 ▌ Codex
 └─ ~ change .codex/config.toml, `sandbox_mode`, over what somebody changed there

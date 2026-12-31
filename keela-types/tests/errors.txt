@@ -762,8 +762,6 @@ const same = kept == kept
 const bad = secret("a{1}")
 const none_there = secret()
 fn show(e: Event) { print("{e}") }
-agent a { hooks = [optional(1)] }
-const b = optional(1)
 =>
 2:29: expected a Tool, found a String. The program has its own `read`, which comes first. Rename that
 5:31: expected a String, found a Secret. Its value is not known here. Only `environment` and `headers` of an `mcp`, and `token` of a `channel`, take it
@@ -772,13 +770,11 @@ const b = optional(1)
 9:14: two values cannot be compared as List<Secret>. Compare something in them
 10:13: a secret is named by one text that is written out, so that everybody can see it. Write it as in `secret("API_TOKEN")`
 11:20: a secret is named by one text that is written out, so that everybody can see it. Write it as in `secret("API_TOKEN")`
-13:20: only the whole value of a field in an agent or another block can be optional. Write it right after the `=`, as in `hooks = optional([...])`
-14:11: only the whole value of a field in an agent or another block can be optional. Write it right after the `=`, as in `hooks = optional([...])`
 ---
 agent a {
   name = "b"
   model = "x"
-  model = optional("y")
+  model = "y"
   allow main { read = ["."] }
   allow { reed = ["."], deny { read = [] } }
   skills = [skill "s" { description = "d" }]
@@ -806,10 +802,8 @@ fn risk(tool: Tool) -> Int {
   }
 }
 fn first(tools: List<Tool>) -> Int { return match tools.first() { some(read) => 1, some(tool) => 2, none => 0 } }
-mcp a { url = optional("https://a.example") }
 =>
 4:5: there is no tool `serch`. Did you mean `search`? Write `_` for everything else
-8:15: `url` cannot be optional in this mcp. Write only what is inside of `optional(...)`
 ---
 pub import ada { git = "https://example.com/ada", revision = "3f2a91c04d5be86f7a10c2d3e4f5061728394a5b" }
 import { git = "https://example.com/ada" }

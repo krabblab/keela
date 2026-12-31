@@ -227,7 +227,7 @@ a message.
 [What Each Target Has](features.md) compares the targets, field by field.
 
 `keela check` reports what Gemini CLI has nothing for: `agents` of an agent, because one cannot start another, `tools` of a whole setup, and
-permissions of a single agent.
+permissions of a single agent. It leaves out `agents` and `allow`. `tools`, `confirm`, and `deny` are limits, so take them out yourself.
 
 Some rules only show when the files are made. `keela check` does not know them, and only `keela plan` refuses what breaks one:
 

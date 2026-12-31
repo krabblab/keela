@@ -839,12 +839,6 @@ fn an_export_is_checked_like_a_setup() {
             json!([]),
         ),
         (
-            json!([agent(json!([
-                { "name": "instructions", "value": text(), "is_optional": true }
-            ]))]),
-            json!([]),
-        ),
-        (
             json!([agent(json!([field(
                 "deny",
                 block(

@@ -1,22 +1,22 @@
 $ keela check setup.keela
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `shop`
-   ├─ `skills` of the setup `shop`
-   ├─ `mcp` of the setup `shop`
-   ├─ `hooks` of the setup `shop`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `shop` at setup.keela:37:3
+   ├─ `skills` of the setup `shop` at setup.keela:38:3
+   ├─ `mcp` of the setup `shop` at setup.keela:39:3
+   ├─ `hooks` of the setup `shop` at setup.keela:40:3
+   └─ `description` of the agent `reviewer` at setup.keela:27:3
 
 No mistakes in 1 file.
 
 $ keela build setup.keela
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `shop`
-   ├─ `skills` of the setup `shop`
-   ├─ `mcp` of the setup `shop`
-   ├─ `hooks` of the setup `shop`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `shop` at setup.keela:37:3
+   ├─ `skills` of the setup `shop` at setup.keela:38:3
+   ├─ `mcp` of the setup `shop` at setup.keela:39:3
+   ├─ `hooks` of the setup `shop` at setup.keela:40:3
+   └─ `description` of the agent `reviewer` at setup.keela:27:3
 
 ▌ Files
 ├─ claude_code/.claude/agents/reviewer.md
@@ -183,11 +183,11 @@ shell = false
 $ keela plan setup.keela
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `shop`
-   ├─ `skills` of the setup `shop`
-   ├─ `mcp` of the setup `shop`
-   ├─ `hooks` of the setup `shop`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `shop` at setup.keela:37:3
+   ├─ `skills` of the setup `shop` at setup.keela:38:3
+   ├─ `mcp` of the setup `shop` at setup.keela:39:3
+   ├─ `hooks` of the setup `shop` at setup.keela:40:3
+   └─ `description` of the agent `reviewer` at setup.keela:27:3
 
 ▌ Claude Code
 ├─ + add .claude/agents/reviewer.md
@@ -278,11 +278,11 @@ Nothing is changed yet, so do it with `keela apply setup.keela`.
 $ keela apply setup.keela --yes --allow
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `shop`
-   ├─ `skills` of the setup `shop`
-   ├─ `mcp` of the setup `shop`
-   ├─ `hooks` of the setup `shop`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `shop` at setup.keela:37:3
+   ├─ `skills` of the setup `shop` at setup.keela:38:3
+   ├─ `mcp` of the setup `shop` at setup.keela:39:3
+   ├─ `hooks` of the setup `shop` at setup.keela:40:3
+   └─ `description` of the agent `reviewer` at setup.keela:27:3
 
 ▌ Claude Code
 ├─ + add .claude/agents/reviewer.md
@@ -386,11 +386,11 @@ Krabbfile
 $ keela plan setup.keela --check
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `shop`
-   ├─ `skills` of the setup `shop`
-   ├─ `mcp` of the setup `shop`
-   ├─ `hooks` of the setup `shop`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `shop` at setup.keela:37:3
+   ├─ `skills` of the setup `shop` at setup.keela:38:3
+   ├─ `mcp` of the setup `shop` at setup.keela:39:3
+   ├─ `hooks` of the setup `shop` at setup.keela:40:3
+   └─ `description` of the agent `reviewer` at setup.keela:27:3
 
 Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
 
@@ -411,11 +411,11 @@ Nothing to change.
 $ keela plan setup.keela --check
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `shop`
-   ├─ `skills` of the setup `shop`
-   ├─ `mcp` of the setup `shop`
-   ├─ `hooks` of the setup `shop`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `shop` at setup.keela:37:3
+   ├─ `skills` of the setup `shop` at setup.keela:38:3
+   ├─ `mcp` of the setup `shop` at setup.keela:39:3
+   ├─ `hooks` of the setup `shop` at setup.keela:40:3
+   └─ `description` of the agent `reviewer` at setup.keela:27:3
 
 ▌ Claude Code
 └─ ! drift .claude/agents/reviewer.md
@@ -442,11 +442,11 @@ Move the edit into the setup, or overwrite it with `--overwrite Krabbfile:config
 $ keela apply setup.keela --yes --allow --overwrite .claude/agents/reviewer.md --overwrite .codex/config.toml:sandbox_mode --overwrite Krabbfile:config
 ▌ Left Out
 └─ krabb
-   ├─ `instructions` of the setup `shop`
-   ├─ `skills` of the setup `shop`
-   ├─ `mcp` of the setup `shop`
-   ├─ `hooks` of the setup `shop`
-   └─ `description` of the agent `reviewer`
+   ├─ `instructions` of the setup `shop` at setup.keela:37:3
+   ├─ `skills` of the setup `shop` at setup.keela:38:3
+   ├─ `mcp` of the setup `shop` at setup.keela:39:3
+   ├─ `hooks` of the setup `shop` at setup.keela:40:3
+   └─ `description` of the agent `reviewer` at setup.keela:27:3
 
 ▌ Claude Code
 └─ ~ change .claude/agents/reviewer.md, over what somebody changed there

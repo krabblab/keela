@@ -49,6 +49,10 @@ Every agent keeps its setup in files of its own, and changes them often. Keela h
 - **A program is asked for its version, each time.** It can update itself, and somebody else can install another one. A note of Keela would not know.
 - **A program that keeps settings changes its version itself.** Krabb makes a way back before an update, and Keela could not. The plan also asks it about its settings before anything changes, and
   another version could answer differently. So Keela brings one where none is, gives it the file only when it has no settings, and names the command for the rest.
+- **What a target lacks is left out and named, and no word in the source allows it.** A switch of the agent is meant to take one word. A mark such as
+  `optional(...)` on every field would only repeat what the plugin says already, and somebody who writes for one agent cannot know which marks the next
+  one needs. Limits are the exception, because without one the agent can do more, and only a person can want that.
+  A hook that can stop a tool is none of them: most agents have no hooks at all, so nobody with one could switch. Its line says what is lost.
 - **What is unknown is refused.** An older Keela that ignored a new field would do less than the plan
   of the plugin says, and nobody would see it.
 - **The environment is not passed on.** It holds keys of other programs, which end in logs when a plugin fails.

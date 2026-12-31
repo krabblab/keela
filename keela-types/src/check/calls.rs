@@ -153,19 +153,6 @@ impl Checker<'_> {
                 return self.secret(arguments, span);
             }
 
-            ExpressionKind::Name(name) if name == "optional" && self.is_free(name) => {
-                self.report(
-                    Code::Unsuited,
-                    span,
-                    "only the whole value of a field in an agent or another block can be optional",
-                    "Write it right after the `=`, as in `hooks = optional([...])`",
-                );
-
-                self.look_at(arguments);
-
-                return Type::Invalid;
-            }
-
             ExpressionKind::Name(name) if self.is_of_language(name) => {
                 return self.make(name, arguments, expected, span);
             }

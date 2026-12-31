@@ -3,12 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use keela_host::{Installing, apply, printable, read_up_to, working_folder};
-use keela_target::Omission;
 
 use crate::install::Step;
 use crate::look::{self, Branch};
 use crate::plan::{self, Kept, Saved, Wish, Worked};
-use crate::report::{Report, count, left_out};
+use crate::report::{LeftOut, Report, count, left_out};
 use crate::take::Program;
 use crate::{agree, install, take};
 
@@ -116,7 +115,7 @@ fn change(
     wish: &Wish,
     saved: Option<&Saved>,
     answers: &Answers,
-    omitted: &[Omission],
+    omitted: &[LeftOut],
 ) -> Result<(), String> {
     if let Some(saved) = saved {
         is_same(saved, &worked.saved)?;
@@ -240,7 +239,7 @@ fn agree(
     worked: &mut Worked,
     is_saved: bool,
     answers: &Answers,
-    omitted: &[Omission],
+    omitted: &[LeftOut],
 ) -> Result<(), String> {
     if !answers.yes && !is_saved {
         let shown = look::groups([

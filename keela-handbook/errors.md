@@ -839,7 +839,8 @@ allow { read = ["notes"] }
 ### K604
 
 An agent, or something that belongs to one, would not work: two have the same name, a server has no address, or a
-target has nothing like one of its fields. This shows once everything in the setup is worked out.
+target cannot hold it to a limit such as `deny`. What else a target has nothing for is
+[left out and named](language/setups.md#what-a-target-lacks), and is no mistake. This shows once everything in the setup is worked out.
 [Setups](language/setups.md) has the rules.
 
 ```keela fails

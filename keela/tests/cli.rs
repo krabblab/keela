@@ -1729,7 +1729,7 @@ fn a_setup_is_checked_for_the_targets_that_are_installed() {
 
 pub agent guest {
     instructions = "Say hello."
-    description = optional("Is kind")
+    description = "Is kind"
     model = "large"
 }
 "#;
@@ -1777,10 +1777,13 @@ pub agent guest {
     // The guest is for nobody yet, so only now it shows what the desk has nothing for.
     let (code, result, _) = folder.run(&["check", "--target", "desk"]);
 
-    assert_eq!(code, 1);
-    assert!(result.contains("Desk has nothing like `model`"), "{result}");
+    assert_eq!(code, 0, "{result}");
 
-    assert!(result.contains("└─ desk\n   └─ `description` of the agent `guest`\n"), "{result}");
+    for field in ["model", "description"] {
+        let line = format!("─ `{field}` of the agent `guest` at main.keela:");
+
+        assert!(result.contains(&line), "{result}");
+    }
 
     let (_, result, _) = folder.run(&["check", "--target", "desk", "--json"]);
 
@@ -2164,7 +2167,7 @@ pub agent reviewer {
   targets = [paper]
   instructions = "Look for bugs first."
   mcp = [tickets]
-  hooks = optional([tidy])
+  hooks = [tidy]
 }
 
 pub agent writer { instructions = "Write." }
@@ -2197,7 +2200,12 @@ fn a_setup_is_built_into_files() {
     let (code, result, errors) = folder.run(&["build"]);
 
     assert_eq!((code, errors.as_str()), (0, ""), "{result}");
-    assert!(result.contains("└─ paper\n   └─ `hooks` of the agent `reviewer`\n"), "{result}");
+
+    assert!(
+        result.contains("└─ paper\n   └─ `hooks` of the agent `reviewer` at main.keela:"),
+        "{result}"
+    );
+
     assert!(result.contains("─ paper/.paper/settings.json, shared\n"), "{result}");
     assert!(result.contains("needs the value of `TICKETS_TOKEN`"), "{result}");
     assert!(result.contains("these go nowhere: agent `writer`."), "{result}");
@@ -2255,7 +2263,7 @@ fn a_plan_shows_every_change_and_makes_none() {
     assert_eq!((code, errors.as_str()), (0, ""), "{result}");
 
     for line in [
-        "└─ paper\n   └─ `hooks` of the agent `reviewer`\n",
+        "└─ paper\n   └─ `hooks` of the agent `reviewer` at main.keela:",
         "▌ Paper\n├─ + add .paper/reviewer.md\n",
         "└─ + add .paper/settings.json, `servers.tickets`, gets `TICKETS_TOKEN`\n",
         "▌ What Can Run Then\n└─ + add server `tickets` for Paper\n   └─ Runs `tickets`, where `TOKEN` is `${TICKETS_TOKEN}`\n",
@@ -2744,7 +2752,7 @@ fn somebody_is_asked_about_each_edit() {
 
     // What gets lost has to be there before the answer, and once is enough.
     let (before, after) = shown.split_once("Make these changes?").unwrap();
-    let left_out = "└─ paper\n   └─ `hooks` of the agent `reviewer`\n";
+    let left_out = "└─ paper\n   └─ `hooks` of the agent `reviewer` at main.keela:";
 
     assert!(before.contains(left_out) && !after.contains(left_out), "{shown}");
 

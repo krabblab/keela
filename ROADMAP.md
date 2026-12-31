@@ -38,8 +38,8 @@ milestone. A release ships only when all its parts meet their acceptance.
 - Cover agents, agent operating systems, runtimes, and agent platforms. General cloud
   infrastructure is out of scope.
 - Stay neutral. The core knows no vendor, and every target is a plugin with its own typed
-  options. A feature the target lacks is a compile error unless the source marks it optional,
-  and an omitted optional feature is always reported.
+  options. A feature the target lacks is left out and always reported, and a limit it cannot
+  hold is a compile error.
 - Leave no lock-in. Generated files are ordinary files that keep working without Keela.
 - Send nothing anywhere the user did not configure. Keela has no telemetry.
 
