@@ -1,0 +1,65 @@
+// One assistant for one person. A test changes the word after `targets` and nothing else, and every agent gets
+// whatever it has something for.
+
+skill notes {
+  description = "Finds something in the notes. Use it when somebody asks what was decided."
+  instructions = "Run `scripts/find.sh` with one word, and say which file it is from."
+  files = { "scripts/find.sh" = "#!/bin/sh\ngrep -ril \"$1\" ~/notes\n" }
+}
+
+mcp calendar {
+  run = ["npx", "-y", "@example/calendar"]
+  environment = { "CALENDAR_TOKEN" = secret("CALENDAR_TOKEN") }
+}
+
+mcp library {
+  url = "https://library.example.com/mcp"
+  headers = { "Authorization" = "Bearer {secret("LIBRARY_TOKEN")}" }
+}
+
+hook tidy {
+  on = after_tool
+  tools = [edit]
+  run = "make format"
+  timeout = 1.minutes
+}
+
+hook goodbye {
+  on = finish
+  run = "date >> ~/finished.txt"
+}
+
+agent clerk {
+  description = "Sorts letters and answers the easy ones"
+  instructions = "Sort first, and answer last."
+
+  // Krabb takes no agent without one, and the others do not look at it.
+  krabb { provider = "openai" }
+}
+
+channel family {
+  platform = "telegram"
+  people = ["12345678"]
+  token = secret("CHAT_TOKEN")
+}
+
+schedule morning {
+  cron = "0 8 * * 1-5"
+  timezone = "Europe/Rome"
+  instructions = "Say what is in the calendar today."
+  channels = [family]
+  to = "12345678"
+}
+
+pub setup assistant {
+  targets = [claude_code]
+  instructions = "Answer in one line where one is enough. Prices are always in cents."
+  skills = [notes]
+  mcp = [calendar, library]
+  hooks = [tidy, goodbye]
+  agents = [clerk]
+  channels = [family]
+  schedules = [morning]
+
+  allow { read = ["~/notes"] }
+}

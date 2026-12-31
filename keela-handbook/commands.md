@@ -613,7 +613,7 @@ command that was called in a wrong way prints plain text, to standard error.
 | `imported` | Only for `import`: each repository with its `name`, its address as `git`, its `revision`, its `folder` when it has one, and its `sha256`, the `reference` that somebody asked for, the commit `before`, whether it was `fetched` just now, its `files`, and what is `left` out. When nothing was fetched, `left` is not there |
 | `folders` | Only for `folder`: each `folder` by its usual path, and the real `path` |
 | `secrets` | Only for `secret`: the `name` of each and the `address` where it is, and never a value |
-| `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` leaves out: what it has nothing for, although the setup is fine without it, and [limits of another target](language/setups.md#what-only-one-target-has) |
+| `omitted` | Only for `check`, `build`, `plan`, and `apply`, when there is something: `what` each `target` leaves out, with the `file` and where it `start`s: what it has nothing for, and [limits of another target](language/setups.md#what-only-one-target-has) |
 | `targets` | Only for `target add` and `target list`: the `name`, `title`, `version`, and `sha256` of each plugin, the file it came `from`, the `programs` whose commands it can show, the commands that Keela `runs` for it, and what it `installs`, with the `commands`, where they come `from`, and the only `hosts` that Keela asks for them |
 | `available`, `updates` | Only for `target list`: the names of the targets whose plugins come with Keela and are not installed, and of those that it now has in another version |
 | `replaced` | Only for `target add`: the same for the other version that it took the place of |

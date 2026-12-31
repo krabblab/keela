@@ -13,7 +13,6 @@ mod setups;
 mod types;
 mod units;
 
-pub use check::blocks::optional;
 pub use check::{Meaning, Permissions, check, checked, names_in};
 pub use checked::Checked;
 pub use library::{function_of, is_taken};

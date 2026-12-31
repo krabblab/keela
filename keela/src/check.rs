@@ -2,12 +2,12 @@ use std::path::{Path, PathBuf};
 
 use keela_compiler::{Setup, setup};
 use keela_host::Targets;
-use keela_syntax::{Code, MAX_ERRORS};
+use keela_syntax::{Code, MAX_ERRORS, Source};
 use keela_target::{Description, Omission};
 use keela_types::{Checked, Problem, Project, checked};
 
 use crate::import::Local;
-use crate::report::{Mistake, Report, count};
+use crate::report::{LeftOut, Mistake, Report, count};
 use crate::shipped;
 
 /// Checks a program with every file it uses, and works out its constants.
@@ -72,7 +72,7 @@ pub fn setup_of(
     checked: &Checked<'_>,
     target: Option<&Description>,
     report: &mut Report,
-) -> Option<(Setup, Vec<Omission>)> {
+) -> Option<(Setup, Vec<LeftOut>)> {
     let (setup, problems, omitted) = match setup(checked) {
         Ok(Ok(setup)) => {
             let (problems, omitted) = match target {
@@ -93,6 +93,7 @@ pub fn setup_of(
     };
 
     let is_good = problems.is_empty();
+    let omitted = left_out(file, project, &setup, omitted);
 
     add(report, file, project, problems);
 
@@ -104,6 +105,33 @@ pub fn setup_of(
 
         None
     }
+}
+
+/// Finds where everything stands that a target has nothing for.
+fn left_out(file: &Path, project: &Project, setup: &Setup, omitted: Vec<Omission>) -> Vec<LeftOut> {
+    let placed = omitted.into_iter().filter_map(|Omission { place, target, what }| {
+        let (at, span) = setup.place(place)?;
+        let (path, source) = file_of(file, project, at);
+        let start = source.position(span.start);
+
+        Some(LeftOut { target, what, file: path.display().to_string(), start })
+    });
+
+    placed.collect()
+}
+
+/// A file of a project, and how people call it.
+fn file_of<'p>(main: &Path, project: &'p Project, at: usize) -> (PathBuf, &'p Source) {
+    let source = project.source(at).expect("a place belongs to a file");
+
+    // One of a repository is in no folder here, and its name says so.
+    let path = if project.is_imported(at) {
+        PathBuf::from(source.name())
+    } else {
+        main.parent().unwrap_or(Path::new("")).join(source.name())
+    };
+
+    (path, source)
 }
 
 fn named<'p>(name: &str, project: &'p Project) -> Result<&'p Description, String> {
@@ -143,8 +171,6 @@ pub fn open(file: &Path, report: &mut Report) -> Option<Project> {
 
 /// Adds mistakes in the files of a project.
 pub fn add(report: &mut Report, file: &Path, project: &Project, problems: Vec<Problem>) {
-    let folder = file.parent().unwrap_or(Path::new(""));
-
     for problem in problems {
         // The name can be one that only a plugin knows.
         if matches!(problem.diagnostic.code, Code::UnknownName | Code::BlockKind)
@@ -153,14 +179,7 @@ pub fn add(report: &mut Report, file: &Path, project: &Project, problems: Vec<Pr
             report.stop(doubt);
         }
 
-        let source = project.source(problem.file).expect("a problem belongs to a file");
-
-        // One of a repository is in no folder here, and its name says so.
-        let place = if project.is_imported(problem.file) {
-            PathBuf::from(source.name())
-        } else {
-            folder.join(source.name())
-        };
+        let (place, source) = file_of(file, project, problem.file);
 
         report.mistakes.push(Mistake::new(&place, source, problem.diagnostic));
     }

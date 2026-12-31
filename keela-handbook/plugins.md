@@ -618,8 +618,7 @@ what, and one of at most 200 characters for why. One block that breaks a rule ma
 
 - A name has only plain letters, digits, `-`, and `_`. Two blocks of one kind have different names, also when only
   large and small letters differ.
-- A block has only fields that the description lists. Leave out `targets`, which Keela adds, and `is_optional`, which only a
-  person can decide.
+- A block has only fields that the description lists. Leave out `targets`, which Keela adds.
 - A secret can only be a value in `environment` or `headers`, the `token` of a channel, or an option of the target.
 
 ## When Something Is Wrong

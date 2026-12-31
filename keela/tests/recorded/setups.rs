@@ -601,6 +601,46 @@ fn a_setup_moves_from_claude_code_to_codex_and_krabb() {
     a_source("moved", Scope::Project, &[&CODEX, &KRABB]);
 }
 
+/// Somebody who changes the agent changes one word, and hears what the new one has nothing for.
+#[test]
+fn a_setup_switches_to_every_agent_by_one_word() {
+    let stored = repository().join("keela/tests/recorded/setups/switched");
+    let mut computer = Computer::new("switched", Scope::Home);
+
+    let Some(plugins) = plugins() else { return };
+
+    computer.install();
+
+    let source = fs::read_to_string(stored.join(SOURCE)).unwrap();
+
+    let names = plugins
+        .iter()
+        .map(|plugin| plugin.folder.file_name().unwrap().to_str().unwrap().replace('-', "_"));
+
+    for name in names {
+        let begin = "targets = [";
+        let own = source.replace(&format!("{begin}claude_code]"), &format!("{begin}{name}]"));
+
+        fs::write(computer.root.join("work").join(SOURCE), own).unwrap();
+        computer.note(&format!("targets = [{name}]"), &[]);
+
+        let (code, said) = computer.step(&["check", SOURCE]);
+
+        assert_eq!(code, 0, "{said}");
+
+        // It takes the place of the agent before.
+        let (code, said) = computer.step(&["apply", SOURCE, "--yes", "--allow"]);
+
+        assert_eq!(code, 0, "{said}");
+
+        let files = computer.files();
+
+        computer.note("Files After The Apply", &files);
+    }
+
+    compare(&stored.join(STEPS), &computer.told());
+}
+
 /// Every agent finds a skill by the rules that they share, and one that was there before leaves nothing behind.
 #[test]
 fn a_skill_gets_a_name_that_every_agent_takes() {

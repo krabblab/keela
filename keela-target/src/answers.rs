@@ -432,11 +432,6 @@ impl Description {
                 found.push(format!("{:?} is there twice in {name:?}", field.name));
             }
 
-            // Only a person can say that a target may leave something out.
-            if field.is_optional {
-                found.push(format!("{:?} in {name:?} is optional", field.name));
-            }
-
             let is_sound = match &field.value {
                 Value::Block(inner) => {
                     inner.kind == field.name && self.is_part_of(kind, inner, deeper)
@@ -505,7 +500,6 @@ impl Description {
             && inner.fields.iter().all(|field| {
                 known.contains(&&*field.name)
                     && seen.insert(&field.name)
-                    && !field.is_optional
                     && is_plain(&field.value, deeper)
                     && (is_own || !has_secret(&field.value))
             })

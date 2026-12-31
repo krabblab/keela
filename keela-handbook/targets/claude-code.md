@@ -161,7 +161,7 @@ folder with `CLAUDE_CONFIG_DIR`, say where it is with [`keela folder add`](../co
 [What Each Target Has](features.md) compares the targets, field by field.
 
 `keela check` reports what Claude Code has nothing for: permissions of a single agent, and `tools` of a whole
-setup. Limits cannot be optional, so take them out. Some rules only show when the files are made, and `keela plan` says those:
+setup. These are limits, so Keela leaves none of them out by itself. Take them out where you can go without. Some rules only show when the files are made, and `keela plan` says those:
 an agent needs a `description`, a project cannot choose the mode `auto`, and a skill whose text runs a command needs the option `shell`, so
 that you see it before you agree.
 

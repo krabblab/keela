@@ -14,7 +14,7 @@ use keela_host::{
 
 use keela_syntax::{Code, Diagnostic, EDITION, MAX_ERRORS, Position, Source};
 
-use keela_target::{Ability, Command, Description, Left, Omission, PROTOCOL, Stands, Suspect};
+use keela_target::{Ability, Command, Description, Left, PROTOCOL, Stands, Suspect};
 
 use serde::Serialize;
 
@@ -63,8 +63,8 @@ pub struct Report {
     pub explained: Option<Explained>,
     /// What a plugin has to do, and whether it does.
     pub requirements: Vec<Requirement>,
-    /// What a target has nothing for, and may leave out.
-    pub omitted: Vec<Omission>,
+    /// What does not reach a target, because it has nothing for it.
+    pub omitted: Vec<LeftOut>,
     /// The plugins that are installed, or were just now.
     pub targets: Option<Vec<Installed>>,
     /// The targets whose plugins come with Keela, and are not installed.
@@ -718,9 +718,21 @@ fn begun(text: &str) -> String {
     }
 }
 
+/// Something in a setup that a target has nothing for.
+pub struct LeftOut {
+    pub target: String,
+    pub what: String,
+    pub file: String,
+    pub start: Position,
+}
+
 /// What targets leave out of a setup.
-pub fn left_out(omitted: &[Omission]) -> String {
-    let line = |Omission { target, what, .. }: &Omission| Branch::with(target, [printable(what)]);
+pub fn left_out(omitted: &[LeftOut]) -> String {
+    let line = |LeftOut { target, what, file, start }: &LeftOut| {
+        let (what, file) = (look::code(&printable(what)), printable(file));
+
+        Branch::with(target, [format!("{what} {DIM}at {file}:{start}{DIM:#}")])
+    };
 
     look::listing("Left Out", &look::gather(omitted.iter().map(line)))
 }
@@ -729,6 +741,8 @@ pub fn left_out(omitted: &[Omission]) -> String {
 struct JsonOmission<'a> {
     target: &'a str,
     what: &'a str,
+    file: &'a str,
+    start: JsonPlace,
 }
 
 #[derive(Serialize)]
@@ -1088,8 +1102,12 @@ impl Report {
 
         let requirements = requirements.collect();
 
-        let omitted =
-            self.omitted.iter().map(|left| JsonOmission { target: &left.target, what: &left.what });
+        let omitted = self.omitted.iter().map(|left| JsonOmission {
+            target: &left.target,
+            what: &left.what,
+            file: &left.file,
+            start: left.start.into(),
+        });
 
         let targets = self.targets.as_ref();
 

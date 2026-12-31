@@ -267,19 +267,15 @@ impl<'p> Writer<'_, 'p> {
         let mut notes = Vec::new();
 
         for field in fields {
-            let (name, part, is_optional) = match field {
-                Field::Block(inner) => (&inner.kind, Part::Inner(inner), false),
-
-                Field::Value(name, value) => match self.optional(value) {
-                    Some(inner) => (name, Part::Value(inner), true),
-                    None => (name, Part::Value(value), false),
-                },
+            let (name, part) = match field {
+                Field::Block(inner) => (&inner.kind, Part::Inner(inner)),
+                Field::Value(name, value) => (name, Part::Value(value)),
             };
 
             let place = self.setup_place(name.span);
 
             parts.push(part);
-            notes.push(FieldNote { name: name.text.clone(), is_optional, place });
+            notes.push(FieldNote { name: name.text.clone(), place });
         }
 
         let place = self.setup_place(span);
@@ -287,11 +283,6 @@ impl<'p> Writer<'_, 'p> {
 
         self.code.emit(&Instruction::I32Const(note as i32));
         self.gather(&parts, span);
-    }
-
-    /// What `optional(...)` holds, unless the program has a function of this name.
-    fn optional(&self, value: &'p Expression) -> Option<&'p Expression> {
-        if self.is_named("optional") { None } else { keela_types::optional(value) }
     }
 
     pub fn literal(&mut self, literal: Literal, span: Span) {

@@ -5,25 +5,89 @@ use crate::setup::{Block, Field, Value};
 use crate::verify::is_permission;
 
 /// The blocks as one target gets them, once they were compared with it. What it has nothing for is
-/// gone, because the source says that it may be.
+/// gone, and whoever applies the setup heard of it.
 pub fn only_for(blocks: &[Block], target: &Description) -> Vec<Block> {
     blocks.iter().filter_map(|block| reduced(block, target)).collect()
 }
 
 fn reduced(block: &Block, target: &Description) -> Option<Block> {
+    if gap_in(block, target).is_some() {
+        return None;
+    }
+
     let fields = block.fields.iter().filter(|field| field.name != "targets");
     let fields = fields.filter_map(|field| reduced_field(block, field, target)).collect();
-    let left = Block { fields, ..block.clone() };
 
-    (!is_without_tools(block, &left)).then_some(left)
+    Some(Block { fields, ..block.clone() })
 }
 
-/// Whether a hook was for some tools, and the target has none of them. An empty list could be taken for
-/// every tool.
-fn is_without_tools(whole: &Block, left: &Block) -> bool {
-    whole.kind == "hook"
-        && whole.words("tools").next().is_some()
-        && left.words("tools").next().is_none()
+/// Why a block would do nothing on a target, or something else than it says. All of it stays away then.
+pub(crate) struct Gap<'b> {
+    /// The field that the target has nothing for.
+    pub field: &'b Field,
+    /// What follows the name of the block.
+    pub why: String,
+}
+
+pub(crate) fn gap_in<'b>(block: &'b Block, target: &Description) -> Option<Gap<'b>> {
+    let kind = block.kind.as_str();
+
+    for field in block.fields.iter().filter(|field| is_needed(kind, &field.name)) {
+        let name = &field.name;
+
+        let Some(feature) = target.feature(kind, name) else {
+            return Some(Gap { field, why: format!("which needs `{name}`") });
+        };
+
+        if let (Some(known), Value::Text(word)) = (&feature.words, &field.value)
+            && !known.contains(word)
+        {
+            return Some(Gap { field, why: format!("which needs `{word}` in `{name}`") });
+        }
+    }
+
+    match kind {
+        // Without its tools it could be taken for one that runs with every tool.
+        "hook" => {
+            let field = block.field("tools")?;
+            let words = target.feature(kind, "tools").map(|feature| feature.words.as_deref());
+
+            let is_left = |word: &str| match words {
+                Some(Some(known)) => known.iter().any(|one| one == word),
+                Some(None) => true,
+                None => false,
+            };
+
+            let is_empty =
+                block.words("tools").next().is_some() && !block.words("tools").any(is_left);
+
+            is_empty.then(|| Gap { field, why: "which has no tool left to run for".to_owned() })
+        }
+
+        // It would work, and nobody would get its answer.
+        "schedule" => {
+            let field = block.field("channels")?;
+            let lost =
+                block.listed("channels").find(|channel| gap_in(channel, target).is_some())?;
+            let why = format!("whose channel `{}` is not there", lost.name);
+
+            Some(Gap { field, why })
+        }
+
+        _ => None,
+    }
+}
+
+/// Whether a block means nothing without this field.
+pub(crate) fn is_needed(kind: &str, field: &str) -> bool {
+    matches!(
+        (kind, field),
+        ("hook", "on" | "run")
+            | ("mcp", "run" | "url")
+            | ("skill", "description" | "instructions")
+            | ("channel", "platform")
+            | ("schedule", "cron" | "instructions")
+    )
 }
 
 fn reduced_field(block: &Block, field: &Field, target: &Description) -> Option<Field> {
@@ -66,5 +130,5 @@ fn known(of: &str, field: &Field, target: &Description) -> Option<Field> {
         value => value.clone(),
     };
 
-    Some(Field { value, is_optional: false, ..field.clone() })
+    Some(Field { value, ..field.clone() })
 }

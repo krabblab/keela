@@ -195,8 +195,8 @@ only want them for yourself, apply them with `--home`.
 [What Each Target Has](features.md) compares the targets, field by field.
 
 `keela check` reports what Codex has nothing for: `tools`, `hooks`, `agents`, and permissions of a single agent, and
-`tools` and permissions of a whole setup. Use `optional(...)` for `hooks` and `agents` where a setup is fine without
-them. Limits cannot be optional, so take out `tools` and permissions. `allow`, `confirm`, and `deny` have no
+`tools` and permissions of a whole setup. It leaves out `hooks`, `agents`, and `allow`, and says so. `tools`, `confirm`, and `deny`
+are limits, so take them out yourself. `allow`, `confirm`, and `deny` have no
 counterpart, because Codex decides with its sandbox. Its [rules](https://learn.chatgpt.com/docs/agent-configuration/rules) for commands are
 something else: what they allow runs outside of the sandbox.
 

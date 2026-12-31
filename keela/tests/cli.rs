@@ -1729,7 +1729,7 @@ fn a_setup_is_checked_for_the_targets_that_are_installed() {
 
 pub agent guest {
     instructions = "Say hello."
-    description = optional("Is kind")
+    description = "Is kind"
     model = "large"
 }
 "#;
@@ -2164,7 +2164,7 @@ pub agent reviewer {
   targets = [paper]
   instructions = "Look for bugs first."
   mcp = [tickets]
-  hooks = optional([tidy])
+  hooks = [tidy]
 }
 
 pub agent writer { instructions = "Write." }

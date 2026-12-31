@@ -506,13 +506,10 @@ pub agent reviewer { desk { color = "pink" } }
 
 ## What A Target Lacks
 
-A field that a target has nothing for is a mistake, so nobody relies on something that is not there. `optional(...)`
-says that the setup is fine without it. `keela check` and `keela plan` still tell what is left out.
+Another agent takes one word: change it in `targets`. Keela leaves out what the new one has nothing for, and
+`keela check`, `keela plan`, and `keela apply` name each part with its place in the source. Nothing goes missing without a word.
 
-Without a limit more would be possible, and not less. So `confirm` and `deny` cannot be optional, and neither can all
-of `tools`. For `tools`, `optional(...)` leaves out only the tools that a target does not have.
-
-```keela rejected
+```keela
 hook tidy { on = finish, run = "cargo fmt" }
 
 pub agent writer {
@@ -522,33 +519,34 @@ pub agent writer {
 }
 ```
 
+Here the phone has no hooks, and no tool that edits. So `keela check` says:
+
 ```text
-5:3: Phone has nothing like `edit` in `tools` for this agent. Write `tools = optional(...)` if the setup is fine without it there, or remove it
-6:3: Phone has nothing like `hooks` for this agent. Write `hooks = optional(...)` if the setup is fine without it there, or remove it
+▌ Left Out
+└─ phone
+   ├─ `edit` in `tools` of the agent `writer` at main.keela:5:3
+   └─ `hooks` of the agent `writer` at main.keela:6:3
 ```
 
-```keela
-hook tidy { on = finish, run = "cargo fmt" }
+A block that would do nothing without the missing part stays away as a whole, such as a hook on an event that the target does
+not have, or a schedule whose answer would reach nobody.
 
-pub agent writer {
-  targets = [desk, phone]
-  tools = optional([read, edit])
-  hooks = optional([tidy])
-}
-```
+**A limit is never left out.** Without `tools`, `confirm`, or `deny`, an agent could do more than its setup says. The same is true
+for who can write to a `channel`, and for `memory = false`. So these are mistakes until somebody decides:
 
 ```keela rejected
-agent writer {
-  deny { read = optional([".env"]) }
+pub agent writer {
+  targets = [phone]
+  deny { read = [".env"] }
 }
-
-hook tidy { on = optional(finish), run = "cargo fmt" }
 ```
 
 ```text
-2:17: `read` cannot be optional in `deny`. Write only what is inside of `optional(...)`
-5:18: `on` cannot be optional in this hook. Write only what is inside of `optional(...)`
+3:10: Phone cannot hold this agent to `deny.read`. Without it more would be possible there, so Keela never leaves it out. Remove it, or take `phone` out of `targets`
 ```
+
+Some agents need more than others, such as a provider for each agent in Krabb. Write that into the block of the target from the start,
+because the others do not look at it.
 
 ## Several At Once
 

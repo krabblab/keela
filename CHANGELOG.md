@@ -34,6 +34,7 @@ Semantic Versioning.
 - Build the files of a setup with `keela build`, into a folder that no agent reads. Secrets stay names, and Keela tells you where their values belong.
 - Write the setup that you have as Keela source with `keela export`. Keys of servers become names, and Keela asks when other text looks like a secret.
 - See at a glance what happens: a tree for each agent, a color for each kind of change, and one next step at the end. `NO_COLOR` and pipes get the same text without colors.
+- Switch to another agent by changing one word in `targets`. Keela names everything that the new agent has nothing for, with its place in the source, and stops when it could not hold a limit such as `deny`.
 - See what a setup would change with `keela plan`: every file and entry, what could run then, and which of it gets a secret. It changes nothing.
 - Keep the value of a secret covered in what somebody changed, also after the setup dropped that secret.
 - Get a warning when a secret goes into a file that Git has or does not ignore, or that others on your computer can read, with what to do about it.

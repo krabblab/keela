@@ -1,0 +1,690 @@
+# targets = [claude_code]
+
+$ keela check setup.keela
+▌ Left Out
+└─ claude_code
+   ├─ `channels` of the setup `assistant` at setup.keela:61:3
+   └─ `schedules` of the setup `assistant` at setup.keela:62:3
+
+No mistakes in 1 file.
+
+$ keela apply setup.keela --yes --allow --home
+▌ Left Out
+└─ claude_code
+   ├─ `channels` of the setup `assistant` at setup.keela:61:3
+   └─ `schedules` of the setup `assistant` at setup.keela:62:3
+
+▌ Claude Code
+├─ .claude.json
+│  ├─ + add `mcpServers.calendar`, gets `CALENDAR_TOKEN`
+│  └─ + add `mcpServers.library`, gets `LIBRARY_TOKEN`
+
+├─ + add .claude/agents/clerk.md
+├─ + add .claude/rules/assistant.md
+├─ .claude/settings.json
+│  ├─ + add one item of `permissions.allow`
+│  ├─ + add one item of `hooks.PostToolUse`
+│  └─ + add one item of `hooks.Stop`
+
+├─ + add .claude/skills/notes/SKILL.md
+└─ + add .claude/skills/notes/scripts/find.sh
+
+▌ What Can Run Then
+├─ + add hook `goodbye` for Claude Code
+│  └─ Runs `date >> ~/finished.txt` on `finish`
+
+├─ + add hook `tidy` for Claude Code
+│  └─ Runs `make format` on `after_tool`, for `edit`
+
+├─ + add skill `notes` for Claude Code
+│  └─ Brings `scripts/find.sh`
+
+├─ + add server `calendar` for Claude Code
+│  └─ Runs `npx -y @example/calendar`, where `CALENDAR_TOKEN` is `${CALENDAR_TOKEN}`
+
+├─ + add server `library` for Claude Code
+│  └─ Connects to `https://library.example.com/mcp`, where `Authorization` is `Bearer ${LIBRARY_TOKEN}`
+
+└─ + add permission `setup assistant, allow read` for Claude Code: `~/notes`
+
+✓ Gave the setup `setup` to Claude Code, with 9 added in /home/ada.
+
+# Files After The Apply
+.claude/agents/clerk.md
+.claude/rules/assistant.md
+.claude/settings.json
+.claude/skills/notes/SKILL.md
+.claude/skills/notes/scripts/find.sh
+.claude.json
+
+# targets = [codex]
+
+$ keela check setup.keela
+▌ Left Out
+└─ codex
+   ├─ `channels` of the setup `assistant` at setup.keela:61:3
+   ├─ `schedules` of the setup `assistant` at setup.keela:62:3
+   └─ `allow.read` of the setup `assistant` at setup.keela:64:11
+
+No mistakes in 1 file.
+
+$ keela apply setup.keela --yes --allow --home
+▌ Left Out
+└─ codex
+   ├─ `channels` of the setup `assistant` at setup.keela:61:3
+   ├─ `schedules` of the setup `assistant` at setup.keela:62:3
+   └─ `allow.read` of the setup `assistant` at setup.keela:64:11
+
+▌ Claude Code
+├─ .claude.json
+│  ├─ - remove `mcpServers.calendar`
+│  └─ - remove `mcpServers.library`
+
+├─ - remove .claude/agents/clerk.md
+├─ - remove .claude/rules/assistant.md
+├─ .claude/settings.json
+│  ├─ - remove one item of `permissions.allow`
+│  ├─ - remove one item of `hooks.PostToolUse`
+│  └─ - remove one item of `hooks.Stop`
+
+├─ - remove .claude/skills/notes/SKILL.md
+└─ - remove .claude/skills/notes/scripts/find.sh
+
+▌ Codex
+├─ + add .agents/skills/notes/SKILL.md
+├─ + add .agents/skills/notes/scripts/find.sh
+├─ + add .codex/AGENTS.md, section `setup`
+├─ + add .codex/agents/clerk.toml
+└─ .codex/config.toml
+   ├─ + add one item of `hooks.PostToolUse`
+   ├─ + add one item of `hooks.Stop`
+   ├─ + add `mcp_servers.calendar`
+   └─ + add `mcp_servers.library`
+
+▌ What Can Run Then
+├─ + add hook `goodbye` for Codex
+│  └─ Runs `date >> ~/finished.txt` on `finish`
+
+├─ + add hook `tidy` for Codex
+│  └─ Runs `make format` on `after_tool`, for `edit`
+
+├─ + add skill `notes` for Codex
+│  └─ Brings `scripts/find.sh`
+
+├─ + add server `calendar` for Codex
+│  └─ Runs `npx -y @example/calendar`, where `CALENDAR_TOKEN` is `${CALENDAR_TOKEN}`
+
+└─ + add server `library` for Codex
+   └─ Connects to `https://library.example.com/mcp`, where `Authorization` is `Bearer ${LIBRARY_TOKEN}`
+
+▌ What Can Run No More
+├─ - remove hook `goodbye` for Claude Code
+│  └─ Runs `date >> ~/finished.txt` on `finish`
+
+├─ - remove hook `tidy` for Claude Code
+│  └─ Runs `make format` on `after_tool`, for `edit`
+
+├─ - remove skill `notes` for Claude Code
+│  └─ Brings `scripts/find.sh`
+
+├─ - remove server `calendar` for Claude Code
+│  └─ Runs `npx -y @example/calendar`, where `CALENDAR_TOKEN` is `${CALENDAR_TOKEN}`
+
+├─ - remove server `library` for Claude Code
+│  └─ Connects to `https://library.example.com/mcp`, where `Authorization` is `Bearer ${LIBRARY_TOKEN}`
+
+└─ - remove permission `setup assistant, allow read` for Claude Code: `~/notes`
+
+✓ Gave the setup `setup` to Codex, and took it away from Claude Code, with 8 added and 9 removed in /home/ada.
+
+# Files After The Apply
+.agents/skills/notes/SKILL.md
+.agents/skills/notes/scripts/find.sh
+.codex/AGENTS.md
+.codex/agents/clerk.toml
+.codex/config.toml
+
+# targets = [gemini_cli]
+
+$ keela check setup.keela
+▌ Left Out
+└─ gemini_cli
+   ├─ `channels` of the setup `assistant` at setup.keela:61:3
+   ├─ `schedules` of the setup `assistant` at setup.keela:62:3
+   └─ `allow.read` of the setup `assistant` at setup.keela:64:11
+
+No mistakes in 1 file.
+
+$ keela apply setup.keela --yes --allow --home
+▌ Left Out
+└─ gemini_cli
+   ├─ `channels` of the setup `assistant` at setup.keela:61:3
+   ├─ `schedules` of the setup `assistant` at setup.keela:62:3
+   └─ `allow.read` of the setup `assistant` at setup.keela:64:11
+
+▌ Codex
+├─ - remove .agents/skills/notes/SKILL.md
+├─ - remove .agents/skills/notes/scripts/find.sh
+├─ - remove .codex/AGENTS.md, section `setup`
+├─ - remove .codex/agents/clerk.toml
+└─ .codex/config.toml
+   ├─ - remove `mcp_servers.calendar`
+   ├─ - remove `mcp_servers.library`
+   ├─ - remove one item of `hooks.PostToolUse`
+   └─ - remove one item of `hooks.Stop`
+
+▌ Gemini CLI
+├─ + add .gemini/GEMINI.md, section `setup`
+├─ + add .gemini/agents/clerk.md
+├─ .gemini/settings.json
+│  ├─ + add one item of `hooks.AfterTool`
+│  ├─ + add one item of `hooks.AfterAgent`
+│  ├─ + add `mcpServers.calendar`, gets `CALENDAR_TOKEN`
+│  └─ + add `mcpServers.library`, gets `LIBRARY_TOKEN`
+
+├─ + add .gemini/skills/notes/SKILL.md
+└─ + add .gemini/skills/notes/scripts/find.sh
+
+▌ What Can Run Then
+├─ + add hook `goodbye` for Gemini CLI
+│  └─ Runs `date >> ~/finished.txt` on `finish`
+
+├─ + add hook `tidy` for Gemini CLI
+│  └─ Runs `make format` on `after_tool`, for `edit`
+
+├─ + add skill `notes` for Gemini CLI
+│  └─ Brings `scripts/find.sh`
+
+├─ + add server `calendar` for Gemini CLI
+│  └─ Runs `npx -y @example/calendar`, where `CALENDAR_TOKEN` is `${CALENDAR_TOKEN}`
+
+└─ + add server `library` for Gemini CLI
+   └─ Connects to `https://library.example.com/mcp`, where `Authorization` is `Bearer ${LIBRARY_TOKEN}`
+
+▌ What Can Run No More
+├─ - remove hook `goodbye` for Codex
+│  └─ Runs `date >> ~/finished.txt` on `finish`
+
+├─ - remove hook `tidy` for Codex
+│  └─ Runs `make format` on `after_tool`, for `edit`
+
+├─ - remove skill `notes` for Codex
+│  └─ Brings `scripts/find.sh`
+
+├─ - remove server `calendar` for Codex
+│  └─ Runs `npx -y @example/calendar`, where `CALENDAR_TOKEN` is `${CALENDAR_TOKEN}`
+
+└─ - remove server `library` for Codex
+   └─ Connects to `https://library.example.com/mcp`, where `Authorization` is `Bearer ${LIBRARY_TOKEN}`
+
+✓ Gave the setup `setup` to Gemini CLI, and took it away from Codex, with 8 added and 8 removed in /home/ada.
+
+# Files After The Apply
+.gemini/GEMINI.md
+.gemini/agents/clerk.md
+.gemini/settings.json
+.gemini/skills/notes/SKILL.md
+.gemini/skills/notes/scripts/find.sh
+
+# targets = [hermes]
+
+$ keela check setup.keela
+▌ Left Out
+└─ hermes
+   ├─ `hooks` of the setup `assistant` at setup.keela:59:3
+   ├─ `agents` of the setup `assistant` at setup.keela:60:3
+   └─ `allow.read` of the setup `assistant` at setup.keela:64:11
+
+No mistakes in 1 file.
+
+$ keela apply setup.keela --yes --allow --home
+▌ Left Out
+└─ hermes
+   ├─ `hooks` of the setup `assistant` at setup.keela:59:3
+   ├─ `agents` of the setup `assistant` at setup.keela:60:3
+   └─ `allow.read` of the setup `assistant` at setup.keela:64:11
+
+▌ Gemini CLI
+├─ - remove .gemini/GEMINI.md, section `setup`
+├─ - remove .gemini/agents/clerk.md
+├─ .gemini/settings.json
+│  ├─ - remove `mcpServers.calendar`
+│  ├─ - remove `mcpServers.library`
+│  ├─ - remove one item of `hooks.AfterTool`
+│  └─ - remove one item of `hooks.AfterAgent`
+
+├─ - remove .gemini/skills/notes/SKILL.md
+└─ - remove .gemini/skills/notes/scripts/find.sh
+
+▌ Hermes
+├─ .hermes/.env
+│  ├─ + add `TELEGRAM_ALLOWED_USERS`
+│  ├─ + add `TELEGRAM_ALLOW_ALL_USERS`
+│  ├─ + add `GATEWAY_ALLOWED_USERS`
+│  ├─ + add `TELEGRAM_GUEST_MODE`
+│  ├─ + add `TELEGRAM_ALLOW_BOTS`
+│  ├─ + add `TELEGRAM_GROUP_ALLOWED_CHATS`
+│  ├─ + add `TELEGRAM_ALLOWED_CHATS`
+│  ├─ + add `TELEGRAM_REQUIRE_MENTION`
+│  ├─ + add `TELEGRAM_BOT_TOKEN`, gets `CHAT_TOKEN`
+│  ├─ + add `HERMES_CUSTOM_KEELA_CALENDAR_TOKEN_API_KEY`, gets `CALENDAR_TOKEN`
+│  └─ + add `HERMES_CUSTOM_KEELA_LIBRARY_TOKEN_API_KEY`, gets `LIBRARY_TOKEN`
+
+├─ + add .hermes/SOUL.md, section `setup`
+├─ .hermes/config.yaml
+│  ├─ + add `mcp_servers.calendar`
+│  ├─ + add `mcp_servers.library`
+│  └─ + add `platforms.telegram.extra.unauthorized_dm_behavior`
+
+├─ .hermes/cron/jobs.json
+│  ├─ + add `jobs.[id=keela-morning-138710d6].name`
+│  ├─ + add `jobs.[id=keela-morning-138710d6].prompt`
+│  ├─ + add `jobs.[id=keela-morning-138710d6].schedule`
+│  ├─ + add `jobs.[id=keela-morning-138710d6].schedule_display`
+│  ├─ + add `jobs.[id=keela-morning-138710d6].deliver`
+│  └─ + add `jobs.[id=keela-morning-138710d6].timezone`
+
+├─ + add .hermes/skills/notes/SKILL.md
+└─ + add .hermes/skills/notes/scripts/find.sh
+
+▌ What Can Run Then
+├─ + add skill `notes` for Hermes
+│  └─ Brings `scripts/find.sh`
+
+├─ + add server `calendar` for Hermes
+│  └─ Runs `npx -y @example/calendar`, where `CALENDAR_TOKEN` is `${CALENDAR_TOKEN}`
+
+├─ + add server `library` for Hermes
+│  └─ Connects to `https://library.example.com/mcp`, where `Authorization` is `Bearer ${LIBRARY_TOKEN}`
+
+├─ + add channel `family` for Hermes
+│  └─ Answers on `telegram`: `12345678`. It gets `${CHAT_TOKEN}`
+
+└─ + add schedule `morning` for Hermes
+   └─ Begins by itself at `0 8 * * 1-5` in `Europe/Rome`, and answers in `family` to `12345678`: `Say what is in the calendar today.`
+
+▌ What Can Run No More
+├─ - remove hook `goodbye` for Gemini CLI
+│  └─ Runs `date >> ~/finished.txt` on `finish`
+
+├─ - remove hook `tidy` for Gemini CLI
+│  └─ Runs `make format` on `after_tool`, for `edit`
+
+├─ - remove skill `notes` for Gemini CLI
+│  └─ Brings `scripts/find.sh`
+
+├─ - remove server `calendar` for Gemini CLI
+│  └─ Runs `npx -y @example/calendar`, where `CALENDAR_TOKEN` is `${CALENDAR_TOKEN}`
+
+└─ - remove server `library` for Gemini CLI
+   └─ Connects to `https://library.example.com/mcp`, where `Authorization` is `Bearer ${LIBRARY_TOKEN}`
+
+Warning: there is no `hermes` here. This official command installs Hermes. Keela does not run it, because it is a script without a checksum.
+curl -fsSL https://hermesagent.com/install.sh | bash
+See https://hermesagent.com/docs/getting-started/installation
+
+▌ Left To You For Hermes
+└─ hermes gateway restart
+   ├─ When: When a channel or a token is new, and the Gateway runs already
+   └─ Why: The Gateway only finds a new channel or token when it starts
+
+Run them in /home/ada, because Keela runs none of them.
+A command can take a whole file, also what others wrote into .hermes/.env and .hermes/SOUL.md and .hermes/config.yaml and .hermes/cron/jobs.json.
+
+✓ Gave the setup `setup` to Hermes, and took it away from Gemini CLI, with 23 added and 8 removed in /home/ada.
+
+# Files After The Apply
+.hermes/.env
+.hermes/SOUL.md
+.hermes/config.yaml
+.hermes/cron/jobs.json
+.hermes/skills/notes/SKILL.md
+.hermes/skills/notes/scripts/find.sh
+
+# targets = [krabb]
+
+$ keela check setup.keela
+▌ Left Out
+└─ krabb
+   ├─ `instructions` of the setup `assistant` at setup.keela:56:3
+   ├─ `skills` of the setup `assistant` at setup.keela:57:3
+   ├─ `mcp` of the setup `assistant` at setup.keela:58:3
+   ├─ `hooks` of the setup `assistant` at setup.keela:59:3
+   ├─ `description` of the agent `clerk` at setup.keela:33:3
+   ├─ `token` of the channel `family` at setup.keela:43:3
+   ├─ `schedules` of the setup `assistant` at setup.keela:62:3
+   └─ `allow.read` of the setup `assistant` at setup.keela:64:11
+
+No mistakes in 1 file.
+
+$ keela apply setup.keela --yes --allow --home
+▌ Left Out
+└─ krabb
+   ├─ `instructions` of the setup `assistant` at setup.keela:56:3
+   ├─ `skills` of the setup `assistant` at setup.keela:57:3
+   ├─ `mcp` of the setup `assistant` at setup.keela:58:3
+   ├─ `hooks` of the setup `assistant` at setup.keela:59:3
+   ├─ `description` of the agent `clerk` at setup.keela:33:3
+   ├─ `token` of the channel `family` at setup.keela:43:3
+   ├─ `schedules` of the setup `assistant` at setup.keela:62:3
+   └─ `allow.read` of the setup `assistant` at setup.keela:64:11
+
+▌ Hermes
+├─ .hermes/.env
+│  ├─ - remove `TELEGRAM_ALLOWED_USERS`
+│  ├─ - remove `TELEGRAM_ALLOW_ALL_USERS`
+│  ├─ - remove `GATEWAY_ALLOWED_USERS`
+│  ├─ - remove `TELEGRAM_GUEST_MODE`
+│  ├─ - remove `TELEGRAM_ALLOW_BOTS`
+│  ├─ - remove `TELEGRAM_GROUP_ALLOWED_CHATS`
+│  ├─ - remove `TELEGRAM_ALLOWED_CHATS`
+│  ├─ - remove `TELEGRAM_REQUIRE_MENTION`
+│  ├─ - remove `TELEGRAM_BOT_TOKEN`
+│  ├─ - remove `HERMES_CUSTOM_KEELA_CALENDAR_TOKEN_API_KEY`
+│  └─ - remove `HERMES_CUSTOM_KEELA_LIBRARY_TOKEN_API_KEY`
+
+├─ - remove .hermes/SOUL.md, section `setup`
+├─ .hermes/config.yaml
+│  ├─ - remove `mcp_servers.calendar`
+│  ├─ - remove `mcp_servers.library`
+│  └─ - remove `platforms.telegram.extra.unauthorized_dm_behavior`
+
+├─ .hermes/cron/jobs.json
+│  ├─ - remove `jobs.[id=keela-morning-138710d6].name`
+│  ├─ - remove `jobs.[id=keela-morning-138710d6].prompt`
+│  ├─ - remove `jobs.[id=keela-morning-138710d6].schedule`
+│  ├─ - remove `jobs.[id=keela-morning-138710d6].schedule_display`
+│  ├─ - remove `jobs.[id=keela-morning-138710d6].deliver`
+│  └─ - remove `jobs.[id=keela-morning-138710d6].timezone`
+
+├─ - remove .hermes/skills/notes/SKILL.md
+└─ - remove .hermes/skills/notes/scripts/find.sh
+
+▌ Krabb
+└─ Krabbfile
+   ├─ + add `version`
+   ├─ + add `config`
+   └─ + add `plugins`
+
+▌ What Can Run Then
+├─ + add channel `family` for Krabb
+│  └─ Answers on `telegram`: `12345678`
+
+└─ + add option `agent clerk provider` for Krabb: `openai`
+
+▌ What Can Run No More
+├─ - remove skill `notes` for Hermes
+│  └─ Brings `scripts/find.sh`
+
+├─ - remove server `calendar` for Hermes
+│  └─ Runs `npx -y @example/calendar`, where `CALENDAR_TOKEN` is `${CALENDAR_TOKEN}`
+
+├─ - remove server `library` for Hermes
+│  └─ Connects to `https://library.example.com/mcp`, where `Authorization` is `Bearer ${LIBRARY_TOKEN}`
+
+├─ - remove channel `family` for Hermes
+│  └─ Answers on `telegram`: `12345678`. It gets `${CHAT_TOKEN}`
+
+└─ - remove schedule `morning` for Hermes
+   └─ Begins by itself at `0 8 * * 1-5` in `Europe/Rome`, and answers in `family` to `12345678`: `Say what is in the calendar today.`
+
+Krabb does not get Krabbfile from Keela: there is no program `krabb` in the folders of `PATH`.
+
+▌ Left To You For Krabb
+├─ krabb validate --path Krabbfile
+│  ├─ When: First
+│  └─ Why: Krabb says what it would refuse, and changes nothing
+
+├─ krabb import --path Krabbfile
+│  ├─ When: Once that is fine
+│  └─ Why: Krabb takes the file, unless it has a configuration. `--force` puts the file in the place of all of it, so read the page about Krabb and make a backup before
+
+└─ krabb service restart
+   ├─ When: After the import
+   └─ Why: A Krabb that runs goes on with what it had
+
+Run them in /home/ada, because Keela runs none of them.
+A command can take a whole file, also what others wrote into Krabbfile.
+
+✓ Gave the setup `setup` to Krabb, and took it away from Hermes, with 3 added and 23 removed in /home/ada.
+
+# Files After The Apply
+Krabbfile
+
+# targets = [openclaw]
+
+$ keela check setup.keela
+▌ Left Out
+└─ openclaw
+   ├─ `hooks` of the setup `assistant` at setup.keela:59:3
+   ├─ `agents` of the setup `assistant` at setup.keela:60:3
+   └─ `allow.read` of the setup `assistant` at setup.keela:64:11
+
+No mistakes in 1 file.
+
+$ keela apply setup.keela --yes --allow --home
+▌ Left Out
+└─ openclaw
+   ├─ `hooks` of the setup `assistant` at setup.keela:59:3
+   ├─ `agents` of the setup `assistant` at setup.keela:60:3
+   └─ `allow.read` of the setup `assistant` at setup.keela:64:11
+
+▌ Krabb
+└─ Krabbfile
+   ├─ - remove `version`
+   ├─ - remove `config`
+   └─ - remove `plugins`
+
+▌ OpenClaw
+├─ .openclaw/openclaw.json
+│  ├─ + add `mcp.servers.calendar`, gets `CALENDAR_TOKEN`
+│  ├─ + add `mcp.servers.library`, gets `LIBRARY_TOKEN`
+│  ├─ + add `channels.telegram`, gets `CHAT_TOKEN`
+│  └─ + add `commands.allowFrom.telegram`
+
+├─ + add .openclaw/skills/notes/SKILL.md
+├─ + add .openclaw/skills/notes/scripts/find.sh
+├─ + add .openclaw/workspace/AGENTS.md, section `setup`
+└─ + add .openclaw/workspace/schedules/morning.md
+
+▌ What Can Run Then
+├─ + add skill `notes` for OpenClaw
+│  └─ Brings `scripts/find.sh`
+
+├─ + add server `calendar` for OpenClaw
+│  └─ Runs `npx -y @example/calendar`, where `CALENDAR_TOKEN` is `${CALENDAR_TOKEN}`
+
+├─ + add server `library` for OpenClaw
+│  └─ Connects to `https://library.example.com/mcp`, where `Authorization` is `Bearer ${LIBRARY_TOKEN}`
+
+├─ + add channel `family` for OpenClaw
+│  └─ Answers on `telegram`: `12345678`. It gets `${CHAT_TOKEN}`
+
+└─ + add schedule `morning` for OpenClaw
+   └─ Begins by itself at `0 8 * * 1-5` in `Europe/Rome`, and answers in `family` to `12345678`: `Say what is in the calendar today.`
+
+▌ What Can Run No More
+├─ - remove channel `family` for Krabb
+│  └─ Answers on `telegram`: `12345678`
+
+└─ - remove option `agent clerk provider` for Krabb: `openai`
+
+Warning: there is no `openclaw` here. This official command installs OpenClaw. Keela does not run it, because it is a script without a checksum.
+curl -fsSL https://openclaw.ai/install.sh | bash
+See https://docs.openclaw.ai/install
+
+▌ Left To You For OpenClaw
+└─ openclaw automations add --declaration-key keela:morning --name morning --cron "0 8 * * 1-5" --tz Europe/Rome --message "Do what schedules/morning.md says." --announce --channel telegram --to 12345678
+   ├─ When: Once, and again when the time or the receiver at the top of its file changes. The Gateway has to run
+   └─ Why: OpenClaw keeps its times itself, and this sets the one of `morning`. It adds nothing twice
+
+Run them in /home/ada, because Keela runs none of them.
+A command can take a whole file, also what others wrote into .openclaw/openclaw.json and .openclaw/workspace/AGENTS.md.
+
+✓ Gave the setup `setup` to OpenClaw, and took it away from Krabb, with 8 added and 3 removed in /home/ada.
+
+# Files After The Apply
+.openclaw/openclaw.json
+.openclaw/skills/notes/SKILL.md
+.openclaw/skills/notes/scripts/find.sh
+.openclaw/workspace/AGENTS.md
+.openclaw/workspace/schedules/morning.md
+
+# targets = [opencode]
+
+$ keela check setup.keela
+▌ Left Out
+└─ opencode
+   ├─ `hooks` of the setup `assistant` at setup.keela:59:3
+   ├─ `channels` of the setup `assistant` at setup.keela:61:3
+   └─ `schedules` of the setup `assistant` at setup.keela:62:3
+
+No mistakes in 1 file.
+
+$ keela apply setup.keela --yes --allow --home
+▌ Left Out
+└─ opencode
+   ├─ `hooks` of the setup `assistant` at setup.keela:59:3
+   ├─ `channels` of the setup `assistant` at setup.keela:61:3
+   └─ `schedules` of the setup `assistant` at setup.keela:62:3
+
+▌ OpenClaw
+├─ .openclaw/openclaw.json
+│  ├─ - remove `mcp.servers.calendar`
+│  ├─ - remove `mcp.servers.library`
+│  ├─ - remove `channels.telegram`
+│  └─ - remove `commands.allowFrom.telegram`
+
+├─ - remove .openclaw/skills/notes/SKILL.md
+├─ - remove .openclaw/skills/notes/scripts/find.sh
+├─ - remove .openclaw/workspace/AGENTS.md, section `setup`
+└─ - remove .openclaw/workspace/schedules/morning.md
+
+▌ OpenCode
+├─ + add .config/opencode/agents/clerk.md
+├─ + add .config/opencode/instructions/assistant.md
+├─ .config/opencode/opencode.json
+│  ├─ + add one item of `instructions`
+│  ├─ + add `permissions`
+│  ├─ + add `mcp.servers.calendar`, gets `CALENDAR_TOKEN`
+│  └─ + add `mcp.servers.library`, gets `LIBRARY_TOKEN`
+
+├─ + add .config/opencode/skills/notes/SKILL.md
+└─ + add .config/opencode/skills/notes/scripts/find.sh
+
+▌ What Can Run Then
+├─ + add skill `notes` for OpenCode
+│  └─ Brings `scripts/find.sh`
+
+├─ + add server `calendar` for OpenCode
+│  └─ Runs `npx -y @example/calendar`, where `CALENDAR_TOKEN` is `${CALENDAR_TOKEN}`
+
+├─ + add server `library` for OpenCode
+│  └─ Connects to `https://library.example.com/mcp`, where `Authorization` is `Bearer ${LIBRARY_TOKEN}`
+
+└─ + add permission `setup assistant, allow read` for OpenCode: `~/notes`
+
+▌ What Can Run No More
+├─ - remove skill `notes` for OpenClaw
+│  └─ Brings `scripts/find.sh`
+
+├─ - remove server `calendar` for OpenClaw
+│  └─ Runs `npx -y @example/calendar`, where `CALENDAR_TOKEN` is `${CALENDAR_TOKEN}`
+
+├─ - remove server `library` for OpenClaw
+│  └─ Connects to `https://library.example.com/mcp`, where `Authorization` is `Bearer ${LIBRARY_TOKEN}`
+
+├─ - remove channel `family` for OpenClaw
+│  └─ Answers on `telegram`: `12345678`. It gets `${CHAT_TOKEN}`
+
+└─ - remove schedule `morning` for OpenClaw
+   └─ Begins by itself at `0 8 * * 1-5` in `Europe/Rome`, and answers in `family` to `12345678`: `Say what is in the calendar today.`
+
+▌ Left To You For OpenClaw
+└─ openclaw automations show morning
+   ├─ When: Once the setup has no .openclaw/workspace/schedules/morning.md any more
+   └─ Why: A job `morning` that you added stays, and finds no file. This shows its ID, and `openclaw automations rm ID` removes it
+
+Run them in /home/ada, because Keela runs none of them.
+
+✓ Gave the setup `setup` to OpenCode, and took it away from OpenClaw, with 8 added and 8 removed in /home/ada.
+
+# Files After The Apply
+.config/opencode/agents/clerk.md
+.config/opencode/instructions/assistant.md
+.config/opencode/opencode.json
+.config/opencode/skills/notes/SKILL.md
+.config/opencode/skills/notes/scripts/find.sh
+
+# targets = [pi]
+
+$ keela check setup.keela
+▌ Left Out
+└─ pi
+   ├─ `hooks` of the setup `assistant` at setup.keela:59:3
+   ├─ `agents` of the setup `assistant` at setup.keela:60:3
+   ├─ `channels` of the setup `assistant` at setup.keela:61:3
+   ├─ `schedules` of the setup `assistant` at setup.keela:62:3
+   └─ `allow.read` of the setup `assistant` at setup.keela:64:11
+
+No mistakes in 1 file.
+
+$ keela apply setup.keela --yes --allow --home
+▌ Left Out
+└─ pi
+   ├─ `hooks` of the setup `assistant` at setup.keela:59:3
+   ├─ `agents` of the setup `assistant` at setup.keela:60:3
+   ├─ `channels` of the setup `assistant` at setup.keela:61:3
+   ├─ `schedules` of the setup `assistant` at setup.keela:62:3
+   └─ `allow.read` of the setup `assistant` at setup.keela:64:11
+
+▌ OpenCode
+├─ - remove .config/opencode/agents/clerk.md
+├─ - remove .config/opencode/instructions/assistant.md
+├─ .config/opencode/opencode.json
+│  ├─ - remove `permissions`
+│  ├─ - remove `mcp.servers.calendar`
+│  ├─ - remove `mcp.servers.library`
+│  └─ - remove one item of `instructions`
+
+├─ - remove .config/opencode/skills/notes/SKILL.md
+└─ - remove .config/opencode/skills/notes/scripts/find.sh
+
+▌ Pi
+├─ + add .pi/agent/AGENTS.md, section `setup`
+├─ .pi/agent/mcp.json
+│  ├─ + add `mcpServers.calendar`, gets `CALENDAR_TOKEN`
+│  └─ + add `mcpServers.library`, gets `LIBRARY_TOKEN`
+
+├─ + add .pi/agent/skills/notes/SKILL.md
+└─ + add .pi/agent/skills/notes/scripts/find.sh
+
+▌ What Can Run Then
+├─ + add skill `notes` for Pi
+│  └─ Brings `scripts/find.sh`
+
+├─ + add server `calendar` for Pi
+│  └─ Runs `npx -y @example/calendar`, where `CALENDAR_TOKEN` is `${CALENDAR_TOKEN}`
+
+└─ + add server `library` for Pi
+   └─ Connects to `https://library.example.com/mcp`, where `Authorization` is `Bearer ${LIBRARY_TOKEN}`
+
+▌ What Can Run No More
+├─ - remove skill `notes` for OpenCode
+│  └─ Brings `scripts/find.sh`
+
+├─ - remove server `calendar` for OpenCode
+│  └─ Runs `npx -y @example/calendar`, where `CALENDAR_TOKEN` is `${CALENDAR_TOKEN}`
+
+├─ - remove server `library` for OpenCode
+│  └─ Connects to `https://library.example.com/mcp`, where `Authorization` is `Bearer ${LIBRARY_TOKEN}`
+
+└─ - remove permission `setup assistant, allow read` for OpenCode: `~/notes`
+
+✓ Gave the setup `setup` to Pi, and took it away from OpenCode, with 5 added and 8 removed in /home/ada.
+
+# Files After The Apply
+.pi/agent/AGENTS.md
+.pi/agent/mcp.json
+.pi/agent/skills/notes/SKILL.md
+.pi/agent/skills/notes/scripts/find.sh

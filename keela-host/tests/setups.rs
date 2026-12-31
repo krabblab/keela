@@ -124,14 +124,14 @@ pub const copy = base with { name = "new", model = "b", desk { turns = 4 } }
 }
 
 #[test]
-fn what_may_be_left_out_is_named_once_for_each_target() {
+fn what_is_left_out_is_named_once_for_each_target() {
     let source = r#"
 hook tidy { on = finish, run = "true" }
 
 pub agent a {
   targets = [desk, phone]
-  hooks = optional([tidy])
-  tools = optional([read, edit])
+  hooks = [tidy]
+  tools = [read, edit]
 }
 "#;
 
@@ -180,11 +180,11 @@ fn mistakes(source: &str) -> Vec<String> {
 fn a_limit_that_a_target_cannot_hold_is_never_left_out() {
     let mistakes = mistakes(
         r#"
-hook tidy { on = after_tool, run = "true", tools = optional([edit]) }
+hook tidy { on = after_tool, run = "true", tools = [edit] }
 
 pub setup mine {
   targets = [phone]
-  tools = optional([read])
+  tools = [read]
 }
 
 pub agent a {
@@ -198,9 +198,9 @@ pub agent a {
         mistakes,
         [
             "main.keela:6:3: Phone cannot hold this setup to `tools`. Without it more would be \
-             possible there, so it cannot be optional. Remove it, or take `phone` out of `targets`",
+             possible there, so Keela never leaves it out. Remove it, or take `phone` out of `targets`",
             "main.keela:11:10: Phone cannot hold this agent to `deny.read`. Without it more would \
-             be possible there, so it cannot be optional. Remove it, or take `phone` out of \
+             be possible there, so Keela never leaves it out. Remove it, or take `phone` out of \
              `targets`",
         ]
     );

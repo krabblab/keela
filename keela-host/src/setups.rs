@@ -265,7 +265,6 @@ impl<'i> Teller<'i> {
             Some(target::Field {
                 name: note.name.clone(),
                 value: self.tell(value, deeper)?,
-                is_optional: note.is_optional,
                 place: target::Place(note.place),
             })
         });

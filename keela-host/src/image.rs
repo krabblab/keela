@@ -55,7 +55,6 @@ pub struct BlockNote {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldNote {
     pub name: String,
-    pub is_optional: bool,
     pub place: u32,
 }
 

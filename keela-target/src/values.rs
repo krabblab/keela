@@ -62,7 +62,7 @@ pub fn list(items: impl IntoIterator<Item = String>) -> Value {
 }
 
 pub fn field(name: &str, value: Value) -> Field {
-    Field { name: name.to_owned(), value, is_optional: false, place: Place::default() }
+    Field { name: name.to_owned(), value, place: Place::default() }
 }
 
 pub fn block(kind: &str, name: &str, fields: Vec<Field>) -> Block {

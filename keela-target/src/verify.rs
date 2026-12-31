@@ -6,6 +6,7 @@ use crate::describe::{Description, OptionType};
 use crate::install::OPTION;
 use crate::names::{LONGEST_NAME, Together, is_inside, is_name, is_variable};
 use crate::protocol::Scope;
+use crate::reduce::{Gap, gap_in};
 use crate::setup::{Block, Field, Part, Place, Value};
 
 /// A mistake in a setup.
@@ -16,7 +17,7 @@ pub struct Finding {
     pub help: String,
 }
 
-/// Something that a target leaves out, because the source says that it may.
+/// Something that does not reach a target, because the target has nothing like it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Omission {
     pub place: Place,
@@ -71,7 +72,7 @@ pub(crate) fn verify_found(blocks: &[Block], target: &Description, most: usize) 
     let targets = std::slice::from_ref(target);
     let most = Some(most);
 
-    Verifier { targets, most, has_values: true, ..Verifier::default() }.compared(blocks, target)
+    Verifier { targets, most, is_found: true, ..Verifier::default() }.compared(blocks, target)
 }
 
 /// Looks for what a target only has in the other scope. The blocks are those that it gets, without what it has nothing for.
@@ -98,8 +99,9 @@ struct Verifier<'b> {
     /// Those whose limits get lost when a block goes to another target.
     others: &'b [Description],
     most: Option<usize>,
-    /// Whether a value can still stand where a setup has the name of a secret.
-    has_values: bool,
+    /// Whether a plugin found the blocks on a machine. A value can still stand where a setup has the name of a secret,
+    /// and what the target itself lacks is a mistake.
+    is_found: bool,
     /// The first block of each kind and name, in small letters, because some systems see one file.
     named: HashMap<(&'b str, String), &'b Block>,
     told: HashSet<(Place, String)>,
@@ -336,7 +338,7 @@ impl<'b> Verifier<'b> {
 
         let is_token = |value: &Value| match value {
             Value::Secret(parts) => matches!(parts.as_slice(), [Part::Secret(_)]),
-            Value::Text(_) => self.has_values,
+            Value::Text(_) => self.is_found,
             _ => false,
         };
 
@@ -543,6 +545,14 @@ impl<'b> Verifier<'b> {
 
     /// Looks for what a target has nothing for.
     fn compare(&mut self, block: &'b Block, target: &'b Description) {
+        if let Some(Gap { field, why }) = gap_in(block, target) {
+            let what = format!("the {} `{}`, {why}", block.kind, block.name);
+
+            self.miss(field.place, target, what);
+
+            return;
+        }
+
         self.compare_limits(block, target);
 
         for field in block.fields.iter().filter(|field| field.name != "targets") {
@@ -628,7 +638,7 @@ impl<'b> Verifier<'b> {
             if is_limit(of, field) {
                 self.miss_limit(block, field, target, &named);
             } else {
-                self.miss(block, field, target, &format!("`{named}`"));
+                self.miss(field.place, target, part_of(block, &format!("`{named}`")));
             }
 
             return false;
@@ -647,18 +657,7 @@ impl<'b> Verifier<'b> {
         let is_known = |word: &str| known.iter().any(|known| known == word);
 
         for word in words.iter().filter(|word| !is_known(word)) {
-            self.miss(block, field, target, &format!("`{word}` in `{named}`"));
-        }
-
-        let is_without_tools = block.kind == "hook"
-            && field.name == "tools"
-            && !words.is_empty()
-            && !words.iter().any(|word| is_known(word));
-
-        if is_without_tools && field.is_optional {
-            let what = format!("the hook `{}`, which has no tool left to run for", block.name);
-
-            self.leave_out(field.place, target, what);
+            self.miss(field.place, target, part_of(block, &format!("`{word}` in `{named}`")));
         }
 
         true
@@ -670,7 +669,7 @@ impl<'b> Verifier<'b> {
             field.place,
             format!("{} cannot hold this {} to `{named}`", target.title, block.kind),
             format!(
-                "Without it more would be possible there, so it cannot be optional. Remove it, or \
+                "Without it more would be possible there, so Keela never leaves it out. Remove it, or \
                  take `{}` out of `targets`",
                 target.name
             ),
@@ -685,50 +684,24 @@ impl<'b> Verifier<'b> {
         }
     }
 
-    fn miss(&mut self, block: &Block, field: &Field, target: &Description, what: &str) {
-        let Block { kind, name, .. } = block;
+    /// Tells what a target has nothing for. A plugin that found such a thing on a machine is wrong about its own target.
+    fn miss(&mut self, place: Place, target: &Description, what: String) {
+        if self.is_found {
+            let message = format!("{} has nothing for {what}", target.title);
 
-        if is_needed(kind, &field.name) {
-            self.report(
-                field.place,
-                format!("{} has nothing like {what} for this {kind}", target.title),
-                format!("Leave the {kind} out there, or take `{}` out of `targets`", target.name),
-            );
-
-            return;
+            self.report(place, message, "Leave it out, and say why");
+        } else {
+            self.leave_out(place, target, what);
         }
-
-        if field.is_optional {
-            self.leave_out(field.place, target, format!("{what} of the {kind} `{name}`"));
-
-            return;
-        }
-
-        self.report(
-            field.place,
-            format!("{} has nothing like {what} for this {kind}", target.title),
-            format!(
-                "Write `{} = optional(...)` if the setup is fine without it there, or remove it",
-                field.name
-            ),
-        );
     }
+}
+
+fn part_of(block: &Block, part: &str) -> String {
+    format!("{part} of the {} `{}`", block.kind, block.name)
 }
 
 pub(crate) fn is_permission(kind: &str) -> bool {
     PERMISSIONS.iter().any(|(name, _)| *name == kind)
-}
-
-/// Whether a block means nothing without this field.
-pub(crate) fn is_needed(kind: &str, field: &str) -> bool {
-    matches!(
-        (kind, field),
-        ("hook", "on" | "run")
-            | ("mcp", "run" | "url")
-            | ("skill", "description" | "instructions")
-            | ("channel", "platform")
-            | ("schedule", "cron" | "instructions")
-    )
 }
 
 /// Whether a field takes something away, so that more is possible without it.

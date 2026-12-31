@@ -330,7 +330,7 @@ Krabb explains presets and roles in [Access](https://github.com/krabblab/krabb/b
 
 [What Each Target Has](features.md) compares the targets, field by field.
 
-`keela check` reports what a `Krabbfile` has nothing for. Take it out, or use `optional(...)` where a setup is fine without it.
+`keela check` reports what a `Krabbfile` has nothing for. That is left out, except for limits such as `tools`, which you take out yourself.
 
 | Field | Why |
 | --- | --- |

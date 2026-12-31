@@ -2,8 +2,9 @@
 
 use crate::describe::{Description, Feature, OptionField, OptionType};
 use crate::install::OPTION;
+use crate::reduce::is_needed;
 use crate::setup::{Block, Field, Part, Place, Value};
-use crate::verify::{PERMISSIONS, is_needed};
+use crate::verify::PERMISSIONS;
 
 /// One setup with nothing in it, and one with every field and option of the target.
 pub fn samples(target: &Description) -> [Vec<Block>; 2] {
@@ -320,7 +321,7 @@ fn text(text: &str) -> Value {
 }
 
 fn field(name: &str, value: Value) -> Field {
-    Field { name: name.to_owned(), value, is_optional: false, place: Place::default() }
+    Field { name: name.to_owned(), value, place: Place::default() }
 }
 
 fn block(kind: &str, name: &str, fields: Vec<Field>) -> Block {

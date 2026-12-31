@@ -23,7 +23,7 @@ What a [setup](../language/setups.md) can say, and which agent has something for
 
 - **Yes**: the target has it.
 - **In part**: it has some of it, and the words below the table say what.
-- **No**: it has nothing for it, and `keela check` says so before anything changes.
+- **No**: it has nothing for it, and Keela leaves it out and says so, or stops when it is a limit.
 
 **Yes means that something arrives, not that it works the same.** The `skills`, `mcp`, and `agents` of an agent can reach the whole
 conversation. A `model` is passed on as it stands, so choose one that each target has.

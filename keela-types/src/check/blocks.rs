@@ -1,6 +1,6 @@
 //! Agents, setups, skills, hooks, and MCP servers, and what stands in them.
 
-use keela_syntax::tree::{self, Block, Expression, ExpressionKind, Field, Label, Name, Piece};
+use keela_syntax::tree::{Block, Expression, ExpressionKind, Field, Label, Name, Piece};
 use keela_syntax::{Code, Span};
 use keela_target::{OptionField, OptionType, PERMISSIONS, is_secret_name};
 
@@ -17,8 +17,6 @@ struct Known {
     name: String,
     of: Type,
     note: String,
-    /// Whether nothing can leave it out, with `optional(...)` or without.
-    is_firm: bool,
 }
 
 impl<'p> Checker<'p> {
@@ -106,7 +104,6 @@ impl<'p> Checker<'p> {
             name: "name".to_owned(),
             of: Type::Text,
             note: "What the changed one is called".to_owned(),
-            is_firm: true,
         };
 
         self.block_fields(kind, fields, Some(name));
@@ -119,15 +116,8 @@ impl<'p> Checker<'p> {
         fields: &'t [Field],
         name: Option<Known>,
     ) -> Vec<&'t str> {
-        let mut known: Vec<_> =
+        let known: Vec<_> =
             name.into_iter().chain(fields_of(kind).iter().map(Known::of_language)).collect();
-
-        // A server needs one of them, and is nowhere without it.
-        if kind == Kind::Mcp {
-            for field in &mut known {
-                field.is_firm |= matches!(field.name.as_str(), "run" | "url");
-            }
-        }
 
         let word = kind.word();
         let (values, blocks): (Vec<_>, Vec<_>) =
@@ -166,13 +156,7 @@ impl<'p> Checker<'p> {
         let is_permission = PERMISSIONS.iter().any(|(kind, _)| *kind == name.text);
 
         let known: Vec<_> = if has_permissions && is_permission {
-            // Without one of these, more would be possible.
-            let is_firm = name.text != "allow";
-
-            permission_fields()
-                .iter()
-                .map(|field| Known { is_firm, ..Known::of_language(field) })
-                .collect()
+            permission_fields().iter().map(Known::of_language).collect()
         } else if let Some(target) =
             self.project.targets.iter().find(|target| target.name == name.text)
         {
@@ -286,13 +270,11 @@ impl<'p> Checker<'p> {
                 continue;
             };
 
-            let inner = self.without_optional(value);
-
             let Some(field) = known.iter().find(|known| known.name == name.text) else {
                 // The value says more once it is known which field was meant.
                 match self.report_no_block_field(known, owner, name) {
-                    Some(meant) => self.check(inner, &meant.of),
-                    None => self.value(inner, None),
+                    Some(meant) => self.check(value, &meant.of),
+                    None => self.value(value, None),
                 };
 
                 continue;
@@ -307,17 +289,8 @@ impl<'p> Checker<'p> {
                 );
             }
 
-            if field.is_firm && !std::ptr::eq(inner, value) {
-                self.report(
-                    Code::Unsuited,
-                    value.span,
-                    format!("`{}` cannot be optional in {owner}", name.text),
-                    "Write only what is inside of `optional(...)`",
-                );
-            }
-
             given.push(&name.text);
-            self.check(inner, &field.of);
+            self.check(value, &field.of);
         }
 
         given
@@ -371,15 +344,6 @@ impl<'p> Checker<'p> {
         );
 
         field.or_else(|| known.iter().find(|field| Some(field.name.as_str()) == close))
-    }
-
-    /// The value inside of `optional(...)`, or the value itself.
-    fn without_optional<'t>(&mut self, value: &'t Expression) -> &'t Expression {
-        if !self.is_free("optional") {
-            return value;
-        }
-
-        optional(value).unwrap_or(value)
     }
 
     /// `secret("API_TOKEN")`, which stands for a value that only the machine knows that applies it.
@@ -472,26 +436,9 @@ impl<'p> Checker<'p> {
     }
 }
 
-/// What `optional(...)` holds, if this is it.
-pub fn optional(value: &tree::Expression) -> Option<&tree::Expression> {
-    let ExpressionKind::Call(function, arguments) = &unwrapped(value).kind else {
-        return None;
-    };
-
-    match (&function.kind, arguments.as_slice()) {
-        (ExpressionKind::Name(name), [inner]) if name == "optional" => Some(inner),
-        _ => None,
-    }
-}
-
 impl Known {
     fn of_language(field: &crate::BlockField) -> Self {
-        Self {
-            name: field.name.to_owned(),
-            of: (field.of)(),
-            note: field.note.to_owned(),
-            is_firm: field.is_needed,
-        }
+        Self { name: field.name.to_owned(), of: (field.of)(), note: field.note.to_owned() }
     }
 
     fn of_target(option: &OptionField) -> Self {
@@ -503,6 +450,6 @@ impl Known {
             OptionType::TextMap => Type::map(Type::Secret),
         };
 
-        Self { name: option.name.clone(), of, note: option.note.clone(), is_firm: false }
+        Self { name: option.name.clone(), of, note: option.note.clone() }
     }
 }

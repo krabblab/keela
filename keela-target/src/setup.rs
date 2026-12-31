@@ -28,10 +28,6 @@ pub struct Field {
     pub name: String,
     pub value: Value,
 
-    /// Whether a target that has nothing like it may leave it out.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub is_optional: bool,
-
     #[serde(skip)]
     pub place: Place,
 }
@@ -109,9 +105,7 @@ impl Block {
             && self.name == other.name
             && self.fields.len() == other.fields.len()
             && self.fields.iter().all(|field| {
-                other.field(&field.name).is_some_and(|other| {
-                    field.is_optional == other.is_optional && field.value.is_same(&other.value)
-                })
+                other.field(&field.name).is_some_and(|other| field.value.is_same(&other.value))
             })
     }
 }
