@@ -529,7 +529,8 @@ Here the phone has no hooks, and no tool that edits. So `keela check` says:
 ```
 
 A block that would do nothing without the missing part stays away as a whole, such as a hook on an event that the target does
-not have, or a schedule whose answer would reach nobody.
+not have, or a schedule whose answer would reach nobody. An agent that the target cannot take at all stays away together with its
+limits.
 
 **Look for hooks that guard something.** Many agents have no hooks, so one on `before_tool`, which can stop a tool, is left out like the
 others. Its line then says so, for you to decide whether the agent still belongs there.

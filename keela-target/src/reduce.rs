@@ -1,7 +1,7 @@
 //! Leaves only what a target has, so that no plugin has to look for what it does not know.
 
 use crate::describe::Description;
-use crate::setup::{Block, Field, Value};
+use crate::setup::{Block, Field, Place, Value};
 use crate::verify::is_permission;
 
 /// The blocks as one target gets them, once they were compared with it. What it has nothing for is
@@ -22,14 +22,14 @@ fn reduced(block: &Block, target: &Description) -> Option<Block> {
 }
 
 /// Why a block would do nothing on a target, or something else than it says. All of it stays away then.
-pub(crate) struct Gap<'b> {
-    /// The field that the target has nothing for.
-    pub field: &'b Field,
+pub(crate) struct Gap {
+    /// Where the field stands that the target has nothing for, or the block when none does.
+    pub place: Place,
     /// What follows the name of the block.
     pub why: String,
 }
 
-pub(crate) fn gap_in<'b>(block: &'b Block, target: &Description) -> Option<Gap<'b>> {
+pub(crate) fn gap_in(block: &Block, target: &Description) -> Option<Gap> {
     let kind = block.kind.as_str();
 
     // One that would be empty there is still a block, and not every plugin takes it. A setup is never empty,
@@ -39,22 +39,26 @@ pub(crate) fn gap_in<'b>(block: &'b Block, target: &Description) -> Option<Gap<'
         || target.features.iter().any(|feature| feature.of == kind);
 
     if !is_known {
-        let field = block.fields.iter().find(|field| field.name != "targets")?;
+        let field = block.fields.iter().find(|field| field.name != "targets");
+        let place = field.map_or(block.place, |field| field.place);
 
-        return Some(Gap { field, why: "which it has nothing like".to_owned() });
+        return Some(Gap { place, why: "because it takes no block of this kind".to_owned() });
     }
 
     for field in block.fields.iter().filter(|field| is_needed(kind, &field.name)) {
         let name = &field.name;
 
         let Some(feature) = target.feature(kind, name) else {
-            return Some(Gap { field, why: format!("which needs `{name}`") });
+            return Some(Gap { place: field.place, why: format!("which needs `{name}`") });
         };
 
         if let (Some(known), Value::Text(word)) = (&feature.words, &field.value)
             && !known.contains(word)
         {
-            return Some(Gap { field, why: format!("which needs `{}` in `{name}`", said(word)) });
+            return Some(Gap {
+                place: field.place,
+                why: format!("which needs `{}` in `{name}`", said(word)),
+            });
         }
     }
 
@@ -73,7 +77,10 @@ pub(crate) fn gap_in<'b>(block: &'b Block, target: &Description) -> Option<Gap<'
             let is_empty =
                 block.words("tools").next().is_some() && !block.words("tools").any(is_left);
 
-            is_empty.then(|| Gap { field, why: "which has no tool left to run for".to_owned() })
+            is_empty.then(|| Gap {
+                place: field.place,
+                why: "which has no tool left to run for".to_owned(),
+            })
         }
 
         // It would work, and nobody would get its answer.
@@ -83,7 +90,7 @@ pub(crate) fn gap_in<'b>(block: &'b Block, target: &Description) -> Option<Gap<'
                 block.listed("channels").find(|channel| gap_in(channel, target).is_some())?;
             let why = format!("whose channel `{}` is not there", lost.name);
 
-            Some(Gap { field, why })
+            Some(Gap { place: field.place, why })
         }
 
         _ => None,

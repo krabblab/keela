@@ -545,12 +545,10 @@ impl<'b> Verifier<'b> {
 
     /// Looks for what a target has nothing for.
     fn compare(&mut self, block: &'b Block, target: &'b Description) {
-        if let Some(Gap { field, why }) = gap_in(block, target) {
-            let guards = if is_guard(block) { " (it can stop a tool)" } else { "" };
+        if let Some(Gap { place, why }) = gap_in(block, target) {
+            let what = format!("the {} `{}`, {why}", block.kind, block.name);
 
-            let what = format!("the {} `{}`, {why}{guards}", block.kind, block.name);
-
-            self.miss(field.place, target, what);
+            self.miss(place, target, what + guard_note(block));
 
             return;
         }
@@ -667,7 +665,7 @@ impl<'b> Verifier<'b> {
             } else {
                 let part = format!("`{}` in `{named}`", said(word));
 
-                self.miss(field.place, target, part_of(block, &part));
+                self.miss(field.place, target, part_of(block, &part) + guard_note(block));
             }
         }
 
@@ -705,6 +703,11 @@ impl<'b> Verifier<'b> {
             self.leave_out(place, target, what);
         }
     }
+}
+
+/// What somebody has to know when a hook goes, or a part of one.
+fn guard_note(block: &Block) -> &'static str {
+    if is_guard(block) { " (it can stop a tool)" } else { "" }
 }
 
 fn part_of(block: &Block, part: &str) -> String {

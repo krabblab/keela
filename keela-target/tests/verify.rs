@@ -649,6 +649,51 @@ fn a_limit_that_another_target_does_not_read_is_named() {
     assert_eq!(lost(1, &[("desk", &red), ("phone", &[("silent", yes)])]), [""; 0]);
 }
 
+/// A guard that loses one of its tools does not watch that one any more.
+#[test]
+fn a_guard_that_loses_a_tool_says_that_it_is_one() {
+    let mut less = targets().remove(0);
+
+    for feature in &mut less.features {
+        if (feature.of.as_str(), feature.field.as_str()) == ("hook", "tools") {
+            feature.words = Some(vec!["edit".to_owned()]);
+        }
+    }
+
+    let lost = |on| {
+        let guard = hook(&[("on", text(on)), ("tools", texts(&["edit", "read"]))]);
+        let agent = from_value(block("agent", "a", &[("hooks", list(&[guard]))])).unwrap();
+        let found = verify_for(&[agent], &less, &[]);
+
+        assert_eq!(found.mistakes, []);
+
+        found.omitted.into_iter().map(|one| one.what).collect::<Vec<_>>()
+    };
+
+    assert_eq!(lost("before_tool"), ["`read` in `tools` of the hook `h` (it can stop a tool)"]);
+    assert_eq!(lost("after_tool"), ["`read` in `tools` of the hook `h`"]);
+}
+
+/// Nobody could see that it is gone, because it has nothing to point at but itself.
+#[test]
+fn a_block_without_fields_is_named_as_well() {
+    let mut desk = targets().remove(0);
+
+    desk.features.retain(|feature| !feature.of.starts_with("agent"));
+
+    let agent = from_value(block("agent", "a", &[("targets", texts(&["desk"]))])).unwrap();
+    let found = verify_for(std::slice::from_ref(&agent), &desk, &[]);
+
+    assert!(
+        found
+            .omitted
+            .iter()
+            .any(|one| one.what == "the agent `a`, because it takes no block of this kind")
+    );
+
+    assert_eq!(only_for(&[agent], &desk), []);
+}
+
 /// An agent that stands alone has no field that could name it.
 #[test]
 fn a_block_of_an_unknown_kind_stays_away_as_a_whole() {
@@ -662,7 +707,7 @@ fn a_block_of_an_unknown_kind_stays_away_as_a_whole() {
     let what: Vec<_> = found.omitted.iter().map(|one| one.what.as_str()).collect();
 
     assert_eq!(found.mistakes, []);
-    assert_eq!(what, ["the agent `a`, which it has nothing like"]);
+    assert_eq!(what, ["the agent `a`, because it takes no block of this kind"]);
     assert_eq!(only_for(&blocks, &desk), []);
 }
 
@@ -691,6 +736,31 @@ fn a_ban_never_loses_a_single_word() {
     assert_eq!(found.omitted, []);
     assert_eq!(found.mistakes.len(), 1);
     assert_eq!(found.mistakes[0].message, "Desk cannot hold this agent to `deny.read`");
+}
+
+/// A word of a setup stands between quotes in a line of Keela.
+#[test]
+fn a_word_can_neither_end_its_quotes_nor_fill_the_screen() {
+    let mut less = targets().remove(0);
+
+    for feature in &mut less.features {
+        if (feature.of.as_str(), feature.field.as_str()) == ("agent", "tools") {
+            feature.words = Some(vec!["read".to_owned()]);
+        }
+    }
+
+    let lost = |word: &str| {
+        let agent = from_value(block("agent", "a", &[("tools", texts(&["read", word]))])).unwrap();
+        let found = verify_for(&[agent], &less, &[]);
+
+        found.omitted.into_iter().map(|one| one.what).collect::<Vec<_>>()
+    };
+
+    assert_eq!(lost("a`b"), ["`a'b` in `tools` of the agent `a`"]);
+
+    let long = format!("`{}...` in `tools` of the agent `a`", "x".repeat(60));
+
+    assert_eq!(lost(&"x".repeat(61)), [long]);
 }
 
 /// Whoever switches has to hear that nothing says no any more.
